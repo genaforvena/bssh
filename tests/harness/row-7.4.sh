@@ -29,12 +29,12 @@ trap cleanup EXIT HUP INT TERM
 docker run -d --name "$node" --memory 512m --cpus 1 "$image" sleep infinity >/dev/null
 docker exec "$node" sh -c '
 	adduser -D mesh
-	mkdir -p /home/mesh/.config/bssh/home /home/mesh/bin
-	printf "alpha local\n" > /home/mesh/.config/bssh/home/home.net
+	mkdir -p /home/mesh/.config/bssh /home/mesh/bin
+	printf "alpha local\n" > /home/mesh/.config/bssh/home.net
 	cat > /home/mesh/bin/sudo <<"EOF"
 #!/bin/sh
 echo "PASSWORD?" >&2
-cat > "$HOME/sudo-script"
+for arg in "$@"; do echo "$arg"; done > "$HOME/sudo-script"
 exit 0
 EOF
 	chmod +x /home/mesh/bin/sudo
