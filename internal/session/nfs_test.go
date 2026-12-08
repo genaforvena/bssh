@@ -201,3 +201,40 @@ func TestNFSOneWinnerAmongConcurrentMounts(t *testing.T) {
 		t.Fatalf("%d of 8 concurrent mounts were granted; want exactly 1", granted)
 	}
 }
+
+func TestNFSNoEscapeThroughLinks(t *testing.T) {
+	// hide names a session mount under root. A link whose own name is outside
+	// that tree must not reach it: the NFS client resolves links on the server.
+	root := t.TempDir()
+	for _, dir := range []string{"alpha", "visible"} {
+		if err := os.Mkdir(filepath.Join(root, dir), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(root, "alpha", "secret"), []byte("s"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../alpha", filepath.Join(root, "visible", "into")); err != nil {
+		t.Fatal(err)
+	}
+	listener, err := serveNFS(root, []string{"alpha"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = listener.Close() }()
+	c, err := rpc.DialTCP(listener.Addr().Network(), listener.Addr().String(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	target, err := (&nfsclient.Mount{Client: c}).Mount("/", rpc.AuthNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := target.Lookup("visible/into/secret"); err == nil {
+		t.Fatal("a link outside the hidden tree read into it")
+	}
+	if _, _, err := target.Lookup("alpha/secret"); err == nil {
+		t.Fatal("a hidden path was readable")
+	}
+}
