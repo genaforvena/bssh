@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Open rows of docs/acceptance.md. Exit 0 none open, 2 rows open, 3 the table cannot be judged."""
+"""Rows of docs/acceptance.md. Exit 0 none open, 2 rows open, 3 the table cannot be judged.
+With --stall-minutes, open rows are RED only once the table has had no commit for that long."""
 import argparse
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 STATUSES = {"todo", "landed", "verified", "owner"}
@@ -10,7 +13,9 @@ STATUSES = {"todo", "landed", "verified", "owner"}
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--table", required=True, type=Path)
-    path = parser.parse_args().table
+    parser.add_argument("--stall-minutes", type=int)
+    args = parser.parse_args()
+    path = args.table
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except OSError as exc:
@@ -31,7 +36,21 @@ def main() -> int:
     todo = [i for i, s in rows if s == "todo"]
     landed = [i for i, s in rows if s == "landed"]
     print(f"{len(todo)} todo ({' '.join(todo)}); {len(landed)} landed awaiting breaker ({' '.join(landed)})")
-    return 2 if todo or landed else 0
+    if not (todo or landed):
+        return 0
+    if args.stall_minutes is None:
+        return 2
+    try:
+        out = subprocess.run(["git", "-C", str(path.parent), "log", "-1", "--format=%ct", "--", path.name],
+                             capture_output=True, text=True, timeout=60, check=True).stdout.strip()
+        idle = (time.time() - int(out)) / 60
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        print(f"UNKNOWN: {exc}")
+        return 3
+    if idle <= args.stall_minutes:
+        return 0
+    print(f"stalled: no row has changed for {idle:.0f} minutes")
+    return 2
 
 
 if __name__ == "__main__":

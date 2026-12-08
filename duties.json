@@ -18,7 +18,9 @@
     "{python}",
     "{home}/../checks/acceptance.py",
     "--table",
-    "{home}/../docs/acceptance.md"
+    "{home}/../docs/acceptance.md",
+    "--stall-minutes",
+    "90"
    ],
    "every": 600,
    "timeout": 120,
@@ -31,7 +33,7 @@
    ],
    "resolver": "builder",
    "replaces": [],
-   "covers": "acceptance rows not yet verified; a malformed table is UNKNOWN",
+   "covers": "no acceptance row has changed for 90 minutes while rows are open; a malformed table is UNKNOWN",
    "signal": {
     "max_age": 1300,
     "subscribers": [
@@ -143,7 +145,7 @@
    ],
    "resolver": "docs",
    "replaces": [],
-   "covers": "code newer than the documentation by over an hour",
+   "covers": "code newer than README.md by over an hour",
    "signal": {
     "max_age": 1900,
     "subscribers": [

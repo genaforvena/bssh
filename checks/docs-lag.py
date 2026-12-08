@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Documentation keeps up with code. Exit 2 when Go code committed over an hour ago is newer than
-the last change to README.md or docs/ (the acceptance table does not count), 3 if undecidable."""
+"""The README keeps up with the code. Exit 2 when Go code committed over an hour ago is newer than
+the last change to README.md, 3 if undecidable. Other files under docs/ do not count: authors edit
+them as they go, which would hide a front page that no longer tells the truth."""
 import argparse
 import subprocess
 import sys
@@ -21,12 +22,12 @@ def main() -> int:
     repo = parser.parse_args().repo
     try:
         code = last(repo, "*.go")
-        docs = last(repo, "README.md", "docs", ":(exclude)docs/acceptance.md")
+        docs = last(repo, "README.md")
     except (OSError, subprocess.SubprocessError, ValueError) as exc:
         print(f"UNKNOWN: {exc}")
         return 3
     behind = code > docs and time.time() - code > LIMIT_S
-    print("docs are behind the code" if behind else "docs are current")
+    print("README is behind the code" if behind else "README is current")
     return 2 if behind else 0
 
 
