@@ -12,7 +12,7 @@ Build bssh as [docs/design.md](docs/design.md) describes, until every row of
 
 ## Safety, no exceptions
 
-- **Test machines are Docker containers you start yourself**, named `bssh-*`, at most 2 at a time,
+- **Test machines are Docker containers you start yourself**, named `bssh-*`, at most 2 per mind at a time,
   each with `--memory 512m --cpus 1`, removed when the test ends. Never `--privileged`, never a bind
   mount of a host directory except this checkout read-only. FUSE inside them needs
   `--device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor=unconfined`.
@@ -22,7 +22,17 @@ Build bssh as [docs/design.md](docs/design.md) describes, until every row of
 - This repository is public. Never commit host names, user names, addresses, keys or logs from the
   machine you run on.
 
+## Testing like a real user
+
+The owner logs in as an ordinary user, not root. Container tests run `bssh` and connect over SSH as a
+non-root user with `sudo`; root is only for preparing the container. A test that needs a manual
+`chown` or runs as root proves nothing about real use. "On a remote machine" means the process runs
+on that machine, not that the first machine reads its files.
+
 ## Working
+
+- Two minds may be working in this checkout at once. If the gate fails in files another mind is
+  editing, do not touch them: commit your own paths once they are done.
 
 - One branch, `main`. Commit your own paths: `git commit -- <paths>`. Never `--no-verify`; do not
   push by hand. A commit hook pushes.
