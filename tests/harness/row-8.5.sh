@@ -12,7 +12,10 @@
 #   3. the session is killed from outside (SIGTERM to bssh while vi is open).
 #
 # After each, the pty must be as it was before bssh started (stty -a), and a
-# line typed at it must still echo and edit (backspace erases).
+# line typed at it must still echo and edit (backspace erases). The typed line
+# comes after bssh exits: its line editor reads in chunks and would swallow a
+# line queued behind `exit`. Each case is bounded by timeout 60 so a dropped
+# machine cannot hold the run.
 #
 # Needs FUSE for the remote mount (AGENTS.md).
 export BSSH_DOCKER_ARGS="--device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor=unconfined"
@@ -57,14 +60,15 @@ EOF
 			printf "ihello\033"; sleep 1
 			sh -c "$extra"; sleep 3
 			printf ":q!\n"; sleep 2
-			# After the session: type a line with two backspaces.
+			# Leave bssh first, then type: the line editor reads in
+			# chunks and would swallow a line queued behind `exit`.
+			printf "exit\n"; sleep 3
 			printf "abc\177\177X\n"; sleep 1
-			printf "exit\n"; sleep 1
-		} | docker exec -i -u mesh -e HOME=/home/mesh -e TERM=xterm \
+		} | timeout 60 docker exec -i -u mesh -e HOME=/home/mesh -e TERM=xterm \
 			"$node1" script -qec "sh -c '\''
-				stty -a > /tmp/before
+				stty -a < /dev/tty > /tmp/before
 				/bssh /home.net
-				stty -a > /tmp/after
+				stty -a < /dev/tty > /tmp/after
 				cmp -s /tmp/before /tmp/after && echo RESTORED || echo NOT-RESTORED
 				read line; echo \"read=[\$line]\"
 			'\''" /dev/null > "$out" 2>&1 || :
