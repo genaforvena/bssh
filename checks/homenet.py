@@ -27,6 +27,17 @@ def main() -> int:
     if missing:
         print(f"UNKNOWN: not joined yet ({len(missing)} names missing in /): the owner runs `bssh join home`")
         return 3
+    driver = next((name for name, destination in members.items() if destination == "local"), None)
+    for name in remote:
+        try:
+            probe = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", members[name],
+                                    f"test -d /{driver}"], capture_output=True, timeout=30, check=False)
+        except (OSError, subprocess.SubprocessError) as exc:
+            print(f"UNKNOWN: cannot ask a member whether it is joined: {type(exc).__name__}")
+            return 3
+        if probe.returncode != 0:
+            print("UNKNOWN: a remote member is not joined yet or not reachable: the owner runs `bssh join home`")
+            return 3
     with tempfile.NamedTemporaryFile("w", suffix=".sh") as script:
         script.write("".join(f"cd /{name}/tmp && uname -s || exit 1\n" for name in remote))
         script.flush()
