@@ -41,6 +41,17 @@ and 1 CPU each, removed afterwards; the safety rules are in
   `bssh-*` container it runs `tests/corpus/run.sh --bssh '/bssh /home.net'` on a
   network file holding only `me local`, so every corpus case must print the
   same stdout and exit with the same status under `sh` and under bssh.
+- `tests/harness/row-2.2.sh` checks row 2.2: `cd`, a redirect, a wildcard, a
+  pipe and `test` over network paths in a two-machine session.
+- `tests/harness/row-3.1.sh` through `row-3.5.sh` check rows 3.1-3.5: a program
+  path runs on its machine with the cwd kept, a bare name runs where the cwd
+  is, a missing name falls back in network-file order then exits 127, bssh says
+  where a command ran off the current machine, and exit status, stdin, stdout,
+  stderr, odd filenames and Ctrl-C behave as locally.
+- Every harness that runs `bssh` builds it first and runs inside
+  `two-containers.sh`; the ones needing mounts pass the FUSE arguments
+  AGENTS.md names. Harnesses exist for rows that are not yet `verified`: they
+  prove what the code does when run, not that the row is accepted.
 - `tests/corpus/run.sh` runs every `tests/corpus/cases/*.sh` under `sh` and under
   `bash --posix` and compares stdout and exit status (corpus sanity, no bssh
   needed). `--bssh 'bssh net'` compares `sh` with bssh once a one-machine network

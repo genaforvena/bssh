@@ -44,7 +44,7 @@ letters, digits, `.`, `_` or `-` only (not `.` or `..`).
 | Shell | [`mvdan.cc/sh/v3`](https://github.com/mvdan/sh) 3.15 or later, with its exec, open, stat, readdir and access handlers. No fork. |
 | Transport | The system `ssh`. Keys, known hosts and `~/.ssh/config` work as they already do. |
 | Seeing a remote machine | `sshfs` on the machine you type on. |
-| A remote machine seeing others | Linux: `sshfs -o passive` on the remote member, over the SSH channel bssh already has, the local end served by the system `sftp-server` (which must be installed, e.g. `openssh-sftp-server`). macOS: its built-in NFS client against a userspace NFS server inside bssh, tunnelled through SSH, so nothing is installed there. |
+| A remote machine seeing others | Linux: `sshfs -o passive` on the remote member, over the SSH channel bssh already has, the local end served by the system `sftp-server`. That server is needed only when the session has a remote member (a one-machine network mounts nothing back); if it is missing the error says to install `openssh-sftp-server`. A reverse mount that does not appear fails after 10 seconds, naming the member. macOS: its built-in NFS client against a userspace NFS server inside bssh, tunnelled through SSH, so nothing is installed there. |
 | Real paths | `join` uses admin rights once to create `/<name>` for every other machine, so that scripts, configs and programs see ordinary paths. |
 
 `join` must create the entries on every member, because each one needs every other's name. It

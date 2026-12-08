@@ -8,9 +8,12 @@ session shell (`bssh NETWORK` or `bssh NETWORK SCRIPT [ARG...]`). What works is
 tracked row by row in [docs/acceptance.md](docs/acceptance.md): the two-container
 test harness, `join`, `/<machine>` during a session, `/<own name>` on every
 machine and one-machine scripting (`sh` scripts, `cd`, redirects, wildcards,
-pipes, `test`) are verified; the rest, including a process on a remote member
-reaching `/<driver>` paths and running programs by path, is open (see the
-table). The design is in [docs/design.md](docs/design.md) and how the
+pipes, `test`) are verified; the rest is open (see the
+table), including a remote process resolving `/<driver>` paths, running a
+program by the machine its path names, and the shell behaviours around exit
+status, stdin and Ctrl-C. Test harnesses for the open rows already exist under
+`tests/harness/`, but a row counts only once it is verified. The design is in
+[docs/design.md](docs/design.md) and how the
 repository is built in [docs/operations.md](docs/operations.md).
 
 The idea: the machines you own show up as one tree, and you work in one shell.
