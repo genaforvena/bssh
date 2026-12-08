@@ -24,6 +24,13 @@ import (
 // same-machine and remote commands share one code path.
 type Runner func(ctx context.Context, in string, name string, args ...string) (stdout string, err error)
 
+// sshArgs are the options every non-interactive ssh bssh starts gets, so an
+// unreachable machine fails in bounded time instead of hanging the shell (design
+// rule 7, acceptance row 4.5): ConnectTimeout caps the TCP wait (75 s by default,
+// and a member that drops packets never refuses), and BatchMode makes a machine
+// that wants a password fail at once instead of asking, with no terminal to ask on.
+var sshArgs = []string{"-o", "ConnectTimeout=10", "-o", "BatchMode=yes"}
+
 // SSHRunner runs commands on a machine over the system ssh, as the account in
 // the network file. Local runs them directly.
 func SSHRunner(m netfile.Machine) Runner {
@@ -32,7 +39,7 @@ func SSHRunner(m netfile.Machine) Runner {
 		if m.Local() {
 			cmd = exec.CommandContext(ctx, name, args...)
 		} else {
-			cmd = exec.CommandContext(ctx, "ssh", append([]string{m.Host, name}, args...)...)
+			cmd = exec.CommandContext(ctx, "ssh", append(append(sshArgs, m.Host), append([]string{name}, args...)...)...)
 		}
 		cmd.Stdin = strings.NewReader(in)
 		var out, errOut bytes.Buffer
@@ -55,7 +62,9 @@ func sudoCommand(ctx context.Context, m netfile.Machine, script string) *exec.Cm
 		cmd = exec.CommandContext(ctx, "sudo", "sh", "-c", script)
 	} else {
 		quoted := "'" + strings.ReplaceAll(script, "'", `'\''`) + "'"
-		cmd = exec.CommandContext(ctx, "ssh", "-t", m.Host, "sudo sh -c "+quoted) //nolint:gosec // the network file's destination
+		// -t stays: sudo may need the terminal for its password. Only the
+		// connect timeout is added; BatchMode would suppress that prompt.
+		cmd = exec.CommandContext(ctx, "ssh", "-o", "ConnectTimeout=10", "-t", m.Host, "sudo sh -c "+quoted) //nolint:gosec // the network file's destination
 	}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	return cmd

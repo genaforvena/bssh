@@ -254,7 +254,7 @@ func isDarwin(host string) (bool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), mountWait)
 	defer cancel()
 	// #nosec G204 -- host is the network file's SSH destination.
-	out, err := exec.CommandContext(ctx, "ssh", host, "uname", "-s").Output()
+	out, err := exec.CommandContext(ctx, "ssh", "-o", "ConnectTimeout=10", "-o", "BatchMode=yes", host, "uname", "-s").Output()
 	if err != nil {
 		return false, fmt.Errorf("%s: cannot reach it over ssh: %w", host, err)
 	}

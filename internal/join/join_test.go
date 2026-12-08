@@ -1,11 +1,14 @@
 package join
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/genaforvena/bssh/internal/netfile"
 )
 
 func TestStateScript(t *testing.T) {
@@ -26,5 +29,29 @@ func TestStateScript(t *testing.T) {
 	must(err)
 	if got, want := strings.Join(strings.Fields(string(out)), " "), "done done taken taken free"; got != want {
 		t.Fatalf("states = %q; want %q", got, want)
+	}
+}
+
+// TestSSHRunnerBounded checks what row 4.5 needs of the preflight's ssh: a
+// connect timeout and BatchMode, so an offline member fails in bounded time
+// instead of hanging on the 75 s TCP default or asking for a password with no
+// terminal. A stub ssh on PATH records its arguments.
+func TestSSHRunnerBounded(t *testing.T) {
+	dir := t.TempDir()
+	log := filepath.Join(dir, "ssh.log")
+	stub := "#!/bin/sh\nprintf '%s\\n' \"$*\" > " + log + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(stub), 0o700); err != nil { //nolint:gosec // a test stub
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	_, _ = SSHRunner(netfile.Machine{Name: "beta", Host: "user@host"})(context.Background(), "in", "sh", "-c", "true")
+	got, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"ConnectTimeout=10", "BatchMode=yes", "user@host", "sh -c true"} {
+		if !strings.Contains(string(got), want) {
+			t.Errorf("ssh args %q do not contain %q", got, want)
+		}
 	}
 }
