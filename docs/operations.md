@@ -61,6 +61,11 @@ and 1 CPU each, removed afterwards; the safety rules are in
   own, despite each machine's tree containing the other.
 - `tests/harness/row-5.1.sh` checks row 5.1 on a one-machine network: in a real
   terminal, the prompt, backspace editing, history recall and completion work.
+- `tests/harness/row-7.1.sh` checks row 7.1 in one container as an ordinary
+  user: `bssh` alone lists the config directory, the network home and what to
+  type; `bssh networks` prints home; and `bssh show home`, without hanging on
+  an unreachable member, prints the file, the members in lookup order, and for
+  each whether it is reachable and joined.
 - `tests/harness/row-8.1.sh` checks row 8.1: in a real terminal, on a second
   member reached over SSH, `tty` succeeds and `vi` draws, takes single keys and
   returns to the shell. It needs the FUSE arguments AGENTS.md names.

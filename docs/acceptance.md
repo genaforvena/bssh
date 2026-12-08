@@ -31,7 +31,7 @@ the wording of the row itself, not a nearby behaviour that is easier to produce.
 | 6.0a | The NFS file service for members without `sshfs` (macOS): a userspace NFS client can read, create, chmod and rename through it; a second mount is refused; it stops with the session | todo |
 | 6.0b | A member that reports Darwin is served over that NFS service through the SSH tunnel and mounted with `mount_nfs`; no Linux-only command (`mountpoint`, `fusermount`) is run on it. Tested with a stand-in for the remote commands | todo |
 | 6.1 | macOS 10.13 as a member: join, mount and run, with nothing installed there | owner |
-| 7.1 | `bssh` with no arguments lists the networks, where they are kept and what to type next; `bssh networks` and `bssh show NAME` print the file path, members, lookup order, and for each member whether it is reachable and joined | todo |
+| 7.1 | `bssh` with no arguments lists the networks, where they are kept and what to type next; `bssh networks` and `bssh show NAME` print the file path, members, lookup order, and for each member whether it is reachable and joined | landed |
 | 7.2 | `bssh new NAME` and `bssh add NAME MEMBER SSH-DESTINATION` create and extend a network without editing files by hand | verified |
 | 7.3 | Every error a person can cause says what to type to fix it (unknown network lists the known ones; not joined says `bssh join NAME`; missing `sshfs` says how to install it) | landed |
 | 7.4 | `bssh join NAME` needs no flags and says what it will create on which machine before asking for a password | landed |
