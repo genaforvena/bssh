@@ -26,13 +26,17 @@ func TestParse(t *testing.T) {
 
 func TestParseErrors(t *testing.T) {
 	for name, text := range map[string]string{
-		"empty":        "",
-		"one field":    "alpha\n",
-		"three":        "alpha local extra\n",
-		"slash":        "al/pha local\n",
-		"dotdot":       ".. local\n",
-		"duplicate":    "alpha local\nalpha beta\n",
-		"only comment": "# nothing\n",
+		"empty":           "",
+		"one field":       "alpha\n",
+		"three":           "alpha local extra\n",
+		"slash":           "al/pha local\n",
+		"shell semicolon": "x;id local\n",
+		"shell dollar":    "x$(id) local\n",
+		"backtick":        "x`id` local\n",
+		"quote":           "x'id local\n",
+		"dotdot":          ".. local\n",
+		"duplicate":       "alpha local\nalpha beta\n",
+		"only comment":    "# nothing\n",
 	} {
 		if _, err := Parse("n.net", text); err == nil {
 			t.Errorf("%s: Parse accepted %q", name, text)

@@ -34,7 +34,17 @@ Host *
 EOF
 		chmod 700 /root/.ssh"
 
-	# A name that exists on one member stops the join before anything is made.
+	# A name with shell metacharacters is refused by the parser: join builds
+	# `mkdir -p -- /<name>` and runs it through sh -c on every member.
+	bad=$(mktemp -d)/bad.net
+	printf "x;id local\n" > "$bad"
+	docker cp "$bad" "$node1:/bad.net"
+	if docker exec "$node1" /bssh join /bad.net 2>/tmp/join.err; then
+		echo "join accepted a name with a shell metacharacter" >&2; exit 1
+	fi
+	grep -q "not a machine name" /tmp/join.err
+	docker exec "$node1" test ! -e /x
+
 	docker exec "$node2" mkdir /beta
 	if docker exec "$node1" /bssh join /home.net 2>/tmp/join.err; then
 		echo "join accepted an existing /beta" >&2; exit 1

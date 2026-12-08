@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"unicode"
 )
 
 // Machine is one member of a network.
@@ -74,15 +75,20 @@ func Parse(path, text string) (*Network, error) {
 }
 
 // CheckName reports whether name can be a machine name. It becomes a directory
-// in /, so it must be one plain path element.
+// in /, is embedded in paths, and is spliced into shell scripts by join, so it
+// must be one plain path element of letters, digits, '.', '_' or '-'.
 func CheckName(name string) error {
 	switch {
 	case name == "":
 		return fmt.Errorf("empty machine name")
 	case name == "." || name == "..":
 		return fmt.Errorf("%q is not a machine name", name)
-	case strings.ContainsAny(name, "/\x00"):
-		return fmt.Errorf("%q is not a machine name: no / and no NUL", name)
+	}
+	for _, r := range name {
+		if r == '.' || r == '_' || r == '-' || unicode.IsLetter(r) || unicode.IsDigit(r) {
+			continue
+		}
+		return fmt.Errorf("%q is not a machine name: use letters, digits, '.', '_' or '-'", name)
 	}
 	return nil
 }

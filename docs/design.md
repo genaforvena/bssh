@@ -34,6 +34,8 @@ This is the target, not the state of the code: only the acceptance rows marked
 `home.net` is a local text file, one machine per line in lookup order: `Name user@host` for a
 machine reached over SSH, or `Name local` for the machine you type on. There is no server and no
 daemon that must stay running.
+A machine name becomes a directory in `/` and is spliced into shell scripts by `join`, so it is
+letters, digits, `.`, `_` or `-` only (not `.` or `..`).
 
 ## How
 
