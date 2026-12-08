@@ -85,3 +85,119 @@ func TestNFSGrantsOneMount(t *testing.T) {
 		t.Fatal("a second mount was granted")
 	}
 }
+
+func TestNFSReadsCreatesChmodsRenames(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "old"), []byte("hello"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	listener, err := serveNFS(root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = listener.Close() }()
+	c, err := rpc.DialTCP(listener.Addr().Network(), listener.Addr().String(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	target, err := (&nfsclient.Mount{Client: c}).Mount("/", rpc.AuthNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := target.Open("old")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := io.ReadAll(f)
+	if err != nil || string(got) != "hello" {
+		t.Fatalf("read old = %q, %v; want hello", got, err)
+	}
+	_ = f.Close()
+	w, err := target.OpenFile("new", 0o640)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write([]byte("world")); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(filepath.Join(root, "new")); err != nil || string(data) != "world" {
+		t.Fatalf("real new = %q, %v; want world", data, err)
+	}
+	if err := target.Setattr("new", nfsclient.Sattr3{Mode: nfsclient.SetMode{SetIt: true, Mode: 0o600}}); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(filepath.Join(root, "new")); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("chmod new = %v, %v; want 0600", info, err)
+	}
+	if err := target.Rename("new", "renamed"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "new")); !os.IsNotExist(err) {
+		t.Fatalf("new still exists after rename: %v", err)
+	}
+	if data, err := os.ReadFile(filepath.Join(root, "renamed")); err != nil || string(data) != "world" {
+		t.Fatalf("real renamed = %q, %v; want world", data, err)
+	}
+}
+
+func TestNFSKeepsRefusingMounts(t *testing.T) {
+	listener, err := serveNFS(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = listener.Close() }()
+	mount := func() error {
+		c, err := rpc.DialTCP(listener.Addr().Network(), listener.Addr().String(), false)
+		if err != nil {
+			return err
+		}
+		defer c.Close()
+		_, err = (&nfsclient.Mount{Client: c}).Mount("/", rpc.AuthNull)
+		return err
+	}
+	if err := mount(); err != nil {
+		t.Fatalf("first mount: %v", err)
+	}
+	// The port stays open to lookers; every mount after the first is refused,
+	// not just the second.
+	for i := range 5 {
+		if err := mount(); err == nil {
+			t.Fatalf("mount %d after the first was granted", i+2)
+		}
+	}
+}
+
+func TestNFSOneWinnerAmongConcurrentMounts(t *testing.T) {
+	listener, err := serveNFS(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = listener.Close() }()
+	addr := listener.Addr().String()
+	results := make(chan error, 8)
+	for range 8 {
+		go func() {
+			c, err := rpc.DialTCP("tcp", addr, false)
+			if err != nil {
+				results <- err
+				return
+			}
+			defer c.Close()
+			_, err = (&nfsclient.Mount{Client: c}).Mount("/", rpc.AuthNull)
+			results <- err
+		}()
+	}
+	granted := 0
+	for range 8 {
+		if err := <-results; err == nil {
+			granted++
+		}
+	}
+	if granted != 1 {
+		t.Fatalf("%d of 8 concurrent mounts were granted; want exactly 1", granted)
+	}
+}
