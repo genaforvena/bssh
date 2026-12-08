@@ -70,12 +70,19 @@ EOF
 		[ "$i" -lt 30 ] || { echo "row 4.3: /beta never mounted" >&2; docker exec "$node1" cat /tmp/session.log >&2 || :; exit 1; }
 		sleep 1
 	done
+	# Drop beta first, then let the session read it: a read started before the
+	# drop could finish on the still-reachable machine and prove nothing.
+	docker network disconnect "$NET" "$node2"
 	docker exec "$node1" touch /tmp/drop
 
-	# Drop beta for a few seconds, as a machine losing its network would.
-	sleep 2
-	docker network disconnect "$NET" "$node2"
-	sleep 5
+	# Wait for the read to give up (or hang) before bringing beta back, so the
+	# second read really happens after the return.
+	i=0
+	while ! docker exec "$node1" grep -q '^gone:' /tmp/session.log; do
+		i=$((i + 1))
+		[ "$i" -lt 40 ] || { echo "row 4.3: the dropped-machine read never finished" >&2; docker exec "$node1" cat /tmp/session.log >&2 || :; exit 1; }
+		sleep 1
+	done
 	docker network connect "$NET" "$node2"
 	docker exec "$node1" touch /tmp/back
 
