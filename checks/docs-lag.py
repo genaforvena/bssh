@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The README keeps up with the code. Exit 2 when Go code committed over an hour ago is newer than
-the last change to README.md, 3 if undecidable. Other files under docs/ do not count: authors edit
+the last change to README.md and has been waiting that long, 3 if undecidable. Other files under docs/ do not count: authors edit
 them as they go, which would hide a front page that no longer tells the truth."""
 import argparse
 import subprocess
@@ -10,10 +10,10 @@ import time
 LIMIT_S = 3600
 
 
-def last(repo: str, *paths: str) -> int:
-    out = subprocess.run(["git", "-C", repo, "log", "-1", "--format=%ct", "--", *paths],
-                         capture_output=True, text=True, timeout=60, check=True).stdout.strip()
-    return int(out or 0)
+def times(repo: str, *args: str) -> list[int]:
+    out = subprocess.run(["git", "-C", repo, "log", "--format=%ct", *args], capture_output=True, text=True,
+                         timeout=60, check=True).stdout
+    return [int(line) for line in out.split()]
 
 
 def main() -> int:
@@ -21,12 +21,13 @@ def main() -> int:
     parser.add_argument("--repo", required=True)
     repo = parser.parse_args().repo
     try:
-        code = last(repo, "*.go")
-        docs = last(repo, "README.md")
+        readme = subprocess.run(["git", "-C", repo, "log", "-1", "--format=%H", "--", "README.md"],
+                                capture_output=True, text=True, timeout=60, check=True).stdout.strip()
+        waiting = times(repo, f"{readme}..HEAD" if readme else "HEAD", "--", "*.go")
     except (OSError, subprocess.SubprocessError, ValueError) as exc:
         print(f"UNKNOWN: {exc}")
         return 3
-    behind = code > docs and time.time() - code > LIMIT_S
+    behind = bool(waiting) and time.time() - min(waiting) > LIMIT_S
     print("README is behind the code" if behind else "README is current")
     return 2 if behind else 0
 
