@@ -132,7 +132,7 @@ func hasExec(m member, env expand.Environ, name string) bool {
 // /<driver>, and m's own tree is the same at /<m> and at /, so the shell's
 // cwd and its arguments mean the same file there.
 func (s *session) runOn(ctx context.Context, hc interp.HandlerContext, m member, args []string) error {
-	remote := "cd " + shellQuote(hc.Dir) + " && exec " + shellJoin(args)
+	remote := "cd " + shellQuote(s.remoteDir(hc.Dir, m)) + " && exec " + shellJoin(args)
 	cmd := exec.CommandContext(ctx, "ssh", m.host, remote)
 	cmd.Stdin = hc.Stdin
 	cmd.Stdout = hc.Stdout
@@ -151,6 +151,27 @@ func (s *session) runOn(ctx context.Context, hc interp.HandlerContext, m member,
 		return interp.ExitStatus(127)
 	}
 	return nil
+}
+
+// remoteDir is the directory the shell is in, as m sees it. A directory under
+// a member's tree (/beta/x) is the same path there, and m's own name is a link
+// to / on m, so those pass unchanged. A directory outside every member's tree
+// is on the machine bssh runs on: m sees that machine at /<driver>, so /home/x
+// becomes /<driver>/home/x. Without a local member there is no such mount, and
+// the directory is used as it is.
+func (s *session) remoteDir(dir string, m member) string {
+	if m.local() {
+		return dir
+	}
+	if _, ok := s.memberAt(filepath.Clean(dir)); ok {
+		return dir
+	}
+	for _, local := range s.members() {
+		if local.local() {
+			return local.point + dir
+		}
+	}
+	return dir
 }
 
 // shellQuote quotes one word for a POSIX shell.
