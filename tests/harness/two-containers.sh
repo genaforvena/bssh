@@ -69,7 +69,9 @@ wait_ready() {
 	i=0
 	while ! docker exec "$1" sh -c 'nc -z 127.0.0.1 22 2>/dev/null || ssh-keyscan -p 22 127.0.0.1 >/dev/null 2>&1'; do
 		i=$((i + 1))
-		[ "$i" -lt 60 ] || { echo "harness: $1 did not start sshd" >&2; docker logs "$1" >&2 || :; return 1; }
+		# A cold Docker host can spend a minute or two in `apk add` before
+		# sshd starts, so wait for it rather than failing the whole test.
+		[ "$i" -lt 180 ] || { echo "harness: $1 did not start sshd" >&2; docker logs "$1" >&2 || :; return 1; }
 		sleep 1
 	done
 }
