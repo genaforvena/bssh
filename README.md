@@ -7,8 +7,8 @@ SSH to a network rather than a machine.
 session shell (`bssh NETWORK` or `bssh NETWORK SCRIPT [ARG...]`). What works is
 tracked row by row in [docs/acceptance.md](docs/acceptance.md): currently the
 two-container test harness (row 1.1) and `/<own name>` on every machine (row
-1.5) are verified; `join`, mounting `/<machine>` over sshfs and resolving paths
-inside scripts have landed but are not yet re-verified. The design is in
+1.5) are verified; the rest, including `join`, mounting `/<machine>` over
+sshfs and resolving paths inside scripts, is open (see the table). The design is in
 [docs/design.md](docs/design.md) and how the repository is built in
 [docs/operations.md](docs/operations.md).
 
