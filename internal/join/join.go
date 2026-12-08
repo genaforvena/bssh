@@ -12,6 +12,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"strings"
 
@@ -25,26 +26,13 @@ type Runner func(ctx context.Context, in string, name string, args ...string) (s
 
 // SSHRunner runs commands on a machine over the system ssh, as the account in
 // the network file. Local runs them directly.
-//
-// A command that may ask the user something (sudo's password prompt) gets a
-// terminal: with tty, ssh allocates one (-t), so the question reaches the
-// user's terminal and the typed answer comes back from it. Stdin still carries
-// the script, so sudo must read the answer from the terminal, not from stdin.
-// Without tty, stdout and stderr stay separate and nothing is echoed.
 func SSHRunner(m netfile.Machine) Runner {
 	return func(ctx context.Context, in string, name string, args ...string) (string, error) {
 		var cmd *exec.Cmd
 		if m.Local() {
 			cmd = exec.CommandContext(ctx, name, args...)
 		} else {
-			remote := append([]string{m.Host, name}, args...)
-			if ctx.Value(ttyKey{}) != nil {
-				// -t: a terminal on the remote side, so a prompt (sudo's
-				// password) is shown and the answer typed; stdin still
-				// carries the script.
-				remote = append([]string{"-t"}, remote...)
-			}
-			cmd = exec.CommandContext(ctx, "ssh", remote...)
+			cmd = exec.CommandContext(ctx, "ssh", append([]string{m.Host, name}, args...)...)
 		}
 		cmd.Stdin = strings.NewReader(in)
 		var out, errOut bytes.Buffer
@@ -58,12 +46,19 @@ func SSHRunner(m netfile.Machine) Runner {
 	}
 }
 
-// TTYSession belongs to ctx: the commands run under it get a terminal.
-type ttyKey struct{}
-
-// WithTTY marks ctx so that SSHRunner allocates a terminal for its commands.
-func WithTTY(ctx context.Context) context.Context {
-	return context.WithValue(ctx, ttyKey{}, true)
+// sudoCommand runs script as root on m with the user's own terminal connected, so sudo can ask
+// for the password and read the answer. The script is an argument, not stdin, for that reason; a
+// remote one is quoted once more because sshd hands the words to the login shell.
+func sudoCommand(ctx context.Context, m netfile.Machine, script string) *exec.Cmd {
+	var cmd *exec.Cmd
+	if m.Local() {
+		cmd = exec.CommandContext(ctx, "sudo", "sh", "-c", script)
+	} else {
+		quoted := "'" + strings.ReplaceAll(script, "'", `'\''`) + "'"
+		cmd = exec.CommandContext(ctx, "ssh", "-t", m.Host, "sudo sh -c "+quoted) //nolint:gosec // the network file's destination
+	}
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	return cmd
 }
 
 // Options control what Join does.
@@ -122,7 +117,6 @@ func Join(ctx context.Context, n *netfile.Network, opts Options) error {
 			continue
 		}
 		in := "umask 022\n"
-		mctx := ctx
 		var created []string
 		for _, other := range missing[i] {
 			created = append(created, "/"+other.Name)
@@ -141,16 +135,15 @@ func Join(ctx context.Context, n *netfile.Network, opts Options) error {
 			}
 		}
 		logf("%s: creating %s", m.Name, strings.Join(created, " "))
-		// The script goes on stdin, not as an argument: sshd rejoins the
-		// remote argv with spaces, so a multi-line argument reaches sh -c
-		// mangled.
-		args := []string{"sh", "-s"}
+		var err error
 		if opts.UseSudo {
 			// sudo asks on the terminal, once per machine.
-			mctx = WithTTY(mctx)
-			args = append([]string{"sudo"}, args...)
+			err = sudoCommand(ctx, m, in).Run()
+		} else {
+			// On stdin: a multi-line argument would reach a remote sh mangled.
+			_, err = runners[i](ctx, in, "sh", "-s")
 		}
-		if _, err := runners[i](mctx, in, args[0], args[1:]...); err != nil {
+		if err != nil {
 			return fmt.Errorf("creating directories on %s (run bssh join again to finish): %w", m.Name, err)
 		}
 	}
