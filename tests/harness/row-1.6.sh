@@ -37,7 +37,7 @@ cat > /home/mesh/.ssh/config <<EOF
 Host *
 	StrictHostKeyChecking no
 	UserKnownHostsFile /dev/null
-	IdentityFile /keys/id_ed25519
+	IdentityFile /home/mesh/.ssh/id_ed25519
 	LogLevel ERROR
 EOF
 chmod 700 /home/mesh/.ssh

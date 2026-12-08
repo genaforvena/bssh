@@ -54,6 +54,12 @@ start_node() {
 				chmod 600 "$home/.ssh/authorized_keys"
 			done
 			chown -R mesh: /home/mesh
+			# The key in /keys belongs to whoever ran the harness, which is not
+			# mesh (uid 1000) when the harness runs on a CI runner. ssh refuses
+			# a private key owned by another user, so mesh gets its own copy.
+			cp /keys/id_ed25519 /home/mesh/.ssh/id_ed25519
+			chown mesh: /home/mesh/.ssh/id_ed25519
+			chmod 600 /home/mesh/.ssh/id_ed25519
 			mkdir -p /run/sshd
 			exec /usr/sbin/sshd -D -e -o PermitRootLogin=prohibit-password' >/dev/null
 }

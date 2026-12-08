@@ -18,7 +18,7 @@ BSSH_BIN=$root/bssh
 export BSSH_BIN
 
 "$root/tests/harness/two-containers.sh" '
-	set -eux
+	set -eu
 	net=$(mktemp -d)/home.net
 	printf "alpha local\nbeta %s\n" "$node2" > "$net"
 	docker cp "$BSSH_BIN" "$node1:/bssh"
@@ -29,7 +29,7 @@ export BSSH_BIN
 Host *
 	StrictHostKeyChecking no
 	UserKnownHostsFile /dev/null
-	IdentityFile /keys/id_ed25519
+	IdentityFile /home/mesh/.ssh/id_ed25519
 	LogLevel ERROR
 EOF
 		chmod 700 /home/mesh/.ssh
@@ -50,7 +50,6 @@ EOF
 	if docker exec -u mesh -e HOME=/home/mesh "$node1" /bssh join /home.net 2>/tmp/join.err; then
 		echo "join accepted an existing /beta" >&2; exit 1
 	fi
-	cat /tmp/join.err
 	grep -q "already exists" /tmp/join.err
 	for n in "$node1" "$node2"; do
 		docker exec "$n" test ! -e /alpha
