@@ -52,7 +52,7 @@ func (s *session) execHandler(next interp.ExecHandlerFunc) interp.ExecHandlerFun
 		hc := interp.HandlerCtx(ctx)
 		m, ok := s.commandMachine(hc.Dir, hc.Env, args[0])
 		if ok {
-			if here, at := s.memberAt(filepath.Clean(hc.Dir)); !at || here.name != m.name {
+			if here := s.currentMachine(hc.Dir); here.name != m.name {
 				fmt.Fprintf(hc.Stderr, "bssh: %s: running on %s\n", args[0], m.name)
 			}
 			if !m.local() {
@@ -92,6 +92,21 @@ func (s *session) commandMachine(dir string, env expand.Environ, name string) (m
 		}
 	}
 	return member{}, false
+}
+
+// currentMachine is the machine holding the shell's current directory: the
+// one /<name> the directory is under, or the machine bssh runs on when the
+// directory is outside every member's tree.
+func (s *session) currentMachine(dir string) member {
+	if m, ok := s.memberAt(filepath.Clean(dir)); ok {
+		return m
+	}
+	for _, m := range s.members() {
+		if m.local() {
+			return m
+		}
+	}
+	return member{}
 }
 
 // hasExec reports whether name is an executable file in m's PATH.
