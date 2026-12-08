@@ -10,6 +10,7 @@ import (
 	"math"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 
 	"github.com/pkg/sftp"
@@ -47,11 +48,27 @@ type osHandler struct {
 }
 
 // check returns the path to use, or ErrNotExist for a hidden one.
+//
+// The kernel resolves symbolic links only after this check, so a link whose
+// own name is visible could still reach a hidden tree (/tmp/x -> /proc). The
+// path is therefore resolved first and the result checked as well.
 func (h osHandler) check(p string) (string, error) {
-	if h.hide.hidden(p) {
+	clean := path.Clean("/" + p)
+	if h.hide.hidden(clean) {
 		return "", os.ErrNotExist
 	}
-	return path.Clean("/" + p), nil
+	if resolved, err := filepath.EvalSymlinks(clean); err == nil {
+		if h.hide.hidden(resolved) {
+			return "", os.ErrNotExist
+		}
+	} else if resolved, err := filepath.EvalSymlinks(filepath.Dir(clean)); err == nil {
+		// The leaf does not exist yet (create, rename target): check where
+		// its parent really is.
+		if h.hide.hidden(filepath.Join(resolved, filepath.Base(clean))) {
+			return "", os.ErrNotExist
+		}
+	}
+	return clean, nil
 }
 
 func openFlags(f sftp.FileOpenFlags) int {

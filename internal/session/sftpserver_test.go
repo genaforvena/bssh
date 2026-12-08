@@ -88,3 +88,27 @@ func TestSFTPWritesThrough(t *testing.T) {
 		t.Fatalf("chmod = %v, %v; want 0600", info, err)
 	}
 }
+
+func TestSFTPNoEscapeThroughLinks(t *testing.T) {
+	// The view hides /proc under hideList{"/proc"}. A member must not read it
+	// through a link whose name is outside the hidden tree: the target is
+	// resolved by the kernel, after check looked only at the link's own path.
+	dir := t.TempDir()
+	_ = os.Symlink("/proc/self", filepath.Join(dir, "into-proc"))
+	c := sftpPair(t, hideList{"/proc"})
+	if _, err := c.Stat(filepath.Join(dir, "into-proc", "status")); !os.IsNotExist(err) {
+		t.Fatalf("Stat(link/status) = %v; want not exist", err)
+	}
+	if _, err := c.Open(filepath.Join(dir, "into-proc", "status")); !os.IsNotExist(err) {
+		t.Fatalf("Open(link/status) = %v; want not exist", err)
+	}
+	// Rename across the hidden tree: neither side may be hidden.
+	if err := c.Rename("/etc/hostname", "/proc/bssh-moved"); !os.IsNotExist(err) {
+		t.Fatalf("Rename(visible, hidden) = %v; want not exist", err)
+	}
+	// A link created into a hidden tree is refused on the link path.
+	if err := c.Symlink("/proc/self", "/tmp/bssh-test-link"); !os.IsNotExist(err) {
+		t.Fatalf("Symlink(/proc/self, /tmp/bssh-test-link) = %v; want not exist", err)
+	}
+	_ = os.Remove("/tmp/bssh-test-link")
+}
