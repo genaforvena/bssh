@@ -31,8 +31,9 @@ $ bssh home.net                         # open a shell on the network
 This is the target, not the state of the code: only the acceptance rows marked
 `verified` in [acceptance.md](acceptance.md) work today.
 
-`home.net` is a local text file: machine names, how to reach each one over SSH, and the order used
-for lookup. There is no server and no daemon that must stay running.
+`home.net` is a local text file, one machine per line in lookup order: `Name user@host` for a
+machine reached over SSH, or `Name local` for the machine you type on. There is no server and no
+daemon that must stay running.
 
 ## How
 

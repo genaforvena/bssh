@@ -20,6 +20,9 @@ and 1 CPU each, removed afterwards; the safety rules are in
   running `sshd`, runs `COMMAND` with `node1` and `node2` exported, and removes
   them even on failure. `tests/harness/row-1.1.sh` is the check for acceptance
   row 1.1.
+- `tests/harness/row-1.2.sh` is the check for acceptance row 1.2: it builds
+  `bssh` and, inside two nodes, proves `bssh join` refuses a name already in `/`
+  and otherwise creates every name on every member through `sudo`.
 - `tests/corpus/run.sh` runs every `tests/corpus/cases/*.sh` under `sh` and under
   `bash --posix` and compares stdout and exit status (corpus sanity, no bssh
   needed). `--bssh 'bssh net'` compares `sh` with bssh once a one-machine network

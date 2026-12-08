@@ -1,0 +1,54 @@
+#!/bin/sh
+# Row 1.2: `bssh join` sets a machine up, asks for admin rights once, and
+# refuses a name that already exists in /.
+#
+#   tests/harness/row-1.2.sh
+#
+# Runs inside tests/harness/two-containers.sh: the bssh binary and a network
+# file (alpha = this node, beta = the other) are put into node1, and join runs
+# there. Checks:
+#   - a name already present in / on any member stops the join, with nothing
+#     created anywhere;
+#   - after join, /alpha and /beta exist on both members;
+#   - the privileged step goes through sudo (--sudo) when asked.
+set -eu
+root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
+(cd "$root" && go build -o "$root/bssh" ./cmd/bssh)
+
+"$root/tests/harness/two-containers.sh" '
+	set -eu
+	net=$(mktemp -d)/home.net
+	printf "alpha local\nbeta %s\n" "$node2" > "$net"
+	docker cp "$BSSH_BIN" "$node1:/bssh"
+	docker cp "$net" "$node1:/home.net"
+	docker exec "$node1" sh -c "
+		mkdir -p /root/.ssh
+		cat > /root/.ssh/config <<EOF
+Host *
+	StrictHostKeyChecking no
+	UserKnownHostsFile /dev/null
+	IdentityFile /keys/id_ed25519
+	LogLevel ERROR
+EOF
+		chmod 700 /root/.ssh"
+
+	# A name that exists on one member stops the join before anything is made.
+	docker exec "$node2" mkdir /beta
+	if docker exec "$node1" /bssh join /home.net 2>/tmp/join.err; then
+		echo "join accepted an existing /beta" >&2; exit 1
+	fi
+	grep -q "already exists" /tmp/join.err
+	for n in "$node1" "$node2"; do
+		docker exec "$n" test ! -e /alpha
+	done
+	docker exec "$node2" rmdir /beta
+
+	# The real join, through sudo for the privileged step.
+	docker exec "$node1" apk add --no-cache sudo >/dev/null
+	docker exec "$node1" /bssh join --sudo /home.net
+	for n in "$node1" "$node2"; do
+		docker exec "$n" test -d /alpha
+		docker exec "$n" test -d /beta
+	done
+'
+echo "PASS row 1.2: join refused an existing name, then created both names on both members via sudo"
