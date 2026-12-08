@@ -14,7 +14,7 @@ the wording of the row itself, not a nearby behaviour that is easier to produce.
 | 1.3 | After join, `/<machine>` shows that machine's whole filesystem during a session | verified |
 | 1.4 | During a session started on the driver, `sh -c` and a script file **executing on the remote member** (check with `uname -n`) resolve `/<driver>/...` paths | todo |
 | 1.5 | `/<own name>` works on every machine; what programs see there is documented | verified |
-| 1.6 | During one session started on the driver, a process on the remote member reads and writes the driver's files at `/<driver>`. The test starts no second session; nothing stays mounted after exit | todo |
+| 1.6 | During one session started on the driver, a process on the remote member reads and writes the driver's files at `/<driver>`. The test starts no second session; nothing stays mounted after exit | landed |
 | 2.1 | One-machine network: a corpus of scripts gives identical output and exit codes in `sh` and in bssh | verified |
 | 2.2 | `cd`, redirects, wildcards, pipes and `test` work on network paths | verified |
 | 3.1 | A path to a program runs it on that machine, with the current directory kept | todo |

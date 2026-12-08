@@ -12,6 +12,8 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/genaforvena/bssh/internal/netfile"
 	"mvdan.cc/sh/v3/interp"
@@ -40,6 +42,9 @@ func (e ExitStatus) Error() string { return "exit status " + strconv.Itoa(int(e)
 // ExitCode is the status as a process exit code.
 func (e ExitStatus) ExitCode() int { return int(e) }
 
+// mountWait bounds how long a reverse mount may take to appear.
+const mountWait = 10 * time.Second
+
 // Run mounts every remote machine, runs the shell until it exits or input
 // ends, then unmounts everything it mounted.
 func Run(ctx context.Context, n *netfile.Network, opts Options) error {
@@ -64,7 +69,18 @@ func Run(ctx context.Context, n *netfile.Network, opts Options) error {
 type session struct {
 	net     *netfile.Network
 	opts    Options
-	mounted []string // mountpoints, in mount order
+	mounted []string     // local mountpoints, in mount order
+	back    []*backMount // reverse mounts: remote members see this machine
+}
+
+// backMount is one remote member's view of this machine: ssh runs sshfs
+// there in passive mode, its SFTP channel served by a local sftp-server.
+type backMount struct {
+	name   string
+	point  string
+	cmd    *exec.Cmd
+	server *exec.Cmd
+	cancel context.CancelFunc
 }
 
 func (s *session) logf(format string, args ...any) {
@@ -73,7 +89,9 @@ func (s *session) logf(format string, args ...any) {
 	}
 }
 
-// mountAll mounts every remote machine's whole filesystem at /<name>.
+// mountAll mounts every remote machine's whole filesystem at /<name>, and
+// gives every remote machine this machine at /<local name>, so a process on a
+// remote member sees the driver's files at the same path.
 func (s *session) mountAll() error {
 	for _, m := range s.net.Machines {
 		if m.Local() {
@@ -95,11 +113,125 @@ func (s *session) mountAll() error {
 		}
 		s.mounted = append(s.mounted, point)
 	}
+	return s.mountBack()
+}
+
+// mountBack starts, on every remote member, an sshfs of this machine over the
+// SSH channel bssh already has: ssh runs sshfs -o passive there, this side of
+// the channel is a local sftp-server serving /, and the two are wired by
+// pipes. The remote mount is at /<local name>, the path join created there.
+func (s *session) mountBack() error {
+	var local *netfile.Machine
+	for i := range s.net.Machines {
+		if s.net.Machines[i].Local() {
+			local = &s.net.Machines[i]
+			break
+		}
+	}
+	if local == nil {
+		return nil
+	}
+	sftp, err := sftpServer()
+	if err != nil {
+		return err
+	}
+	for _, m := range s.net.Machines {
+		if m.Local() {
+			continue
+		}
+		point := "/" + local.Name
+		ctx, cancel := context.WithCancel(context.Background())
+		// #nosec G204 -- m.Host is the network file's SSH destination, as above.
+		cmd := exec.CommandContext(ctx, "ssh", m.Host, "sshfs", "-o", "passive", "dummy:/", point)
+		server := exec.CommandContext(ctx, sftp)
+		server.Stderr = s.opts.Err
+		toRemote, err := cmd.StdinPipe()
+		if err != nil {
+			cancel()
+			return fmt.Errorf("%s: %w", m.Host, err)
+		}
+		fromRemote, err := cmd.StdoutPipe()
+		if err != nil {
+			cancel()
+			return fmt.Errorf("%s: %w", m.Host, err)
+		}
+		cmd.Stderr = s.opts.Err
+		server.Stdin = fromRemote
+		server.Stdout = toRemote
+		s.logf("mounting this machine at %s on %s", point, m.Name)
+		if err := server.Start(); err != nil {
+			cancel()
+			return fmt.Errorf("sftp-server: %w", err)
+		}
+		if err := cmd.Start(); err != nil {
+			cancel()
+			return fmt.Errorf("ssh %s: %w", m.Host, err)
+		}
+		s.back = append(s.back, &backMount{name: m.Name, point: point, cmd: cmd, server: server, cancel: cancel})
+		if err := waitMount(ctx, m.Host, point); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
+// waitMount waits until point is a mount on host, so a process of the session
+// does not see an empty directory while sshfs is still connecting. It gives
+// up after mountWait, and a timeout is not fatal: the shell can still run, and
+// only the path would look empty.
+func waitMount(ctx context.Context, host, point string) error {
+	// #nosec G204 -- host is the network file's SSH destination.
+	check := exec.CommandContext(ctx, "ssh", host, "mountpoint", "-q", point)
+	deadline := time.Now().Add(mountWait)
+	for {
+		if err := check.Run(); err == nil {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(100 * time.Millisecond):
+		}
+		check = exec.CommandContext(ctx, "ssh", host, "mountpoint", "-q", point)
+	}
+}
+
+// sftpServer finds the system sftp-server.
+func sftpServer() (string, error) {
+	for _, p := range []string{
+		"/usr/lib/ssh/sftp-server",
+		"/usr/libexec/sftp-server",
+		"/usr/lib/openssh/sftp-server",
+	} {
+		if _, err := os.Stat(p); err == nil {
+			return p, nil
+		}
+	}
+	return "", errors.New("sftp-server not found")
+}
+
 // unmountAll unmounts in reverse order, reporting but not hiding failures.
+// The reverse mounts are stopped first: ssh exits and its sshfs there
+// unmounts when the channel closes.
 func (s *session) unmountAll() {
+	var wg sync.WaitGroup
+	for i := len(s.back) - 1; i >= 0; i-- {
+		b := s.back[i]
+		b.cancel()
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_ = b.cmd.Wait()
+			_ = b.server.Wait()
+			// The remote sshfs unmounts on channel close; if it is slow the
+			// remote mountpoint stays busy, which the harness detects.
+		}()
+	}
+	wg.Wait()
+	s.back = nil
 	for i := len(s.mounted) - 1; i >= 0; i-- {
 		point := s.mounted[i]
 		if err := unmount(point); err != nil {

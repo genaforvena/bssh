@@ -49,10 +49,17 @@ jobs:
           echo "fusermount3 profile loaded:"; sudo aa-status 2>/dev/null | grep -i fuse || echo none
       - name: acceptance tests for every landed or verified row
         run: |
+          # Run every row's harness even after one fails, then fail: one
+          # broken row must not hide the rest.
           rows=$(awk -F'|' '$4 ~ /(landed|verified)/ {gsub(/ /, "", $2); print $2}' docs/acceptance.md)
+          failed=
           for row in $rows; do
             test -f "tests/harness/row-$row.sh" || { echo "no harness script for row $row"; continue; }
             echo "::group::row $row"
-            "tests/harness/row-$row.sh"
+            if "tests/harness/row-$row.sh"; then :; else failed="$failed $row"; fi
             echo "::endgroup::"
           done
+          if [ -n "$failed" ]; then
+            echo "failed rows:$failed"
+            exit 1
+          fi
