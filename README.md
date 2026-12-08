@@ -57,12 +57,14 @@ $ bssh alpha script.sh        # run a script or command on the network
 ```
 
 Not yet: Mac members are not served until rows 6.0a/6.0b are verified, and
-rows 8.1-8.3 and 8.5-8.7 (full-screen programs, Ctrl-C/Ctrl-D, window resizing,
-the terminal after a dropped machine, a member without your terminal type) are
-not verified; row 8.4 (pipes and redirection get no terminal, binary data
-arrives unchanged, stderr stays separate) is. The conveniences of finding a
-network by bare name are landed but not verified. [docs/acceptance.md](docs/acceptance.md)
-is the honest list of what works.
+rows 8.1-8.2 and 8.5-8.7 (full-screen programs on another member and the
+window resizing that reaches them, the terminal after a dropped machine or a
+killed session, a member without your terminal type) are not verified. Rows
+8.3 (Ctrl-C and Ctrl-D reach the program, not bssh, and the session stays
+open) and 8.4 (pipes and redirection get no terminal, binary data arrives
+unchanged, stderr stays separate) are.
+The conveniences of finding a network by bare name are landed but not verified.
+[docs/acceptance.md](docs/acceptance.md) is the honest list of what works.
 
 Test machines are Docker containers (see [docs/operations.md](docs/operations.md)).
 The harness checks are `tests/harness/row-N.N.sh`, and the shell corpus runs
