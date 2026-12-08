@@ -56,6 +56,19 @@ EOF
 	done
 	docker exec "$node2" rmdir /beta
 
+	# A dangling symlink is still a name taken: /beta -> nowhere. `test -e`
+	# follows the link and would call it absent, then join would fail halfway
+	# (mkdir under a dangling link errors after /alpha already exists).
+	docker exec "$node2" ln -s /nonexistent /beta
+	if docker exec -u mesh -e HOME=/home/mesh "$node1" /bssh join /home.net 2>/tmp/join.err; then
+		echo "join accepted a dangling /beta" >&2; exit 1
+	fi
+	grep -q "already exists" /tmp/join.err
+	for n in "$node1" "$node2"; do
+		docker exec "$n" test ! -e /alpha
+	done
+	docker exec "$node2" rm /beta
+
 
 	# The real join, through sudo for the privileged step. sudo must really
 	# ask: sudo for mesh requires a password here, as on an ordinary machine,
