@@ -38,7 +38,7 @@ docker network create "$NET" >/dev/null
 start_node() {
 	docker run -d --name "$1" --hostname "$1" --network "$NET" \
 		--memory 512m --cpus 1 \
-		$extra \
+		${extra:+$extra} \
 		-v "$tmp":/keys:ro \
 		"$image" sh -c '
 			apk add --no-cache openssh-server openssh-client sudo >/dev/null
