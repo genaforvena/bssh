@@ -73,7 +73,19 @@ in `tests/`; they are described in [operations.md](operations.md).
   programs that resolve it (`cd -P`, `pwd -P`, `realpath`) see `/`.
 - **Different OS or CPU.** A program only runs on a machine it was built for. bssh does not convert.
 
+## Terminals
+
+Full-screen programs work wherever they run, as over ssh.
+
+- A command whose input and output are both the user's terminal gets a real terminal on the machine
+  it runs on: it draws, reads single keys, follows window size changes and receives Ctrl-C.
+- Any other command gets none: pipes and redirections carry bytes unchanged and stderr stays apart.
+- Leaving the program, losing the machine or ending the session leaves the user's terminal as it was.
+- A member that does not know the user's terminal type is given one it does know.
+- The interactive shell itself edits lines, keeps history, completes paths and shows in its prompt
+  which machine and directory it is on.
+
 ## Not in the first version
 
-Peer discovery, driving the network from any member, full-screen programs, Windows, and using a
+Peer discovery, driving the network from any member, Windows, and using a
 machine as an internet exit.
