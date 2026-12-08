@@ -459,8 +459,19 @@ func (s *session) shell(ctx context.Context) error {
 			fmt.Fprintf(s.opts.Err, "bssh: %v\n", err)
 			continue
 		}
-		if err := s.run(ctx, runner, prog, true); err != nil {
+		// A command gets the terminal as the user had it: ssh then asks
+		// for a remote terminal with those modes (isig, canon, echo),
+		// so Ctrl-C and Ctrl-D reach the program there instead of being
+		// swallowed by the editor's raw mode. Raw comes back for the
+		// next line.
+		restore()
+		runErr := s.run(ctx, runner, prog, true)
+		restore, err = rawMode(src)
+		if err != nil {
 			return err
+		}
+		if runErr != nil {
+			return runErr
 		}
 		if runner.Exited() {
 			return nil
