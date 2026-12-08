@@ -136,6 +136,22 @@ func knownNetworks(dir string) string {
 	return "known networks: " + strings.Join(names, " ")
 }
 
+// loadNetwork loads the network a person named: home, home.net or a path.
+func loadNetwork(arg string) (*netfile.Network, error) {
+	dir, err := netfile.ConfigDir()
+	if err != nil {
+		return nil, err
+	}
+	path, err := netfile.Find(dir, arg)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("no network %s; %s", arg, knownNetworks(dir))
+	}
+	if err != nil {
+		return nil, err
+	}
+	return netfile.Load(path)
+}
+
 // runShow prints a network: its file, then each machine in lookup order, or
 // every network's file when no argument is given.
 func runShow(args []string) error {
@@ -187,7 +203,7 @@ func runJoin(args []string) error {
 	if fs.NArg() != 1 {
 		return fmt.Errorf("join: want exactly one network file, got %d arguments", fs.NArg())
 	}
-	n, err := netfile.Load(fs.Arg(0))
+	n, err := loadNetwork(fs.Arg(0))
 	if err != nil {
 		return err
 	}
@@ -207,7 +223,7 @@ func runJoin(args []string) error {
 }
 
 func runSession(netPath string, args []string) error {
-	n, err := netfile.Load(netPath)
+	n, err := loadNetwork(netPath)
 	if err != nil {
 		return err
 	}
