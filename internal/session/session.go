@@ -505,6 +505,16 @@ func (s *session) run(ctx context.Context, runner *interp.Runner, prog *syntax.F
 	return nil
 }
 
+// isTerminalWriter reports whether w is a terminal, like isTerminal.
+func isTerminalWriter(w io.Writer) bool {
+	f, ok := w.(*os.File)
+	if !ok {
+		return false
+	}
+	fi, err := f.Stat()
+	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+}
+
 // isTerminal reports whether r is a terminal (a character device).
 func isTerminal(r io.Reader) bool {
 	f, ok := r.(*os.File)

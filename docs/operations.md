@@ -68,7 +68,9 @@ and 1 CPU each, removed afterwards; the safety rules are in
   each whether it is reachable and joined.
 - `tests/harness/row-8.1.sh` checks row 8.1: in a real terminal, on a second
   member reached over SSH, `tty` succeeds and `vi` draws, takes single keys and
-  returns to the shell. It needs the FUSE arguments AGENTS.md names.
+  returns to the shell. `tests/harness/row-8.2.sh` checks row 8.2 the same
+  way: `stty size` on the member follows a resize of the pty. Both need the
+  FUSE arguments AGENTS.md names.
 - Every harness that runs `bssh` builds it first and runs inside
   `two-containers.sh`; the ones needing mounts pass the FUSE arguments
   AGENTS.md names. Harnesses exist for rows that are not yet `verified`: they

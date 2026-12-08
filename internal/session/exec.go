@@ -138,7 +138,15 @@ func hasExec(m member, env expand.Environ, name string) bool {
 // cwd and its arguments mean the same file there.
 func (s *session) runOn(ctx context.Context, hc interp.HandlerContext, m member, args []string) error {
 	remote := "cd " + shellQuote(s.remoteDir(hc.Dir, m)) + " && exec " + shellJoin(args)
-	cmd := exec.CommandContext(ctx, "ssh", m.host, remote)
+	argv := []string{"ssh"}
+	// A command whose input and output are both the user's terminal gets a
+	// real terminal on m (design: Terminals); any other gets none, so pipes
+	// carry bytes unchanged and stderr stays apart.
+	if isTerminal(hc.Stdin) && isTerminalWriter(hc.Stdout) {
+		argv = append(argv, "-t")
+	}
+	argv = append(argv, m.host, remote)
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Stdin = hc.Stdin
 	cmd.Stdout = hc.Stdout
 	cmd.Stderr = hc.Stderr

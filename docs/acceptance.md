@@ -39,7 +39,7 @@ the wording of the row itself, not a nearby behaviour that is easier to produce.
 | 7.6 | `bssh join NAME` can be run again after a join that stopped half way (for example at a password): it does the members that are missing and says which were already done | landed |
 | 7.7 | `bssh NAME COMMAND ARGS...` runs the command line and returns its exit status, as ssh does; a script file still runs as a script | landed |
 | 8.1 | Terminal rows (8.x) are tested through a real terminal, by what is on the screen, not by exit status. On another member `tty` succeeds, and a full-screen program (an editor, a pager) draws, takes single keys and returns to the shell on quit | landed |
-| 8.2 | Resizing the window reaches the program on the other member | todo |
+| 8.2 | Resizing the window reaches the program on the other member | landed |
 | 8.3 | Ctrl-C and Ctrl-D reach the program there, not bssh; the session stays open | todo |
 | 8.4 | With a pipe or redirection no terminal is allocated: binary data arrives unchanged and stderr stays separate, also from an interactive session | todo |
 | 8.5 | After the program, a dropped machine or a killed session, the local terminal echoes and edits normally | todo |
