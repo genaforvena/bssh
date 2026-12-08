@@ -33,7 +33,7 @@ the wording of the row itself, not a nearby behaviour that is easier to produce.
 | 6.1 | macOS 10.13 as a member: join, mount and run, with nothing installed there | owner |
 | 7.1 | `bssh` with no arguments lists the networks, where they are kept and what to type next; `bssh networks` and `bssh show NAME` print the file path, members, lookup order, and for each member whether it is reachable and joined | verified |
 | 7.2 | `bssh new NAME` and `bssh add NAME MEMBER SSH-DESTINATION` create and extend a network without editing files by hand | verified |
-| 7.3 | Every error a person can cause says what to type to fix it (unknown network lists the known ones; not joined says `bssh join NAME`; missing `sshfs` says how to install it) | landed |
+| 7.3 | Every error a person can cause says what to type to fix it (unknown network lists the known ones; not joined says `bssh join NAME`; missing `sshfs` says how to install it) | verified |
 | 7.4 | `bssh join NAME` needs no flags and says what it will create on which machine before asking for a password | landed |
 | 7.5 | `bssh NAME`, `bssh NAME.net` and `bssh join NAME` find the network wherever you stand | landed |
 | 7.6 | `bssh join NAME` can be run again after a join that stopped half way (for example at a password): it does the members that are missing and says which were already done | landed |
