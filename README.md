@@ -29,26 +29,36 @@ $ uname -s                                # runs on beta, because you are standi
 ```
 
 
-## How to try it
+## Getting started
 
-Build it and see the commands it accepts:
-
-```console
-$ go build -o bssh ./cmd/bssh
-$ ./bssh --help
-```
-
-A network is a local text file, one machine per line in lookup order
-(`Name user@host`, or `Name local` for the machine you are on). Then:
+Install this checkout (it builds the last commit into `~/.local/bin`):
 
 ```console
-$ bssh join home.net          # asks for admin rights once per machine
-$ bssh home.net              # open a shell
-$ bssh home.net script.sh    # run a script on the network
+$ tools/install.sh
 ```
 
-`join` needs `sudo` on each member to create `/<name>`, so try it on real
-machines you own rather than a random host.
+Networks live in `~/.config/bssh` (`$BSSH_CONFIG_DIR` overrides that), one file
+per network, `NAME.net`, one machine per line in lookup order (`Name user@host`,
+or `Name local` for the machine you are on):
+
+```
+alpha me@alpha.example
+beta local
+```
+
+Then:
+
+```console
+$ bssh networks               # the networks you have
+$ bssh show home              # file, members, lookup order, which is local
+$ bssh join ~/.config/bssh/home.net   # set every machine up (admin rights once per machine)
+$ bssh home                   # open a shell
+$ bssh home script.sh         # run a script on the network
+```
+
+Not yet: Mac members are not served until rows 6.0a/6.0b are verified, and
+`join` does not look up a bare network name (`bssh join home` fails; give the
+file path). [docs/acceptance.md](docs/acceptance.md) is the honest list.
 
 Test machines are Docker containers (see [docs/operations.md](docs/operations.md)).
 The harness checks are `tests/harness/row-N.N.sh`, and the shell corpus runs
