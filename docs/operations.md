@@ -9,3 +9,18 @@ tests and reviews it, `docs` keeps the documentation true. The rules they follow
 - Every commit on `main` is pushed automatically (`tools/post-commit-push.sh`).
 - `duties.json` and `checks/` are the detectors: acceptance rows still open, the gate, unpushed
   commits, CI, documentation lagging behind code, leftover test containers and disk use.
+
+## Tests
+
+Test machines are Docker containers named `bssh-*`, at most 2 at a time, 512 MiB
+and 1 CPU each, removed afterwards; the safety rules are in
+[AGENTS.md](../AGENTS.md).
+
+- `tests/harness/two-containers.sh 'COMMAND'` starts two `alpine` containers
+  running `sshd`, runs `COMMAND` with `node1` and `node2` exported, and removes
+  them even on failure. `tests/harness/row-1.1.sh` is the check for acceptance
+  row 1.1.
+- `tests/corpus/run.sh` runs every `tests/corpus/cases/*.sh` under `sh` and under
+  `bash --posix` and compares stdout and exit status (corpus sanity, no bssh
+  needed). `--bssh 'bssh net'` compares `sh` with bssh once a one-machine network
+  exists; `--only NAME` and `--keep` narrow and preserve a run.

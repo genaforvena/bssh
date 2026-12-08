@@ -28,6 +28,9 @@ $ bssh join home.net beta user@host     # one-time setup of a machine, asks for 
 $ bssh home.net                         # open a shell on the network
 ```
 
+This is the target, not the state of the code: only the acceptance rows marked
+`verified` in [acceptance.md](acceptance.md) work today.
+
 `home.net` is a local text file: machine names, how to reach each one over SSH, and the order used
 for lookup. There is no server and no daemon that must stay running.
 
@@ -53,6 +56,9 @@ refuses if a name already exists in `/`.
   command on a home network.
 - Translating arguments is not enough: paths inside `sh -c` strings and script files fail. That is
   why `join` creates real paths.
+
+The two-container harness and the shell corpus that will check these claims live
+in `tests/`; they are described in [operations.md](operations.md).
 
 ## Open problems
 
