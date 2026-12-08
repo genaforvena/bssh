@@ -27,8 +27,9 @@ export BSSH_BIN
 	docker cp "$BSSH_BIN" "$node1:/bssh"
 	docker cp "$net" "$node1:/home.net"
 	# sshfs, fuse and sudo for join; node1 is the client, node2 the server.
+	# A session with a remote member also needs an sftp-server on the driver.
 	for n in "$node1" "$node2"; do
-		docker exec "$n" apk add --no-cache sshfs fuse3 sudo >/dev/null
+		docker exec "$n" apk add --no-cache sshfs fuse3 sudo openssh-sftp-server >/dev/null
 	done
 	docker exec "$node1" sh -c "
 		mkdir -p /home/mesh/.ssh

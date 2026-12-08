@@ -32,7 +32,7 @@ export BSSH_BIN
 	docker cp "$net" "$node1:/home.net"
 	docker cp "$net2" "$node2:/home.net"
 	for n in "$node1" "$node2"; do
-		docker exec "$n" apk add --no-cache sshfs fuse3 sudo >/dev/null
+		docker exec "$n" apk add --no-cache sshfs fuse3 sudo openssh-sftp-server >/dev/null
 		setup_ssh="mkdir -p /home/mesh/.ssh
 cat > /home/mesh/.ssh/config <<EOF
 Host *
