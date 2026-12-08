@@ -25,7 +25,7 @@ bytes on disk:
   1800)`` — no wake, outcome or state change inside the bound.
 - unheard: a signal file on disk with no registry entry — nobody subscribes. Reported
   in the detail, never a RED cause by itself (legacy names age out as files).
-- failing-producer: a failed ``mishe-producer-*`` user unit (systemctl --user
+- failing-producer: a failed ``bssh-producer-*`` user unit (systemctl --user
   evidence; an unreadable systemctl is reported, never assumed empty).
 - self: the previous signal-coverage observation stamp older than its own max_age —
   this producer missed a cadence too, and the check names itself.
@@ -50,7 +50,7 @@ SELF = "signal-coverage"
 RESPONSE_MULT = 2     # a RED/UNKNOWN reading unanswered past 2 * max_age is ignored
 RESPONSE_MIN = 1800   # ... but never judged quicker than half an hour
 UNATTENDED_S = 900    # a RED older than this with no owner wake since it turned is unattended
-UNIT_PREFIX = "mishe-producer-"
+UNIT_PREFIX = "bssh-producer-"
 EVENT_MARK = "signal-event: "   # last detail line: producers.run reads it as the RED's event identity
 RESERVED_FILES = ("registry.json",)   # non-signal json in signals/ besides *.memory.json
 SIDE_FILE_SUFFIXES = (".memory.json", "-cursors.json")   # signal side files, never signals
@@ -90,7 +90,7 @@ GATE_SKIP_MARK = "unmet condition check"
 
 
 def _gate_skips(name: str, since: float, now: float) -> int | None:
-    """How many times the user unit mishe-producer-<name> was skipped by its containment condition
+    """How many times the user unit bssh-producer-<name> was skipped by its containment condition
     (ConditionPathExists=!/var/lib/mishe-containment/tripped) in (since, now], from the user journal.
     None when the journal cannot be read: the caller then keeps the plain missed-cadence text."""
     try:
@@ -101,12 +101,12 @@ def _gate_skips(name: str, since: float, now: float) -> int | None:
         return None
     if r.returncode != 0:
         return None
-    unit = f"mishe-producer-{name}."   # the dot keeps 'devto' from matching 'devto-article-duplication'
+    unit = f"bssh-producer-{name}."   # the dot keeps 'devto' from matching 'devto-article-duplication'
     return sum(1 for line in r.stdout.splitlines() if unit in line and GATE_SKIP_MARK in line)
 
 
 def _failing_units(now: float) -> tuple[list[str], str | None]:
-    """Failed mishe-producer-* user units, or (names, note) when systemctl cannot answer."""
+    """Failed bssh-producer-* user units, or (names, note) when systemctl cannot answer."""
     binary = os.environ.get("MISHE_SYSTEMCTL_BIN", "systemctl")
     try:
         proc = subprocess.run([binary, "--user", "--failed", "--plain", "--no-legend",
