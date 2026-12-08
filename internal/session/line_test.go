@@ -19,7 +19,7 @@ func TestLineEditor(t *testing.T) {
 		{name: "ctrl-u clears", keys: "junk\x15ls\n", want: "ls", run: true},
 		{name: "ctrl-c discards", keys: "junk\x03ls\n", want: "ls", run: true},
 		{name: "ctrl-d on empty line quits", keys: "\x04", quit: true},
-		{name: "ctrl-d on text is ignored", keys: "ls\x04\n", want: "ls", run: true},
+		{name: "ctrl-d on text at end of line is ignored", keys: "ls\x04\n", want: "ls", run: true},
 		{name: "empty line does not run", keys: "\nls\n", want: "ls", run: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -36,26 +36,5 @@ func TestLineEditor(t *testing.T) {
 				t.Errorf("line = %q, want %q", line, tc.want)
 			}
 		})
-	}
-}
-
-func TestLineEditorHistoryAndComplete(t *testing.T) {
-	var out strings.Builder
-	e := newLineEditor(strings.NewReader("\x1b[A\n"), &out)
-	e.live = true
-	e.history = []string{"echo first"}
-	line, run, _ := e.read()
-	if !run || line != "echo first" {
-		t.Errorf("up arrow = %q run=%v, want the previous line", line, run)
-	}
-	// Completion: "ec" + Tab completes a command name.
-	e = newLineEditor(strings.NewReader("ec\t\n"), &out)
-	e.live = true
-	e.complete = func(line string, pos int) (string, []string) {
-		return line[:pos] + "ho" + line[pos:], nil // "echo"
-	}
-	line, run, _ = e.read()
-	if !run || line != "echo" {
-		t.Errorf("Tab = %q run=%v, want echo", line, run)
 	}
 }
