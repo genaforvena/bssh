@@ -10,7 +10,7 @@ the wording of the row itself, not a nearby behaviour that is easier to produce.
 | ID | Behaviour | Status |
 |---|---|---|
 | 1.1 | A test harness starts two throwaway containers running sshd, and removes them afterwards, even on failure | verified |
-| 1.2 | `bssh join` sets a machine up, asks for admin rights once, and refuses a name that already exists in `/` | verified |
+| 1.2 | `bssh join` sets a member up as an ordinary user whose `sudo` **requires a password**: the user is prompted for it once per machine; a name that already exists in `/` is refused | todo |
 | 1.3 | After join, `/<machine>` shows that machine's whole filesystem during a session | verified |
 | 1.4 | During a session started on the driver, `sh -c` and a script file **executing on the remote member** (check with `uname -n`) resolve `/<driver>/...` paths | landed |
 | 1.5 | `/<own name>` works on every machine; what programs see there is documented | verified |
@@ -27,4 +27,6 @@ the wording of the row itself, not a nearby behaviour that is easier to produce.
 | 4.3 | A machine that drops mid-session fails in bounded time and works again on return | todo |
 | 4.4 | Recursive commands over `/` terminate | todo |
 | 5.1 | Interactive use: line editing, history and completion are good enough for daily work | todo |
+| 6.0a | The NFS file service for members without `sshfs` (macOS): a userspace NFS client can read, create, chmod and rename through it; a second mount is refused; it stops with the session | todo |
+| 6.0b | A member that reports Darwin is served over that NFS service through the SSH tunnel and mounted with `mount_nfs`; no Linux-only command (`mountpoint`, `fusermount`) is run on it. Tested with a stand-in for the remote commands | todo |
 | 6.1 | macOS 10.13 as a member: join, mount and run, with nothing installed there | owner |
