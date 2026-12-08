@@ -41,8 +41,12 @@ jobs:
           grep -n 'mount' /etc/apparmor.d/fusermount3 2>/dev/null || true
           sudo aa-status 2>/dev/null | grep -i fuse || true
           if [ -e /etc/apparmor.d/fusermount3 ]; then
-            sudo aa-complain fusermount3
+            # The runner lacks apparmor-utils; apparmor_parser ships with
+            # apparmor itself and can unload the profile.
+            sudo apparmor_parser -R /etc/apparmor.d/fusermount3 ||
+              { sudo apt-get update -qq && sudo apt-get install -y -qq apparmor-utils && sudo aa-complain fusermount3; }
           fi
+          echo "fusermount3 profile loaded:"; sudo aa-status 2>/dev/null | grep -i fuse || echo none
       - name: acceptance tests for every landed or verified row
         run: |
           rows=$(awk -F'|' '$4 ~ /(landed|verified)/ {gsub(/ /, "", $2); print $2}' docs/acceptance.md)
