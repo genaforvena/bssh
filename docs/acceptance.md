@@ -24,7 +24,7 @@ the wording of the row itself, not a nearby behaviour that is easier to produce.
 | 3.5 | Exit status, stdin, stdout, stderr, odd filenames and Ctrl-C behave as they do locally | verified |
 | 4.1 | Another user on a member cannot reach the file service | verified |
 | 4.2 | Closing the session, or killing it, leaves no mounts, sockets or processes anywhere | verified |
-| 4.3 | A machine that drops mid-session fails in bounded time and works again on return | todo |
+| 4.3 | A machine that drops mid-session fails in bounded time and works again on return | landed |
 | 4.4 | Recursive commands over `/` terminate | todo |
 | 5.1 | Interactive use: line editing, history and completion are good enough for daily work | todo |
 | 6.0a | The NFS file service for members without `sshfs` (macOS): a userspace NFS client can read, create, chmod and rename through it; a second mount is refused; it stops with the session | todo |
