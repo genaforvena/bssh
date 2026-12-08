@@ -1,0 +1,96 @@
+#!/bin/sh
+# Row 2.1 corpus: every case runs once under sh and once under another shell,
+# then stdout and exit status are compared byte for byte.
+#
+#   tests/corpus/run.sh                        # sh vs bash --posix (corpus sanity)
+#   tests/corpus/run.sh --bssh 'bssh home.net' # sh vs bssh on a one-machine network
+#   tests/corpus/run.sh --only 04-glob
+#
+# The --bssh command must behave like a shell that accepts a script path as its
+# next argument: `bssh home.net FILE` runs FILE. A case is cases/NAME.sh.
+# cases/NAME.stdin feeds its stdin; cases/NAME.setup pre-creates files.
+# Cases must be deterministic and must not print absolute paths, hostnames,
+# dates or $$: the two runs use different directories.
+set -u
+root=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+cases=$root/cases
+other='bash --posix'
+only=
+keep=0
+while [ $# -gt 0 ]; do
+	case $1 in
+	--bssh)
+		[ $# -ge 2 ] || { echo "run.sh: --bssh needs a command" >&2; exit 2; }
+		other=$2
+		shift 2
+		;;
+	--sh-only)
+		other='bash --posix'
+		shift
+		;;
+	--only)
+		[ $# -ge 2 ] || { echo "run.sh: --only needs a case name" >&2; exit 2; }
+		only=$2
+		shift 2
+		;;
+	--keep)
+		keep=1
+		shift
+		;;
+	-h | --help)
+		sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+		exit 0
+		;;
+	*)
+		echo "run.sh: unknown argument: $1" >&2
+		exit 2
+		;;
+	esac
+done
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/bssh-corpus.XXXXXX") || exit 3
+if [ "$keep" = 0 ]; then
+	trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+else
+	echo "keeping $tmp"
+fi
+
+pass=0
+fail=0
+for script in "$cases"/*.sh; do
+	[ -e "$script" ] || { echo "run.sh: no cases in $cases" >&2; exit 3; }
+	name=${script##*/}
+	name=${name%.sh}
+	[ -z "$only" ] || [ "$name" = "$only" ] || continue
+	work=$tmp/$name
+	mkdir -p "$work/home" "$work/tmp" "$work/sh" "$work/other"
+	if [ -f "$cases/$name.setup" ]; then
+		for side in sh other; do
+			( cd "$work/$side" && HOME=$work/home TMPDIR=$work/tmp sh "$cases/$name.setup" ) ||
+				{ echo "FAIL $name (setup)"; fail=$((fail + 1)); continue 2; }
+		done
+	fi
+	stdin=/dev/null
+	[ -f "$cases/$name.stdin" ] && stdin=$cases/$name.stdin
+
+	( cd "$work/sh" && HOME=$work/home TMPDIR=$work/tmp LC_ALL=C sh "$script" ) <"$stdin" >"$work/sh.out" 2>"$work/sh.err"
+	sh_status=$?
+	( cd "$work/other" && HOME=$work/home TMPDIR=$work/tmp LC_ALL=C sh -c "$other \"\$@\"" sh "$script" ) <"$stdin" >"$work/other.out" 2>"$work/other.err"
+	other_status=$?
+
+	if [ "$sh_status" = "$other_status" ] && cmp -s "$work/sh.out" "$work/other.out"; then
+		echo "PASS $name (exit $sh_status)"
+		pass=$((pass + 1))
+	else
+		echo "FAIL $name: sh exit $sh_status, other exit $other_status"
+		diff -u "$work/sh.out" "$work/other.out" || :
+		echo "--- stderr (sh) ---"
+		cat "$work/sh.err"
+		echo "--- stderr (other) ---"
+		cat "$work/other.err"
+		fail=$((fail + 1))
+	fi
+done
+
+echo "$pass passed, $fail failed"
+[ "$fail" = 0 ]
