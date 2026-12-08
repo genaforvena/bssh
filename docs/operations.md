@@ -23,6 +23,10 @@ and 1 CPU each, removed afterwards; the safety rules are in
 - `tests/harness/row-1.2.sh` is the check for acceptance row 1.2: it builds
   `bssh` and, inside two nodes, proves `bssh join` refuses a name already in `/`
   and otherwise creates every name on every member through `sudo`.
+- `tests/harness/row-1.3.sh` is the check for acceptance row 1.3: inside two
+  nodes (started with FUSE, `BSSH_DOCKER_ARGS`), it joins the network and feeds
+  a session commands; `/<machine>` must show the other machine's filesystem,
+  readable and writable, and the sshfs mount must be gone afterwards.
 - `tests/corpus/run.sh` runs every `tests/corpus/cases/*.sh` under `sh` and under
   `bash --posix` and compares stdout and exit status (corpus sanity, no bssh
   needed). `--bssh 'bssh net'` compares `sh` with bssh once a one-machine network

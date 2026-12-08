@@ -13,7 +13,7 @@
 #   - the privileged step goes through sudo (--sudo) when asked.
 set -eu
 root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
-(cd "$root" && go build -o "$root/bssh" ./cmd/bssh)
+(cd "$root" && CGO_ENABLED=0 go build -o "$root/bssh" ./cmd/bssh)
 BSSH_BIN=$root/bssh
 export BSSH_BIN
 

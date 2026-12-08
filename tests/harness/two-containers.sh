@@ -19,6 +19,7 @@ set -eu
 [ $# -eq 1 ] || { echo "usage: $0 'COMMAND'" >&2; exit 2; }
 command=$1
 image=${BSSH_IMAGE:-alpine:latest}
+extra=${BSSH_DOCKER_ARGS:-}
 suffix=$$-$(date +%s)
 NET=bssh-net-$suffix
 node1=bssh-n1-$suffix
@@ -40,6 +41,7 @@ docker network create "$NET" >/dev/null
 start_node() {
 	docker run -d --name "$1" --hostname "$1" --network "$NET" \
 		--memory 512m --cpus 1 \
+		$extra \
 		-v "$tmp":/keys:ro \
 		"$image" sh -c '
 			apk add --no-cache openssh-server openssh-client >/dev/null

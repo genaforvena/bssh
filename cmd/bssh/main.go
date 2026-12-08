@@ -10,11 +10,12 @@ import (
 
 	"github.com/genaforvena/bssh/internal/join"
 	"github.com/genaforvena/bssh/internal/netfile"
+	"github.com/genaforvena/bssh/internal/session"
 )
 
 const usage = `usage:
+  bssh NETWORK                 open a shell on the network
   bssh join NETWORK [--sudo]    set every machine of NETWORK up (needs admin rights once per machine)
-  bssh NETWORK                 open a shell on the network (not implemented yet)
 `
 
 func main() {
@@ -30,7 +31,7 @@ func main() {
 		fmt.Print(usage)
 		return
 	default:
-		err = fmt.Errorf("bssh %s: not implemented yet; see docs/design.md", os.Args[1])
+		err = runSession(os.Args[1])
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "bssh:", err)
@@ -64,4 +65,12 @@ func runJoin(args []string) error {
 	}
 	fmt.Printf("joined %s: %s\n", n.Name, strings.Join(names, " "))
 	return nil
+}
+
+func runSession(netPath string) error {
+	n, err := netfile.Load(netPath)
+	if err != nil {
+		return err
+	}
+	return session.Run(context.Background(), n, session.Options{Log: os.Stderr})
 }
