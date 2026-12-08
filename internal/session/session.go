@@ -140,7 +140,11 @@ func (s *session) shell(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// in is the shell's stdin; src is the program text. A script file is the
+	// program, but its stdin stays the caller's: `read` in a script reads
+	// what was piped to bssh, as it does under sh.
 	in := s.opts.In
+	src := in
 	name := "bssh"
 	if s.opts.Script != "" {
 		f, err := os.Open(s.opts.Script)
@@ -148,7 +152,7 @@ func (s *session) shell(ctx context.Context) error {
 			return err
 		}
 		defer func() { _ = f.Close() }()
-		in = f
+		src = f
 		name = s.opts.Script
 	}
 	params := append([]string{"--"}, s.opts.Args...)
@@ -161,14 +165,14 @@ func (s *session) shell(ctx context.Context) error {
 		return err
 	}
 	parser := syntax.NewParser()
-	if !isTerminal(in) {
-		prog, err := parser.Parse(in, name)
+	if !isTerminal(src) {
+		prog, err := parser.Parse(src, name)
 		if err != nil {
 			return err
 		}
 		return s.run(ctx, runner, prog, false)
 	}
-	for stmts, err := range parser.InteractiveSeq(in) {
+	for stmts, err := range parser.InteractiveSeq(src) {
 		if err != nil {
 			fmt.Fprintf(s.opts.Err, "bssh: %v\n", err)
 			continue
