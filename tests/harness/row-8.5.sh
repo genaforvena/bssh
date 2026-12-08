@@ -1,0 +1,87 @@
+#!/bin/sh
+# Row 8.5: after the program, a dropped machine or a killed session, the local
+# terminal echoes and edits normally.
+#
+#   tests/harness/row-8.5.sh
+#
+# Through a real terminal (script(1) gives bssh a pty), three endings of an
+# interactive session from alpha into beta:
+#
+#   1. the program exits normally (vi, then :q!);
+#   2. the machine drops while vi is open (beta is paused, then resumed);
+#   3. the session is killed from outside (SIGTERM to bssh while vi is open).
+#
+# After each, the pty must be as it was before bssh started (stty -a), and a
+# line typed at it must still echo and edit (backspace erases).
+#
+# Needs FUSE for the remote mount (AGENTS.md).
+export BSSH_DOCKER_ARGS="--device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor=unconfined"
+set -eu
+root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
+(cd "$root" && CGO_ENABLED=0 go build -o "$root/bssh" ./cmd/bssh)
+BSSH_BIN=$root/bssh
+export BSSH_BIN
+
+"$root/tests/harness/two-containers.sh" '
+	set -eu
+	net=$(mktemp -d)/home.net
+	printf "alpha local\nbeta %s\n" "$node2" > "$net"
+	docker cp "$BSSH_BIN" "$node1:/bssh"
+	docker cp "$net" "$node1:/home.net"
+	for n in "$node1" "$node2"; do
+		docker exec "$n" apk add --no-cache util-linux vim sshfs fuse3 sudo openssh-sftp-server >/dev/null
+	done
+	docker exec "$node1" sh -c "
+		mkdir -p /home/mesh/.ssh
+		cat > /home/mesh/.ssh/config <<EOF
+Host *
+	StrictHostKeyChecking no
+	UserKnownHostsFile /dev/null
+	IdentityFile /home/mesh/.ssh/id_ed25519
+	LogLevel ERROR
+EOF
+		chmod 700 /home/mesh/.ssh
+		chown -R mesh: /home/mesh"
+	docker exec -u mesh -e HOME=/home/mesh "$node1" /bssh join --sudo /home.net >/dev/null 2>&1
+
+	# One interactive run inside a pty. $1 is a shell fragment run between
+	# keys: it can drop beta or signal bssh while vi is open. $2 names the
+	# case. After bssh exits, the pty settings are compared with before, and
+	# a typed line with backspaces must come back edited.
+	pty_run() {
+		extra=$1; name=$2; out=/tmp/row-8.5-$name
+		{
+			sleep 2
+			printf "cd /beta/tmp\n"; sleep 2
+			printf "vi /tmp/x\n"; sleep 2
+			printf "ihello\033"; sleep 1
+			sh -c "$extra"; sleep 3
+			printf ":q!\n"; sleep 2
+			# After the session: type a line with two backspaces.
+			printf "abc\177\177X\n"; sleep 1
+			printf "exit\n"; sleep 1
+		} | docker exec -i -u mesh -e HOME=/home/mesh -e TERM=xterm \
+			"$node1" script -qec "sh -c '\''
+				stty -a > /tmp/before
+				/bssh /home.net
+				stty -a > /tmp/after
+				cmp -s /tmp/before /tmp/after && echo RESTORED || echo NOT-RESTORED
+				read line; echo \"read=[\$line]\"
+			'\''" /dev/null > "$out" 2>&1 || :
+		sed "s/\r//g" "$out" | cat -v > "$out-clean"
+		fail() {
+			echo "row 8.5 ($name): $1" >&2
+			cat "$out-clean" >&2; exit 1
+		}
+		grep -q "RESTORED" "$out-clean" || fail "the terminal was not restored"
+		grep -q "^read=\[aX\]$" "$out-clean" || fail "the terminal did not echo and edit normally"
+	}
+
+	# 1. The program exits normally.
+	pty_run ":" normal
+	# 2. The machine drops while vi is open: pause beta, then resume it.
+	pty_run "docker pause $node2; sleep 2; docker unpause $node2" dropped
+	# 3. The session is killed from outside while vi is open.
+	pty_run "pkill -TERM -f /bssh || :" killed
+'
+echo "PASS row 8.5: the terminal was restored and edited normally after each ending"
