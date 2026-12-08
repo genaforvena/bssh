@@ -1,0 +1,69 @@
+# bssh design
+
+SSH to a network, not to a machine. A single Go binary that makes a handful of your own machines
+feel like one. Inspired by Plan 9, constrained by the simplicity of SSH.
+
+`alpha` and `beta` below are example machine names. `alpha` is the one you type on.
+
+## The rules
+
+1. **One tree.** Every machine's whole filesystem is at `/<machine>`, with exactly the permissions
+   of the account you connect as. Joining a machine offers everything that account can reach.
+2. **A path to a program picks the machine.** `/alpha/.../tool` runs on alpha wherever you stand.
+3. **A bare name follows where you are.** `tool` runs on the machine that holds the current
+   directory. If it is not there, it is looked up on the others in network-file order. If nobody
+   has it: `tool: no command`.
+4. **bssh says where a command ran** whenever that was not the current machine.
+5. **One machine behaves like `sh`.** With a one-machine network, the same script gives the same
+   output as in a plain shell, apart from the `/<machine>` prefix being available.
+6. **Access is like SSH.** Machines reach each other only while your session is open. When it
+   closes, every mount and every listening socket is gone.
+7. **Machines may vanish.** An unreachable machine fails with an error in bounded time. It never
+   hangs the shell, and it returns without any repair step.
+
+## Commands
+
+```console
+$ bssh join home.net beta user@host     # one-time setup of a machine, asks for admin rights there
+$ bssh home.net                         # open a shell on the network
+```
+
+`home.net` is a local text file: machine names, how to reach each one over SSH, and the order used
+for lookup. There is no server and no daemon that must stay running.
+
+## How
+
+| Part | Choice |
+|---|---|
+| Shell | [`mvdan.cc/sh/v3`](https://github.com/mvdan/sh) 3.15 or later, with its exec, open, stat, readdir and access handlers. No fork. |
+| Transport | The system `ssh`. Keys, known hosts and `~/.ssh/config` work as they already do. |
+| Seeing a remote machine | `sshfs` on the machine you type on. |
+| A remote machine seeing others | Linux: `sshfs` over the already open SSH channel. macOS: its built-in NFS client against a userspace NFS server inside bssh, tunnelled through SSH, so nothing is installed there. |
+| Real paths | `join` uses admin rights once to create `/<name>` for every other machine, so that scripts, configs and programs see ordinary paths. |
+
+`join` must create the entries on every member, because each one needs every other's name. It
+refuses if a name already exists in `/`.
+
+## Shown by experiment (throwaway code, not in this repository)
+
+- A Mac running 10.13 mounted a Go NFS server (`willscott/go-nfs`) through an SSH tunnel with no
+  admin rights and nothing installed. It ran a program from the mount and wrote files back, once
+  the server implemented attribute changes (`billy.Change`).
+- A Go shell with translated paths ran programs on the chosen machine, about 14 ms of overhead per
+  command on a home network.
+- Translating arguments is not enough: paths inside `sh -c` strings and script files fail. That is
+  why `join` creates real paths.
+
+## Open problems
+
+- **NFS has no password.** Other users on a Mac could connect to the tunnelled port. The server must
+  admit exactly the mount we ask for and refuse the rest.
+- **Loops.** `/beta` contains beta's own `/alpha`. `find /` and friends must not recurse forever.
+- **Own name.** `/alpha` on alpha must mean `/`. Whether a symlink is good enough (programs that
+  resolve it see `/`) is for stage 1 to answer.
+- **Different OS or CPU.** A program only runs on a machine it was built for. bssh does not convert.
+
+## Not in the first version
+
+Peer discovery, driving the network from any member, full-screen programs, Windows, and using a
+machine as an internet exit.

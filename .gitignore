@@ -1,0 +1,5 @@
+.mishe-*/
+/bssh
+*.log
+*.prof
+scratch/

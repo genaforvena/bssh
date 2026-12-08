@@ -1,0 +1,35 @@
+# bssh
+
+Build bssh as [docs/design.md](docs/design.md) describes, until every row of
+[docs/acceptance.md](docs/acceptance.md) is `verified` or `owner`. Read both first.
+
+## Roles
+
+- **builder** writes the Go, one acceptance row per commit, with its automated test.
+- **breaker** owns the tests of record: runs them, tries to break each landed row, reviews for
+  security, and alone marks a row `verified`. Whoever wrote a row does not accept it.
+- **docs** keeps README and `docs/` true, short and readable by someone new.
+
+## Safety, no exceptions
+
+- **Test machines are Docker containers you start yourself**, named `bssh-*`, at most 2 at a time,
+  each with `--memory 512m --cpus 1`, removed when the test ends. Never `--privileged`, never a bind
+  mount of a host directory except this checkout read-only. FUSE inside them needs
+  `--device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor=unconfined`.
+- **Never run `bssh join`, `sudo`, `mount` or `sshfs` on the host.** The host is not a test machine.
+- **Never connect to any other machine** over SSH or the network, whatever keys or names you find.
+  Real hardware belongs to the owner (rows marked `owner`).
+- This repository is public. Never commit host names, user names, addresses, keys or logs from the
+  machine you run on.
+
+## Working
+
+- One branch, `main`. Commit your own paths: `git commit -- <paths>`. Never `--no-verify`; do not
+  push by hand. A commit hook pushes.
+- No external runtime dependency beyond system `ssh`, `sshfs` and what the design names.
+- `GOTOOLCHAIN=auto` fetches the Go version `go.mod` asks for.
+- Your wall says what you are doing, the exact next command and the evidence. Yield within 20
+  minutes of waking, with `--continue` while rows remain for you. At 30 minutes the wake is killed.
+- If the design is wrong, change the design with the evidence. If a question needs the owner, mark
+  the row `owner`, state the question there and take the next row.
+- Nothing dead is carried: delete code, tests and docs that no longer serve.
