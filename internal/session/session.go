@@ -85,12 +85,11 @@ type session struct {
 }
 
 // backMount is one remote member's view of this machine: ssh runs sshfs
-// there in passive mode, its SFTP channel served by a local sftp-server.
+// there in passive mode, its SFTP channel served by this process.
 type backMount struct {
 	name   string
 	point  string
 	cmd    *exec.Cmd
-	server *exec.Cmd
 	cancel context.CancelFunc
 }
 
@@ -139,10 +138,13 @@ func (s *session) mountAll() error {
 	return s.mountBack()
 }
 
-// mountBack starts, on every remote member, an sshfs of this machine over the
-// SSH channel bssh already has: ssh runs sshfs -o passive there, this side of
-// the channel is a local sftp-server serving /, and the two are wired by
-// pipes. The remote mount is at /<local name>, the path join created there.
+// mountBack gives every remote member this machine at /<local name> over the
+// SSH channel bssh already has: ssh runs sshfs -o passive there, and the
+// channel's other end is an SFTP server inside bssh serving /. That server
+// leaves out this session's own /<machine> mounts: they are this machine's
+// mounts of the members, and a member seeing them would see itself through
+// us, /beta/alpha/beta/..., which no recursive command could walk to an end
+// (acceptance row 4.4).
 func (s *session) mountBack() error {
 	var local *netfile.Machine
 	remote := false
@@ -162,7 +164,10 @@ func (s *session) mountBack() error {
 	for _, m := range s.net.Machines {
 		hide = append(hide, m.Name)
 	}
-	var sftp string
+	var hidePaths hideList
+	for _, name := range hide {
+		hidePaths = append(hidePaths, "/"+name)
+	}
 	for _, m := range s.net.Machines {
 		if m.Local() {
 			continue
@@ -180,16 +185,9 @@ func (s *session) mountBack() error {
 			s.stopNFS = append(s.stopNFS, stop)
 			continue
 		}
-		if sftp == "" {
-			if sftp, err = sftpServer(); err != nil {
-				return err
-			}
-		}
 		ctx, cancel := context.WithCancel(context.Background())
 		// #nosec G204 -- m.Host is the network file's SSH destination, as above.
 		cmd := exec.CommandContext(ctx, "ssh", m.Host, "sshfs", "-o", "passive", "dummy:/", point)
-		server := exec.CommandContext(ctx, sftp)
-		server.SysProcAttr = childAttr()
 		cmd.SysProcAttr = childAttr()
 		toRemote, err := cmd.StdinPipe()
 		if err != nil {
@@ -202,23 +200,38 @@ func (s *session) mountBack() error {
 			return fmt.Errorf("%s: %w", m.Host, err)
 		}
 		cmd.Stderr = s.opts.Err
-		server.Stdin = fromRemote
-		server.Stdout = toRemote
 		s.logf("mounting this machine at %s on %s", point, m.Name)
-		if err := server.Start(); err != nil {
-			cancel()
-			return fmt.Errorf("sftp-server: %w", err)
-		}
 		if err := cmd.Start(); err != nil {
 			cancel()
 			return fmt.Errorf("ssh %s: %w", m.Host, err)
 		}
-		s.back = append(s.back, &backMount{name: m.Name, point: point, cmd: cmd, server: server, cancel: cancel})
+		s.back = append(s.back, &backMount{name: m.Name, point: point, cmd: cmd, cancel: cancel})
+		go func() {
+			// The member's sshfs ends when its mount does or the channel
+			// closes; a server error is not a reason to end the session.
+			_ = serveSFTP(channel{r: fromRemote, w: toRemote}, hidePaths)
+		}()
 		if err := waitMount(ctx, m.Host, point); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// channel is an io.ReadWriteCloser of the two ends of the SSH channel.
+type channel struct {
+	r io.ReadCloser
+	w io.WriteCloser
+}
+
+func (c channel) Read(b []byte) (int, error)  { return c.r.Read(b) }
+func (c channel) Write(b []byte) (int, error) { return c.w.Write(b) }
+func (c channel) Close() error {
+	err := c.w.Close()
+	if rerr := c.r.Close(); err == nil {
+		err = rerr
+	}
+	return err
 }
 
 // waitMount waits until point is a mount on host, so a process of the session
@@ -245,20 +258,6 @@ func waitMount(ctx context.Context, host, point string) error {
 	}
 }
 
-// sftpServer finds the system sftp-server.
-func sftpServer() (string, error) {
-	for _, p := range []string{
-		"/usr/lib/ssh/sftp-server",
-		"/usr/libexec/sftp-server",
-		"/usr/lib/openssh/sftp-server",
-	} {
-		if _, err := os.Stat(p); err == nil {
-			return p, nil
-		}
-	}
-	return "", errors.New("sftp-server not found: install openssh-sftp-server (or your system's openssh package) on this machine")
-}
-
 // unmountAll unmounts in reverse order, reporting but not hiding failures.
 // The reverse mounts are stopped first: ssh exits and its sshfs there
 // unmounts when the channel closes.
@@ -275,7 +274,7 @@ func (s *session) unmountAll() {
 		go func() {
 			defer wg.Done()
 			_ = b.cmd.Wait()
-			_ = b.server.Wait()
+
 			// The remote sshfs unmounts on channel close; if it is slow the
 			// remote mountpoint stays busy, which the harness detects.
 		}()
@@ -318,7 +317,7 @@ func unmount(point string) error {
 }
 
 // childAttr is the process attribute of every helper bssh starts: it dies
-// with bssh, so a killed session leaves no ssh, sshfs or sftp-server behind.
+// with bssh, so a killed session leaves no ssh or sshfs behind.
 func childAttr() *syscall.SysProcAttr {
 	attr := &syscall.SysProcAttr{}
 	dieWithParent(attr)
