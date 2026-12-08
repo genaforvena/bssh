@@ -26,6 +26,7 @@ the wording of the row itself, not a nearby behaviour that is easier to produce.
 | 4.2 | Closing the session, or killing it, leaves no mounts, sockets or processes anywhere | verified |
 | 4.3 | A machine that drops mid-session fails in bounded time and works again on return | verified |
 | 4.4 | Recursive commands over `/` terminate | verified |
+| 4.5 | A member that is already offline when the session starts: within 20 s bssh says which member it cannot reach and either opens without it or exits; it is never silent and never waits on the TCP timeout. Tested with an address that drops packets, not one that refuses | todo |
 | 5.1 | Interactive use: line editing, history and completion of paths are good enough for daily work, and the prompt shows machine and directory | landed |
 | 6.0a | The NFS file service for members without `sshfs` (macOS): a userspace NFS client can read, create, chmod and rename through it; a second mount is refused; it stops with the session | todo |
 | 6.0b | A member that reports Darwin is served over that NFS service through the SSH tunnel and mounted with `mount_nfs`; no Linux-only command (`mountpoint`, `fusermount`) is run on it. Tested with a stand-in for the remote commands | todo |

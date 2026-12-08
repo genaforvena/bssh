@@ -37,8 +37,11 @@ def main() -> int:
         except (OSError, subprocess.SubprocessError) as exc:
             print(f"UNKNOWN: cannot ask a member whether it is joined: {type(exc).__name__}")
             return 3
+        if probe.returncode == 255:
+            print("UNKNOWN: a remote member is not reachable (asleep or off?)")
+            return 3
         if probe.returncode != 0:
-            print("UNKNOWN: a remote member is not joined yet or not reachable: the owner runs `bssh join home`")
+            print("UNKNOWN: a remote member is not joined yet: the owner runs `bssh join home`")
             return 3
     with tempfile.NamedTemporaryFile("w", suffix=".sh") as script:
         script.write("".join(f"cd /{name}/tmp && uname -s || exit 1\n" for name in remote))
