@@ -30,6 +30,19 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: FUSE mount points are not confined by AppArmor
+        run: |
+          # Ubuntu 25.04+ ships a fusermount3 AppArmor profile that only
+          # permits FUSE mounts under a few paths, and bssh mounts at
+          # /<machine>. The profile attaches to the setuid helper, so the
+          # container's apparmor=unconfined does not lift it: put it in
+          # complain mode on this throwaway runner instead.
+          ls -l /etc/apparmor.d/fusermount3 2>/dev/null || true
+          grep -n 'mount' /etc/apparmor.d/fusermount3 2>/dev/null || true
+          sudo aa-status 2>/dev/null | grep -i fuse || true
+          if [ -e /etc/apparmor.d/fusermount3 ]; then
+            sudo aa-complain fusermount3
+          fi
       - name: acceptance tests for every landed or verified row
         run: |
           rows=$(awk -F'|' '$4 ~ /(landed|verified)/ {gsub(/ /, "", $2); print $2}' docs/acceptance.md)
