@@ -10,7 +10,7 @@ the wording of the row itself, not a nearby behaviour that is easier to produce.
 | ID | Behaviour | Status |
 |---|---|---|
 | 1.1 | A test harness starts two throwaway containers running sshd, and removes them afterwards, even on failure | verified |
-| 1.2 | `bssh join` sets a member up as an ordinary user whose `sudo` **requires a password**: the user is prompted for it once per machine; a name that already exists in `/` is refused | todo |
+| 1.2 | `bssh join` sets a member up as an ordinary user whose `sudo` **requires a password**: the user is prompted for it once per machine; a name that already exists in `/` is refused | landed |
 | 1.3 | After join, `/<machine>` shows that machine's whole filesystem during a session | verified |
 | 1.4 | During a session started on the driver, `sh -c` and a script file **executing on the remote member** (check with `uname -n`) resolve `/<driver>/...` paths | verified |
 | 1.5 | `/<own name>` works on every machine; what programs see there is documented | verified |
