@@ -56,9 +56,16 @@ EOF
 	done
 	docker exec "$node2" rmdir /beta
 
-	# The real join, through sudo for the privileged step.
 
-	docker exec -u mesh -e HOME=/home/mesh "$node1" /bssh join --sudo /home.net
+	# The real join, through sudo for the privileged step. sudo must really
+	# ask: sudo for mesh requires a password here, as on an ordinary machine,
+	# and script(1) gives bssh a terminal so the prompt has somewhere to go.
+	docker exec "$node1" sh -c "apk add --no-cache util-linux >/dev/null; echo \"mesh ALL=(ALL) ALL\" > /etc/sudoers.d/mesh; chmod 440 /etc/sudoers.d/mesh"
+	if docker exec -u mesh "$node1" sudo -n true 2>/dev/null; then
+		echo "row 1.2: sudo did not ask for a password; the prompt is not exercised" >&2; exit 1
+	fi
+	docker exec -u mesh -e HOME=/home/mesh "$node1" sh -c \
+		"{ sleep 1; printf \"mesh\n\"; sleep 1; } | script -qec \"/bssh join --sudo /home.net\" /dev/null"
 	for n in "$node1" "$node2"; do
 		docker exec "$n" test -d /alpha
 		docker exec "$n" test -d /beta
