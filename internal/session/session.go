@@ -122,13 +122,16 @@ func (s *session) mountAll() error {
 // pipes. The remote mount is at /<local name>, the path join created there.
 func (s *session) mountBack() error {
 	var local *netfile.Machine
+	remote := false
 	for i := range s.net.Machines {
 		if s.net.Machines[i].Local() {
 			local = &s.net.Machines[i]
-			break
+		} else {
+			remote = true
 		}
 	}
-	if local == nil {
+	// A one-machine network has nothing to mount back: no local end is needed.
+	if local == nil || !remote {
 		return nil
 	}
 	sftp, err := sftpServer()
@@ -176,9 +179,9 @@ func (s *session) mountBack() error {
 }
 
 // waitMount waits until point is a mount on host, so a process of the session
-// does not see an empty directory while sshfs is still connecting. It gives
-// up after mountWait, and a timeout is not fatal: the shell can still run, and
-// only the path would look empty.
+// does not see an empty directory while sshfs is still connecting. A timeout
+// is an error naming the member: a script must not silently see an empty
+// /<driver> (design rule 7, bounded failure).
 func waitMount(ctx context.Context, host, point string) error {
 	// #nosec G204 -- host is the network file's SSH destination.
 	check := exec.CommandContext(ctx, "ssh", host, "mountpoint", "-q", point)
@@ -188,11 +191,11 @@ func waitMount(ctx context.Context, host, point string) error {
 			return nil
 		}
 		if time.Now().After(deadline) {
-			return nil
+			return fmt.Errorf("%s: %s did not become a mount within %s", host, point, mountWait)
 		}
 		select {
 		case <-ctx.Done():
-			return nil
+			return ctx.Err()
 		case <-time.After(100 * time.Millisecond):
 		}
 		check = exec.CommandContext(ctx, "ssh", host, "mountpoint", "-q", point)
@@ -210,7 +213,7 @@ func sftpServer() (string, error) {
 			return p, nil
 		}
 	}
-	return "", errors.New("sftp-server not found")
+	return "", errors.New("sftp-server not found: install openssh-sftp-server (or your system's openssh package) on this machine")
 }
 
 // unmountAll unmounts in reverse order, reporting but not hiding failures.
