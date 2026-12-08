@@ -25,7 +25,7 @@ the wording of the row itself, not a nearby behaviour that is easier to produce.
 | 4.1 | Another user on a member cannot reach the file service | verified |
 | 4.2 | Closing the session, or killing it, leaves no mounts, sockets or processes anywhere | verified |
 | 4.3 | A machine that drops mid-session fails in bounded time and works again on return | landed |
-| 4.4 | Recursive commands over `/` terminate | landed |
+| 4.4 | Recursive commands over `/` terminate | verified |
 | 5.1 | Interactive use: line editing, history and completion are good enough for daily work | todo |
 | 6.0a | The NFS file service for members without `sshfs` (macOS): a userspace NFS client can read, create, chmod and rename through it; a second mount is refused; it stops with the session | todo |
 | 6.0b | A member that reports Darwin is served over that NFS service through the SSH tunnel and mounted with `mount_nfs`; no Linux-only command (`mountpoint`, `fusermount`) is run on it. Tested with a stand-in for the remote commands | todo |
