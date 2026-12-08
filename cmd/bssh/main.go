@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/genaforvena/bssh/internal/join"
@@ -18,6 +19,11 @@ const usage = `usage:
   bssh NETWORK                         open a shell on the network
   bssh NETWORK SCRIPT [ARG...]         run the shell program SCRIPT on the network
   bssh join NETWORK [--sudo]            set every machine of NETWORK up (needs admin rights once per machine)
+  bssh networks                        list the networks in the config directory
+  bssh show [NETWORK]                  show a network's file, machines and lookup order
+
+A NETWORK is a name like home (looked up in the config directory) or a path to a network file.
+The config directory is $BSSH_CONFIG_DIR, else bssh under the user config directory.
 `
 
 func main() {
@@ -29,6 +35,10 @@ func main() {
 	switch os.Args[1] {
 	case "join":
 		err = runJoin(os.Args[2:])
+	case "networks":
+		err = runNetworks()
+	case "show":
+		err = runShow(os.Args[2:])
 	case "-h", "--help", "help":
 		fmt.Print(usage)
 		return
@@ -43,6 +53,67 @@ func main() {
 		fmt.Fprintln(os.Stderr, "bssh:", err)
 		os.Exit(1)
 	}
+}
+
+// runNetworks lists the network files of the config directory, one name per line.
+func runNetworks() error {
+	dir, err := netfile.ConfigDir()
+	if err != nil {
+		return err
+	}
+	paths, err := netfile.List(dir)
+	if err != nil {
+		return err
+	}
+	for _, path := range paths {
+		fmt.Println(strings.TrimSuffix(filepath.Base(path), netfile.Ext))
+	}
+	if len(paths) == 0 {
+		fmt.Fprintf(os.Stderr, "no networks in %s\n", dir)
+	}
+	return nil
+}
+
+// runShow prints a network: its file, then each machine in lookup order, or
+// every network's file when no argument is given.
+func runShow(args []string) error {
+	dir, err := netfile.ConfigDir()
+	if err != nil {
+		return err
+	}
+	if len(args) == 0 {
+		paths, err := netfile.List(dir)
+		if err != nil {
+			return err
+		}
+		for _, path := range paths {
+			fmt.Println(path)
+		}
+		if len(paths) == 0 {
+			fmt.Fprintf(os.Stderr, "no networks in %s\n", dir)
+		}
+		return nil
+	}
+	if len(args) > 1 {
+		return fmt.Errorf("show: want at most one network, got %d arguments", len(args))
+	}
+	path, err := netfile.Find(dir, args[0])
+	if err != nil {
+		return err
+	}
+	n, err := netfile.Load(path)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%s: %s\n", n.Name, path)
+	for i, m := range n.Machines {
+		if m.Local() {
+			fmt.Printf("  %d. %s (local, the machine you type on)\n", i+1, m.Name)
+			continue
+		}
+		fmt.Printf("  %d. %s (ssh %s)\n", i+1, m.Name, m.Host)
+	}
+	return nil
 }
 
 func runJoin(args []string) error {
