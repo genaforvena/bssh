@@ -20,6 +20,8 @@ const usage = `usage:
   bssh NETWORK SCRIPT [ARG...]         run the shell program SCRIPT on the network
   bssh join NETWORK [--sudo]            set every machine of NETWORK up (needs admin rights once per machine)
   bssh networks                        list the networks in the config directory
+  bssh new NAME                        create an empty network NAME
+  bssh add NAME MEMBER SSH-DESTINATION add a machine to network NAME (SSH-DESTINATION is user@host, host, or local)
   bssh show [NETWORK]                  show a network's file, machines and lookup order
 
 A NETWORK is a name like home (looked up in the config directory) or a path to a network file.
@@ -37,6 +39,10 @@ func main() {
 		err = runJoin(os.Args[2:])
 	case "networks":
 		err = runNetworks()
+	case "new":
+		err = runNew(os.Args[2:])
+	case "add":
+		err = runAdd(os.Args[2:])
 	case "show":
 		err = runShow(os.Args[2:])
 	case "-h", "--help", "help":
@@ -72,6 +78,62 @@ func runNetworks() error {
 		fmt.Fprintf(os.Stderr, "no networks in %s\n", dir)
 	}
 	return nil
+}
+
+// runNew creates an empty network file, refusing to replace an existing one.
+func runNew(args []string) error {
+	if len(args) != 1 {
+		return fmt.Errorf("new: want exactly one network name, got %d arguments", len(args))
+	}
+	dir, err := netfile.ConfigDir()
+	if err != nil {
+		return err
+	}
+	path, err := netfile.New(dir, args[0])
+	if err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return fmt.Errorf("new: %s already exists; pick another name or edit it with bssh show", path)
+		}
+		return fmt.Errorf("new: %w", err)
+	}
+	fmt.Printf("created %s\n", path)
+	return nil
+}
+
+// runAdd appends one machine to an existing network.
+func runAdd(args []string) error {
+	if len(args) != 3 {
+		return fmt.Errorf("add: want NETWORK MEMBER SSH-DESTINATION, got %d arguments", len(args))
+	}
+	dir, err := netfile.ConfigDir()
+	if err != nil {
+		return err
+	}
+	path, err := netfile.Find(dir, args[0])
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("add: no network %s; %s", args[0], knownNetworks(dir))
+		}
+		return err
+	}
+	if err := netfile.Append(path, args[1], args[2]); err != nil {
+		return fmt.Errorf("add: %w", err)
+	}
+	fmt.Printf("%s: added %s\n", filepath.Base(path), args[1])
+	return nil
+}
+
+// knownNetworks is the hint an unknown-network error carries.
+func knownNetworks(dir string) string {
+	paths, err := netfile.List(dir)
+	if err != nil || len(paths) == 0 {
+		return "create one with bssh new NAME"
+	}
+	names := make([]string, len(paths))
+	for i, path := range paths {
+		names[i] = strings.TrimSuffix(filepath.Base(path), netfile.Ext)
+	}
+	return "known networks: " + strings.Join(names, " ")
 }
 
 // runShow prints a network: its file, then each machine in lookup order, or

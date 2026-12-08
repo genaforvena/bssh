@@ -1,6 +1,7 @@
 package netfile
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -72,4 +73,59 @@ func List(dir string) ([]string, error) {
 	}
 	sort.Strings(paths)
 	return paths, nil
+}
+
+// New creates the network file for name in dir and returns its path. It
+// refuses to replace an existing one, so a mistyped name cannot lose a network.
+func New(dir, name string) (string, error) {
+	if err := CheckName(name); err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, name+Ext)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return "", err
+	}
+	if err := f.Close(); err != nil {
+		return "", err
+	}
+	return path, nil
+}
+
+// Append adds one machine line to the network file at path, keeping the order
+// of the file. It refuses a name the network already has and a host that would
+// confuse the parser, and leaves the file unchanged on any error.
+func Append(path, name, host string) error {
+	if err := CheckName(name); err != nil {
+		return err
+	}
+	if host == "" || strings.HasPrefix(host, "-") || strings.ContainsAny(host, " \t") {
+		return fmt.Errorf("%q is not an SSH destination: use user@host, host, or local", host)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	// An empty network is valid for editing: it is what New creates.
+	n, err := Parse(path, string(data))
+	if err != nil && len(data) != 0 {
+		return err
+	}
+	if n != nil {
+		for _, m := range n.Machines {
+			if m.Name == name {
+				return fmt.Errorf("%s already has a machine %s", n.Name, name)
+			}
+		}
+	}
+	if len(data) > 0 && data[len(data)-1] != '\n' {
+		data = append(data, '\n')
+	}
+	data = append(data, name+" "+host+"\n"...)
+	// The path is the user's own network file (from Find or New), name is one
+	// validated path element, and host cannot hold whitespace: no traversal.
+	return os.WriteFile(path, data, 0o600) //nolint:gosec // G703: see above
 }

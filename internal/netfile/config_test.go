@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -72,6 +73,75 @@ func TestList(t *testing.T) {
 	}
 	if got, err := List(filepath.Join(dir, "absent")); err != nil || got != nil {
 		t.Errorf("List(absent) = %v, %v; want nil, nil", got, err)
+	}
+}
+
+func TestNew(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "config")
+	path, err := New(dir, "work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(dir, "work.net"); path != want {
+		t.Fatalf("New = %q, want %q", path, want)
+	}
+	if data, err := os.ReadFile(path); err != nil || len(data) != 0 {
+		t.Fatalf("new network = %q, %v; want an empty file", data, err)
+	}
+	if _, err := New(dir, "work"); !errors.Is(err, fs.ErrExist) {
+		t.Errorf("second New = %v, want exists", err)
+	}
+	if _, err := New(dir, "bad/name"); err == nil {
+		t.Error("New accepted a name with a separator")
+	}
+}
+
+func TestAppend(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "work.net")
+	writeNet(t, path, "# comment\nalpha local")
+
+	if err := Append(path, "beta", "nobody@192.0.2.1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Append(path, "gamma", "local"); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "# comment\nalpha local\nbeta nobody@192.0.2.1\ngamma local\n"; string(data) != want {
+		t.Errorf("file = %q, want %q", data, want)
+	}
+	n, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var order []string
+	for _, m := range n.Machines {
+		order = append(order, m.Name)
+	}
+	if got := strings.Join(order, " "); got != "alpha beta gamma" {
+		t.Errorf("order = %q", got)
+	}
+	if !n.Machines[2].Local() {
+		t.Error("gamma local is not local")
+	}
+
+	// Nothing changes on refusal.
+	for _, tc := range []struct{ name, host string }{
+		{"alpha", "other@192.0.2.2"}, // already listed
+		{"delta", ""},                // no destination
+		{"delta", "a b"},             // would split into two fields
+		{"bad/name", "local"},        // not a machine name
+	} {
+		if err := Append(path, tc.name, tc.host); err == nil {
+			t.Errorf("Append(%q, %q) succeeded", tc.name, tc.host)
+		}
+	}
+	if after, err := os.ReadFile(path); err != nil || string(after) != string(data) {
+		t.Errorf("a refused Append changed the file: %q, %v", after, err)
 	}
 }
 
