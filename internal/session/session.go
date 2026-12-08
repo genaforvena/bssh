@@ -116,10 +116,15 @@ func (s *session) mountAll() error {
 		// bssh, and nothing would then tie the mount's process to the session.
 		// Started in the background, it carries the parent-death signal, so a
 		// killed bssh takes its mounts' processes with it.
+		// A dropped machine must fail a read in bounded time (design rule 7),
+		// with or without reconnect: the keepalive gives up after
+		// 5 s * 3 = 15 s, well inside a shell's patience. reconnect keeps
+		// the mount and retries, so it works again when the machine
+		// returns without a repair step.
 		cmd := exec.Command("sshfs", m.Host+":/", point, "-f",
 			"-o", "reconnect",
 			"-o", "auto_unmount",
-			"-o", "ServerAliveInterval=15",
+			"-o", "ServerAliveInterval=5",
 			"-o", "ServerAliveCountMax=3",
 			"-o", "ConnectTimeout=10")
 		cmd.Stderr = s.opts.Err

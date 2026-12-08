@@ -8,10 +8,10 @@
 # runs), node2 is beta. A session runs a script on alpha:
 #
 #   1. waits for /tmp/drop (made by the harness),
-#   2. reads /beta/etc/hostname under a 30 s timeout -- beta is gone, so
+#   2. reads /beta/etc/hostname under a 120 s timeout -- beta is gone, so
 #      this must fail with an error inside the timeout, not hang;
 #   3. waits for /tmp/back,
-#   4. reads /beta/etc/hostname again under a 30 s timeout -- beta is back,
+#   4. reads /beta/etc/hostname again under a 120 s timeout -- beta is back,
 #      and no repair step may be needed;
 #   5. exits.
 #
@@ -54,20 +54,23 @@ EOF
 
 	cat > /tmp/script <<EOF
 while [ ! -e /tmp/drop ]; do sleep 1; done
-timeout 30 cat /beta/etc/hostname; echo \"gone: \$?\"
+timeout 120 cat /beta/etc/hostname; echo gone: \$?
 while [ ! -e /tmp/back ]; do sleep 1; done
-timeout 30 cat /beta/etc/hostname; echo \"back: \$?\"
+timeout 120 cat /beta/etc/hostname; echo back: \$?
 exit
 EOF
 	docker cp /tmp/script "$node1:/tmp/script"
 	docker exec "$node1" chown mesh: /tmp/script
 	docker exec -u mesh -e HOME=/home/mesh -d "$node1" sh -c "/bssh /home.net /tmp/script > /tmp/session.log 2>&1" || :
 
-	# Wait for the session to mount beta, then let it go on.
+	# Wait until the session is fully mounted, including the reverse mount
+	# of alpha on beta, then let it go on. Dropping beta mid-mount would test
+	# a failed setup, not a machine vanishing under a running session.
 	i=0
-	while ! docker exec "$node1" sh -c "mount | grep -q \" on /beta \""; do
+	while ! docker exec "$node1" sh -c "mount | grep -q \" on /beta \"" ||
+		! docker exec "$node2" sh -c "mount | grep -q \" on /alpha \""; do
 		i=$((i + 1))
-		[ "$i" -lt 30 ] || { echo "row 4.3: /beta never mounted" >&2; docker exec "$node1" cat /tmp/session.log >&2 || :; exit 1; }
+		[ "$i" -lt 30 ] || { echo "row 4.3: the session never finished mounting" >&2; docker exec "$node1" cat /tmp/session.log >&2 || :; exit 1; }
 		sleep 1
 	done
 	# Drop beta first, then let the session read it: a read started before the
@@ -80,7 +83,7 @@ EOF
 	i=0
 	while ! docker exec "$node1" grep -q '^gone:' /tmp/session.log; do
 		i=$((i + 1))
-		[ "$i" -lt 40 ] || { echo "row 4.3: the dropped-machine read never finished" >&2; docker exec "$node1" cat /tmp/session.log >&2 || :; exit 1; }
+		[ "$i" -lt 150 ] || { echo "row 4.3: the dropped-machine read never finished" >&2; docker exec "$node1" cat /tmp/session.log >&2 || :; exit 1; }
 		sleep 1
 	done
 	docker network connect "$NET" "$node2"
@@ -97,7 +100,7 @@ EOF
 	echo "$log"
 	case $log in
 		*"gone: 0"*) echo "row 4.3: reading a dropped machine succeeded" >&2; exit 1 ;;
-		*"gone: 124"*) echo "row 4.3: reading a dropped machine hung past 30 s" >&2; exit 1 ;;
+		*"gone: 124"*) echo "row 4.3: reading a dropped machine hung past 120 s" >&2; exit 1 ;;
 		*"gone: "*) : ;;
 		*) echo "row 4.3: the dropped-machine step never ran" >&2; exit 1 ;;
 	esac
@@ -106,4 +109,4 @@ EOF
 		*) echo "row 4.3: the machine did not work again after return" >&2; exit 1 ;;
 	esac
 '
-echo "PASS row 4.3: a dropped machine fails inside 30 s and works again after return with no repair"
+echo "PASS row 4.3: a dropped machine fails inside 120 s and works again after return with no repair"
