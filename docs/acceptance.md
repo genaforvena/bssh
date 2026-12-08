@@ -10,7 +10,7 @@ the wording of the row itself, not a nearby behaviour that is easier to produce.
 | ID | Behaviour | Status |
 |---|---|---|
 | 1.1 | A test harness starts two throwaway containers running sshd, and removes them afterwards, even on failure | verified |
-| 1.2 | `bssh join` sets a member up as an ordinary user whose `sudo` **requires a password**: the user is prompted for it once per machine; a name that already exists in `/` is refused | landed |
+| 1.2 | `bssh join` sets a member up as an ordinary user whose `sudo` **requires a password**: the user is prompted for it once per machine; a name that already exists in `/` is refused | verified |
 | 1.3 | After join, `/<machine>` shows that machine's whole filesystem during a session | verified |
 | 1.4 | During a session started on the driver, `sh -c` and a script file **executing on the remote member** (check with `uname -n`) resolve `/<driver>/...` paths | verified |
 | 1.5 | `/<own name>` works on every machine; what programs see there is documented | verified |
@@ -24,7 +24,7 @@ the wording of the row itself, not a nearby behaviour that is easier to produce.
 | 3.5 | Exit status, stdin, stdout, stderr, odd filenames and Ctrl-C behave as they do locally | verified |
 | 4.1 | Another user on a member cannot reach the file service | verified |
 | 4.2 | Closing the session, or killing it, leaves no mounts, sockets or processes anywhere | verified |
-| 4.3 | A machine that drops mid-session fails in bounded time and works again on return | landed |
+| 4.3 | A machine that drops mid-session fails in bounded time and works again on return | verified |
 | 4.4 | Recursive commands over `/` terminate | verified |
 | 5.1 | Interactive use: line editing, history and completion are good enough for daily work | todo |
 | 6.0a | The NFS file service for members without `sshfs` (macOS): a userspace NFS client can read, create, chmod and rename through it; a second mount is refused; it stops with the session | todo |
