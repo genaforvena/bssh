@@ -11,6 +11,8 @@ from pathlib import Path
 
 
 def main() -> int:
+    # The one check that is meant to reach real machines: the system ssh, not a stub on PATH.
+    os.environ["PATH"] = "/usr/local/bin:/usr/bin:/bin"
     config = Path(os.environ.get("BSSH_CONFIG_DIR") or Path.home() / ".config" / "bssh") / "home.net"
     bssh = Path.home() / ".local" / "bin" / "bssh"
     try:
