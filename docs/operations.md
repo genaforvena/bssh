@@ -61,6 +61,9 @@ and 1 CPU each, removed afterwards; the safety rules are in
   own, despite each machine's tree containing the other.
 - `tests/harness/row-5.1.sh` checks row 5.1 on a one-machine network: in a real
   terminal, the prompt, backspace editing, history recall and completion work.
+- `tests/harness/row-8.1.sh` checks row 8.1: in a real terminal, on a second
+  member reached over SSH, `tty` succeeds and `vi` draws, takes single keys and
+  returns to the shell. It needs the FUSE arguments AGENTS.md names.
 - Every harness that runs `bssh` builds it first and runs inside
   `two-containers.sh`; the ones needing mounts pass the FUSE arguments
   AGENTS.md names. Harnesses exist for rows that are not yet `verified`: they

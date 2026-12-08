@@ -56,6 +56,11 @@ func (s *session) execHandler(next interp.ExecHandlerFunc) interp.ExecHandlerFun
 				fmt.Fprintf(hc.Stderr, "bssh: %s: running on %s\n", args[0], m.name)
 			}
 			if !m.local() {
+				// A shell builtin (echo, cd, pwd, ...) is not a program on m,
+				// so it runs here, in the shell, as it does on the driver.
+				if isBuiltin(args[0]) {
+					return next(ctx, args)
+				}
 				return s.runOn(ctx, hc, m, args)
 			}
 		}
@@ -187,3 +192,17 @@ func shellJoin(words []string) string {
 	}
 	return strings.Join(quoted, " ")
 }
+
+// builtinNames are the commands mvdan's interpreter runs itself, so they are
+// the shell's own and never a program to look for on a machine.
+var builtinNames = map[string]bool{
+	"break": true, "cd": true, "continue": true, "echo": true, "eval": true,
+	"exec": true, "exit": true, "export": true, "false": true, "getopts": true,
+	"let": true, "printf": true, "pwd": true, "read": true, "return": true,
+	"set": true, "shift": true, "source": true, "test": true, "[": true,
+	"times": true, "trap": true, "true": true, "type": true, "unalias": true,
+	"unset": true, "wait": true, ".": true, ":": true,
+}
+
+// isBuiltin reports whether name is one of the shell's own commands.
+func isBuiltin(name string) bool { return builtinNames[name] }

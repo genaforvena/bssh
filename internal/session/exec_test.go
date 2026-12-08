@@ -6,6 +6,22 @@ import (
 	"github.com/genaforvena/bssh/internal/netfile"
 )
 
+// A shell builtin is the shell's own command: it runs in the shell even when
+// every machine of the network is remote, so `echo` is not looked for on the
+// remote machine and cannot fail with "no command".
+func TestBuiltinStaysInShell(t *testing.T) {
+	for _, name := range []string{"echo", "cd", "pwd", "printf", "["} {
+		if !isBuiltin(name) {
+			t.Errorf("%q is a shell builtin", name)
+		}
+	}
+	for _, name := range []string{"ls", "cat", "ssh", "bssh"} {
+		if isBuiltin(name) {
+			t.Errorf("%q is a program, not a builtin", name)
+		}
+	}
+}
+
 func TestRemoteDir(t *testing.T) {
 	// The shell stands on the driver, alpha, which is a member of both
 	// networks: one where it is local, one where it is only reachable by SSH.

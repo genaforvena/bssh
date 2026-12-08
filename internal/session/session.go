@@ -19,6 +19,7 @@ import (
 
 	"github.com/genaforvena/bssh/internal/join"
 	"github.com/genaforvena/bssh/internal/netfile"
+	"golang.org/x/term"
 	"mvdan.cc/sh/v3/interp"
 	"mvdan.cc/sh/v3/syntax"
 )
@@ -429,22 +430,58 @@ func (s *session) shell(ctx context.Context) error {
 		}
 		return s.run(ctx, runner, prog, false)
 	}
-	for stmts, err := range parser.InteractiveSeq(src) {
+	// A terminal is edited line by line: the line editor handles the keys,
+	// and the parser only sees a finished line. The prompt is bssh's own, so
+	// it can show the machine and directory the shell is in.
+	// Raw mode: keys reach the editor as typed (no echo, no line buffering),
+	// and the editor redraws the line itself.
+	restore, err := rawMode(src)
+	if err != nil {
+		return err
+	}
+	defer restore()
+	editor := newLineEditor(src, s.opts.Err)
+	editor.live = true
+	editor.prompt = func() string { return s.prompt(runner) }
+	editor.complete = func(line string, pos int) (string, []string) {
+		return completePath(line, pos, runner.Dir)
+	}
+	for {
+		line, run, quit := editor.read()
+		if quit {
+			return nil
+		}
+		if !run {
+			continue
+		}
+		prog, err := parser.Parse(strings.NewReader(line+"\n"), name)
 		if err != nil {
 			fmt.Fprintf(s.opts.Err, "bssh: %v\n", err)
 			continue
 		}
-		if parser.Incomplete() {
-			fmt.Fprint(s.opts.Err, "> ")
-			continue
-		}
-		prog := &syntax.File{Stmts: stmts}
 		if err := s.run(ctx, runner, prog, true); err != nil {
 			return err
 		}
-		fmt.Fprint(s.opts.Err, "$ ")
+		if runner.Exited() {
+			return nil
+		}
 	}
-	return nil
+}
+
+// prompt is the interactive prompt: the machine and directory the shell is
+// in, as a person sees them. It is computed from the runner's directory
+// because `cd` inside the shell changes it.
+func (s *session) prompt(runner *interp.Runner) string {
+	dir := runner.Dir
+	m := s.currentMachine(dir)
+	home, _ := os.UserHomeDir()
+	if home != "" && strings.HasPrefix(dir, home) {
+		dir = "~" + strings.TrimPrefix(dir, home)
+	}
+	if m.name == "" {
+		return fmt.Sprintf("%s $ ", dir)
+	}
+	return fmt.Sprintf("%s:%s $ ", m.name, dir)
 }
 
 // run executes one parsed program. A non-zero end status is returned so bssh
@@ -476,4 +513,18 @@ func isTerminal(r io.Reader) bool {
 	}
 	fi, err := f.Stat()
 	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+}
+
+// rawMode puts a terminal into raw mode and returns the function that puts it
+// back. A source that is not a terminal needs no change.
+func rawMode(src io.Reader) (func(), error) {
+	f, ok := src.(*os.File)
+	if !ok || !isTerminal(src) {
+		return func() {}, nil
+	}
+	state, err := term.MakeRaw(int(f.Fd()))
+	if err != nil {
+		return nil, err
+	}
+	return func() { _ = term.Restore(int(f.Fd()), state) }, nil
 }

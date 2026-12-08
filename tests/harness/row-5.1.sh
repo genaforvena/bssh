@@ -39,12 +39,11 @@ export BSSH_BIN
 	#   <Up><Enter>         recalls the edited line
 	#   cd /home/mesh/work<Enter>
 	#   cat uni<Tab><Enter>  completes the file name
-	#   ech<Tab>            completes the command (or shows candidates)
 	#   exit
 	{
 		sleep 2
 		printf "echo first\n"; sleep 1
-		printf "echo zzz\033[D\033[D\033[D\033[D\033[D\033[Dok\n"; sleep 1
+		printf "echo zzz\177\177\177ok\n"; sleep 1
 		printf "\033[A\n"; sleep 1
 		printf "cd /home/mesh/work\n"; sleep 1
 		printf "cat uni\t\n"; sleep 1
@@ -56,11 +55,11 @@ export BSSH_BIN
 	if ! grep -q "^first$" /tmp/row-5.1-clean; then
 		echo "row 5.1: the first command did not run:" >&2; cat /tmp/row-5.1-clean >&2; exit 1
 	fi
-	if ! grep -q "^echo ok$" /tmp/row-5.1-clean; then
+	if ! grep -q "^ok$" /tmp/row-5.1-clean; then
 		echo "row 5.1: backspace did not edit the line before running:" >&2
 		cat /tmp/row-5.1-clean >&2; exit 1
 	fi
-	if [ "$(grep -c "^echo ok$" /tmp/row-5.1-clean)" -lt 2 ]; then
+	if [ "$(grep -c "^ok$" /tmp/row-5.1-clean)" -lt 2 ]; then
 		echo "row 5.1: up arrow did not recall the previous command:" >&2
 		cat /tmp/row-5.1-clean >&2; exit 1
 	fi

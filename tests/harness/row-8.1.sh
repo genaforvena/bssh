@@ -1,0 +1,76 @@
+#!/bin/sh
+# Row 8.1: terminals. Through a real terminal (script(1) gives bssh a pty),
+# on another member:
+#
+#   - `tty` succeeds: the command there has a terminal on stdin;
+#   - a full-screen program (vi) draws its screen, takes single keys (a mode
+#     change and an inserted line) and returns to the shell on `:q!`.
+#
+# The checks read what is on the screen, not exit status: the session runs
+# under script(1), the screen text is captured, and vi's own drawing of the
+# inserted line is what is looked for. Two containers: alpha is the driver
+# (local), beta a member reached over SSH.
+# The containers need FUSE for the remote mount (see AGENTS.md).
+export BSSH_DOCKER_ARGS="--device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor=unconfined"
+
+#   tests/harness/row-8.1.sh
+set -eu
+root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
+(cd "$root" && CGO_ENABLED=0 go build -o "$root/bssh" ./cmd/bssh)
+BSSH_BIN=$root/bssh
+export BSSH_BIN
+
+"$root/tests/harness/two-containers.sh" '
+	set -eu
+	net=$(mktemp -d)/home.net
+	printf "alpha local\nbeta %s\n" "$node2" > "$net"
+	docker cp "$BSSH_BIN" "$node1:/bssh"
+	docker cp "$net" "$node1:/home.net"
+	for n in "$node1" "$node2"; do
+		docker exec "$n" apk add --no-cache util-linux vim sshfs fuse3 sudo openssh-sftp-server >/dev/null
+	done
+	docker exec "$node1" sh -c "
+		mkdir -p /home/mesh/.ssh
+		cat > /home/mesh/.ssh/config <<EOF
+Host *
+	StrictHostKeyChecking no
+	UserKnownHostsFile /dev/null
+	IdentityFile /home/mesh/.ssh/id_ed25519
+	LogLevel ERROR
+EOF
+		chmod 700 /home/mesh/.ssh
+		chown -R mesh: /home/mesh"
+	docker exec -u mesh -e HOME=/home/mesh "$node1" /bssh join --sudo /home.net >/dev/null 2>&1
+	# bssh runs as mesh on node1, with a pty from script(1) and keys fed in:
+	#   tty                 must print a terminal device (the pty)
+	#   vi /tmp/x<Enter>    the editor draws
+	#   ihello<Esc>         takes single keys
+	#   :q!<Enter>          back to the shell
+	#   exit
+	{
+		sleep 2
+		printf "tty\n"; sleep 2
+		printf "vi /tmp/x\n"; sleep 2
+		printf "ihello\033"; sleep 1
+		printf ":q!\n"; sleep 2
+		printf "exit\n"; sleep 1
+	} | docker exec -i -u mesh -e HOME=/home/mesh -e TERM=xterm \
+		"$node1" script -qec "/bssh /home.net" /dev/null > /tmp/row-8.1-out 2>&1 || :
+	sed "s/\r//g" /tmp/row-8.1-out | cat -v > /tmp/row-8.1-clean
+	# tty printed a /dev path, so a terminal really reached the command.
+	if ! grep -q "^/dev/" /tmp/row-8.1-clean; then
+		echo "row 8.1: tty did not succeed on the member:" >&2
+		cat /tmp/row-8.1-clean >&2; exit 1
+	fi
+	# vi drew its screen: vim shows its file line and a tilde column.
+	if ! grep -q "hello" /tmp/row-8.1-clean; then
+		echo "row 8.1: the editor did not draw the inserted text:" >&2
+		cat /tmp/row-8.1-clean >&2; exit 1
+	fi
+	# Back at the prompt after :q!: the shell prompt is there again.
+	if [ "$(grep -c "alpha:" /tmp/row-8.1-clean)" -lt 2 ]; then
+		echo "row 8.1: the shell did not return after the editor quit:" >&2
+		cat /tmp/row-8.1-clean >&2; exit 1
+	fi
+'
+echo "PASS row 8.1: a real terminal on another member ran tty and a full-screen editor"

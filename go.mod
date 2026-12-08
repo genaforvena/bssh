@@ -8,6 +8,7 @@ require (
 	github.com/willscott/go-nfs v0.1.0
 	github.com/willscott/go-nfs-client v0.0.0-20261119163802-435f28074572
 	golang.org/x/sys v0.50.0
+	golang.org/x/term v0.48.0
 	mvdan.cc/sh/v3 v3.15.0
 )
 
@@ -18,5 +19,4 @@ require (
 	github.com/kr/fs v0.1.0 // indirect
 	github.com/rasky/go-xdr v0.0.0-20170124162913-1a41d1a06c93 // indirect
 	golang.org/x/crypto v0.54.0 // indirect
-	golang.org/x/term v0.48.0 // indirect
 )
