@@ -238,3 +238,26 @@ func TestNFSNoEscapeThroughLinks(t *testing.T) {
 		t.Fatal("a hidden path was readable")
 	}
 }
+
+func TestNFSStopsWithListener(t *testing.T) {
+	// stop() closes the listener; the member must then lose the service,
+	// like the session ending.
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "file"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	listener, err := serveNFS(root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := listener.Addr().String()
+	if err := listener.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := rpc.DialTCP("tcp", addr, false); err == nil {
+		defer c.Close()
+		if _, err := (&nfsclient.Mount{Client: c}).Mount("/", rpc.AuthNull); err == nil {
+			t.Fatal("a mount was granted after the server stopped")
+		}
+	}
+}
