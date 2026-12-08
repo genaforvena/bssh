@@ -30,6 +30,7 @@ trap cleanup EXIT HUP INT TERM
 
 docker run -d --name "$node" --memory 512m --cpus 1 "$image" sleep infinity >/dev/null
 docker exec "$node" sh -c '
+	apk add --no-cache openssh-client >/dev/null
 	adduser -D mesh
 	mkdir -p /home/mesh/.config/bssh
 	printf "alpha local\nbeta nobody@192.0.2.1\n" > /home/mesh/.config/bssh/home.net
@@ -42,7 +43,8 @@ run() { docker exec -u mesh -e HOME=/home/mesh "$node" "$@"; }
 out=$(run /bssh networks 2>&1) || fail "bssh networks failed: $out"
 echo "$out" | grep -qx home || fail "bssh networks did not print home: $out"
 
-out=$(run /bssh 2>&1) && fail "bssh with no arguments succeeded; it should explain what to type"
+# bssh alone is the overview, not an error: it exits 0 and says what to type.
+out=$(run /bssh 2>&1) || fail "bssh with no arguments failed: $out"
 echo "$out" | grep -q home || fail "bssh with no arguments does not list the network home: $out"
 echo "$out" | grep -q "/home/mesh/.config/bssh" || fail "bssh with no arguments does not say where networks are kept: $out"
 echo "$out" | grep -q "bssh join" || fail "bssh with no arguments does not say to run bssh join: $out"
@@ -52,9 +54,10 @@ out=$(timeout 30 docker exec -u mesh -e HOME=/home/mesh "$node" /bssh show home 
 echo "$out" | grep -q "/home/mesh/.config/bssh/home.net" || fail "show does not print the file path: $out"
 echo "$out" | grep -q alpha || fail "show does not name the member alpha: $out"
 echo "$out" | grep -q beta || fail "show does not name the member beta: $out"
-# Lookup order: alpha is first in the file.
-[ "$(echo "$out" | grep -n alpha | cut -d: -f1)" -lt "$(echo "$out" | grep -n beta | cut -d: -f1)" ] ||
-	fail "show does not keep the file's lookup order: $out"
+# Lookup order: alpha's member line comes before beta's. Only the numbered
+# member lines count; the joined check's error text can name a member again.
+order=$(echo "$out" | sed -nE 's/^  [0-9]+\. ([^ ]+) .*/\1/p' | tr '\n' ' ')
+[ "$order" = "alpha beta " ] || fail "show does not keep the file's lookup order: $out"
 echo "$out" | grep -qi reachable || fail "show does not say whether each member is reachable: $out"
 echo "$out" | grep -qi joined || fail "show does not say whether each member is joined: $out"
 

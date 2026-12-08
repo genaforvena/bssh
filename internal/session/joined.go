@@ -11,6 +11,12 @@ import (
 	"github.com/genaforvena/bssh/internal/netfile"
 )
 
+// CheckJoined is checkJoined for callers outside the session, such as
+// `bssh show`, which reports each member's state without opening a session.
+func CheckJoined(ctx context.Context, n *netfile.Network, runnerFor func(netfile.Machine) join.Runner) error {
+	return checkJoined(ctx, n, runnerFor)
+}
+
 // checkJoined is the preflight every session runs before it mounts anything: on
 // every member, each machine of the network must already have its /<name>
 // entry, which is what `bssh join` creates. A half-joined network is named as

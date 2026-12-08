@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/genaforvena/bssh/internal/join"
 	"github.com/genaforvena/bssh/internal/netfile"
@@ -30,27 +31,11 @@ The config directory is $BSSH_CONFIG_DIR, else bssh under the user config direct
 `
 
 func main() {
-	if len(os.Args) < 2 {
-		fmt.Fprint(os.Stderr, usage)
-		os.Exit(2)
-	}
 	var err error
-	switch os.Args[1] {
-	case "join":
-		err = runJoin(os.Args[2:])
-	case "networks":
-		err = runNetworks()
-	case "new":
-		err = runNew(os.Args[2:])
-	case "add":
-		err = runAdd(os.Args[2:])
-	case "show":
-		err = runShow(os.Args[2:])
-	case "-h", "--help", "help":
-		fmt.Print(usage)
-		return
-	default:
-		err = runSession(os.Args[1], os.Args[2:])
+	if len(os.Args) < 2 {
+		err = runOverview()
+	} else {
+		err = dispatch(os.Args[1], os.Args[2:])
 	}
 	if err != nil {
 		var status session.ExitStatus
@@ -60,6 +45,52 @@ func main() {
 		fmt.Fprintln(os.Stderr, "bssh:", err)
 		os.Exit(1)
 	}
+}
+
+// runOverview is what `bssh` alone prints: where networks are kept, which ones
+// exist, and what to type next. It is not an error, so it exits 0.
+func runOverview() error {
+	dir, err := netfile.ConfigDir()
+	if err != nil {
+		return err
+	}
+	paths, err := netfile.List(dir)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("networks in %s:\n", dir)
+	for _, path := range paths {
+		fmt.Printf("  %s\n", strings.TrimSuffix(filepath.Base(path), netfile.Ext))
+	}
+	if len(paths) == 0 {
+		fmt.Println("  (none)")
+		fmt.Println("create one with bssh new NAME")
+	} else {
+		fmt.Println("open one with bssh NAME, or set one up with bssh join NAME")
+	}
+	fmt.Println("bssh help lists every command.")
+	return nil
+}
+
+// dispatch runs the subcommand named by the first argument, or opens a
+// session on a network when it is a network.
+func dispatch(cmd string, args []string) error {
+	switch cmd {
+	case "join":
+		return runJoin(args)
+	case "networks":
+		return runNetworks()
+	case "new":
+		return runNew(args)
+	case "add":
+		return runAdd(args)
+	case "show":
+		return runShow(args)
+	case "-h", "--help", "help":
+		fmt.Print(usage)
+		return nil
+	}
+	return runSession(cmd, args)
 }
 
 // runNetworks lists the network files of the config directory, one name per line.
@@ -188,12 +219,26 @@ func runShow(args []string) error {
 		return err
 	}
 	fmt.Printf("%s: %s\n", n.Name, path)
+	// "reachable" is only claimed when the joined check actually answered for
+	// every member: a refused or timed-out connection is unreachable, and the
+	// check's own error says why (row 7.1 asks for both facts per member).
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	joined, joinedErr := "joined", ""
+	err = session.CheckJoined(ctx, n, join.SSHRunner)
+	if err != nil {
+		joined, joinedErr = "not joined", ": "+err.Error()
+	}
 	for i, m := range n.Machines {
-		if m.Local() {
-			fmt.Printf("  %d. %s (local, the machine you type on)\n", i+1, m.Name)
-			continue
+		where := "ssh " + m.Host
+		state := "reachable"
+		switch {
+		case m.Local():
+			where = "local, the machine you type on"
+		case err != nil && strings.Contains(err.Error(), "checking "+m.Name+":"):
+			state = "unreachable"
 		}
-		fmt.Printf("  %d. %s (ssh %s)\n", i+1, m.Name, m.Host)
+		fmt.Printf("  %d. %s (%s; %s, %s%s)\n", i+1, m.Name, where, state, joined, joinedErr)
 	}
 	return nil
 }
