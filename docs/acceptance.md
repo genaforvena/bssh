@@ -35,9 +35,9 @@ the wording of the row itself, not a nearby behaviour that is easier to produce.
 | 7.2 | `bssh new NAME` and `bssh add NAME MEMBER SSH-DESTINATION` create and extend a network without editing files by hand | verified |
 | 7.3 | Every error a person can cause says what to type to fix it (unknown network lists the known ones; not joined says `bssh join NAME`; missing `sshfs` says how to install it) | verified |
 | 7.4 | `bssh join NAME` needs no flags and says what it will create on which machine before asking for a password | verified |
-| 7.5 | `bssh NAME`, `bssh NAME.net` and `bssh join NAME` find the network wherever you stand | landed |
-| 7.6 | `bssh join NAME` can be run again after a join that stopped half way (for example at a password): it does the members that are missing and says which were already done | landed |
-| 7.7 | `bssh NAME COMMAND ARGS...` runs the command line and returns its exit status, as ssh does; a script file still runs as a script | landed |
+| 7.5 | `bssh NAME`, `bssh NAME.net` and `bssh join NAME` find the network wherever you stand | verified |
+| 7.6 | `bssh join NAME` can be run again after a join that stopped half way (for example at a password): it does the members that are missing and says which were already done | verified |
+| 7.7 | `bssh NAME COMMAND ARGS...` runs the command line and returns its exit status, as ssh does; a script file still runs as a script | verified |
 | 8.1 | Terminal rows (8.x) are tested through a real terminal, by what is on the screen, not by exit status. On another member `tty` succeeds, and a full-screen program (an editor, a pager) draws, takes single keys and returns to the shell on quit | verified |
 | 8.2 | Resizing the window reaches the program on the other member | verified |
 | 8.3 | Ctrl-C and Ctrl-D reach the program there, not bssh; the session stays open | verified |
