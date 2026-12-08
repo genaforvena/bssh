@@ -32,6 +32,10 @@ and 1 CPU each, removed afterwards; the safety rules are in
 - `tests/harness/row-1.5.sh` is the check for acceptance row 1.5: after join,
   each member's own name is a symlink to `/`, and in a session on the remote
   member `/beta` shows beta's `/etc/hostname` while `pwd -P` there prints `/`.
+- `tests/harness/row-2.1.sh` is the check for acceptance row 2.1: in one
+  `bssh-*` container it runs `tests/corpus/run.sh --bssh '/bssh /home.net'` on a
+  network file holding only `me local`, so every corpus case must print the
+  same stdout and exit with the same status under `sh` and under bssh.
 - `tests/corpus/run.sh` runs every `tests/corpus/cases/*.sh` under `sh` and under
   `bash --posix` and compares stdout and exit status (corpus sanity, no bssh
   needed). `--bssh 'bssh net'` compares `sh` with bssh once a one-machine network

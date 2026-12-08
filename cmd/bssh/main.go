@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -14,8 +15,9 @@ import (
 )
 
 const usage = `usage:
-  bssh NETWORK                 open a shell on the network
-  bssh join NETWORK [--sudo]    set every machine of NETWORK up (needs admin rights once per machine)
+  bssh NETWORK                         open a shell on the network
+  bssh NETWORK SCRIPT [ARG...]         run the shell program SCRIPT on the network
+  bssh join NETWORK [--sudo]            set every machine of NETWORK up (needs admin rights once per machine)
 `
 
 func main() {
@@ -31,9 +33,13 @@ func main() {
 		fmt.Print(usage)
 		return
 	default:
-		err = runSession(os.Args[1])
+		err = runSession(os.Args[1], os.Args[2:])
 	}
 	if err != nil {
+		var status session.ExitStatus
+		if errors.As(err, &status) {
+			os.Exit(status.ExitCode())
+		}
 		fmt.Fprintln(os.Stderr, "bssh:", err)
 		os.Exit(1)
 	}
@@ -67,10 +73,15 @@ func runJoin(args []string) error {
 	return nil
 }
 
-func runSession(netPath string) error {
+func runSession(netPath string, args []string) error {
 	n, err := netfile.Load(netPath)
 	if err != nil {
 		return err
 	}
-	return session.Run(context.Background(), n, session.Options{Log: os.Stderr})
+	opts := session.Options{Log: os.Stderr}
+	if len(args) > 0 {
+		opts.Script = args[0]
+		opts.Args = args[1:]
+	}
+	return session.Run(context.Background(), n, opts)
 }

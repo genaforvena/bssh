@@ -25,7 +25,20 @@ type Options struct {
 	Err io.Writer
 	// Log receives a line per mounted machine; nil discards them.
 	Log io.Writer
+	// Script, when set, is a shell program file to run instead of In; Args are
+	// its positional parameters ($1, $2, ...).
+	Script string
+	Args   []string
 }
+
+// ExitStatus is the status a shell program ended with. bssh exits with it.
+type ExitStatus uint8
+
+// Error makes a non-zero status an error, so callers can tell it from a failure.
+func (e ExitStatus) Error() string { return "exit status " + strconv.Itoa(int(e)) }
+
+// ExitCode is the status as a process exit code.
+func (e ExitStatus) ExitCode() int { return int(e) }
 
 // Run mounts every remote machine, runs the shell until it exits or input
 // ends, then unmounts everything it mounted.
@@ -127,19 +140,35 @@ func (s *session) shell(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	runner, err := interp.New(interp.StdIO(s.opts.In, s.opts.Out, s.opts.Err), interp.Dir(dir))
+	in := s.opts.In
+	name := "bssh"
+	if s.opts.Script != "" {
+		f, err := os.Open(s.opts.Script)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = f.Close() }()
+		in = f
+		name = s.opts.Script
+	}
+	params := append([]string{"--"}, s.opts.Args...)
+	runner, err := interp.New(
+		interp.StdIO(in, s.opts.Out, s.opts.Err),
+		interp.Dir(dir),
+		interp.Params(params...),
+	)
 	if err != nil {
 		return err
 	}
 	parser := syntax.NewParser()
-	if !isTerminal(s.opts.In) {
-		prog, err := parser.Parse(s.opts.In, "bssh")
+	if !isTerminal(in) {
+		prog, err := parser.Parse(in, name)
 		if err != nil {
 			return err
 		}
-		return s.run(ctx, runner, prog)
+		return s.run(ctx, runner, prog, false)
 	}
-	for stmts, err := range parser.InteractiveSeq(s.opts.In) {
+	for stmts, err := range parser.InteractiveSeq(in) {
 		if err != nil {
 			fmt.Fprintf(s.opts.Err, "bssh: %v\n", err)
 			continue
@@ -149,7 +178,7 @@ func (s *session) shell(ctx context.Context) error {
 			continue
 		}
 		prog := &syntax.File{Stmts: stmts}
-		if err := s.run(ctx, runner, prog); err != nil {
+		if err := s.run(ctx, runner, prog, true); err != nil {
 			return err
 		}
 		fmt.Fprint(s.opts.Err, "$ ")
@@ -157,18 +186,22 @@ func (s *session) shell(ctx context.Context) error {
 	return nil
 }
 
-// run executes one parsed program. An `exit` status ends the session.
-func (s *session) run(ctx context.Context, runner *interp.Runner, prog *syntax.File) error {
+// run executes one parsed program. A non-zero end status is returned so bssh
+// exits with it; an interactive shell only ends when the program said `exit`.
+func (s *session) run(ctx context.Context, runner *interp.Runner, prog *syntax.File, interactive bool) error {
 	runErr := runner.Run(ctx, prog)
 	if runErr == nil {
 		return nil
 	}
 	var status interp.ExitStatus
 	if errors.As(runErr, &status) {
+		if interactive && !runner.Exited() {
+			return nil
+		}
 		if status == 0 {
 			return nil
 		}
-		return fmt.Errorf("exit status %s", strconv.Itoa(int(status)))
+		return ExitStatus(status)
 	}
 	fmt.Fprintf(s.opts.Err, "bssh: %v\n", runErr)
 	return nil
