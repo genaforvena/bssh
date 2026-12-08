@@ -43,21 +43,21 @@ EOF
 		docker exec "$n" apk add --no-cache sshfs fuse3 sudo >/dev/null
 	done
 	docker exec "$node1" sh -c "
-		mkdir -p /root/.ssh
-		cat > /root/.ssh/config <<EOF
+		mkdir -p /home/mesh/.ssh
+		cat > /home/mesh/.ssh/config <<EOF
 Host *
 	StrictHostKeyChecking no
 	UserKnownHostsFile /dev/null
 	IdentityFile /keys/id_ed25519
 	LogLevel ERROR
 EOF
-		chmod 700 /root/.ssh"
+		chmod 700 /home/mesh/.ssh
+		chown -R mesh: /home/mesh"
 	docker exec "$node2" hostname > /tmp/beta-hostname
 
-	docker exec "$node1" /bssh join --sudo /home.net >/dev/null 2>&1
-	docker exec "$node1" chown root:root /alpha /beta 2>/dev/null || :
+	docker exec -u mesh -e HOME=/home/mesh "$node1" /bssh join --sudo /home.net >/dev/null 2>&1
 
-	got=$(docker exec -i "$node1" /bssh /home.net < "$tmpd/cmds")
+	got=$(docker exec -u mesh -e HOME=/home/mesh -i "$node1" /bssh /home.net < "$tmpd/cmds")
 	want=$(cat /tmp/beta-hostname)
 	[ "$got" = "$want
 $want" ] || {

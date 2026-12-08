@@ -5,13 +5,10 @@
 #
 # The command runs with node1 and node2 exported as container names and NET as
 # the Docker network they share. A node is named bssh-*, limited to 512 MiB and
-# 1 CPU, and is removed afterwards even when the command fails. The containers
-# stay inside the safety rules in AGENTS.md: never privileged, never a host bind
-# mount.
-#
 # Inside a node, ssh is the system ssh and keys are in /keys (id_ed25519 and
-# id_ed25519.pub); each node's sshd accepts that key as root. Nodes reach each
-# other by container name, so inside node1: ssh node2 true.
+# id_ed25519.pub); sshd accepts that key as root and as mesh, an ordinary user
+# with passwordless sudo. Tests run bssh and ssh as mesh, like a real user:
+# docker exec -u mesh -e HOME=/home/mesh ... Inside node1: ssh mesh@node2 true.
 #
 # Exit status is the command's, or 1 when a node never became ready.
 set -eu
@@ -44,12 +41,20 @@ start_node() {
 		$extra \
 		-v "$tmp":/keys:ro \
 		"$image" sh -c '
-			apk add --no-cache openssh-server openssh-client >/dev/null
+			apk add --no-cache openssh-server openssh-client sudo >/dev/null
+			adduser -D mesh
+			echo "mesh:mesh" | chpasswd
+			echo "mesh ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/mesh
+			chmod 440 /etc/sudoers.d/mesh
 			ssh-keygen -A >/dev/null
-			mkdir -p /root/.ssh /run/sshd
-			cp /keys/id_ed25519.pub /root/.ssh/authorized_keys
-			chmod 700 /root/.ssh
-			chmod 600 /root/.ssh/authorized_keys
+			for home in /root /home/mesh; do
+				mkdir -p "$home/.ssh"
+				cp /keys/id_ed25519.pub "$home/.ssh/authorized_keys"
+				chmod 700 "$home/.ssh"
+				chmod 600 "$home/.ssh/authorized_keys"
+			done
+			chown -R mesh: /home/mesh
+			mkdir -p /run/sshd
 			exec /usr/sbin/sshd -D -e -o PermitRootLogin=prohibit-password' >/dev/null
 }
 

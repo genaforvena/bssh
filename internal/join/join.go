@@ -96,15 +96,24 @@ func Join(ctx context.Context, n *netfile.Network, opts Options) error {
 				// Own name: a link to /, so programs that resolve it see /.
 				in += "ln -s -- / /" + other.Name + "\n"
 			default:
-				// A mount point for the session: sshfs mounts over it.
+				// A mount point for the session: sshfs mounts over it, so it
+				// must belong to the user who will run the session there.
 				in += "mkdir -p -- /" + other.Name + "\n"
+				if opts.UseSudo {
+					// sudo makes the script run as root; the mount point
+					// belongs to the user who invoked sudo.
+					in += "chown -- \"${SUDO_USER:-root}\" /" + other.Name + "\n"
+				}
 			}
 		}
-		args := []string{"sh", "-c", in}
+		// The script goes on stdin, not as an argument: sshd rejoins the
+		// remote argv with spaces, so a multi-line argument reaches sh -c
+		// mangled.
+		args := []string{"sh", "-s"}
 		if opts.UseSudo {
 			args = append([]string{"sudo", "-n"}, args...)
 		}
-		if _, err := runners[i](ctx, "", args[0], args[1:]...); err != nil {
+		if _, err := runners[i](ctx, in, args[0], args[1:]...); err != nil {
 			return fmt.Errorf("creating directories on %s: %w", m.Name, err)
 		}
 	}

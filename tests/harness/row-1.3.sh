@@ -30,24 +30,23 @@ export BSSH_BIN
 		docker exec "$n" apk add --no-cache sshfs fuse3 sudo >/dev/null
 	done
 	docker exec "$node1" sh -c "
-		mkdir -p /root/.ssh
-		cat > /root/.ssh/config <<EOF
+		mkdir -p /home/mesh/.ssh
+		cat > /home/mesh/.ssh/config <<EOF
 Host *
 	StrictHostKeyChecking no
 	UserKnownHostsFile /dev/null
 	IdentityFile /keys/id_ed25519
 	LogLevel ERROR
 EOF
-		chmod 700 /root/.ssh"
+		chmod 700 /home/mesh/.ssh
+		chown -R mesh: /home/mesh"
 	docker exec "$node2" hostname > /tmp/beta-hostname
 
-	docker exec "$node1" /bssh join --sudo /home.net >/dev/null 2>&1
-	# join creates /<name> as root; fusermount needs it owned by the user.
-	docker exec "$node1" chown root:root /alpha /beta 2>/dev/null || :
+	docker exec -u mesh -e HOME=/home/mesh "$node1" /bssh join --sudo /home.net >/dev/null 2>&1
 
 	# hostname(1) is not in busybox: read it from /etc/hostname instead.
 	got=$(printf "cat /beta/etc/hostname\ntest -f /beta/etc/passwd || exit 3\ncat /beta/etc/hostname > /beta/tmp/from-alpha\nexit\n" |
-		docker exec -i "$node1" /bssh /home.net)
+		docker exec -u mesh -e HOME=/home/mesh -i "$node1" /bssh /home.net)
 	[ "$got" = "$(cat /tmp/beta-hostname)" ] || {
 		echo "row 1.3: /beta/etc/hostname gave $got" >&2; exit 1; }
 	docker exec "$node2" cat /tmp/from-alpha | cmp -s - /tmp/beta-hostname || {

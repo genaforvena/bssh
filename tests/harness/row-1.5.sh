@@ -33,19 +33,20 @@ export BSSH_BIN
 	docker cp "$net2" "$node2:/home.net"
 	for n in "$node1" "$node2"; do
 		docker exec "$n" apk add --no-cache sshfs fuse3 sudo >/dev/null
-		setup_ssh="mkdir -p /root/.ssh
-cat > /root/.ssh/config <<EOF
+		setup_ssh="mkdir -p /home/mesh/.ssh
+cat > /home/mesh/.ssh/config <<EOF
 Host *
 	StrictHostKeyChecking no
 	UserKnownHostsFile /dev/null
 	IdentityFile /keys/id_ed25519
 	LogLevel ERROR
 EOF
-chmod 700 /root/.ssh"
+chmod 700 /home/mesh/.ssh
+chown -R mesh: /home/mesh"
 		docker exec "$n" sh -c "$setup_ssh"
 	done
 
-	docker exec "$node1" /bssh join --sudo /home.net >/dev/null 2>&1
+	docker exec -u mesh -e HOME=/home/mesh "$node1" /bssh join --sudo /home.net >/dev/null 2>&1
 
 	# Every member: its own name is a link whose target is /.
 	for pair in "$node1:/alpha" "$node2:/beta"; do
@@ -57,7 +58,7 @@ chmod 700 /root/.ssh"
 	# A session on beta, where the network file names beta local: /beta is
 	# beta own /, and programs that resolve it see /.
 	got=$(printf "test -L /beta && cat /beta/etc/hostname\ncd /beta && pwd -P\nexit\n" |
-		docker exec -i "$node2" /bssh /home.net)
+		docker exec -u mesh -e HOME=/home/mesh -i "$node2" /bssh /home.net)
 	want=$(docker exec "$node2" cat /etc/hostname)
 	[ "$got" = "$want
 /" ] || {
