@@ -21,6 +21,7 @@ func TestLineEditor(t *testing.T) {
 		{name: "ctrl-d on empty line quits", keys: "\x04", quit: true},
 		{name: "ctrl-d on text is ignored", keys: "ls\x04\n", want: "ls", run: true},
 		{name: "empty line does not run", keys: "\nls\n", want: "ls", run: true},
+		{name: "ctrl-d mid-line deletes under the cursor", keys: "abc\x1b[D\x1b[D\x04\n", want: "ac", run: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newLineEditor(strings.NewReader(tc.keys), &strings.Builder{})
