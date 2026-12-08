@@ -99,6 +99,59 @@
    }
   },
   {
+   "name": "installed",
+   "command": [
+    "/bin/sh",
+    "{home}/../tools/install.sh"
+   ],
+   "every": 300,
+   "timeout": 600,
+   "max_age": 900,
+   "unknown_codes": [
+    3
+   ],
+   "red_codes": [
+    2
+   ],
+   "resolver": "builder",
+   "replaces": [],
+   "covers": "the owner's installed bssh follows the last commit; RED when that commit does not build",
+   "signal": {
+    "max_age": 900,
+    "subscribers": [
+     "builder"
+    ],
+    "wake_on": "state"
+   }
+  },
+  {
+   "name": "homenet",
+   "command": [
+    "{python}",
+    "{home}/../checks/homenet.py"
+   ],
+   "every": 1800,
+   "timeout": 300,
+   "max_age": 3900,
+   "unknown_codes": [
+    3
+   ],
+   "red_codes": [
+    2
+   ],
+   "resolver": "builder",
+   "replaces": [],
+   "covers": "the owner's real home network no longer works with the installed bssh; UNKNOWN until the owner has joined it",
+   "signal": {
+    "max_age": 3900,
+    "subscribers": [
+     "builder",
+     "breaker"
+    ],
+    "wake_on": "state"
+   }
+  },
+  {
    "name": "push-lag",
    "command": [
     "{python}",

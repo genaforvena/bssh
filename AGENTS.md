@@ -22,6 +22,19 @@ Build bssh as [docs/design.md](docs/design.md) describes, until every row of
 - This repository is public. Never commit host names, user names, addresses, keys or logs from the
   machine you run on.
 
+## The owner's shell: real machines
+
+Asked for by the owner: we use bssh ourselves. The plant has one window, `home`, that is a plain
+shell on the real host, shared by the owner and the minds; your charter says how to reach it. It is
+the only exception to the rules above, and only for bringing up and using the owner's home network:
+
+- Use the installed `bssh` (`tools/install.sh` keeps it current) and the owner's network file. Install
+  only what bssh needs (`sshfs`). Anything you do on another member stays in its `~/bssh-test` folder.
+- Never type, guess or store a password. At a password prompt, stop and tell the owner.
+- Read the screen before typing: if the owner is using it, wait.
+- Nothing destructive, no audio, no changes to the machines beyond what `bssh join` creates.
+- Never copy file contents, names or output from real machines into the repository.
+
 ## Testing like a real user
 
 The owner logs in as an ordinary user, not root. Container tests run `bssh` and connect over SSH as a
