@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/genaforvena/bssh/internal/join"
 	"github.com/genaforvena/bssh/internal/netfile"
 	"mvdan.cc/sh/v3/interp"
 	"mvdan.cc/sh/v3/syntax"
@@ -68,6 +69,12 @@ func Run(ctx context.Context, n *netfile.Network, opts Options) error {
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt)
 	defer signal.Stop(signals)
+	if err := checkJoined(ctx, n, join.SSHRunner); err != nil {
+		return err
+	}
+	if err := checkSSHFS(); err != nil {
+		return err
+	}
 	s := &session{net: n, opts: opts}
 	if err := s.mountAll(); err != nil {
 		s.unmountAll()

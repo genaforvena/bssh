@@ -1,0 +1,85 @@
+package session
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/genaforvena/bssh/internal/join"
+	"github.com/genaforvena/bssh/internal/netfile"
+)
+
+// fakeRunner answers the preflight's missing-name probe with the names the
+// given member is missing, without a machine.
+func fakeRunner(missing map[string]string) func(netfile.Machine) join.Runner {
+	return func(m netfile.Machine) join.Runner {
+		return func(_ context.Context, _, _ string, _ ...string) (string, error) {
+			if m.Name == "unreachable" {
+				return "", errors.New("ssh: connect: timed out")
+			}
+			return missing[m.Name], nil
+		}
+	}
+}
+
+func TestCheckJoined(t *testing.T) {
+	net := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "alpha"}, {Name: "beta"},
+	}}
+	ctx := context.Background()
+
+	if err := checkJoined(ctx, net, fakeRunner(map[string]string{})); err != nil {
+		t.Fatalf("fully joined network: %v", err)
+	}
+
+	// One member half joined: the message names the network, the missing
+	// entry and the command that finishes it (row 7.3).
+	err := checkJoined(ctx, net, fakeRunner(map[string]string{"beta": "alpha\n"}))
+	if err == nil {
+		t.Fatal("half-joined network passed")
+	}
+	for _, want := range []string{"home is not joined yet", "beta:/alpha", "run bssh join home"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not contain %q", err, want)
+		}
+	}
+
+	// A member that cannot be reached is a different failure: it must not
+	// pretend the network is simply unjoined.
+	err = checkJoined(ctx, net, fakeRunner(map[string]string{}))
+	if err != nil {
+		t.Fatalf("reachable network: %v", err)
+	}
+	err = checkJoined(ctx, &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "unreachable"}}},
+		fakeRunner(map[string]string{}))
+	if err == nil || !strings.Contains(err.Error(), "checking unreachable") {
+		t.Fatalf("unreachable member: %v", err)
+	}
+}
+
+func TestCheckSSHFS(t *testing.T) {
+	// An empty PATH cannot find sshfs; the error must say how to install it
+	// (row 7.3), not merely that the executable is missing.
+	t.Setenv("PATH", t.TempDir())
+	err := checkSSHFS()
+	if err == nil {
+		t.Fatal("checkSSHFS passed without sshfs")
+	}
+	for _, want := range []string{"sshfs is not installed", "install"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not contain %q", err, want)
+		}
+	}
+	// With sshfs on PATH (a stub is enough: the check only looks it up) it passes.
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "sshfs"), []byte("#!/bin/sh\n"), 0o755); err != nil { //nolint:gosec // a test stub
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	if err := checkSSHFS(); err != nil {
+		t.Fatalf("checkSSHFS with sshfs: %v", err)
+	}
+}

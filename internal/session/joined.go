@@ -1,0 +1,57 @@
+package session
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os/exec"
+	"strings"
+
+	"github.com/genaforvena/bssh/internal/join"
+	"github.com/genaforvena/bssh/internal/netfile"
+)
+
+// checkJoined is the preflight every session runs before it mounts anything: on
+// every member, each machine of the network must already have its /<name>
+// entry, which is what `bssh join` creates. A half-joined network is named as
+// such, with the command that finishes it, instead of failing later with a
+// mount error nobody can act on (acceptance row 7.3).
+//
+// runnerFor is join.SSHRunner outside tests, so the check makes no
+// real connection in a unit test.
+func checkJoined(ctx context.Context, n *netfile.Network, runnerFor func(netfile.Machine) join.Runner) error {
+	var missing []string
+	for _, m := range n.Machines {
+		script := ""
+		for _, other := range n.Machines {
+			p := "/" + other.Name
+			script += "if [ ! -e " + p + " ] && [ ! -L " + p + " ]; then echo " + other.Name + "; fi\n"
+		}
+		out, err := runnerFor(m)(ctx, script, "sh")
+		if err != nil {
+			return fmt.Errorf("checking %s: %w", m.Name, err)
+		}
+		for _, name := range strings.Fields(out) {
+			missing = append(missing, m.Name+":/"+name)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	return fmt.Errorf("%s is not joined yet (%s missing); run bssh join %s",
+		n.Name, strings.Join(missing, ", "), n.Name)
+}
+
+// sshfsHint is what a missing sshfs is called in an error, with the install
+// command for the two platforms the design names (row 7.3).
+const sshfsHint = "sshfs is not installed; install it (Debian/Ubuntu: sudo apt install sshfs, macOS: brew install macfuse sshfs)"
+
+// checkSSHFS fails early, before anything is mounted, when the local machine
+// has no sshfs: otherwise every mount would fail one by one with a bare
+// "executable file not found".
+func checkSSHFS() error {
+	if _, err := exec.LookPath("sshfs"); err != nil {
+		return errors.New(sshfsHint)
+	}
+	return nil
+}

@@ -48,4 +48,12 @@ echo "$out" | grep -q home || fail "join unknown network does not list home: $ou
 out=$(printf 'exit\n' | run /bssh home 2>&1) && fail "a session on an unjoined network succeeded"
 echo "$out" | grep -q "bssh join home" || fail "unjoined network does not say to run bssh join home: $out"
 
+# Now pretend the network is joined (the entries `bssh join` makes) but the
+# container has no sshfs: the session must say how to install it, not fail
+# mount by mount with a bare "executable file not found".
+docker exec "$node" sh -c 'ln -sfn / /alpha'
+out=$(printf 'exit\n' | run /bssh home 2>&1) && fail "a session without sshfs succeeded"
+echo "$out" | grep -q "sshfs is not installed" || fail "missing sshfs is not named: $out"
+echo "$out" | grep -qi "install" || fail "missing sshfs does not say how to install it: $out"
+
 exit 0
