@@ -12,7 +12,7 @@ import sys
 
 DRIVE = "/mnt/mishe-scratch"
 SCRATCH = "/mnt/mishe-scratch/bssh"
-FLOOR_GIB = 60
+FLOOR_GIB = 50  # this plant uses ~2 GiB; the 60 GiB line is watched by the host's own plants
 CAP_GIB = 10
 
 

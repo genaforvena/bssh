@@ -197,7 +197,7 @@
    ],
    "resolver": "builder",
    "replaces": [],
-   "covers": "spare drive under 60 GiB or this plant's scratch over 10 GiB",
+   "covers": "spare drive under 50 GiB or this plant's scratch over 10 GiB",
    "signal": {
     "max_age": 1900,
     "subscribers": [
