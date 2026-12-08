@@ -1,0 +1,2 @@
+# `CDPATH= cd ...` is deliberate.
+disable=SC1007

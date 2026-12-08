@@ -59,7 +59,7 @@ type Options struct {
 // Join creates /<name> for every machine of n on every machine of n. It
 // refuses, creating nothing, if any member already has one of those names.
 func Join(ctx context.Context, n *netfile.Network, opts Options) error {
-	logf := func(format string, args ...any) {}
+	logf := func(string, ...any) {}
 	if opts.Log != nil {
 		logf = func(format string, args ...any) { fmt.Fprintf(opts.Log, format+"\n", args...) }
 	}

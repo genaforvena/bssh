@@ -58,9 +58,37 @@
    ],
    "resolver": "builder",
    "replaces": [],
-   "covers": "gofmt, vet or tests failing on the checkout",
+   "covers": "build, module tidiness, golangci-lint, race tests, shellcheck or ruff failing on the checkout; a missing tool is UNKNOWN",
    "signal": {
     "max_age": 3700,
+    "subscribers": [
+     "builder",
+     "breaker"
+    ],
+    "wake_on": "state"
+   }
+  },
+  {
+   "name": "vulns",
+   "command": [
+    "{python}",
+    "{home}/../checks/vulns.py",
+    "{home}/.."
+   ],
+   "every": 21600,
+   "timeout": 900,
+   "max_age": 45000,
+   "unknown_codes": [
+    3
+   ],
+   "red_codes": [
+    2
+   ],
+   "resolver": "builder",
+   "replaces": [],
+   "covers": "a known vulnerability reachable from the code (advisories appear without commits)",
+   "signal": {
+    "max_age": 45000,
     "subscribers": [
      "builder",
      "breaker"
@@ -186,7 +214,7 @@
    "replaces": [
     "ci"
    ],
-   "covers": "GitHub Actions result for the remote commit"
+   "covers": "GitHub Actions on the remote commit: the gate, vulnerability scan and container tests"
   },
   {
    "name": "signal-coverage",

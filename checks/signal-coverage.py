@@ -498,12 +498,12 @@ def run(home: Path, now: float, *, repo: Path | None = None,
 
     # Self: the previous own observation past its max_age is this producer failing.
     self_entry = registry.get(SELF)
-    self_line = f"self not registered yet (first run)"
+    self_line = "self not registered yet (first run)"
     if isinstance(self_entry, dict):
         self_seen = _seen_at(sigdir, SELF)
         self_max = self_entry.get("max_age", 0)
         if self_seen is None:
-            self_line = f"self never observed (duty age unknown)"
+            self_line = "self never observed (duty age unknown)"
         else:
             age = now - self_seen
             self_line = f"self stamp {age / 60:.0f} min old (max_age {self_max / 60:.0f} min)"

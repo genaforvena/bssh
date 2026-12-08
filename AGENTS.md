@@ -26,6 +26,10 @@ Build bssh as [docs/design.md](docs/design.md) describes, until every row of
 
 - One branch, `main`. Commit your own paths: `git commit -- <paths>`. Never `--no-verify`; do not
   push by hand. A commit hook pushes.
+- Keep the code in good shape: `tools/gate.sh` (golangci-lint with formatting, race tests, shellcheck,
+  ruff) must be green; `tools/lint-install.sh` installs the pinned tools. Fix a finding rather than
+  silencing it; a `//nolint` or config exclusion needs its reason beside it. CI also scans for known
+  vulnerabilities and runs the container tests, so read it after you push.
 - No external runtime dependency beyond system `ssh`, `sshfs` and what the design names.
 - `GOTOOLCHAIN=auto` fetches the Go version `go.mod` asks for.
 - Your wall says what you are doing, the exact next command and the evidence. Yield within 20

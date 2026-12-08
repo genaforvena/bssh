@@ -4,11 +4,13 @@ Three [Mishe](https://github.com/genaforvena) minds work here: `builder` writes 
 tests and reviews it, `docs` keeps the documentation true. The rules they follow are in
 [AGENTS.md](../AGENTS.md).
 
-- `tools/gate.sh` is the quality gate (format, vet, tests). It runs before every commit that touches
-  Go files, and CI runs the same.
+- `tools/gate.sh` is the quality gate: build, module tidiness, golangci-lint (with vet, staticcheck,
+  security and formatting checks), race tests, shellcheck and ruff. `tools/lint-install.sh` installs
+  the pinned versions. It runs before every commit that touches code. CI runs the same script, plus a
+  vulnerability scan and the container tests for every landed or verified row.
 - Every commit on `main` is pushed automatically (`tools/post-commit-push.sh`).
 - `duties.json` and `checks/` are the detectors: acceptance rows still open, the gate, unpushed
-  commits, CI, documentation lagging behind code, leftover test containers and disk use.
+  commits, CI, reachable vulnerabilities, documentation lagging behind code, leftover test containers and disk use.
 
 ## Tests
 

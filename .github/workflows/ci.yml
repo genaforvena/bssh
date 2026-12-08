@@ -6,6 +6,8 @@ on:
     branches: [main]
 permissions:
   contents: read
+env:
+  BSSH_TOOLS: ${{ github.workspace }}/../bssh-tools
 jobs:
   gate:
     runs-on: ubuntu-latest
@@ -14,5 +16,26 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-          cache: false
+      - run: tools/lint-install.sh
       - run: tools/gate.sh
+      - name: known vulnerabilities
+        run: $BSSH_TOOLS/govulncheck ./...
+      - name: test corpus is portable
+        run: tests/corpus/run.sh
+  containers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: acceptance tests for every landed or verified row
+        run: |
+          rows=$(awk -F'|' '$4 ~ /(landed|verified)/ {gsub(/ /, "", $2); print $2}' docs/acceptance.md)
+          for row in $rows; do
+            test -f "tests/harness/row-$row.sh" || { echo "no harness script for row $row"; continue; }
+            echo "::group::row $row"
+            "tests/harness/row-$row.sh"
+            echo "::endgroup::"
+          done

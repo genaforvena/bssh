@@ -78,10 +78,10 @@ func Parse(path, text string) (*Network, error) {
 // in /, is embedded in paths, and is spliced into shell scripts by join, so it
 // must be one plain path element of letters, digits, '.', '_' or '-'.
 func CheckName(name string) error {
-	switch {
-	case name == "":
+	switch name {
+	case "":
 		return fmt.Errorf("empty machine name")
-	case name == "." || name == "..":
+	case ".", "..":
 		return fmt.Errorf("%q is not a machine name", name)
 	}
 	for _, r := range name {

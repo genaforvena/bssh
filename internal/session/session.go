@@ -67,7 +67,7 @@ func (s *session) mountAll() error {
 			continue
 		}
 		point := "/" + m.Name
-		if err := os.MkdirAll(point, 0o755); err != nil {
+		if err := os.MkdirAll(point, 0o755); err != nil { //nolint:gosec // a mount point in /, like any other
 			return fmt.Errorf("%s: %w", point, err)
 		}
 		s.logf("mounting %s:/ at %s", m.Host, point)
@@ -103,17 +103,17 @@ func unmount(point string) error {
 		if _, err := exec.LookPath(name); err != nil {
 			continue
 		}
-		if out, err := exec.Command(name, "-u", point).CombinedOutput(); err == nil {
+		out, err := exec.Command(name, "-u", point).CombinedOutput()
+		if err == nil {
 			return nil
-		} else {
-			errs = append(errs, fmt.Errorf("%s: %v: %s", name, err, strings.TrimSpace(string(out))))
 		}
+		errs = append(errs, fmt.Errorf("%s: %w: %s", name, err, strings.TrimSpace(string(out))))
 	}
-	if out, err := exec.Command("umount", point).CombinedOutput(); err == nil {
+	out, err := exec.Command("umount", point).CombinedOutput()
+	if err == nil {
 		return nil
-	} else {
-		errs = append(errs, fmt.Errorf("umount: %v: %s", err, strings.TrimSpace(string(out))))
 	}
+	errs = append(errs, fmt.Errorf("umount: %w: %s", err, strings.TrimSpace(string(out))))
 	return errors.Join(errs...)
 }
 

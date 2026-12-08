@@ -1,0 +1,32 @@
+version: "2"
+run:
+  timeout: 5m
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - errorlint
+    - gocritic
+    - gocyclo
+    - gosec
+    - misspell
+    - nilerr
+    - revive
+    - unconvert
+    - unparam
+  settings:
+    errcheck:
+      exclude-functions: # a failed write to the terminal has nowhere better to be reported
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+    gocyclo:
+      min-complexity: 20
+    gosec:
+      excludes:
+        - G204 # running ssh and the user's commands is what this program does
+        - G304 # opening paths the user names is what this program does
+formatters:
+  enable:
+    - gofumpt
+    - goimports
