@@ -14,6 +14,8 @@
 set -eu
 root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 (cd "$root" && go build -o "$root/bssh" ./cmd/bssh)
+BSSH_BIN=$root/bssh
+export BSSH_BIN
 
 "$root/tests/harness/two-containers.sh" '
 	set -eu
