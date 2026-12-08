@@ -42,9 +42,9 @@ chmod +x "$tmpd/only-beta"
 cat >"$tmpd/cmds" <<'EOF'
 cd /beta/tmp
 echo "same=$(cat /etc/hostname 2>&1)"
-echo "alpha=$(/alpha/tmp/tool.sh 2>&1)"
+echo "alpha=$(/alpha/tmp/tool.sh 2>&1 | tr '\n' ' ')"
 cd /alpha/tmp
-echo "beta=$(only-beta 2>&1)"
+echo "beta=$(only-beta 2>&1 | tr '\n' ' ')"
 exit
 EOF
 

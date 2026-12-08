@@ -44,13 +44,20 @@ func (s *session) memberAt(path string) (member, bool) {
 
 // execHandler runs a simple command on the machine it belongs to: a program
 // under /<machine>/ runs there, and a bare name runs there when /<machine> is
-// on its PATH. Otherwise it runs here, as mvdan's default handler does.
+// on its PATH. Otherwise it runs here, as mvdan's default handler does. When
+// that machine is not the one holding the shell's directory, it says which
+// machine ran it (design rule 4).
 func (s *session) execHandler(next interp.ExecHandlerFunc) interp.ExecHandlerFunc {
 	return func(ctx context.Context, args []string) error {
 		hc := interp.HandlerCtx(ctx)
 		m, ok := s.commandMachine(hc.Dir, hc.Env, args[0])
-		if ok && !m.local() {
-			return s.runOn(ctx, hc, m, args)
+		if ok {
+			if here, at := s.memberAt(filepath.Clean(hc.Dir)); !at || here.name != m.name {
+				fmt.Fprintf(hc.Stderr, "bssh: %s: running on %s\n", args[0], m.name)
+			}
+			if !m.local() {
+				return s.runOn(ctx, hc, m, args)
+			}
 		}
 		if !ok {
 			// Every machine's filesystem is here at /<name>, so the binary the
@@ -97,7 +104,7 @@ func hasExec(m member, env expand.Environ, name string) bool {
 		if !filepath.IsAbs(dir) {
 			continue
 		}
-		info, err := os.Stat(filepath.Join(m.point, dir, name))
+		info, err := os.Lstat(filepath.Join(m.point, dir, name))
 		if err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
 			return true
 		}
