@@ -12,7 +12,7 @@ Machines in tests are Docker containers.
 | 1.3 | After join, `/<machine>` shows that machine's whole filesystem during a session | verified |
 | 1.4 | A path inside `sh -c` or a script file resolves on a remote machine | verified |
 | 1.5 | `/<own name>` works on every machine; what programs see there is documented | verified |
-| 1.6 | During a session, a remote machine sees the driver at `/<driver>` (the reverse direction), as docs/design.md describes | todo |
+| 1.6 | During a session, a remote machine sees the driver at `/<driver>` (the reverse direction), as docs/design.md describes | verified |
 | 2.1 | One-machine network: a corpus of scripts gives identical output and exit codes in `sh` and in bssh | landed |
 | 2.2 | `cd`, redirects, wildcards, pipes and `test` work on network paths | todo |
 | 3.1 | A path to a program runs it on that machine, with the current directory kept | todo |
