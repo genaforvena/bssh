@@ -23,8 +23,9 @@ and 1 CPU each, removed afterwards; the safety rules are in
   them even on failure. `tests/harness/row-1.1.sh` is the check for acceptance
   row 1.1.
 - `tests/harness/row-1.2.sh` is the check for acceptance row 1.2: it builds
-  `bssh` and, inside two nodes, proves `bssh join` refuses a name already in `/`
-  and otherwise creates every name on every member through `sudo`.
+  `bssh` and, inside two nodes, proves `bssh join` refuses a name already in `/`,
+  that a member's `sudo` asks for a password and the prompt is answered through
+  a terminal, and that join otherwise creates every name on every member.
 - `tests/harness/row-1.3.sh` is the check for acceptance row 1.3: inside two
   nodes (started with FUSE, `BSSH_DOCKER_ARGS`), it joins the network and feeds
   a session commands; `/<machine>` must show the other machine's filesystem,
@@ -48,6 +49,18 @@ and 1 CPU each, removed afterwards; the safety rules are in
   is, a missing name falls back in network-file order then exits 127, bssh says
   where a command ran off the current machine, and exit status, stdin, stdout,
   stderr, odd filenames and Ctrl-C behave as locally.
+- `tests/harness/row-4.1.sh` checks row 4.1: while a session keeps both mounts
+  open, a second ordinary user on each node must not reach the driver's files
+  through them.
+- `tests/harness/row-4.2.sh` checks row 4.2: a session ended normally and one
+  killed with SIGKILL leave no mounts, processes or sockets on either node.
+- `tests/harness/row-4.3.sh` checks row 4.3: with beta cut off the network, a
+  read of `/beta/...` fails inside a timeout instead of hanging, and works again
+  when beta is back, with no repair step.
+- `tests/harness/row-4.4.sh` checks row 4.4: `find /` and `du -s /` end on their
+  own, despite each machine's tree containing the other.
+- `tests/harness/row-5.1.sh` checks row 5.1 on a one-machine network: in a real
+  terminal, the prompt, backspace editing, history recall and completion work.
 - Every harness that runs `bssh` builds it first and runs inside
   `two-containers.sh`; the ones needing mounts pass the FUSE arguments
   AGENTS.md names. Harnesses exist for rows that are not yet `verified`: they

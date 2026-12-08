@@ -6,15 +6,16 @@ SSH to a network rather than a machine.
 (sets a machine up and creates `/<machine>` entries on every member) and a
 session shell (`bssh NETWORK` or `bssh NETWORK SCRIPT [ARG...]`). What works is
 tracked row by row in [docs/acceptance.md](docs/acceptance.md): the two-container
-test harness, `join`, `/<machine>` during a session, `/<own name>` on every
-machine and one-machine scripting (`sh` scripts, `cd`, redirects, wildcards,
-pipes, `test`) are verified; the rest is open (see the
-table), including a remote process resolving `/<driver>` paths, running a
-program by the machine its path names, and the shell behaviours around exit
-status, stdin and Ctrl-C. Test harnesses for the open rows already exist under
-`tests/harness/`, but a row counts only once it is verified. The design is in
-[docs/design.md](docs/design.md) and how the
-repository is built in [docs/operations.md](docs/operations.md).
+test harness, `/<machine>` during a session, a remote process resolving
+`/<driver>` paths, `/<own name>` on every machine, one-machine scripting (`sh`
+scripts, `cd`, redirects, wildcards, pipes, `test`), running a program on the
+machine its path names, and the shell behaviours around exit status, stdin and
+Ctrl-C are verified; the rest is open (see the table), including `join`'s sudo
+password prompt, a machine dropping mid-session, recursive commands over `/`,
+interactive use, and the macOS NFS service. Test harnesses for the open rows
+already exist under `tests/harness/`, but a row counts only once it is verified.
+The design is in [docs/design.md](docs/design.md) and how the repository is
+built in [docs/operations.md](docs/operations.md).
 
 The idea: the machines you own show up as one tree, and you work in one shell.
 
