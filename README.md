@@ -5,12 +5,13 @@ SSH to a network rather than a machine.
 **Status: the network shell is being built.** The binary has `bssh join`
 (sets a machine up and creates `/<machine>` entries on every member) and a
 session shell (`bssh NETWORK` or `bssh NETWORK SCRIPT [ARG...]`). What works is
-tracked row by row in [docs/acceptance.md](docs/acceptance.md): currently the
-two-container test harness (row 1.1) and `/<own name>` on every machine (row
-1.5) are verified; the rest, including `join`, mounting `/<machine>` over
-sshfs and resolving paths inside scripts, is open (see the table). The design is in
-[docs/design.md](docs/design.md) and how the repository is built in
-[docs/operations.md](docs/operations.md).
+tracked row by row in [docs/acceptance.md](docs/acceptance.md): the two-container
+test harness, `join`, `/<machine>` during a session, `/<own name>` on every
+machine and one-machine scripting (`sh` scripts, `cd`, redirects, wildcards,
+pipes, `test`) are verified; the rest, including a process on a remote member
+reaching `/<driver>` paths and running programs by path, is open (see the
+table). The design is in [docs/design.md](docs/design.md) and how the
+repository is built in [docs/operations.md](docs/operations.md).
 
 The idea: the machines you own show up as one tree, and you work in one shell.
 
