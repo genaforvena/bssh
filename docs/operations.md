@@ -71,6 +71,11 @@ and 1 CPU each, removed afterwards; the safety rules are in
   returns to the shell. `tests/harness/row-8.2.sh` checks row 8.2 the same
   way: `stty size` on the member follows a resize of the pty. Both need the
   FUSE arguments AGENTS.md names.
+- `tests/harness/row-8.4.sh` checks row 8.4 in one container, inside a tmux
+  pane so bssh's own stdio is a real terminal: all 256 byte values survive a
+  pipe unchanged (NUL checked apart), a command's stdout and stderr stay
+  separate, a piped or redirected command sees no terminal even from that
+  interactive session, and the pane's `stty -a` is unchanged afterwards.
 - Every harness that runs `bssh` builds it first and runs inside
   `two-containers.sh`; the ones needing mounts pass the FUSE arguments
   AGENTS.md names. Harnesses exist for rows that are not yet `verified`: they
