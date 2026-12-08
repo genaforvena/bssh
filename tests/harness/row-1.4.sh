@@ -6,7 +6,8 @@
 # Runs inside tests/harness/two-containers.sh. node1 is alpha (where bssh runs);
 # node2 is beta. Inside a session on alpha, /beta/etc/hostname must be beta's
 # hostname both from `sh -c '...'` and from a script file kept on beta and run
-# as `sh /beta/tmp/script.sh`.
+# as `sh /beta/tmp/script.sh` -- and each of those must execute on beta
+# (`uname -n`), not merely read the mount from alpha.
 #
 # The nodes need FUSE, so they are started with the device and capability
 # AGENTS.md names for it.
@@ -22,10 +23,11 @@ tmpd=$(mktemp -d)
 export tmpd
 trap 'rm -rf "$tmpd"' EXIT
 # Session input: one path test through sh -c, then a script file written to
-# beta and run from there.
+# beta and run from there. `uname -n` says which machine the process ran on.
 cat >"$tmpd/cmds" <<'EOF'
-sh -c 'cat /beta/etc/hostname'
+sh -c 'uname -n; cat /beta/etc/hostname'
 cat > /beta/tmp/script.sh <<'X'
+uname -n
 cat /beta/etc/hostname
 X
 sh /beta/tmp/script.sh
@@ -40,7 +42,7 @@ EOF
 	docker cp "$net" "$node1:/home.net"
 	docker cp "$tmpd/cmds" "$node1:/cmds"
 	for n in "$node1" "$node2"; do
-		docker exec "$n" apk add --no-cache sshfs fuse3 sudo >/dev/null
+		docker exec "$n" apk add --no-cache sshfs fuse3 sudo openssh-sftp-server >/dev/null
 	done
 	docker exec "$node1" sh -c "
 		mkdir -p /home/mesh/.ssh
@@ -60,8 +62,10 @@ EOF
 	got=$(docker exec -u mesh -e HOME=/home/mesh -i "$node1" /bssh /home.net < "$tmpd/cmds")
 	want=$(cat /tmp/beta-hostname)
 	[ "$got" = "$want
+$want
+$want
 $want" ] || {
 		echo "row 1.4: sh -c and script file gave:" >&2; echo "$got" >&2
-		echo "want $want twice" >&2; exit 1; }
+		echo "want $want (uname) and $want (hostname) twice" >&2; exit 1; }
 '
 echo "PASS row 1.4: paths inside sh -c and a script file resolved on the remote machine"
