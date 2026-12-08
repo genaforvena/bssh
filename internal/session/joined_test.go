@@ -89,10 +89,13 @@ func TestCheckJoined(t *testing.T) {
 }
 
 func TestCheckSSHFS(t *testing.T) {
+	remote := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "alpha"}, {Name: "beta", Host: "beta.example"},
+	}}
 	// An empty PATH cannot find sshfs; the error must say how to install it
 	// (row 7.3), not merely that the executable is missing.
 	t.Setenv("PATH", t.TempDir())
-	err := checkSSHFS()
+	err := checkSSHFS(remote)
 	if err == nil {
 		t.Fatal("checkSSHFS passed without sshfs")
 	}
@@ -101,13 +104,19 @@ func TestCheckSSHFS(t *testing.T) {
 			t.Errorf("error %q does not contain %q", err, want)
 		}
 	}
+	// A one-machine network on this machine mounts nothing and must behave
+	// like sh (design rule 5): it needs no sshfs.
+	one := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	if err := checkSSHFS(one); err != nil {
+		t.Fatalf("one-machine network without sshfs: %v", err)
+	}
 	// With sshfs on PATH (a stub is enough: the check only looks it up) it passes.
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "sshfs"), []byte("#!/bin/sh\n"), 0o755); err != nil { //nolint:gosec // a test stub
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)
-	if err := checkSSHFS(); err != nil {
+	if err := checkSSHFS(remote); err != nil {
 		t.Fatalf("checkSSHFS with sshfs: %v", err)
 	}
 }

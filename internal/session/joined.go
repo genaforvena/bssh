@@ -57,11 +57,27 @@ func checkJoined(ctx context.Context, n *netfile.Network, runnerFor func(netfile
 const sshfsHint = "sshfs is not installed; install it (Debian/Ubuntu: sudo apt install sshfs, macOS: brew install macfuse sshfs)"
 
 // checkSSHFS fails early, before anything is mounted, when the local machine
-// has no sshfs: otherwise every mount would fail one by one with a bare
+// has no sshfs and there is something to mount: a one-machine network on this
+// machine mounts nothing and must behave like sh (design rule 5), so it needs
+// no sshfs. Otherwise every mount would fail one by one with a bare
 // "executable file not found".
-func checkSSHFS() error {
+func checkSSHFS(n *netfile.Network) error {
+	if !hasRemote(n) {
+		return nil
+	}
 	if _, err := exec.LookPath("sshfs"); err != nil {
 		return errors.New(sshfsHint)
 	}
 	return nil
+}
+
+// hasRemote reports whether any member of the network is reached over ssh,
+// i.e. whether the session mounts anything at all.
+func hasRemote(n *netfile.Network) bool {
+	for _, m := range n.Machines {
+		if !m.Local() {
+			return true
+		}
+	}
+	return false
 }

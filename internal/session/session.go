@@ -72,7 +72,7 @@ func Run(ctx context.Context, n *netfile.Network, opts Options) error {
 	if err := checkJoined(ctx, n, join.SSHRunner); err != nil {
 		return err
 	}
-	if err := checkSSHFS(); err != nil {
+	if err := checkSSHFS(n); err != nil {
 		return err
 	}
 	s := &session{net: n, opts: opts}
