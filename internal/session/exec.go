@@ -42,17 +42,26 @@ func (s *session) memberAt(path string) (member, bool) {
 	return member{}, false
 }
 
-// execHandler runs a simple command on the machine the path names: a program
-// under /<machine>/ runs there, with the current directory kept; anything
-// else runs here, as mvdan's default handler does.
+// execHandler runs a simple command on the machine it belongs to: a program
+// under /<machine>/ runs there, and a bare name runs there when /<machine> is
+// on its PATH. Otherwise it runs here, as mvdan's default handler does.
 func (s *session) execHandler(next interp.ExecHandlerFunc) interp.ExecHandlerFunc {
 	return func(ctx context.Context, args []string) error {
 		hc := interp.HandlerCtx(ctx)
 		m, ok := s.commandMachine(hc.Dir, hc.Env, args[0])
-		if !ok || m.local() {
-			return next(ctx, args)
+		if ok && !m.local() {
+			return s.runOn(ctx, hc, m, args)
 		}
-		return s.runOn(ctx, hc, m, args)
+		if !ok {
+			// Every machine's filesystem is here at /<name>, so the binary the
+			// shell would run is the one in this machine's PATH: run it here,
+			// but say what a plain shell says when there is none.
+			if _, err := exec.LookPath(args[0]); err != nil {
+				fmt.Fprintf(hc.Stderr, "%q: no command\n", args[0])
+				return interp.ExitStatus(127)
+			}
+		}
+		return next(ctx, args)
 	}
 }
 
@@ -97,17 +106,11 @@ func hasExec(m member, env expand.Environ, name string) bool {
 }
 
 // runOn runs args on m over SSH, from the interpreter's directory, with its
-// stdio. The process starts in the directory m knows for the shell's cwd, and
-// paths are written as m sees them: m has this machine at /<driver>, so
-// /<driver>/x here is /x there.
+// stdio. Every path is passed as it is: join gives m this machine's tree at
+// /<driver>, and m's own tree is the same at /<m> and at /, so the shell's
+// cwd and its arguments mean the same file there.
 func (s *session) runOn(ctx context.Context, hc interp.HandlerContext, m member, args []string) error {
-	driver := s.driverPoint()
-	dir := atMember(hc.Dir, driver)
-	command := make([]string, len(args))
-	for i, a := range args {
-		command[i] = atMember(a, driver)
-	}
-	remote := "cd " + shellQuote(dir) + " && exec " + shellJoin(command)
+	remote := "cd " + shellQuote(hc.Dir) + " && exec " + shellJoin(args)
 	cmd := exec.CommandContext(ctx, "ssh", m.host, remote)
 	cmd.Stdin = hc.Stdin
 	cmd.Stdout = hc.Stdout
@@ -126,31 +129,6 @@ func (s *session) runOn(ctx context.Context, hc interp.HandlerContext, m member,
 		return interp.ExitStatus(127)
 	}
 	return nil
-}
-
-// driverPoint is /<name> of the machine bssh runs on.
-func (s *session) driverPoint() string {
-	for _, m := range s.members() {
-		if m.local() {
-			return m.point
-		}
-	}
-	return ""
-}
-
-// atMember maps a driver path to the path m uses for the same file: the
-// driver is at /<driver> there, so /<driver>/x is /x on m.
-func atMember(path, driver string) string {
-	if driver == "" {
-		return path
-	}
-	if path == driver {
-		return "/"
-	}
-	if strings.HasPrefix(path, driver+"/") {
-		return path[len(driver):]
-	}
-	return path
 }
 
 // shellQuote quotes one word for a POSIX shell.

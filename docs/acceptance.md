@@ -17,9 +17,9 @@ the wording of the row itself, not a nearby behaviour that is easier to produce.
 | 1.6 | During one session started on the driver, a process on the remote member reads and writes the driver's files at `/<driver>`. The test starts no second session; nothing stays mounted after exit | landed |
 | 2.1 | One-machine network: a corpus of scripts gives identical output and exit codes in `sh` and in bssh | verified |
 | 2.2 | `cd`, redirects, wildcards, pipes and `test` work on network paths | verified |
-| 3.1 | A path to a program runs it on that machine, with the current directory kept | todo |
-| 3.2 | A bare name runs on the machine holding the current directory | todo |
-| 3.3 | A missing bare name is looked up in network-file order; then `no command`, exit 127 | todo |
+| 3.1 | A path to a program runs it on that machine, with the current directory kept | landed |
+| 3.2 | A bare name runs on the machine holding the current directory | landed |
+| 3.3 | A missing bare name is looked up in network-file order; then `no command`, exit 127 | landed |
 | 3.4 | bssh says where a command ran when it was not the current machine | todo |
 | 3.5 | Exit status, stdin, stdout, stderr, odd filenames and Ctrl-C behave as they do locally | todo |
 | 4.1 | Another user on a member cannot reach the file service | todo |

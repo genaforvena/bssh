@@ -28,7 +28,7 @@ trap 'rm -rf "$tmpd"' EXIT
 cat >"$tmpd/hello" <<'EOF'
 #!/bin/sh
 echo "host=$(cat /etc/hostname)"
-echo "pwd=$(pwd -P)"
+echo "pwd=$(pwd)"
 EOF
 chmod +x "$tmpd/hello"
 
@@ -49,7 +49,7 @@ EOF
 	docker cp "$net" "$node1:/home.net"
 	docker cp "$tmpd/cmds" "$node1:/cmds"
 	for n in "$node1" "$node2"; do
-		docker exec "$n" apk add --no-cache sshfs fuse3 sudo >/dev/null
+		docker exec "$n" apk add --no-cache sshfs fuse3 sudo openssh-sftp-server >/dev/null
 	done
 	docker exec "$node1" sh -c "
 		mkdir -p /home/mesh/.ssh
