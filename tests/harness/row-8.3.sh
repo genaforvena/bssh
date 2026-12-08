@@ -1,17 +1,19 @@
 #!/bin/sh
-# Row 8.1: terminals. Through a real terminal (script(1) gives bssh a pty),
-# on another member:
+# Row 8.3: Ctrl-C and Ctrl-D reach the program on another member, not bssh,
+# and the session stays open across them. Through a real terminal (script(1)
+# gives bssh a pty), on beta:
 #
-#   - `tty` succeeds: the command there has a terminal;
-#   - a full-screen program (vi) draws its screen, takes single keys (an
-#     inserted line) and returns to the shell on `:q!`.
+#   - sleep 30, interrupted by Ctrl-C, must end and the shell run the next
+#     command;
+#   - cat, ended by Ctrl-D, must end and the shell run the next command;
+#   - the prompt must come back after each, and `exit` ends the session.
 #
 # The shell first enters beta's tree (cd /beta/tmp), so every command below
-# runs on beta, not on the driver: the prompt says beta, and the programs are
-# beta's. The checks read what is on the screen, not exit status. Two
-# containers: alpha is the driver (local), beta a member reached over SSH.
+# runs on beta, not on the driver. The checks read what is on the screen, not
+# exit status. Two containers: alpha is the driver (local), beta a member
+# reached over SSH.
 #
-#   tests/harness/row-8.1.sh
+#   tests/harness/row-8.3.sh
 #
 # Needs FUSE for the remote mount (AGENTS.md).
 export BSSH_DOCKER_ARGS="--device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor=unconfined"
