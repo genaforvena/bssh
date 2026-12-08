@@ -48,8 +48,10 @@ out=$(run /bssh add work beta nobody@192.0.2.1 2>&1) || fail "bssh add work beta
 out=$(run /bssh show work 2>&1) || fail "bssh show work failed after add: $out"
 echo "$out" | grep -q alpha || fail "show does not name alpha after add: $out"
 echo "$out" | grep -q beta || fail "show does not name beta after add: $out"
-[ "$(echo "$out" | grep -n alpha | cut -d: -f1)" -lt "$(echo "$out" | grep -n beta | cut -d: -f1)" ] ||
-	fail "show does not keep the order members were added: $out"
+# Only the numbered member lines, and the name after "N. ": error text below
+# them repeats member names and would match first otherwise.
+order=$(echo "$out" | sed -n "s/^ *[0-9][0-9]*\\. \\([a-z][a-z]*\\) .*/\\1/p")
+[ "$order" = "$(printf "alpha\nbeta")" ] || fail "show does not keep the order members were added: $out"
 echo "$out" | grep -q "nobody@192.0.2.1" || fail "show lost beta's SSH destination: $out"
 
 before=$(run cat "$conf/work.net")
