@@ -81,6 +81,7 @@ type session struct {
 	mounted []string     // local mountpoints, in mount order
 	front   []*exec.Cmd  // the sshfs processes holding those mounts
 	back    []*backMount // reverse mounts: remote members see this machine
+	stopNFS []func()     // reverse mounts over NFS
 }
 
 // backMount is one remote member's view of this machine: ssh runs sshfs
@@ -156,15 +157,34 @@ func (s *session) mountBack() error {
 	if local == nil || !remote {
 		return nil
 	}
-	sftp, err := sftpServer()
-	if err != nil {
-		return err
+	point := "/" + local.Name
+	var hide []string
+	for _, m := range s.net.Machines {
+		hide = append(hide, m.Name)
 	}
+	var sftp string
 	for _, m := range s.net.Machines {
 		if m.Local() {
 			continue
 		}
-		point := "/" + local.Name
+		darwin, err := isDarwin(m.Host)
+		if err != nil {
+			return err
+		}
+		if darwin {
+			s.logf("mounting this machine at %s on %s (nfs)", point, m.Name)
+			stop, err := s.mountBackNFS(m.Host, point, hide)
+			if err != nil {
+				return err
+			}
+			s.stopNFS = append(s.stopNFS, stop)
+			continue
+		}
+		if sftp == "" {
+			if sftp, err = sftpServer(); err != nil {
+				return err
+			}
+		}
 		ctx, cancel := context.WithCancel(context.Background())
 		// #nosec G204 -- m.Host is the network file's SSH destination, as above.
 		cmd := exec.CommandContext(ctx, "ssh", m.Host, "sshfs", "-o", "passive", "dummy:/", point)
@@ -243,6 +263,10 @@ func sftpServer() (string, error) {
 // The reverse mounts are stopped first: ssh exits and its sshfs there
 // unmounts when the channel closes.
 func (s *session) unmountAll() {
+	for _, stop := range s.stopNFS {
+		stop()
+	}
+	s.stopNFS = nil
 	var wg sync.WaitGroup
 	for i := len(s.back) - 1; i >= 0; i-- {
 		b := s.back[i]
