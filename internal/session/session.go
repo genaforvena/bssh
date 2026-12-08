@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"strconv"
 	"strings"
 	"sync"
@@ -57,6 +58,13 @@ func Run(ctx context.Context, n *netfile.Network, opts Options) error {
 	if opts.Err == nil {
 		opts.Err = os.Stderr
 	}
+	// Ctrl-C belongs to the command running, not to bssh: the shell ignores
+	// it and keeps going, as an interactive sh does. Otherwise a signal to
+	// the whole process group would end the session and orphan the command.
+	// SIGTERM still ends bssh.
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, os.Interrupt)
+	defer signal.Stop(signals)
 	s := &session{net: n, opts: opts}
 	if err := s.mountAll(); err != nil {
 		s.unmountAll()
