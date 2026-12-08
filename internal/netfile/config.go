@@ -28,14 +28,23 @@ func ConfigDir() (string, error) {
 // Find resolves a network argument to the path of an existing network file. An
 // argument with a path separator is used as given (Ext is appended when it has
 // no extension). A bare name is looked up in dir, as name or name.net.
+//
+// Only a regular file is a network: a directory that happens to match (".", "..",
+// or a name shared with a subdirectory) is skipped as if it were absent, so the
+// caller's "no network" error can name the known networks instead of surfacing
+// "read DIR: is a directory" later.
 func Find(dir, arg string) (string, error) {
+	regular := func(path string) bool {
+		info, err := os.Stat(path)
+		return err == nil && info.Mode().IsRegular()
+	}
 	if strings.ContainsRune(arg, '/') {
 		path := arg
 		if filepath.Ext(path) == "" {
 			path += Ext
 		}
-		if _, err := os.Stat(path); err != nil {
-			return "", err
+		if !regular(path) {
+			return "", &os.PathError{Op: "open", Path: path, Err: os.ErrNotExist}
 		}
 		return path, nil
 	}
@@ -47,7 +56,7 @@ func Find(dir, arg string) (string, error) {
 	}
 	for _, name := range candidates {
 		path := filepath.Join(dir, name)
-		if _, err := os.Stat(path); err == nil {
+		if regular(path) {
 			return path, nil
 		}
 	}

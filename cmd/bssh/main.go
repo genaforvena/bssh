@@ -177,6 +177,9 @@ func runShow(args []string) error {
 		return fmt.Errorf("show: want at most one network, got %d arguments", len(args))
 	}
 	path, err := netfile.Find(dir, args[0])
+	if errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("no network %s; %s", args[0], knownNetworks(dir))
+	}
 	if err != nil {
 		return err
 	}

@@ -50,6 +50,16 @@ func TestFind(t *testing.T) {
 	if _, err := Find(dir, "missing"); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("Find(missing) error = %v, want not exist", err)
 	}
+	// A directory is not a network: ".", ".." and a subdirectory name matching
+	// a candidate must read as absent so the caller can list the known ones.
+	if err := os.Mkdir(filepath.Join(dir, "sub"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	for _, arg := range []string{".", "..", "sub", filepath.Join(dir, "sub")} {
+		if got, err := Find(dir, arg); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("Find(%q) = %q, %v; want not exist for a directory", arg, got, err)
+		}
+	}
 }
 
 func TestList(t *testing.T) {
