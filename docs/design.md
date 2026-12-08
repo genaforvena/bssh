@@ -68,8 +68,9 @@ in `tests/`; they are described in [operations.md](operations.md).
 - **NFS has no password.** Other users on a Mac could connect to the tunnelled port. The server must
   admit exactly the mount we ask for and refuse the rest.
 - **Loops.** `/beta` contains beta's own `/alpha`. `find /` and friends must not recurse forever.
-- **Own name.** `/alpha` on alpha must mean `/`. Whether a symlink is good enough (programs that
-  resolve it see `/`) is for stage 1 to answer.
+- **Own name.** `join` makes `/<own name>` a symlink to `/`, so `/alpha` on alpha is the same
+  tree as `/`. Programs that keep the path (`cat /alpha/etc/hostname`, `test -L`) see the link;
+  programs that resolve it (`cd -P`, `pwd -P`, `realpath`) see `/`.
 - **Different OS or CPU.** A program only runs on a machine it was built for. bssh does not convert.
 
 ## Not in the first version

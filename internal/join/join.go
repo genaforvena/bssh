@@ -56,8 +56,9 @@ type Options struct {
 	Log io.Writer
 }
 
-// Join creates /<name> for every machine of n on every machine of n. It
-// refuses, creating nothing, if any member already has one of those names.
+// Join creates /<name> for every machine of n on every machine of n. A
+// machine's own name is a symlink to /, so /alpha on alpha is the same tree as
+// /. It refuses, creating nothing, if any member already has one of those names.
 func Join(ctx context.Context, n *netfile.Network, opts Options) error {
 	logf := func(string, ...any) {}
 	if opts.Log != nil {
@@ -90,7 +91,14 @@ func Join(ctx context.Context, n *netfile.Network, opts Options) error {
 		logf("%s: creating %s", m.Name, strings.Join(dirNames(n), " "))
 		in := "umask 022\n"
 		for _, other := range n.Machines {
-			in += "mkdir -p -- /" + other.Name + "\n"
+			switch other.Name {
+			case m.Name:
+				// Own name: a link to /, so programs that resolve it see /.
+				in += "ln -s -- / /" + other.Name + "\n"
+			default:
+				// A mount point for the session: sshfs mounts over it.
+				in += "mkdir -p -- /" + other.Name + "\n"
+			}
 		}
 		args := []string{"sh", "-c", in}
 		if opts.UseSudo {

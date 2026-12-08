@@ -29,6 +29,9 @@ and 1 CPU each, removed afterwards; the safety rules are in
   nodes (started with FUSE, `BSSH_DOCKER_ARGS`), it joins the network and feeds
   a session commands; `/<machine>` must show the other machine's filesystem,
   readable and writable, and the sshfs mount must be gone afterwards.
+- `tests/harness/row-1.5.sh` is the check for acceptance row 1.5: after join,
+  each member's own name is a symlink to `/`, and in a session on the remote
+  member `/beta` shows beta's `/etc/hostname` while `pwd -P` there prints `/`.
 - `tests/corpus/run.sh` runs every `tests/corpus/cases/*.sh` under `sh` and under
   `bash --posix` and compares stdout and exit status (corpus sanity, no bssh
   needed). `--bssh 'bssh net'` compares `sh` with bssh once a one-machine network
