@@ -35,4 +35,5 @@ the wording of the row itself, not a nearby behaviour that is easier to produce.
 | 7.3 | Every error a person can cause says what to type to fix it (unknown network lists the known ones; not joined says `bssh join NAME`; missing `sshfs` says how to install it) | todo |
 | 7.4 | `bssh join NAME` needs no flags and says what it will create on which machine before asking for a password | todo |
 | 7.5 | `bssh NAME`, `bssh NAME.net` and `bssh join NAME` find the network wherever you stand | landed |
-| 7.6 | `bssh join NAME` can be run again after a join that stopped half way (for example at a password): it does the members that are missing and says which were already done | todo |
+| 7.6 | `bssh join NAME` can be run again after a join that stopped half way (for example at a password): it does the members that are missing and says which were already done | landed |
+| 7.7 | `bssh NAME COMMAND ARGS...` runs the command line and returns its exit status, as ssh does; a script file still runs as a script | landed |

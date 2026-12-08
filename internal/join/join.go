@@ -3,14 +3,13 @@
 // Each member gets a directory /<name> for every machine of the network, so
 // scripts and programs see ordinary paths. Creating entries in / needs admin
 // rights, asked for once per member; listing / does not. Every member is
-// checked first, so a name that already exists anywhere stops the join before
-// anything is created.
+// checked first, so a name taken by something else stops the join before
+// anything is created; names an earlier join made are left as they are.
 package join
 
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os/exec"
@@ -79,7 +78,7 @@ type Options struct {
 
 // Join creates /<name> for every machine of n on every machine of n. A
 // machine's own name is a symlink to /, so /alpha on alpha is the same tree as
-// /. It refuses, creating nothing, if any member already has one of those names.
+// /. It does what is missing, so a join that stopped half way is finished by running it again.
 func Join(ctx context.Context, n *netfile.Network, opts Options) error {
 	logf := func(string, ...any) {}
 	if opts.Log != nil {
@@ -90,47 +89,58 @@ func Join(ctx context.Context, n *netfile.Network, opts Options) error {
 		runners[i] = SSHRunner(m)
 	}
 
-	// Preflight: every name must be free on every member.
+	// Preflight: on every member each name is either free or already set up by an earlier join.
+	// Anything else stops the join before anything is created.
+	missing := make([][]netfile.Machine, len(n.Machines))
 	for i, m := range n.Machines {
-		for _, other := range n.Machines {
-			// The check goes on stdin: sshd rejoins the remote argv with
-			// spaces, so `sh -c` arguments would be mangled. Names are
-			// validated, so interpolating is safe.
-			_, err := runners[i](ctx, "test -e /"+other.Name+" || test -L /"+other.Name+"\n", "sh")
-			var exit *exec.ExitError
-			switch {
-			case err == nil:
+		// The check goes on stdin: sshd rejoins the remote argv with spaces, so `sh -c`
+		// arguments would be mangled. Names are validated, so interpolating is safe.
+		out, err := runners[i](ctx, stateScript("", m.Name, names(n)), "sh")
+		if err != nil {
+			return fmt.Errorf("checking %s: %w", m.Name, err)
+		}
+		states := strings.Fields(out)
+		if len(states) != len(n.Machines) {
+			return fmt.Errorf("checking %s: unexpected answer %q", m.Name, out)
+		}
+		for j, other := range n.Machines {
+			switch states[j] {
+			case "done":
+			case "free":
+				missing[i] = append(missing[i], other)
+			default:
 				return fmt.Errorf("%s: /%s already exists on %s; remove it or pick another name",
 					n.Name, other.Name, m.Name)
-			case errors.As(err, &exit) && exit.ExitCode() == 1:
-				// test: absent, as wanted.
-			default:
-				return fmt.Errorf("checking /%s on %s: %w", other.Name, m.Name, err)
 			}
 		}
 	}
 
-	// One privileged command per member creates all the names at once.
+	// One privileged command per member creates all its missing names at once.
 	for i, m := range n.Machines {
-		logf("%s: creating %s", m.Name, strings.Join(dirNames(n), " "))
+		if len(missing[i]) == 0 {
+			logf("%s: already joined", m.Name)
+			continue
+		}
 		in := "umask 022\n"
 		mctx := ctx
-		for _, other := range n.Machines {
-			switch other.Name {
-			case m.Name:
+		var created []string
+		for _, other := range missing[i] {
+			created = append(created, "/"+other.Name)
+			if other.Name == m.Name {
 				// Own name: a link to /, so programs that resolve it see /.
 				in += "ln -s -- / /" + other.Name + "\n"
-			default:
-				// A mount point for the session: sshfs mounts over it, so it
-				// must belong to the user who will run the session there.
-				in += "mkdir -p -- /" + other.Name + "\n"
-				if opts.UseSudo {
-					// sudo makes the script run as root; the mount point
-					// belongs to the user who invoked sudo.
-					in += "chown -- \"${SUDO_USER:-root}\" /" + other.Name + "\n"
-				}
+				continue
+			}
+			// A mount point for the session: sshfs mounts over it, so it
+			// must belong to the user who will run the session there.
+			in += "mkdir -p -- /" + other.Name + "\n"
+			if opts.UseSudo {
+				// sudo makes the script run as root; the mount point
+				// belongs to the user who invoked sudo.
+				in += "chown -- \"${SUDO_USER:-root}\" /" + other.Name + "\n"
 			}
 		}
+		logf("%s: creating %s", m.Name, strings.Join(created, " "))
 		// The script goes on stdin, not as an argument: sshd rejoins the
 		// remote argv with spaces, so a multi-line argument reaches sh -c
 		// mangled.
@@ -141,16 +151,33 @@ func Join(ctx context.Context, n *netfile.Network, opts Options) error {
 			args = append([]string{"sudo"}, args...)
 		}
 		if _, err := runners[i](mctx, in, args[0], args[1:]...); err != nil {
-			return fmt.Errorf("creating directories on %s: %w", m.Name, err)
+			return fmt.Errorf("creating directories on %s (run bssh join again to finish): %w", m.Name, err)
 		}
 	}
 	return nil
 }
 
-func dirNames(n *netfile.Network) []string {
-	names := make([]string, len(n.Machines))
-	for i, m := range n.Machines {
-		names[i] = "/" + m.Name
+// stateScript prints one word per name for a member called own: free (nothing there), done (what
+// an earlier join made: the link to / for its own name, else an empty directory of the connecting
+// user) or taken. root is "" outside tests.
+func stateScript(root, own string, all []string) string {
+	script := ""
+	for _, name := range all {
+		p := root + "/" + name
+		done := "[ -d " + p + " ] && [ ! -L " + p + " ] && [ -O " + p + " ] && [ -z \"$(ls -A " + p + ")\" ]"
+		if name == own {
+			done = "[ -L " + p + " ] && [ \"$(readlink " + p + ")\" = / ]"
+		}
+		script += "if [ ! -e " + p + " ] && [ ! -L " + p + " ]; then echo free; elif " + done +
+			"; then echo done; else echo taken; fi\n"
 	}
-	return names
+	return script
+}
+
+func names(n *netfile.Network) []string {
+	out := make([]string, len(n.Machines))
+	for i, m := range n.Machines {
+		out[i] = m.Name
+	}
+	return out
 }

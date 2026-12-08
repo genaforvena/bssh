@@ -29,6 +29,8 @@ type Options struct {
 	Err io.Writer
 	// Log receives a line per mounted machine; nil discards them.
 	Log io.Writer
+	// Command, when set, is a shell program text to run instead of In.
+	Command string
 	// Script, when set, is a shell program file to run instead of In; Args are
 	// its positional parameters ($1, $2, ...).
 	Script string
@@ -348,6 +350,9 @@ func (s *session) shell(ctx context.Context) error {
 		defer func() { _ = f.Close() }()
 		src = f
 		name = s.opts.Script
+	}
+	if s.opts.Command != "" {
+		src = strings.NewReader(s.opts.Command)
 	}
 	params := append([]string{"--"}, s.opts.Args...)
 	runner, err := interp.New(

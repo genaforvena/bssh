@@ -17,6 +17,7 @@ import (
 
 const usage = `usage:
   bssh NETWORK                         open a shell on the network
+  bssh NETWORK COMMAND [ARG...]        run one command line on the network, as ssh does
   bssh NETWORK SCRIPT [ARG...]         run the shell program SCRIPT on the network
   bssh join NETWORK [--sudo]            set every machine of NETWORK up (needs admin rights once per machine)
   bssh networks                        list the networks in the config directory
@@ -229,8 +230,13 @@ func runSession(netPath string, args []string) error {
 	}
 	opts := session.Options{Log: os.Stderr}
 	if len(args) > 0 {
-		opts.Script = args[0]
-		opts.Args = args[1:]
+		// A file is run as a script; anything else is a command line, as with ssh.
+		if info, err := os.Stat(args[0]); err == nil && info.Mode().IsRegular() { //nolint:gosec // the path the user typed, as sh opens it
+			opts.Script = args[0]
+			opts.Args = args[1:]
+		} else {
+			opts.Command = strings.Join(args, " ")
+		}
 	}
 	return session.Run(context.Background(), n, opts)
 }
