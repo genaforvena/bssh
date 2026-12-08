@@ -47,14 +47,42 @@ func TestCheckJoined(t *testing.T) {
 		}
 	}
 
+	// A one-machine network on this machine needs no join at all: there is
+	// nothing to mount, so a missing /alpha (the name join would make) must
+	// not refuse it. A remote member still needs its /<driver> and its own
+	// name, since the session mounts this machine there.
+	one := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	asked := false
+	probe := func(netfile.Machine) join.Runner {
+		return func(_ context.Context, script string, _ string, _ ...string) (string, error) {
+			asked = true
+			if strings.Contains(script, "alpha") {
+				return "alpha\n", nil
+			}
+			return "", nil
+		}
+	}
+	if err := checkJoined(ctx, one, probe); err != nil {
+		t.Fatalf("one-machine network on the local machine: %v", err)
+	}
+	remote := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "alpha"}, {Name: "beta", Host: "beta.example"},
+	}}
+	err = checkJoined(ctx, remote, probe)
+	if !asked || err == nil || !strings.Contains(err.Error(), "beta:/alpha") {
+		t.Fatalf("remote member without /alpha: asked=%v err=%v", asked, err)
+	}
+
 	// A member that cannot be reached is a different failure: it must not
 	// pretend the network is simply unjoined.
 	err = checkJoined(ctx, net, fakeRunner(map[string]string{}))
 	if err != nil {
 		t.Fatalf("reachable network: %v", err)
 	}
-	err = checkJoined(ctx, &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "unreachable"}}},
-		fakeRunner(map[string]string{}))
+	// A remote member: only then can the check fail to reach it.
+	err = checkJoined(ctx, &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "unreachable", Host: "192.0.2.1"},
+	}}, fakeRunner(map[string]string{}))
 	if err == nil || !strings.Contains(err.Error(), "checking unreachable") {
 		t.Fatalf("unreachable member: %v", err)
 	}

@@ -22,10 +22,20 @@ import (
 func checkJoined(ctx context.Context, n *netfile.Network, runnerFor func(netfile.Machine) join.Runner) error {
 	var missing []string
 	for _, m := range n.Machines {
+		// Only what a session would mount matters: the local machine's own
+		// filesystem is already there under its real paths, so /<local> is
+		// neither mounted nor needed. Requiring it refused a one-machine
+		// network that never needed a join at all.
 		script := ""
 		for _, other := range n.Machines {
+			if m.Local() && other.Name == m.Name {
+				continue
+			}
 			p := "/" + other.Name
 			script += "if [ ! -e " + p + " ] && [ ! -L " + p + " ]; then echo " + other.Name + "; fi\n"
+		}
+		if script == "" {
+			continue
 		}
 		out, err := runnerFor(m)(ctx, script, "sh")
 		if err != nil {
