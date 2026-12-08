@@ -25,12 +25,12 @@ trap 'rm -rf "$tmpd"' EXIT
 # Session input: one path test through sh -c, then a script file written to
 # beta and run from there. `uname -n` says which machine the process ran on.
 cat >"$tmpd/cmds" <<'EOF'
-sh -c 'uname -n; cat /beta/etc/hostname'
-cat > /beta/tmp/script.sh <<'X'
+cat > /beta/tmp/shc.sh <<'X'
 uname -n
 cat /beta/etc/hostname
 X
-sh /beta/tmp/script.sh
+/beta/bin/sh -c 'uname -n; cat /beta/etc/hostname'
+/beta/bin/sh /beta/tmp/shc.sh
 exit
 EOF
 

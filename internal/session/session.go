@@ -292,6 +292,7 @@ func (s *session) shell(ctx context.Context) error {
 		interp.StdIO(in, s.opts.Out, s.opts.Err),
 		interp.Dir(dir),
 		interp.Params(params...),
+		interp.ExecHandlers(s.execHandler),
 	)
 	if err != nil {
 		return err

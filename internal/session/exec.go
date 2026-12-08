@@ -1,0 +1,168 @@
+package session
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+
+	"mvdan.cc/sh/v3/expand"
+	"mvdan.cc/sh/v3/interp"
+)
+
+// member is one machine of the network as the shell reaches it: its mount
+// point /<name> on this machine, and the way to run a command there.
+type member struct {
+	name  string
+	point string
+	host  string // SSH destination; empty for the machine bssh runs on
+}
+
+func (m member) local() bool { return m.host == "" }
+
+// members lists the network in lookup order.
+func (s *session) members() []member {
+	out := make([]member, 0, len(s.net.Machines))
+	for _, m := range s.net.Machines {
+		out = append(out, member{name: m.Name, point: "/" + m.Name, host: m.Host})
+	}
+	return out
+}
+
+// memberAt returns the machine whose mount point is a prefix of path, if any.
+func (s *session) memberAt(path string) (member, bool) {
+	for _, m := range s.members() {
+		if path == m.point || strings.HasPrefix(path, m.point+"/") {
+			return m, true
+		}
+	}
+	return member{}, false
+}
+
+// execHandler runs a simple command on the machine the path names: a program
+// under /<machine>/ runs there, with the current directory kept; anything
+// else runs here, as mvdan's default handler does.
+func (s *session) execHandler(next interp.ExecHandlerFunc) interp.ExecHandlerFunc {
+	return func(ctx context.Context, args []string) error {
+		hc := interp.HandlerCtx(ctx)
+		m, ok := s.commandMachine(hc.Dir, hc.Env, args[0])
+		if !ok || m.local() {
+			return next(ctx, args)
+		}
+		return s.runOn(ctx, hc, m, args)
+	}
+}
+
+// commandMachine picks the machine for a command: the one holding an absolute
+// program path, else the one holding the current directory when that machine
+// has the bare name, else the first machine in network order that has it.
+func (s *session) commandMachine(dir string, env expand.Environ, name string) (member, bool) {
+	if strings.ContainsRune(name, '/') {
+		path := name
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(dir, path)
+		}
+		return s.memberAt(filepath.Clean(path))
+	}
+	if m, ok := s.memberAt(filepath.Clean(dir)); ok && hasExec(m, env, name) {
+		return m, true
+	}
+	for _, m := range s.members() {
+		if hasExec(m, env, name) {
+			return m, true
+		}
+	}
+	return member{}, false
+}
+
+// hasExec reports whether name is an executable file in m's PATH.
+func hasExec(m member, env expand.Environ, name string) bool {
+	path := env.Get("PATH").String()
+	if path == "" {
+		path = "/bin:/usr/bin"
+	}
+	for _, dir := range filepath.SplitList(path) {
+		if !filepath.IsAbs(dir) {
+			continue
+		}
+		info, err := os.Stat(filepath.Join(m.point, dir, name))
+		if err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// runOn runs args on m over SSH, from the interpreter's directory, with its
+// stdio. The process starts in the directory m knows for the shell's cwd, and
+// paths are written as m sees them: m has this machine at /<driver>, so
+// /<driver>/x here is /x there.
+func (s *session) runOn(ctx context.Context, hc interp.HandlerContext, m member, args []string) error {
+	driver := s.driverPoint()
+	dir := atMember(hc.Dir, driver)
+	command := make([]string, len(args))
+	for i, a := range args {
+		command[i] = atMember(a, driver)
+	}
+	remote := "cd " + shellQuote(dir) + " && exec " + shellJoin(command)
+	cmd := exec.CommandContext(ctx, "ssh", m.host, remote)
+	cmd.Stdin = hc.Stdin
+	cmd.Stdout = hc.Stdout
+	cmd.Stderr = hc.Stderr
+	err := cmd.Run()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		code := exit.ExitCode()
+		if code < 0 || code > 255 {
+			code = 1
+		}
+		return interp.ExitStatus(code) //nolint:gosec // bounded just above
+	}
+	if err != nil {
+		fmt.Fprintf(hc.Stderr, "bssh: %s: %v\n", m.name, err)
+		return interp.ExitStatus(127)
+	}
+	return nil
+}
+
+// driverPoint is /<name> of the machine bssh runs on.
+func (s *session) driverPoint() string {
+	for _, m := range s.members() {
+		if m.local() {
+			return m.point
+		}
+	}
+	return ""
+}
+
+// atMember maps a driver path to the path m uses for the same file: the
+// driver is at /<driver> there, so /<driver>/x is /x on m.
+func atMember(path, driver string) string {
+	if driver == "" {
+		return path
+	}
+	if path == driver {
+		return "/"
+	}
+	if strings.HasPrefix(path, driver+"/") {
+		return path[len(driver):]
+	}
+	return path
+}
+
+// shellQuote quotes one word for a POSIX shell.
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// shellJoin quotes words for a POSIX shell.
+func shellJoin(words []string) string {
+	quoted := make([]string, len(words))
+	for i, w := range words {
+		quoted[i] = shellQuote(w)
+	}
+	return strings.Join(quoted, " ")
+}
