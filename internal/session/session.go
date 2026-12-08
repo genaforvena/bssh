@@ -4,7 +4,6 @@
 package session
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -118,8 +117,11 @@ func unmount(point string) error {
 	return errors.Join(errs...)
 }
 
-// shell reads commands until EOF or `exit`, keeping parse errors non-fatal and
-// continuing an incomplete command on the next line.
+// shell runs input until EOF or `exit`. Non-terminal input is one program: a
+// script or a pipe is already whole, and splitting it line by line would run a
+// heredoc opener before its body. A terminal is read with the parser's
+// interactive mode, which prompts for more input while a statement (including
+// an open heredoc) is incomplete and keeps parse errors non-fatal.
 func (s *session) shell(ctx context.Context) error {
 	dir, err := os.Getwd()
 	if err != nil {
@@ -130,48 +132,46 @@ func (s *session) shell(ctx context.Context) error {
 		return err
 	}
 	parser := syntax.NewParser()
-	reader := bufio.NewReader(s.opts.In)
-	tty := isTerminal(s.opts.In)
-	var buf strings.Builder
-	for {
-		if tty {
-			if buf.Len() == 0 {
-				fmt.Fprint(s.opts.Err, "$ ")
-			} else {
-				fmt.Fprint(s.opts.Err, "> ")
-			}
+	if !isTerminal(s.opts.In) {
+		prog, err := parser.Parse(s.opts.In, "bssh")
+		if err != nil {
+			return err
 		}
-		line, readErr := reader.ReadString('\n')
-		buf.WriteString(line)
-		if readErr != nil && readErr != io.EOF {
-			return readErr
+		return s.run(ctx, runner, prog)
+	}
+	for stmts, err := range parser.InteractiveSeq(s.opts.In) {
+		if err != nil {
+			fmt.Fprintf(s.opts.Err, "bssh: %v\n", err)
+			continue
 		}
-		atEOF := readErr == io.EOF
-		if !atEOF || strings.TrimSpace(buf.String()) != "" {
-			prog, parseErr := parser.Parse(strings.NewReader(buf.String()), "bssh")
-			if parseErr != nil && !syntax.IsIncomplete(parseErr) {
-				fmt.Fprintf(s.opts.Err, "bssh: %v\n", parseErr)
-				buf.Reset()
-				continue
-			}
-			if parseErr == nil {
-				buf.Reset()
-				if runErr := runner.Run(ctx, prog); runErr != nil {
-					var status interp.ExitStatus
-					if errors.As(runErr, &status) {
-						if status == 0 {
-							continue
-						}
-						return fmt.Errorf("exit status %s", strconv.Itoa(int(status)))
-					}
-					fmt.Fprintf(s.opts.Err, "bssh: %v\n", runErr)
-				}
-			}
+		if parser.Incomplete() {
+			fmt.Fprint(s.opts.Err, "> ")
+			continue
 		}
-		if atEOF {
+		prog := &syntax.File{Stmts: stmts}
+		if err := s.run(ctx, runner, prog); err != nil {
+			return err
+		}
+		fmt.Fprint(s.opts.Err, "$ ")
+	}
+	return nil
+}
+
+// run executes one parsed program. An `exit` status ends the session.
+func (s *session) run(ctx context.Context, runner *interp.Runner, prog *syntax.File) error {
+	runErr := runner.Run(ctx, prog)
+	if runErr == nil {
+		return nil
+	}
+	var status interp.ExitStatus
+	if errors.As(runErr, &status) {
+		if status == 0 {
 			return nil
 		}
+		return fmt.Errorf("exit status %s", strconv.Itoa(int(status)))
 	}
+	fmt.Fprintf(s.opts.Err, "bssh: %v\n", runErr)
+	return nil
 }
 
 // isTerminal reports whether r is a terminal (a character device).
