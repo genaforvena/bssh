@@ -3,3 +3,4 @@
 *.log
 *.prof
 scratch/
+__pycache__/
