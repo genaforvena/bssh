@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/genaforvena/bssh/internal/netfile"
@@ -78,6 +79,7 @@ type session struct {
 	net     *netfile.Network
 	opts    Options
 	mounted []string     // local mountpoints, in mount order
+	front   []*exec.Cmd  // the sshfs processes holding those mounts
 	back    []*backMount // reverse mounts: remote members see this machine
 }
 
@@ -110,16 +112,23 @@ func (s *session) mountAll() error {
 			return fmt.Errorf("%s: %w", point, err)
 		}
 		s.logf("mounting %s:/ at %s", m.Host, point)
-		cmd := exec.Command("sshfs", m.Host+":/", point,
+		// -f keeps sshfs in the foreground: by default it forks away from
+		// bssh, and nothing would then tie the mount's process to the session.
+		// Started in the background, it carries the parent-death signal, so a
+		// killed bssh takes its mounts' processes with it.
+		cmd := exec.Command("sshfs", m.Host+":/", point, "-f",
 			"-o", "reconnect",
+			"-o", "auto_unmount",
 			"-o", "ServerAliveInterval=15",
 			"-o", "ServerAliveCountMax=3",
 			"-o", "ConnectTimeout=10")
 		cmd.Stderr = s.opts.Err
-		if err := cmd.Run(); err != nil {
+		cmd.SysProcAttr = childAttr()
+		if err := cmd.Start(); err != nil {
 			return fmt.Errorf("mounting %s at %s: %w", m.Host, point, err)
 		}
 		s.mounted = append(s.mounted, point)
+		s.front = append(s.front, cmd)
 	}
 	return s.mountBack()
 }
@@ -155,7 +164,8 @@ func (s *session) mountBack() error {
 		// #nosec G204 -- m.Host is the network file's SSH destination, as above.
 		cmd := exec.CommandContext(ctx, "ssh", m.Host, "sshfs", "-o", "passive", "dummy:/", point)
 		server := exec.CommandContext(ctx, sftp)
-		server.Stderr = s.opts.Err
+		server.SysProcAttr = childAttr()
+		cmd.SysProcAttr = childAttr()
 		toRemote, err := cmd.StdinPipe()
 		if err != nil {
 			cancel()
@@ -249,6 +259,11 @@ func (s *session) unmountAll() {
 			fmt.Fprintf(s.opts.Err, "bssh: unmounting %s: %v\n", point, err)
 		}
 	}
+	// The unmounted sshfs exits; reap it so no process is left behind.
+	for _, cmd := range s.front {
+		_ = cmd.Wait()
+	}
+	s.front = nil
 	s.mounted = nil
 }
 
@@ -271,6 +286,14 @@ func unmount(point string) error {
 	}
 	errs = append(errs, fmt.Errorf("umount: %w: %s", err, strings.TrimSpace(string(out))))
 	return errors.Join(errs...)
+}
+
+// childAttr is the process attribute of every helper bssh starts: it dies
+// with bssh, so a killed session leaves no ssh, sshfs or sftp-server behind.
+func childAttr() *syscall.SysProcAttr {
+	attr := &syscall.SysProcAttr{}
+	dieWithParent(attr)
+	return attr
 }
 
 // shell runs input until EOF or `exit`. Non-terminal input is one program: a
