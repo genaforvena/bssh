@@ -22,7 +22,7 @@ the wording of the row itself, not a nearby behaviour that is easier to produce.
 | 3.3 | A missing bare name is looked up in network-file order; then `no command`, exit 127 | landed |
 | 3.4 | bssh says where a command ran when it was not the current machine | landed |
 | 3.5 | Exit status, stdin, stdout, stderr, odd filenames and Ctrl-C behave as they do locally | landed |
-| 4.1 | Another user on a member cannot reach the file service | todo |
+| 4.1 | Another user on a member cannot reach the file service | landed |
 | 4.2 | Closing the session, or killing it, leaves no mounts, sockets or processes anywhere | todo |
 | 4.3 | A machine that drops mid-session fails in bounded time and works again on return | todo |
 | 4.4 | Recursive commands over `/` terminate | todo |
