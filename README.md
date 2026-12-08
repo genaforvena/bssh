@@ -2,10 +2,14 @@
 
 SSH to a network rather than a machine.
 
-**Status: nothing works yet.** `bssh` builds but only prints an error; the
-network, `join` and the shell are not written. The design is in
-[docs/design.md](docs/design.md), what has been built and tested row by row in
-[docs/acceptance.md](docs/acceptance.md), and how the repository is built in
+**Status: the network shell is being built.** The binary has `bssh join`
+(sets a machine up and creates `/<machine>` entries on every member) and a
+session shell (`bssh NETWORK` or `bssh NETWORK SCRIPT [ARG...]`). What works is
+tracked row by row in [docs/acceptance.md](docs/acceptance.md): currently the
+two-container test harness (row 1.1) and `/<own name>` on every machine (row
+1.5) are verified; `join`, mounting `/<machine>` over sshfs and resolving paths
+inside scripts have landed but are not yet re-verified. The design is in
+[docs/design.md](docs/design.md) and how the repository is built in
 [docs/operations.md](docs/operations.md).
 
 The idea: the machines you own show up as one tree, and you work in one shell.
@@ -19,8 +23,30 @@ $ /alpha/home/me/build/tool input.wav     # runs on alpha, reads and writes on b
 $ uname -s                                # runs on beta, because you are standing there
 ```
 
-What exists today besides the design: `cmd/bssh/main.go` (a stub), the
-two-container test harness in `tests/harness/`, the shell-compatibility corpus
-in `tests/corpus/`, and the checks and git hooks in `checks/` and `tools/`.
+
+## How to try it
+
+Build it and see the commands it accepts:
+
+```console
+$ go build -o bssh ./cmd/bssh
+$ ./bssh --help
+```
+
+A network is a local text file, one machine per line in lookup order
+(`Name user@host`, or `Name local` for the machine you are on). Then:
+
+```console
+$ bssh join home.net          # asks for admin rights once per machine
+$ bssh home.net              # open a shell
+$ bssh home.net script.sh    # run a script on the network
+```
+
+`join` needs `sudo` on each member to create `/<name>`, so try it on real
+machines you own rather than a random host.
+
+Test machines are Docker containers (see [docs/operations.md](docs/operations.md)).
+The harness checks are `tests/harness/row-N.N.sh`, and the shell corpus runs
+without bssh via `sh tests/corpus/run.sh`.
 
 Dedicated to the public domain under [CC0 1.0](LICENSE).
