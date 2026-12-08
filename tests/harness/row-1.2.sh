@@ -18,7 +18,7 @@ BSSH_BIN=$root/bssh
 export BSSH_BIN
 
 "$root/tests/harness/two-containers.sh" '
-	set -eu
+	set -eux
 	net=$(mktemp -d)/home.net
 	printf "alpha local\nbeta %s\n" "$node2" > "$net"
 	docker cp "$BSSH_BIN" "$node1:/bssh"
