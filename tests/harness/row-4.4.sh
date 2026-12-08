@@ -53,14 +53,17 @@ EOF
 	docker exec "$node1" sh -c "mkdir -p /home/mesh/deep && echo found > /home/mesh/deep/marker && chown -R mesh: /home/mesh/deep"
 
 	# Each command gets 120 s; the session starts both mounts, which can
-	# take a few seconds.
+	# take a few seconds. find exits 1 on unreadable /proc entries, which is
+	# not the row concern, so only the command timeout (124) fails.
 	run_walk() {
+		status=0
 		printf "%s\nexit\n" "$1" |
-			docker exec -u mesh -e HOME=/home/mesh -i "$node1" timeout 180 /bssh /home.net > /tmp/walk.out 2> /tmp/walk.err || {
-				echo "row 4.4: [$1] failed or did not terminate:" >&2
-				cat /tmp/walk.out /tmp/walk.err >&2
-				exit 1
-			}
+			docker exec -u mesh -e HOME=/home/mesh -i "$node1" timeout 180 /bssh /home.net > /tmp/walk.out 2> /tmp/walk.err || status=$?
+		case $status in
+			0|1) : ;;
+			*) echo "row 4.4: [$1] did not terminate (status $status):" >&2
+			   cat /tmp/walk.out /tmp/walk.err >&2; exit 1 ;;
+		esac
 	}
 
 	run_walk "timeout 120 find / -name marker"
