@@ -85,12 +85,13 @@ func Run(ctx context.Context, n *netfile.Network, opts Options) error {
 }
 
 type session struct {
-	net     *netfile.Network
-	opts    Options
-	mounted []string     // local mountpoints, in mount order
-	front   []*exec.Cmd  // the sshfs processes holding those mounts
-	back    []*backMount // reverse mounts: remote members see this machine
-	stopNFS []func()     // reverse mounts over NFS
+	net      *netfile.Network
+	opts     Options
+	mounted  []string          // local mountpoints, in mount order
+	front    []*exec.Cmd       // the sshfs processes holding those mounts
+	frontErr []*mountErrBuffer // the last line sshfs printed for each of them
+	back     []*backMount      // reverse mounts: remote members see this machine
+	stopNFS  []func()          // reverse mounts over NFS
 }
 
 // backMount is one remote member's view of this machine: ssh runs sshfs
@@ -100,6 +101,7 @@ type backMount struct {
 	point  string
 	cmd    *exec.Cmd
 	cancel context.CancelFunc
+	err    *mountErrBuffer
 }
 
 func (s *session) logf(format string, args ...any) {
@@ -136,13 +138,15 @@ func (s *session) mountAll() error {
 			"-o", "ServerAliveInterval=5",
 			"-o", "ServerAliveCountMax=3",
 			"-o", "ConnectTimeout=10")
-		cmd.Stderr = s.opts.Err
+		errBuf := &mountErrBuffer{out: s.opts.Err}
+		cmd.Stderr = errBuf
 		cmd.SysProcAttr = childAttr()
 		if err := cmd.Start(); err != nil {
 			return fmt.Errorf("mounting %s at %s: %w", m.Host, point, err)
 		}
 		s.mounted = append(s.mounted, point)
 		s.front = append(s.front, cmd)
+		s.frontErr = append(s.frontErr, errBuf)
 	}
 	return s.mountBack()
 }
@@ -208,19 +212,20 @@ func (s *session) mountBack() error {
 			cancel()
 			return fmt.Errorf("%s: %w", m.Host, err)
 		}
-		cmd.Stderr = s.opts.Err
+		errBuf := &mountErrBuffer{out: s.opts.Err}
+		cmd.Stderr = errBuf
 		s.logf("mounting this machine at %s on %s", point, m.Name)
 		if err := cmd.Start(); err != nil {
 			cancel()
 			return fmt.Errorf("ssh %s: %w", m.Host, err)
 		}
-		s.back = append(s.back, &backMount{name: m.Name, point: point, cmd: cmd, cancel: cancel})
+		s.back = append(s.back, &backMount{name: m.Name, point: point, cmd: cmd, cancel: cancel, err: errBuf})
 		go func() {
 			// The member's sshfs ends when its mount does or the channel
 			// closes; a server error is not a reason to end the session.
 			_ = serveSFTP(channel{r: fromRemote, w: toRemote}, hidePaths)
 		}()
-		if err := waitMount(ctx, m.Host, point); err != nil {
+		if err := waitMount(ctx, m.Host, point, errBuf); err != nil {
 			return err
 		}
 	}
@@ -247,13 +252,19 @@ func (c channel) Close() error {
 // does not see an empty directory while sshfs is still connecting. A timeout
 // is an error naming the member: a script must not silently see an empty
 // /<driver> (design rule 7, bounded failure).
-func waitMount(ctx context.Context, host, point string) error {
+func waitMount(ctx context.Context, host, point string, errBuf *mountErrBuffer) error {
 	// #nosec G204 -- host is the network file's SSH destination.
 	check := exec.CommandContext(ctx, "ssh", host, "mountpoint", "-q", point)
 	deadline := time.Now().Add(mountWait)
 	for {
 		if err := check.Run(); err == nil {
 			return nil
+		}
+		// The mount program's own reason ends the wait at once: retrying a
+		// mount that was refused (no /dev/fuse, no-new-privileges) only
+		// spends the whole timeout on a certain failure.
+		if reason := errBuf.last(); reason != "" {
+			return fmt.Errorf("%s: %s: %s", host, point, reason)
 		}
 		if time.Now().After(deadline) {
 			return fmt.Errorf("%s: %s did not become a mount within %s", host, point, mountWait)
@@ -292,16 +303,55 @@ func (s *session) unmountAll() {
 	s.back = nil
 	for i := len(s.mounted) - 1; i >= 0; i-- {
 		point := s.mounted[i]
-		if err := unmount(point); err != nil {
-			fmt.Fprintf(s.opts.Err, "bssh: unmounting %s: %v\n", point, err)
+		err := unmount(point)
+		if err == nil {
+			continue
 		}
+		// A mount that never appeared cannot be unmounted; the sshfs itself is
+		// the useful part of that failure (a missing /dev/fuse, a kernel that
+		// forbids FUSE mounts), and it printed its reason on stderr.
+		if reason := s.frontErr[i].last(); reason != "" {
+			fmt.Fprintf(s.opts.Err, "bssh: %s: %s\n", point, reason)
+			continue
+		}
+		fmt.Fprintf(s.opts.Err, "bssh: unmounting %s: %v\n", point, err)
 	}
 	// The unmounted sshfs exits; reap it so no process is left behind.
 	for _, cmd := range s.front {
 		_ = cmd.Wait()
 	}
 	s.front = nil
+	s.frontErr = nil
 	s.mounted = nil
+}
+
+// mountErrBuffer passes sshfs's stderr through and keeps its last line, so a
+// mount that failed can be reported by its own reason instead of the
+// follow-up unmount error.
+type mountErrBuffer struct {
+	out  io.Writer
+	mu   sync.Mutex
+	line string
+}
+
+func (b *mountErrBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	for _, l := range strings.Split(strings.TrimRight(string(p), "\n"), "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			b.line = l
+		}
+	}
+	b.mu.Unlock()
+	if b.out != nil {
+		return b.out.Write(p)
+	}
+	return len(p), nil
+}
+
+func (b *mountErrBuffer) last() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.line
 }
 
 // unmount uses fusermount (3 or 2) and falls back to umount.
