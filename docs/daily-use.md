@@ -130,7 +130,8 @@ fails in bounded time and works again on return (row 4.3).
 
 **Row 9.1** (offline members, the exact wording above) is `verified` by the
 breaker (test of record and attack run pass). Running two sessions at once
-(9.2) is `landed`: implemented and tested, awaiting the breaker.
+(9.2) is `verified` too: both work, and ending one leaves the other's mounts
+usable.
 
 ## How to see state
 
