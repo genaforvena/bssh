@@ -105,6 +105,10 @@ and 1 CPU each, removed afterwards; the safety rules are in
   must come back separately, a command that would read the terminal must fail at once,
   and a member needing a password for join must fail quickly saying to run
   `bssh join beta`.
+- `tests/harness/row-9.5.sh` checks row 9.5 with three members: gamma is made
+  silent, `bssh join` must exit non-zero naming gamma while still joining beta,
+  then gamma returns and a second run must exit 0, say beta is already joined
+  and join gamma.
 - Every harness that runs `bssh` builds it first and runs inside
   `two-containers.sh`; the ones needing mounts pass the FUSE arguments
   AGENTS.md names. Harnesses exist for rows that are not yet `verified` too: they
