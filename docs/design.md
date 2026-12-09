@@ -60,13 +60,15 @@ refuses if a name already exists in `/`.
 - Translating arguments is not enough: paths inside `sh -c` strings and script files fail. That is
   why `join` creates real paths.
 
-The two-container harness and the shell corpus that will check these claims live
-in `tests/`; they are described in [operations.md](operations.md).
+The two-container harness and the shell corpus that check these claims live in
+`tests/`; they are described in [operations.md](operations.md).
 
 ## Open problems
 
-- **NFS has no password.** Other users on a Mac could connect to the tunnelled port. The server must
-  admit exactly the mount we ask for and refuse the rest.
+- **NFS carries no password.** The service accepts no credentials (null auth); it is
+  reachable only through the SSH tunnel and grants exactly one mount, the member's,
+  refusing every later one. Whether that is enough against other users on that Mac is
+  checked by an acceptance row, not assumed.
 - **Loops.** `/beta` contains beta's own `/alpha`. `find /` and friends must not recurse forever.
 - **Own name.** `join` makes `/<own name>` a symlink to `/`, so `/alpha` on alpha is the same
   tree as `/`. Programs that keep the path (`cat /alpha/etc/hostname`, `test -L`) see the link;

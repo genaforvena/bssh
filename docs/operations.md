@@ -93,8 +93,10 @@ and 1 CPU each, removed afterwards; the safety rules are in
   stops with the session. It needs the FUSE arguments AGENTS.md names.
 - Every harness that runs `bssh` builds it first and runs inside
   `two-containers.sh`; the ones needing mounts pass the FUSE arguments
-  AGENTS.md names. Harnesses exist for rows that are not yet `verified`: they
-  prove what the code does when run, not that the row is accepted.
+  AGENTS.md names. Harnesses exist for rows that are not yet `verified` too: they
+  prove what the code does when run, not that the row is accepted. Every row
+  has one except 6.1 and 8.8, which wait on real macOS hardware (6.0b is
+  checked by row-6.0a.sh).
 - `tests/corpus/run.sh` runs every `tests/corpus/cases/*.sh` under `sh` and under
   `bash --posix` and compares stdout and exit status (corpus sanity, no bssh
   needed). `--bssh 'bssh net'` compares `sh` with bssh once a one-machine network
