@@ -45,7 +45,7 @@ func TestShowLightMembers(t *testing.T) {
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	out := captureStdout(t, func() {
-		if err := runShow([]string{"home"}); err != nil {
+		if err := runShow(&run{}, []string{"home"}); err != nil {
 			t.Fatal(err)
 		}
 	})

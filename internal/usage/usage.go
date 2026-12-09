@@ -1,0 +1,166 @@
+// Package usage records how bssh is used: one JSON line per run in a private
+// file under the user's state directory, so a person (`bssh usage`) and the
+// plant can see where it fails and what is slow (design.md, "Usage log").
+//
+// Logging never changes a run: every error here is swallowed, the file is
+// appended with one write per line, and its directory and file are private.
+package usage
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// record is one line of the log, with the plant's field names.
+type record struct {
+	Time    string   `json:"ts"`
+	Who     string   `json:"who"`
+	Net     string   `json:"net"`
+	Cmd     string   `json:"cmd"`
+	RC      int      `json:"rc"`
+	Millis  int64    `json:"ms"`
+	Err     string   `json:"err"`
+	Members []string `json:"members"`
+}
+
+// cmdLimit is how much of the command line a record keeps.
+const cmdLimit = 200
+
+// Entry is one run of bssh, as the log line holds it.
+type Entry struct {
+	When    time.Time
+	Who     string // tty, unit or other
+	Net     string
+	Cmd     string
+	RC      int
+	Elapsed time.Duration
+	Err     string
+	Members []string
+}
+
+// Who says what ran bssh: a terminal, a systemd service or unit, or another
+// program.
+func Who(stdinIsTTY, stdoutIsTTY bool, invocationID string) string {
+	switch {
+	case stdinIsTTY && stdoutIsTTY:
+		return "tty"
+	case invocationID != "":
+		return "unit"
+	}
+	return "other"
+}
+
+// Dir is where the log lives: BSSH_STATE_DIR when set, else bssh under the
+// user's state directory ($XDG_STATE_HOME, else ~/.local/state, as systemd
+// and the XDG spec read it).
+func Dir() (string, error) {
+	if dir := os.Getenv("BSSH_STATE_DIR"); dir != "" {
+		return dir, nil
+	}
+	if base := os.Getenv("XDG_STATE_HOME"); base != "" {
+		return filepath.Join(base, "bssh"), nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, ".local", "state", "bssh"), nil
+}
+
+// Path is the log file.
+func Path(dir string) string { return filepath.Join(dir, "usage.jsonl") }
+
+// FirstError is the first line bssh printed that starts with "bssh:", or else
+// the first ssh or mount error line; empty when there is none. Other output
+// (a prompt, a progress line) is not an error.
+func FirstError(lines ...string) string {
+	fallback := ""
+	for _, text := range lines {
+		for _, line := range strings.Split(text, "\n") {
+			line = strings.TrimSpace(line)
+			if line == "" {
+				continue
+			}
+			if strings.HasPrefix(line, "bssh:") {
+				return line
+			}
+			if fallback == "" && isToolError(line) {
+				fallback = line
+			}
+		}
+	}
+	return fallback
+}
+
+// isToolError reports whether line is an error printed by ssh or a mount
+// command, rather than bssh's own output.
+func isToolError(line string) bool {
+	for _, prefix := range []string{"ssh:", "fuse:", "fusermount", "mount:", "adb:", "sudo:"} {
+		if strings.HasPrefix(line, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// Cut shortens the command words to cmdLimit bytes without splitting a
+// character, and makes them one line: a newline or tab in a word is written as
+// a space, as `bssh usage` shows them on one line.
+func Cut(words []string) string {
+	line := strings.Join(words, " ")
+	line = strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\r' || r == '\t' {
+			return ' '
+		}
+		return r
+	}, line)
+	if len(line) <= cmdLimit {
+		return line
+	}
+	cut := cmdLimit
+	for cut > 0 && !utf8Start(line[cut]) {
+		cut--
+	}
+	return line[:cut]
+}
+
+// utf8Start reports whether b starts a rune (is not a continuation byte).
+func utf8Start(b byte) bool { return b&0xC0 != 0x80 }
+
+// Record appends e as one line to the log in dir, creating dir (0700) and the
+// file (0600) as needed. It reports nothing: a run must not fail or slow down
+// because its line could not be written.
+func Record(dir string, e Entry) {
+	if dir == "" {
+		return
+	}
+	_ = os.MkdirAll(dir, 0o700)
+	// A struct, not a map: the field order is fixed in the line, and a nil
+	// Members list is written as an empty list.
+	if e.Members == nil {
+		e.Members = []string{}
+	}
+	line, err := json.Marshal(record{
+		Time:    e.When.UTC().Format(time.RFC3339),
+		Who:     e.Who,
+		Net:     e.Net,
+		Cmd:     e.Cmd,
+		RC:      e.RC,
+		Millis:  e.Elapsed.Milliseconds(),
+		Err:     e.Err,
+		Members: e.Members,
+	})
+	if err != nil {
+		return
+	}
+	line = append(line, '\n')
+	f, err := os.OpenFile(Path(dir), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
+	if err != nil {
+		return
+	}
+	_, _ = f.Write(line) // one write per line, below 4 KB
+	_ = f.Close()
+}

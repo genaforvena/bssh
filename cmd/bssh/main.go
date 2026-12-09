@@ -2,10 +2,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,9 +17,10 @@ import (
 	"github.com/genaforvena/bssh/internal/join"
 	"github.com/genaforvena/bssh/internal/netfile"
 	"github.com/genaforvena/bssh/internal/session"
+	"github.com/genaforvena/bssh/internal/usage"
 )
 
-const usage = `usage:
+const usageText = `usage:
   bssh NETWORK                         open a shell on the network
   bssh NETWORK COMMAND [ARG...]        run one command line on the network, as ssh does
   bssh NETWORK SCRIPT [ARG...]         run the shell program SCRIPT on the network
@@ -32,22 +35,71 @@ A NETWORK is a name like home (looked up in the config directory) or a path to a
 The config directory is $BSSH_CONFIG_DIR, else bssh under the user config directory.
 `
 
+// run is one bssh run as the usage log records it: the command words, the
+// network when one was named, the members it touched, and what bssh printed
+// to stderr (for the first error line).
+type run struct {
+	start   time.Time
+	cmd     []string
+	net     string
+	members []string
+	errOut  bytes.Buffer
+}
+
 func main() {
-	var err error
-	if len(os.Args) < 2 {
-		err = runOverview()
-	} else {
-		err = dispatch(os.Args[1], os.Args[2:])
+	r := &run{start: time.Now(), cmd: os.Args[1:]}
+	err := r.do()
+	code := 0
+	var status session.ExitStatus
+	switch {
+	case err == nil:
+	case errors.As(err, &status):
+		code = status.ExitCode()
+	default:
+		fmt.Fprintln(r.stderr(), "bssh:", err)
+		code = 1
 	}
-	if err != nil {
-		var status session.ExitStatus
-		if errors.As(err, &status) {
-			os.Exit(status.ExitCode())
-		}
-		fmt.Fprintln(os.Stderr, "bssh:", err)
-		os.Exit(1)
+	r.record(code)
+	if code != 0 {
+		os.Exit(code)
 	}
 }
+
+// do runs what was asked and returns its error.
+func (r *run) do() error {
+	if len(os.Args) < 2 {
+		return runOverview()
+	}
+	return dispatch(r, os.Args[1], os.Args[2:])
+}
+
+// record appends this run to the usage log. It never changes the run's
+// output or status: the log's own errors are dropped.
+func (r *run) record(code int) {
+	dir, err := usage.Dir()
+	if err != nil {
+		return
+	}
+	usage.Record(dir, usage.Entry{
+		When:    r.start,
+		Who:     usage.Who(isTTY(os.Stdin), isTTY(os.Stdout), os.Getenv("INVOCATION_ID")),
+		Net:     r.net,
+		Cmd:     usage.Cut(r.cmd),
+		RC:      code,
+		Elapsed: time.Since(r.start),
+		Err:     usage.FirstError(r.errOut.String()),
+		Members: r.members,
+	})
+}
+
+// isTTY reports whether f is a terminal.
+func isTTY(f *os.File) bool {
+	info, err := f.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
+}
+
+// stderr is os.Stderr, also kept for the log's first error line.
+func (r *run) stderr() io.Writer { return io.MultiWriter(os.Stderr, &r.errOut) }
 
 // runOverview is what `bssh` alone prints: where networks are kept, which ones
 // exist, and what to type next. It is not an error, so it exits 0.
@@ -76,10 +128,10 @@ func runOverview() error {
 
 // dispatch runs the subcommand named by the first argument, or opens a
 // session on a network when it is a network.
-func dispatch(cmd string, args []string) error {
+func dispatch(r *run, cmd string, args []string) error {
 	switch cmd {
 	case "join":
-		return runJoin(args)
+		return runJoin(r, args)
 	case "networks":
 		return runNetworks()
 	case "new":
@@ -87,14 +139,14 @@ func dispatch(cmd string, args []string) error {
 	case "add":
 		return runAdd(args)
 	case "show":
-		return runShow(args)
+		return runShow(r, args)
 	case "-h", "--help", "help":
-		fmt.Print(usage)
+		fmt.Print(usageText)
 		return nil
 	case session.HolderCommand:
 		return session.RunHolder(args)
 	}
-	return runSession(cmd, args)
+	return runSession(r, cmd, args)
 }
 
 // runNetworks lists the network files of the config directory, one name per line.
@@ -190,7 +242,7 @@ func loadNetwork(arg string) (*netfile.Network, error) {
 
 // runShow prints a network: its file, then each machine in lookup order, or
 // every network's file when no argument is given.
-func runShow(args []string) error {
+func runShow(r *run, args []string) error {
 	dir, err := netfile.ConfigDir()
 	if err != nil {
 		return err
@@ -204,7 +256,7 @@ func runShow(args []string) error {
 			fmt.Println(path)
 		}
 		if len(paths) == 0 {
-			fmt.Fprintf(os.Stderr, "no networks in %s\n", dir)
+			fmt.Fprintf(r.stderr(), "no networks in %s\n", dir)
 		}
 		return nil
 	}
@@ -223,6 +275,10 @@ func runShow(args []string) error {
 		return err
 	}
 	fmt.Printf("%s: %s\n", n.Name, path)
+	r.net = n.Name
+	for _, m := range n.Machines {
+		r.members = append(r.members, m.Name)
+	}
 	// "reachable" is only claimed when the joined check actually answered for
 	// every member: a refused or timed-out connection is unreachable, and the
 	// check's own error says why (row 7.1 asks for both facts per member).
@@ -300,7 +356,7 @@ func answerState(ctx context.Context, m netfile.Machine) string {
 	return "unreachable"
 }
 
-func runJoin(args []string) error {
+func runJoin(r *run, args []string) error {
 	fs := flag.NewFlagSet("join", flag.ContinueOnError)
 	useSudo := fs.Bool("sudo", false, "ask for admin rights with sudo (default when not root)")
 	if err := fs.Parse(args); err != nil {
@@ -313,7 +369,8 @@ func runJoin(args []string) error {
 	if err != nil {
 		return err
 	}
-	opts := join.Options{UseSudo: *useSudo, Log: os.Stderr}
+	r.net = n.Name
+	opts := join.Options{UseSudo: *useSudo, Log: r.stderr()}
 	if !*useSudo && os.Geteuid() != 0 {
 		opts.UseSudo = true
 	}
@@ -324,16 +381,23 @@ func runJoin(args []string) error {
 	for i, m := range n.Machines {
 		names[i] = m.Name
 	}
+	r.members = names
 	fmt.Printf("joined %s: %s\n", n.Name, strings.Join(names, " "))
 	return nil
 }
 
-func runSession(netPath string, args []string) error {
+func runSession(r *run, netPath string, args []string) error {
 	n, err := loadNetwork(netPath)
 	if err != nil {
 		return err
 	}
-	opts := session.Options{Log: os.Stderr}
+	r.net = n.Name
+	names := make([]string, len(n.Machines))
+	for i, m := range n.Machines {
+		names[i] = m.Name
+	}
+	r.members = names
+	opts := session.Options{Log: r.stderr()}
 	if len(args) > 0 {
 		// A file is run as a script; anything else is a command line, as with ssh.
 		if info, err := os.Stat(args[0]); err == nil && info.Mode().IsRegular() { //nolint:gosec // the path the user typed, as sh opens it
