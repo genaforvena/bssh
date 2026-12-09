@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -344,15 +345,22 @@ func TestDarwinMemberMountsOverNFS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(asked), "mount_nfs -o vers=3") {
-		t.Errorf("the Darwin member was not mounted with mount_nfs:\n%s", asked)
+	mount := strings.Index(string(asked), "mount_nfs -o vers=3")
+	if mount < 0 {
+		t.Fatalf("the Darwin member was not mounted with mount_nfs:\n%s", asked)
 	}
 	for _, linuxOnly := range []string{"mountpoint", "fusermount"} {
 		if strings.Contains(string(asked), linuxOnly) {
 			t.Errorf("%s ran on the Darwin member:\n%s", linuxOnly, asked)
 		}
 	}
-	if !strings.Contains(string(asked), "ssh -o ControlPath=none") || !strings.Contains(string(asked), "-R 127.0.0.1:") {
-		t.Errorf("the mount did not go through an ssh reverse forward:\n%s", asked)
+	forward := regexp.MustCompile(`ssh -o ControlPath=none -o ExitOnForwardFailure=yes -R 127\.0\.0\.1:(\d+):127\.0\.0\.1:\d+ beta `).FindStringSubmatch(string(asked))
+	if forward == nil {
+		t.Fatalf("the mount did not go through an ssh reverse forward to beta:\n%s", asked)
+	}
+	// The tunnel's remote port is the one mount_nfs is told to use: a
+	// different port would mount nothing.
+	if !strings.Contains(string(asked)[mount:], "port="+forward[1]+",mountport="+forward[1]+",") {
+		t.Errorf("mount_nfs does not use the forwarded port %s:\n%s", forward[1], asked)
 	}
 }
