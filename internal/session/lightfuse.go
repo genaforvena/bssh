@@ -122,7 +122,7 @@ func (n *lightNode) fill(a attr, out *fuse.Attr) {
 func (n *lightNode) Getattr(_ context.Context, _ fs.FileHandle, out *fuse.AttrOut) syscall.Errno {
 	a, err := n.fs.stat(n.path)
 	if err != nil {
-		return errno(err)
+		return n.fuseErrno(err)
 	}
 	n.fill(a, &out.Attr)
 	out.SetTimeout(1 * time.Second)
@@ -133,7 +133,7 @@ func (n *lightNode) Lookup(ctx context.Context, name string, out *fuse.EntryOut)
 	p := joinPath(n.path, name)
 	a, err := n.fs.stat(p)
 	if err != nil {
-		return nil, errno(err)
+		return nil, n.fuseErrno(err)
 	}
 	child := &lightNode{fs: n.fs, path: p}
 	n.fill(a, &out.Attr)
@@ -145,7 +145,7 @@ func (n *lightNode) Lookup(ctx context.Context, name string, out *fuse.EntryOut)
 func (n *lightNode) Readdir(_ context.Context) (fs.DirStream, syscall.Errno) {
 	names, err := n.fs.readdir(n.path)
 	if err != nil {
-		return nil, errno(err)
+		return nil, n.fuseErrno(err)
 	}
 	entries := make([]fuse.DirEntry, 0, len(names))
 	for _, name := range names {
@@ -158,8 +158,7 @@ func (n *lightNode) Readdir(_ context.Context) (fs.DirStream, syscall.Errno) {
 			// name on a member that never answers.
 			var stall *stallError
 			if errors.As(err, &stall) {
-				fmt.Fprintln(os.Stderr, "bssh:", err)
-				return nil, errno(err)
+				return nil, n.fuseErrno(err)
 			}
 			entries = append(entries, fuse.DirEntry{Name: name, Mode: fuse.S_IFLNK})
 			continue
@@ -181,7 +180,7 @@ func (n *lightNode) Open(_ context.Context, flags uint32) (fs.FileHandle, uint32
 func (n *lightNode) Read(_ context.Context, _ fs.FileHandle, dest []byte, off int64) (fuse.ReadResult, syscall.Errno) {
 	data, err := n.fs.read(n.path, off, len(dest))
 	if err != nil {
-		return nil, errno(err)
+		return nil, n.fuseErrno(err)
 	}
 	return fuse.ReadResultData(data), 0
 }
@@ -189,7 +188,7 @@ func (n *lightNode) Read(_ context.Context, _ fs.FileHandle, dest []byte, off in
 func (n *lightNode) Readlink(_ context.Context) ([]byte, syscall.Errno) {
 	target, err := n.fs.readlink(n.path)
 	if err != nil {
-		return nil, errno(err)
+		return nil, n.fuseErrno(err)
 	}
 	return []byte(target), 0
 }
@@ -256,6 +255,20 @@ func errno(err error) syscall.Errno {
 		return syscall.EACCES
 	}
 	return syscall.EIO
+}
+
+// fuseErrno names a member failure before turning it into the kernel's error.
+// The kernel only shows the errno ("I/O error"), so the reason -- which member,
+// and that it stalled -- would otherwise be lost; it goes to the holder's log,
+// the one place a FUSE error can be reported (row 10.5). The kernel retries a
+// failing call, so each path is written once, not once per retry.
+func (n *lightNode) fuseErrno(err error) syscall.Errno {
+	if errno(err) == syscall.EIO {
+		if _, seen := n.fs.reported.LoadOrStore(n.path, true); !seen {
+			fmt.Fprintf(os.Stderr, "bssh: %s: %s: %v\n", n.fs.name, n.path, err)
+		}
+	}
+	return errno(err)
 }
 
 // inode is the kernel inode number for a member path: a stable hash of it.

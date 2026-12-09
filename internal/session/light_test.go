@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -82,5 +84,38 @@ func TestReadArgvBytes(t *testing.T) {
 		if !bytes.Equal(out, want) {
 			t.Errorf("off=%d size=%d: got %d bytes, want %d", c.off, c.size, len(out), len(want))
 		}
+	}
+}
+
+// A member failure reaches the kernel only as an errno ("I/O error"), so the
+// reason must be written where a person can read it: the holder's log. A
+// missing path is not a failure and must stay quiet (row 10.5).
+func TestFuseErrnoNamesTheMember(t *testing.T) {
+	n := &lightNode{fs: &lightFS{name: "beta"}, path: "/beta"}
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := os.Stderr
+	os.Stderr = w
+	got := n.fuseErrno(&stallError{member: "beta"})
+	os.Stderr = old
+	_ = w.Close()
+	out, _ := io.ReadAll(r)
+	if got != syscall.EIO {
+		t.Errorf("errno = %v, want EIO", got)
+	}
+	if !strings.Contains(string(out), "beta") || !strings.Contains(string(out), "no answer") {
+		t.Errorf("stderr = %q, want it to name beta and the stall", out)
+	}
+
+	os.Stderr = w
+	if got := n.fuseErrno(os.ErrNotExist); got != syscall.ENOENT {
+		t.Errorf("errno for a missing path = %v, want ENOENT", got)
+	}
+	os.Stderr = old
+	out, _ = io.ReadAll(r)
+	if len(out) != 0 {
+		t.Errorf("stderr = %q for a missing path, want nothing", out)
 	}
 }

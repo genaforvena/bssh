@@ -58,11 +58,14 @@ EOF
 		chown -R mesh: /home/mesh"
 
 	# A session on alpha that lists the stalled member, then keeps going.
+	# The kernel shows only "I/O error", so the member name and the stall
+	# must be in the holder log; it is deleted when the session ends, so the
+	# command reads it while the mount is still up.
 	alpha=$(docker exec "$node1" hostname)
 	start=$(date +%s)
 	set +e
 	docker exec -u mesh -e HOME=/home/mesh -e TERM=dumb \
-		"$node1" timeout 90 /bssh /home.net "ls /beta; echo after; cat /etc/hostname" \
+		"$node1" timeout 90 /bssh /home.net "ls /beta; echo after; cat /etc/hostname; cat /tmp/bssh-mounts-\$(id -u)/beta.log" \
 		</dev/null > /tmp/10.5.log 2>&1
 	status=$?
 	set -e
@@ -70,7 +73,7 @@ EOF
 	cat /tmp/10.5.log
 	[ "$status" -ne 124 ] || { echo "row 10.5: bssh hung on a stalled light member (90 s)" >&2; exit 1; }
 	[ "$elapsed" -lt 40 ] || { echo "row 10.5: the stalled listing was not given up on in 30 s: took ${elapsed}s" >&2; exit 1; }
-	grep -q beta /tmp/10.5.log || { echo "row 10.5: the error does not name beta" >&2; exit 1; }
+	grep -q "beta: /: beta: no answer" /tmp/10.5.log || { echo "row 10.5: the error does not name beta and the stall" >&2; exit 1; }
 	grep -qx after /tmp/10.5.log || { echo "row 10.5: the session did not continue after the stalled listing" >&2; exit 1; }
 	grep -qx "$alpha" /tmp/10.5.log || { echo "row 10.5: alpha could not be read after the stall" >&2; exit 1; }
 '

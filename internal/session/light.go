@@ -37,6 +37,9 @@ type lightFS struct {
 	// walking a tree does not spend 30 s per name on a member that never
 	// answers. Reset when a command answers again.
 	stalling atomic.Bool
+	// reported holds the paths already written to the log, so a kernel that
+	// retries a failing call does not flood it with the same line.
+	reported sync.Map
 }
 
 // stallLimit is how long one command on a light member may go without
@@ -227,11 +230,14 @@ func lightRunner(m netfile.Machine) func(ctx context.Context, argv []string, std
 		cmd.Stdout = &out
 		cmd.Stderr = &errOut
 		err := cmd.Run()
-		if ctx.Err() != nil && err != nil {
-			// The command was cut by stallLimit (or the session ended):
-			// name the member, since ssh's own "signal: killed" blames
-			// nothing a person could act on.
-			return []byte(out.String()), -1, &stallError{member: m.Name}
+		if err != nil && ctx.Err() != nil {
+			// Cut by the ctx: stallLimit, or the session ending. Only
+			// the deadline is the member's fault; a canceled session
+			// says so, so "context canceled" is not blamed on beta.
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				return []byte(out.String()), -1, &stallError{member: m.Name}
+			}
+			return []byte(out.String()), -1, ctx.Err()
 		}
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
