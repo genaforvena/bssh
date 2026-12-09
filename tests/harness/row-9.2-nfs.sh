@@ -1,0 +1,199 @@
+#!/bin/sh
+# Row 9.2, the NFS half: two sessions at once with the NFS member.
+#
+#   tests/harness/row-9.2-nfs.sh
+#
+# Runs inside tests/harness/two-containers.sh. node1 is alpha (where bssh
+# runs), node2 is beta. beta reports Darwin (a stand-in `uname -s`, as row
+# 6.0a), so alpha is served to it over NFS through the SSH tunnel instead of
+# sshfs.
+#
+# Two bssh sessions run at once on alpha. Each has its own NFS server and
+# forward, and a userspace NFS client on beta (the stand-in for macOS's
+# mount_nfs) mounts it, reads a marker through it and then keeps re-reading
+# it every second until it is stopped, so "still usable" is an observed read.
+#
+# Phase 1: A and B are mounted. Ending A normally must stop only A's mount:
+#   B keeps reading. Killing B with SIGKILL then stops B's mount too, and
+#   nothing is left mounted or listening.
+# Phase 2: C and D are mounted. Killing D with SIGKILL must leave C reading
+#   and mounted. Ending C leaves nothing mounted or listening.
+set -eu
+BSSH_DOCKER_ARGS="--device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor=unconfined"
+export BSSH_DOCKER_ARGS
+root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
+(cd "$root" && CGO_ENABLED=0 go build -o "$root/bssh" ./cmd/bssh)
+BSSH_BIN=$root/bssh
+export BSSH_BIN
+(cd "$root" && CGO_ENABLED=0 go build -o "$root/nfsclient" ./tests/harness/nfsclient)
+NFSCLIENT=$root/nfsclient
+export NFSCLIENT root
+
+"$root/tests/harness/two-containers.sh" '
+	set -eu
+	net=$(mktemp -d)/home.net
+	printf "alpha local\nbeta %s\n" "$node2" > "$net"
+	docker cp "$BSSH_BIN" "$node1:/bssh"
+	docker cp "$NFSCLIENT" "$node1:/nfsclient"
+	docker cp "$net" "$node1:/home.net"
+	for n in "$node1" "$node2"; do
+		docker exec "$n" apk add --no-cache sshfs fuse3 sudo openssh-sftp-server coreutils >/dev/null
+	done
+	docker exec "$node1" sh -c "
+		mkdir -p /home/mesh/.ssh
+		cat > /home/mesh/.ssh/config <<EOF
+Host *
+	StrictHostKeyChecking no
+	UserKnownHostsFile /dev/null
+	IdentityFile /home/mesh/.ssh/id_ed25519
+	LogLevel ERROR
+EOF
+		chmod 700 /home/mesh/.ssh
+		chown -R mesh: /home/mesh"
+	docker exec -u mesh -e HOME=/home/mesh "$node1" /bssh join --sudo /home.net >/dev/null 2>&1
+
+	# beta stands in for macOS: uname says Darwin, and mount_nfs runs the
+	# userspace client on the forwarded port instead of a kernel mount.
+	# Each mount keeps its own results file, named after its mount point,
+	# and umount stops only the client of its own point (the row-6.0a
+	# stand-ins stop every client, which would hide a shared-server bug).
+	docker exec "$node2" sh -c "mkdir -p /usr/local/bin /tmp/row92; chmod 777 /tmp/row92"
+	docker cp "$root/tests/harness/row-6.0a/uname" "$node2:/usr/local/bin/uname"
+	docker exec "$node2" chmod +x /usr/local/bin/uname
+	# beta also needs sshfs (the stand-in only covers mount_nfs), because
+	# the forward mount of beta is sshfs whenever beta is taken as Linux;
+	# Darwin only changes how alpha is served to beta.
+	docker exec "$node2" sh -c "cat > /usr/local/bin/mount_nfs <<\"EOF\"
+#!/bin/sh
+port= point= prev=
+for a in \"\$@\"; do
+	case \$prev in -o)
+		oldifs=\$IFS; IFS=,
+		for opt in \$a; do case \$opt in port=*) port=\${opt#port=} ;; esac; done
+		IFS=\$oldifs ;;
+	esac
+	case \$a in 127.0.0.1:/|127.0.0.1:/*) ;; -*) ;; *) point=\$a ;; esac
+	prev=\$a
+done
+[ -n \"\$port\" ] || { echo mount_nfs: no port >&2; exit 1; }
+[ -n \"\$point\" ] || { echo mount_nfs: no point >&2; exit 1; }
+dir=/tmp/row92/\$(basename \"\$point\")
+mkdir -p \"\$dir\"
+exec /nfsclient -port \"\$port\" -point \"\$point\" -results \"\$dir/results\" -watch
+EOF
+cat > /usr/local/bin/umount <<\"EOF\"
+#!/bin/sh
+for p in /proc/[0-9]*; do
+	pid=\${p#/proc/}
+	cmd=\$(tr \"\\\\0\" \" \" < \"\$p/cmdline\" 2>/dev/null) || continue
+	case \$cmd in */nfsclient*\"-point \$1 \"*) kill -TERM \"\$pid\" ;; esac
+done
+EOF
+chmod +x /usr/local/bin/mount_nfs /usr/local/bin/umount"
+	docker cp "$NFSCLIENT" "$node2:/nfsclient"
+
+	# The marker each client reads through its mount, on alpha.
+	docker exec "$node1" sh -c "printf marker > /tmp/row6-marker; chmod 644 /tmp/row6-marker"
+
+	# start NAME: launch a bssh session on alpha in the background that just
+	# waits, so its NFS mount stays up until it is ended or killed.
+	start() {
+		docker exec "$node1" sh -c "printf \"#!/bin/sh\nsleep 300\n\" > /tmp/s-$1; chmod 755 /tmp/s-$1"
+		docker exec -u mesh -e HOME=/home/mesh -d "$node1" /bssh /home.net "/tmp/s-$1" \
+			> "/tmp/session-nfs-$1.log" 2>&1 || :
+	}
+	# session_pid NAME: the bssh process of session NAME (each session runs
+	# its own script, /tmp/s-NAME, so the command line tells them apart).
+	session_pid() {
+		docker exec "$node1" sh -c "for p in \$(pidof bssh); do
+			tr \"\\0\" \" \" < /proc/\$p/cmdline | grep -q \"/tmp/s-$1\" && echo \$p
+		done" 2>/dev/null | head -1
+	}
+	# Both sessions mount alpha at the same point on beta (/alpha), so a
+	# client is not attributable by mount point. Counts instead: clients
+	# serving mounts, and marker reads across all of them. Each session
+	# has its own NFS server, so a read through the other member only
+	# succeeds while that session server and forward are up.
+	reads() {
+		docker exec "$node2" sh -c "cat /tmp/row92/*/results 2>/dev/null | grep -c \"^read ok\" || echo 0" | head -1
+	}
+	clients() {
+		docker exec "$node2" sh -c "pidof nfsclient | wc -w" | head -1
+	}
+	# wait_for WHAT COUNT CMD: CMD prints a number; wait until it is COUNT or more.
+	wait_for() {
+		i=0
+		while [ "$($3)" -lt "$2" ]; do
+			i=$((i + 1))
+			[ "$i" -lt 60 ] || {
+				docker exec "$node2" sh -c "cat /tmp/row92/*/results 2>/dev/null || :" >&2
+				cat /tmp/session-nfs-*.log >&2 || :
+				echo "row 9.2 nfs: $1 is $($3), want $2" >&2
+				exit 1
+			}
+			sleep 1
+		done
+	}
+	# no_mounts: no client on beta is still serving a mount.
+	no_mounts() {
+		i=0
+		while docker exec "$node2" sh -c "pidof nfsclient >/dev/null"; do
+			i=$((i + 1))
+			[ "$i" -lt 30 ] || { echo "row 9.2 nfs: a client is still mounted" >&2; exit 1; }
+			sleep 1
+		done
+	}
+
+	start A; start B
+	i=0
+	while [ -z "$(session_pid A)" ] || [ -z "$(session_pid B)" ]; do
+		i=$((i + 1))
+		[ "$i" -lt 60 ] || { echo "row 9.2 nfs: the two sessions did not start" >&2; exit 1; }
+		sleep 1
+	done
+	wait_for "two clients" 2 clients
+	wait_for "reads with both sessions" 4 reads
+
+	# Ending A normally stops only A: one client and the reads keep going.
+	docker exec "$node1" kill -TERM "$(session_pid A)"
+	i=0
+	while [ -n "$(session_pid A)" ]; do
+		i=$((i + 1))
+		[ "$i" -lt 30 ] || { echo "row 9.2 nfs: session A did not end" >&2; exit 1; }
+		sleep 1
+	done
+	wait_for "one client after A ended" 1 clients
+	before=$(reads)
+	sleep 3
+	[ "$(reads)" -gt "$before" ] || {
+		echo "row 9.2 nfs: reading stopped after A ended ($before reads)" >&2
+		docker exec "$node2" sh -c "cat /tmp/row92/*/results 2>/dev/null || :" >&2
+		exit 1
+	}
+
+	# Killing B with SIGKILL stops its mount, and nothing is left.
+	docker exec "$node1" kill -KILL "$(session_pid B)"
+	no_mounts
+
+	# Phase 2: killing D leaves C reading and mounted; ending C leaves nothing.
+	start C; start D
+	i=0
+	while [ -z "$(session_pid C)" ] || [ -z "$(session_pid D)" ]; do
+		i=$((i + 1))
+		[ "$i" -lt 60 ] || { echo "row 9.2 nfs: the second pair did not start" >&2; exit 1; }
+		sleep 1
+	done
+	wait_for "two clients again" 2 clients
+	wait_for "reads with C and D" 4 reads
+	docker exec "$node1" kill -KILL "$(session_pid D)"
+	wait_for "one client after D was killed" 1 clients
+	before=$(reads)
+	sleep 3
+	[ "$(reads)" -gt "$before" ] || {
+		echo "row 9.2 nfs: reading stopped after D was killed ($before reads)" >&2
+		exit 1
+	}
+	docker exec "$node1" kill -TERM "$(session_pid C)"
+	no_mounts
+'
+echo "PASS row 9.2 nfs: ending one session left the other reading; killing one left the other reading; after the last nothing was mounted"

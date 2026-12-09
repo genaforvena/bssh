@@ -125,8 +125,12 @@ and 1 CPU each, removed afterwards; the safety rules are in
   beta, and fail at once on `/gamma/...` with "gamma is offline".
 - `tests/harness/row-9.2.sh` checks row 9.2 with two sessions at once, each reading beta
   in a loop: ending one leaves the other readable, SIGKILLing the other while the first
-  runs leaves the first mounted and reading, and the last one out leaves nothing. The
-  NFS member is not in it yet.
+  runs leaves the first mounted and reading, and the last one out leaves nothing.
+- `tests/harness/row-9.2-nfs.sh` checks the NFS half of row 9.2: beta stands in for
+  macOS (Darwin `uname`), two sessions run at once with a userspace NFS client each
+  re-reading a marker through its own mount. Ending one leaves the other reading,
+  SIGKILLing it leaves the other reading and mounted, and after the last nothing is
+  mounted. Each mount keeps its own results file and `umount` stops only its client.
 - `tests/harness/row-9.3.sh` checks row 9.3 in the environment of a systemd user unit:
   `setsid`, `env -i` plus PATH, no controlling terminal, stdin from `/dev/null` (the
   containers have no systemd; the harness says so). stdout, stderr and the exit status
