@@ -42,8 +42,9 @@ Inside the shell a bare name runs on the machine holding the current directory,
 and `/alpha/...` always means alpha. bssh prints where a command ran when that
 was not the machine you are standing on.
 
-The shell's own line editing, history and completion work. **Not verified on a
-multi-machine network in this wake.**
+The shell's own line editing, history and completion work (row 5.1). That row
+was verified on a one-machine network; on a network with several machines it
+has not been tested yet.
 
 ## One command
 
@@ -88,9 +89,8 @@ $ bssh home vi /alpha/etc/notes.txt
 ```
 
 or in a shell session, `cd /alpha/dir` and run your editor there. A full-screen
-editor on the driver works (row 8.6); on another member it works in a real
-terminal (row 8.1). **Editing a file on a second machine was not run in this
-wake**; the `vi` test here ran on the one-machine network.
+editor on the driver works (row 8.6); on another member it draws, takes single
+keys and returns to the shell in a real terminal (row 8.1).
 
 ## A long-running program
 
