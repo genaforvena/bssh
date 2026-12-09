@@ -167,8 +167,9 @@ keeps only the last day. An empty or missing log says so in one line.
 
 The acceptance table is the source of truth. As of this page: tmux inside an
 ssh login (9.4), showing open sessions (9.6) and the installed program's CI
-provenance (9.7) are `verified`. Light members (10.1-10.5) are `todo` and the
-owner's week of real use (9.8) is `owner`. A real
+provenance (9.7) are `verified`. Light members (10.1-10.5) are `todo`, and
+`bssh usage` (11.3) is `landed`: it works, but the breaker has not accepted it
+yet. The owner's week of real use (9.8) is `owner`. A real
 macOS member (6.1), editing there (8.8) and the owner's real router and phones
 (10.6, 10.7) wait on the owner's hardware.
 
