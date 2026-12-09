@@ -39,9 +39,12 @@ export BSSH_DOCKER_ARGS
 	for n in "$node1" "$node2"; do
 		docker exec "$n" apk add --no-cache sshfs fuse3 sudo >/dev/null
 	done
-	# Beta accepts the key, but stalls on every command but `true`.
+	# Beta accepts the key, but answers only `true` and hangs, silent, on
+	# every other command: a member that never answers, not one that answers
+	# slowly (a sleeping shell still writes the ssh banner and holds the
+	# connection open, which hid the real bound behind ssh liveness).
 	key=$(docker exec "$node2" cat /home/mesh/.ssh/authorized_keys)
-	docker exec "$node2" sh -c "printf \"command=\\\"/bin/sh -c \\\\\\\"if [ \\\\\\\$SSH_ORIGINAL_COMMAND = true ]; then exit 0; fi; sleep 600\\\\\\\"\\\",no-pty,no-port-forwarding $key\n\" > /home/mesh/.ssh/authorized_keys"
+	docker exec "$node2" sh -c "printf \"command=\\\"/bin/sh -c \\\\\\\"if [ \\\\\\\$SSH_ORIGINAL_COMMAND = true ]; then exit 0; fi; exec sleep 600\\\\\\\"\\\",no-pty,no-port-forwarding $key\n\" > /home/mesh/.ssh/authorized_keys"
 	docker exec "$node1" sh -c "
 		mkdir -p /home/mesh/.ssh
 		cat > /home/mesh/.ssh/config <<EOF
