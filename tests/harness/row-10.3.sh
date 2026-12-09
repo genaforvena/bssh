@@ -30,6 +30,8 @@
 #     on beta, and beta's authorized_keys is unchanged);
 #   - after join the session still reads phone.
 set -eu
+BSSH_DOCKER_ARGS="--device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor=unconfined"
+export BSSH_DOCKER_ARGS
 root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 (cd "$root" && CGO_ENABLED=0 go build -o "$root/bssh" ./cmd/bssh)
 BSSH_BIN=$root/bssh
@@ -39,6 +41,7 @@ export BSSH_BIN
 # phone node. NODE is replaced by the container name inside the harness. It is
 # kept at host level so shellcheck reads it as the script it is.
 standin=$(mktemp)
+export standin
 trap 'rm -f "$standin" "$standin.adb"' EXIT
 cat > "$standin" <<\ADB
 #!/bin/sh
