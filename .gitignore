@@ -1,5 +1,6 @@
 .mishe-*/
 /bssh
+/nfsclient
 *.log
 *.prof
 scratch/
