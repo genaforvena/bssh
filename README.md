@@ -82,14 +82,17 @@ full walk-through, case by case, is [docs/daily-use.md](docs/daily-use.md).
   Ctrl-C reaching the right program, also when you log in to your host from
   another computer and run `bssh` inside `tmux`.
 - Many sessions at once; ending or killing one never takes another's files away.
+- A private usage log and `bssh usage` to read it: runs and failures per day,
+  each error with an example command, the slowest commands and who ran them
+  (`--since 24h` keeps the last day).
 - A machine that is offline or asks for a password gives a clear message, not a hang.
 
 What is tested, and what is not there yet, is listed in
 [docs/acceptance.md](docs/acceptance.md): every row is one behaviour with an
 automated test on throwaway Docker machines, and only `verified` rows are
 claimed. In progress: read-only **light members** (a router, an Android phone
-over `adb`) and a private **usage log** (`bssh usage`), so real use shows where
-bssh stumbles.
+over `adb`), so a phone or a router's files show up without installing anything
+there.
 
 Not in the first version: Windows machines as members (a Windows terminal is a
 fine *client* to log in from), peer discovery, using a machine as an internet exit.
