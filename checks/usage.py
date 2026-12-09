@@ -18,6 +18,7 @@ import os
 import subprocess
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 
@@ -92,8 +93,8 @@ def main() -> int:
         for line in fh:
             try:
                 rec = json.loads(line)
-                ts = time.mktime(time.strptime(rec["ts"][:19], "%Y-%m-%dT%H:%M:%S"))
-            except (ValueError, KeyError, TypeError):
+                ts = datetime.fromisoformat(rec["ts"].replace("Z", "+00:00")).timestamp()
+            except (ValueError, KeyError, TypeError, AttributeError):
                 bad += 1
                 continue
             if ts < since:

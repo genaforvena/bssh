@@ -65,6 +65,13 @@ printf '%s\n' "$last" | grep -qF -- "covered by commit abc" || { echo "row 11.4:
 printf '{"ts":"%s","who":"tty","net":"home","cmd":"bssh home cat","rc":1,"ms":9,"err":"bssh: other failure","members":[]}\n' "$now" >> "$log"
 expect 2 "a second, unhandled error" python3 "$check" --handled "$tmp/handled.txt"
 
+# The log's timestamps are UTC (RFC3339). A run 20 h old must still count in
+# the last day whatever the host's local time zone: parsing them as local time
+# dropped it on a UTC-9 host, hiding an unhandled error.
+old=$(date -u -d '20 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+printf '{"ts":"%s","who":"tty","net":"home","cmd":"bssh home ls","rc":1,"ms":40,"err":"bssh: old failure","members":[]}\n' "$old" > "$log"
+TZ=UTC-9 expect 2 "a 20 h old failure on a UTC-9 host" python3 "$check"
+
 rm -rf "$log"
 PATH=/usr/bin:/bin
 export PATH
