@@ -35,9 +35,19 @@ def key(err: str) -> str:
 
 def parse_duration(text: str) -> float:
     """24h, 90m, 3600s or 2d, in seconds."""
-    unit = text[-1]
-    value = float(text[:-1])
-    return value * {"s": 1, "m": 60, "h": 3600, "d": 86400}[unit]
+    try:
+        value, unit = float(text[:-1]), text[-1]
+        return value * {"s": 1, "m": 60, "h": 3600, "d": 86400}[unit]
+    except (ValueError, IndexError, KeyError):
+        raise argparse.ArgumentTypeError(f"{text!r} is not a duration: use 24h, 90m, 3600s or 2d") from None
+
+
+def span_text(seconds: float) -> str:
+    """A duration a person reads: 86400.0 -> 24h."""
+    for unit, size in (("d", 86400), ("h", 3600), ("m", 60)):
+        if seconds >= size and seconds % size == 0:
+            return f"{int(seconds / size)}{unit}"
+    return f"{int(seconds)}s"
 
 
 def bssh_installed() -> bool:
@@ -64,8 +74,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--log", type=Path, default=default_log())
     parser.add_argument("--handled", type=Path, help="handled errors: KEY COVERED-BY, one per line")
-    parser.add_argument("--max-age", default="24h", help="the log is stale past this age (default 24h)")
-    parser.add_argument("--since", default="24h", help="the span reported (default 24h)")
+    parser.add_argument("--max-age", type=parse_duration, default="24h", help="the log is stale past this age (default 24h)")
+    parser.add_argument("--since", type=parse_duration, default="24h", help="the span reported (default 24h)")
     args = parser.parse_args()
 
     if not bssh_installed():
@@ -77,11 +87,11 @@ def main() -> int:
         print(f"UNKNOWN: no usage log at {args.log}: {exc}")
         return 3
     age = time.time() - st.st_mtime
-    if age > parse_duration(args.max_age):
+    if age > args.max_age:
         print(f"UNKNOWN: the usage log is stale: last written {age / 3600:.1f}h ago ({args.log})")
         return 3
 
-    since = time.time() - parse_duration(args.since)
+    since = time.time() - args.since
     runs = failed = bad = 0
     errors = {}
     try:
@@ -107,7 +117,7 @@ def main() -> int:
                 errors.setdefault(err, []).append(rec.get("cmd", ""))
 
     rate = (100.0 * failed / runs) if runs else 0.0
-    print(f"{runs} runs in the last {args.since}, {failed} failed ({rate:.0f}%)")
+    print(f"{runs} runs in the last {span_text(args.since)}, {failed} failed ({rate:.0f}%)")
     if bad:
         print(f"{bad} damaged lines skipped")
     handled = read_handled(args.handled) if args.handled else {}

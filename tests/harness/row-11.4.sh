@@ -57,6 +57,10 @@ for want in "NOT HANDLED" "bssh: beta: no answer" "1 failed (50%)"; do
 	printf '%s\n' "$last" | grep -qF -- "$want" || { echo "row 11.4: the report lacks '$want': $last" >&2; exit 1; }
 done
 
+# A mistyped span is an argument error that says what to type, not a traceback.
+expect 2 "a span it cannot parse" python3 "$check" --since 24x
+printf '%s\n' "$last" | grep -qF -- "is not a duration" || { echo "row 11.4: a bad span does not say what to type: $last" >&2; exit 1; }
+
 key=$(printf 'bssh: beta: no answer' | sha1sum | cut -c1-8)
 printf '%s commit abc, TestSomething\n' "$key" > "$tmp/handled.txt"
 expect 0 "that error handled" python3 "$check" --handled "$tmp/handled.txt"
