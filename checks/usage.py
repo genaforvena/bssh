@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""The usage log: the last day's runs and failure rate, each error not yet handled,
+and the errors handled (with the test or commit that covers each).
+
+Exit 0 GREEN (nothing unhandled), 2 RED (errors not yet handled), 3 UNKNOWN (no
+usable log: missing, stale, or unreadable on a host where bssh is installed).
+
+    usage.py [--log PATH] [--handled PATH] [--max-age 24h] [--since 24h]
+
+The log is bssh's own record of runs (docs/design.md, "Usage log"), one JSON
+line per run in the user's state directory. --handled is the plant's file of
+handled errors, one per line: an error key, a space, and what covers it.
+"""
+import argparse
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+
+def default_log() -> Path:
+    base = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state")
+    return base / "bssh" / "usage.jsonl"
+
+
+def key(err: str) -> str:
+    """The stable id of one error class: the first 8 hex of its SHA-1, as
+    operator/stumbles.py keys the owner's failed commands."""
+    return hashlib.sha1(err.encode()).hexdigest()[:8]
+
+
+def parse_duration(text: str) -> float:
+    """24h, 90m, 3600s or 2d, in seconds."""
+    unit = text[-1]
+    value = float(text[:-1])
+    return value * {"s": 1, "m": 60, "h": 3600, "d": 86400}[unit]
+
+
+def bssh_installed() -> bool:
+    try:
+        return subprocess.run(["sh", "-c", "command -v bssh"], capture_output=True, timeout=10).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def read_handled(path: Path) -> dict:
+    handled = {}
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return handled
+    for line in lines:
+        parts = line.split(None, 1)
+        if parts:
+            handled[parts[0]] = parts[1] if len(parts) > 1 else ""
+    return handled
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--log", type=Path, default=default_log())
+    parser.add_argument("--handled", type=Path, help="handled errors: KEY COVERED-BY, one per line")
+    parser.add_argument("--max-age", default="24h", help="the log is stale past this age (default 24h)")
+    parser.add_argument("--since", default="24h", help="the span reported (default 24h)")
+    args = parser.parse_args()
+
+    if not bssh_installed():
+        print(f"UNKNOWN: bssh is not installed for {Path.home()}, so a missing log means nothing")
+        return 3
+    try:
+        st = args.log.stat()
+    except OSError as exc:
+        print(f"UNKNOWN: no usage log at {args.log}: {exc}")
+        return 3
+    age = time.time() - st.st_mtime
+    if age > parse_duration(args.max_age):
+        print(f"UNKNOWN: the usage log is stale: last written {age / 3600:.1f}h ago ({args.log})")
+        return 3
+
+    since = time.time() - parse_duration(args.since)
+    runs = failed = bad = 0
+    errors = {}
+    try:
+        fh = args.log.open(encoding="utf-8", errors="replace")
+    except OSError as exc:
+        print(f"UNKNOWN: cannot read {args.log}: {exc}")
+        return 3
+    with fh:
+        for line in fh:
+            try:
+                rec = json.loads(line)
+                ts = time.mktime(time.strptime(rec["ts"][:19], "%Y-%m-%dT%H:%M:%S"))
+            except (ValueError, KeyError, TypeError):
+                bad += 1
+                continue
+            if ts < since:
+                continue
+            runs += 1
+            if rec.get("rc", 0) != 0:
+                failed += 1
+            err = (rec.get("err") or "").strip()
+            if err:
+                errors.setdefault(err, []).append(rec.get("cmd", ""))
+
+    rate = (100.0 * failed / runs) if runs else 0.0
+    print(f"{runs} runs in the last {args.since}, {failed} failed ({rate:.0f}%)")
+    if bad:
+        print(f"{bad} damaged lines skipped")
+    handled = read_handled(args.handled) if args.handled else {}
+    for err in sorted(errors):
+        mark = "handled" if key(err) in handled else "NOT HANDLED"
+        print(f"  {mark} {key(err)} x{len(errors[err])}: {err[:160]}")
+        if key(err) in handled:
+            print(f"      covered by {handled[key(err)]}")
+    unhandled = [e for e in errors if key(e) not in handled]
+    if unhandled:
+        print(f"{len(unhandled)} error classes not handled: fix one, add a test that fails without the fix, "
+              "then record it in the handled file")
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
