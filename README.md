@@ -111,6 +111,7 @@ fine *client* to log in from), peer discovery, using a machine as an internet ex
 ## More
 
 - [docs/daily-use.md](docs/daily-use.md): day to day, command by command.
+- [docs/other-computers.md](docs/other-computers.md): use it from a Mac or a Windows PC (a one-file launcher).
 - [docs/design.md](docs/design.md): the rules, how it works, what was decided and why.
 - [docs/acceptance.md](docs/acceptance.md): what is done and tested, row by row.
 - [docs/operations.md](docs/operations.md): how the repository is built and tested
