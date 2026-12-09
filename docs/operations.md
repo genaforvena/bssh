@@ -71,11 +71,21 @@ and 1 CPU each, removed afterwards; the safety rules are in
   returns to the shell. `tests/harness/row-8.2.sh` checks row 8.2 the same
   way: `stty size` on the member follows a resize of the pty. Both need the
   FUSE arguments AGENTS.md names.
+- `tests/harness/row-8.3.sh` checks row 8.3: through a real terminal, on beta,
+  Ctrl-C ends `sleep` and Ctrl-D ends `cat`, each time the prompt comes back
+  and the session stays open. `tests/harness/row-8.6.sh` checks row 8.6 on a
+  one-machine network: keys bssh's own line editor would act on (Ctrl-W,
+  Ctrl-U, Tab) reach `vi`, proven by the files it writes.
+  `tests/harness/row-8.7.sh` checks row 8.7: beta has no terminfo for the
+  user's `TERM=tmux-256color`, and `vi` there must still draw and take keys.
 - `tests/harness/row-8.4.sh` checks row 8.4 in one container, inside a tmux
   pane so bssh's own stdio is a real terminal: all 256 byte values survive a
   pipe unchanged (NUL checked apart), a command's stdout and stderr stay
   separate, a piped or redirected command sees no terminal even from that
   interactive session, and the pane's `stty -a` is unchanged afterwards.
+- `tests/harness/row-8.5.sh` (not yet verified) checks row 8.5: after a
+  program ends, a machine drops or the session is killed, the pty's `stty -a`
+  is as before bssh started and a typed line still echoes and edits.
 - Every harness that runs `bssh` builds it first and runs inside
   `two-containers.sh`; the ones needing mounts pass the FUSE arguments
   AGENTS.md names. Harnesses exist for rows that are not yet `verified`: they
