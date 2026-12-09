@@ -129,8 +129,9 @@ after it returns and it is included again. A machine that drops mid-session
 fails in bounded time and works again on return (row 4.3).
 
 **Row 9.1** (offline members, the exact wording above) is `verified` by the
-breaker (test of record and attack run pass). Two sessions at once (9.2) is not
-tested yet, so start one session at a time.
+breaker (test of record and attack run pass). Two sessions at once (9.2) is
+implemented and tested but not yet accepted by the breaker, so start one
+session at a time for now.
 
 ## How to see state
 
@@ -138,8 +139,9 @@ tested yet, so start one session at a time.
 $ bssh show home       # per machine: reachable or not, joined or not
 ```
 
-Listing the open sessions on a network (pid, since when, terminal) is row 9.6
-and is **not available yet**.
+Listing the open sessions on a network (pid, since when, terminal) is part of
+`bssh show` (row 9.6). It is implemented and tested but not yet accepted by
+the breaker.
 
 ## How to read an error
 
@@ -156,8 +158,8 @@ and is **not available yet**.
 ## Not working yet
 
 The acceptance table is the source of truth. As of this page: two sessions at
-once (9.2), running from a systemd unit (9.3), tmux inside an ssh login (9.4),
-joining over several members at once (9.5), showing open sessions (9.6), the
+once (9.2), tmux inside an ssh login (9.4) and showing open sessions (9.6) are
+`landed` - implemented with a test, not yet accepted by the breaker. The
 installed program's CI provenance (9.7), light members (10.1-10.5) and the
 owner's week of real use (9.8) are `todo` or `owner`. A real macOS member
 (6.1), editing there (8.8) and the owner's real router and phones (10.6, 10.7)
