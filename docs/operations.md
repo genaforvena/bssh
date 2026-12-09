@@ -140,13 +140,23 @@ and 1 CPU each, removed afterwards; the safety rules are in
 - `tests/harness/row-9.6.sh` checks row 9.6: three sessions run on the network,
   and `bssh show` must list each with its pid, start time and terminal; ending
   one leaves two listed and drops its pid; with none running it lists none.
+- `tests/harness/row-9.4.sh` checks row 9.4 through the pty chain of an ssh
+  login: a `script` pty (TERM=xterm-256color), tmux in it (pane TERM
+  tmux-256color), bssh in the pane. On beta, `tty` succeeds and TERM is the
+  pane's; `stty size` follows a resize of the outer tmux window; `vi` draws
+  UTF-8 text that reads back exact; detach keeps the session, re-attach runs a
+  typed command, and bssh ends with status 0.
+- `tests/harness/row-10.4.sh` checks row 10.4: `BSSH_SKIP=beta` leaves beta out
+  of a session with one line saying so and no `/beta`, while the same session
+  without the variable has `/beta`; `BSSH_SKIP=beta,gamma` reports the unknown
+  gamma and still skips beta; join with `BSSH_SKIP=beta` names beta and creates
+  nothing on it.
 - Every harness that runs `bssh` builds it first and runs inside
   `two-containers.sh`; the ones needing mounts pass the FUSE arguments
   AGENTS.md names. Harnesses exist for rows that are not yet `verified` too: they
   prove what the code does when run, not that the row is accepted. Many rows
-  have none yet: 6.1 and 8.8 (real macOS hardware), 9.4 (tmux inside an ssh
-  login), 9.6, 9.7, 10.1-10.5, and the owner-only 9.8 and 10.6-10.7 (6.0b is
-  checked by row-6.0a.sh).
+  have none yet: 6.1 and 8.8 (real macOS hardware), 9.6, 9.7, 10.1-10.3, 10.5, and
+  the owner-only 9.8 and 10.6-10.7 (6.0b is checked by row-6.0a.sh).
 - `tests/corpus/run.sh` runs every `tests/corpus/cases/*.sh` under `sh` and under
   `bash --posix` and compares stdout and exit status (corpus sanity, no bssh
   needed). `--bssh 'bssh net'` compares `sh` with bssh once a one-machine network
