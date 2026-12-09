@@ -16,18 +16,13 @@ import (
 	"strings"
 	"sync"
 	"syscall"
-	"time"
 
 	"github.com/genaforvena/bssh/internal/netfile"
 )
 
-// runTimeout bounds one command on a light member, so a machine that stalls
-// fails a call in bounded time instead of hanging the session (design rule 7).
-const runTimeout = 20 * time.Second
-
-// readLimit bounds one read from a light member; the FUSE layer asks for at
-// most this much, and a member that stalls fails in bounded time.
-const readLimit = 128 << 10
+// readLimit bounds one read from a light member: the mount's max_read (and
+// max write) and the cap on one command's output.
+const readLimit = 1 << 20
 
 // lightFS is a light member's read-only filesystem as the FUSE server sees it:
 // paths are absolute on the member, and every call goes to the member itself.
@@ -37,8 +32,13 @@ type lightFS struct {
 	run func(ctx context.Context, argv []string, stdin []byte) ([]byte, int, error)
 }
 
+// ctx is the context of one call on the member. There is no per-command
+// deadline: a big read is many commands, and a deadline would cut a slow but
+// working member mid-read (row 10.3, the 50 MB file). A member that stalls is
+// bounded by ssh's own liveness options and by the session's signal; row 10.5
+// owns the 30 s give-up.
 func (l *lightFS) ctx() (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.Background(), runTimeout)
+	return context.WithCancel(context.Background())
 }
 
 // attr is what a member said about a path, in the kernel's own mode bits
@@ -100,10 +100,7 @@ func (l *lightFS) read(p string, off int64, size int) ([]byte, error) {
 	}
 	ctx, cancel := l.ctx()
 	defer cancel()
-	out, status, err := l.run(ctx, []string{
-		"dd if=" + shellQuote(p) + " bs=1 skip=" + strconv.FormatInt(off, 10) +
-			" count=" + strconv.Itoa(size) + " 2>/dev/null",
-	}, nil)
+	out, status, err := l.run(ctx, readArgv(p, off, size), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -111,6 +108,22 @@ func (l *lightFS) read(p string, off int64, size int) ([]byte, error) {
 		return nil, fmt.Errorf("%s: reading: status %d", p, status)
 	}
 	return out, nil
+}
+
+// readArgv is the command that prints size bytes at off. dd seeks by blocks,
+// so the read starts at a block boundary and the rest is dropped: bs=1 with
+// skip=off would read off bytes one at a time on the member.
+func readArgv(p string, off int64, size int) []string {
+	const block = 64 << 10
+	start := off - off%block
+	span := int(off-start) + size
+	count := (span + block - 1) / block
+	return []string{
+		"dd if=" + shellQuote(p) + " bs=" + strconv.Itoa(block) +
+			" skip=" + strconv.FormatInt(start/block, 10) +
+			" count=" + strconv.Itoa(count) + " iflag=fullblock 2>/dev/null | tail -c +" +
+			strconv.Itoa(int(off-start)+1) + " | head -c " + strconv.Itoa(size),
+	}
 }
 
 // readdir lists one directory.

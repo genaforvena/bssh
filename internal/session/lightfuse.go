@@ -27,8 +27,10 @@ func (f *fuseServer) mount(point string, options []string) error {
 		Options:       options,
 		FsName:        "bssh",
 		DisableXAttrs: true,
-		MaxReadAhead:  readLimit,
-		MaxWrite:      readLimit,
+		// MaxWrite is also the mount's max_read: one READ is one command
+		// on the member, so it should be as large as the kernel allows.
+		MaxReadAhead: readLimit,
+		MaxWrite:     readLimit,
 	}}
 	root := &lightNode{fs: f.fs, path: "/"}
 	server, err := fs.Mount(point, root, opts)
