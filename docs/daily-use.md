@@ -166,19 +166,29 @@ keeps only the last day. An empty or missing log says so in one line.
   - machine names cannot contain `/`.
 - `bssh: new: /home/me/.config/bssh/home.net already exists; pick another name or edit it with bssh show`.
 
-## Not working yet
+## In progress
 
 The acceptance table is the source of truth. As of this page: tmux inside an
-ssh login (9.4), showing open sessions (9.6) and the installed program's CI
-provenance (9.7) are `verified`. Light members (10.1-10.5) are `todo`, and
-`bssh usage` (11.3) is `landed`: it works, but the breaker has not accepted it
-yet. The owner's week of real use (9.8) is `owner`. A real
-macOS member (6.1), editing there (8.8) and the owner's real router and phones
-(10.6, 10.7) wait on the owner's hardware.
+ssh login (9.4), showing open sessions (9.6), the installed program's CI
+provenance (9.7) and `bssh usage` (11.3) are `verified`. Light members work
+for the cases that are tested - a light ssh member without sftp or `stat`
+(10.2) and an `adb:` phone (10.3) are `verified`/`landed`, see below - while
+`BSSH_SKIP` (10.4) and the slow-member timeout (10.5) are still `todo`. The
+owner's week of real use (9.8) is `owner`. A real macOS member (6.1), editing
+there (8.8) and the owner's real router and phones (10.6, 10.7) wait on the
+owner's hardware.
 
 ## Light members: router and phone
 
-The design has router and phone members that need nothing installed on them,
-read-only, written in the network file as `NAME DEST light` or `NAME adb:SERIAL`
-(see [design.md](design.md#light-members)). This is **not available yet**: the
-acceptance rows 10.1-10.5 are `todo` and 10.6-10.7 wait on the owner.
+A light member is a router or a phone that needs nothing installed on it and
+is read-only: its files appear under `/<name>`, written in the network file as
+`NAME DEST light` or `NAME adb:SERIAL` (see
+[design.md](design.md#light-members)). `bssh show` marks it light and says
+whether it answers; `bssh join` creates nothing on it.
+
+What is tested: `ls`, `cat`, `find` and a copy out of `/<name>/...` work, a
+write fails with a read-only error, and a program under it runs there - for a
+light ssh member without sftp or `stat` (10.2, verified) and for a phone over
+`adb:` (10.3, landed). Leaving a member out with `BSSH_SKIP` (10.4) and giving
+up on a stalled one within 30 s (10.5) are not there yet, and the owner's real
+router and phones (10.6, 10.7) wait on the owner's hardware.
