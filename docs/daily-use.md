@@ -126,10 +126,9 @@ fails at once with `"<name> is offline"`, never a hang. Start a new session
 after it returns and it is included again. A machine that drops mid-session
 fails in bounded time and works again on return (row 4.3).
 
-**Row 9.1** (offline members, the exact wording above) is `landed`: the code and
-its automated test are committed, and the breaker has not yet marked it
-`verified`. Two sessions at once (9.2) is not tested either, so start one session
-at a time.
+**Row 9.1** (offline members, the exact wording above) is `verified` by the
+breaker (test of record and attack run pass). Two sessions at once (9.2) is not
+tested yet, so start one session at a time.
 
 ## How to see state
 
