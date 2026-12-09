@@ -1,0 +1,49 @@
+#!/bin/sh
+# Publish the installed commit (the newest one whose CI passed, see install.sh) as the rolling GitHub
+# release "latest": Linux binaries, the launchers for other computers, checksums. Does nothing when the
+# release already is that commit. Exit 0 published or current, 2 refused (a private name in a binary),
+# 3 cannot decide (no installed commit, gh missing).
+set -u
+repo=$(cd "$(dirname "$0")/.." && pwd)
+bin=${BSSH_INSTALL_DIR:-$HOME/.local/bin}
+sha=$(cat "$bin/.bssh.commit" 2>/dev/null) || { echo "release UNKNOWN: nothing installed"; exit 3; }
+command -v gh >/dev/null 2>&1 || { echo "release UNKNOWN: gh missing"; exit 3; }
+slug=$(git -C "$repo" remote get-url origin | sed 's#.*github.com[:/]##; s#\.git$##')
+have=$(git -C "$repo" ls-remote origin refs/tags/latest 2>/dev/null | cut -f1)
+# a rolling tag points at a commit: peel nothing, the tag is lightweight
+if [ "$have" = "$sha" ] && gh release view latest -R "$slug" >/dev/null 2>&1; then
+	echo "release latest is $sha"
+	exit 0
+fi
+tmp=$(mktemp -d) || exit 3
+trap 'rm -rf "$tmp"' EXIT
+git -C "$repo" archive "$sha" | tar -x -C "$tmp/src" 2>/dev/null || { mkdir "$tmp/src" && git -C "$repo" archive "$sha" | tar -x -C "$tmp/src"; } || exit 3
+out="$tmp/out"; mkdir "$out"
+for arch in amd64 arm64; do
+	(cd "$tmp/src" && GOTOOLCHAIN=auto CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags="-s -w" -o "$tmp/bssh" ./cmd/bssh) || { echo "release: $sha does not build for $arch"; exit 2; }
+	tar -C "$tmp" -czf "$out/bssh-linux-$arch.tar.gz" bssh && rm "$tmp/bssh"
+done
+cp "$tmp/src/tools/client/bssh" "$out/bssh-client.sh"
+cp "$tmp/src/tools/client/bssh.ps1" "$out/bssh.ps1"
+names=${BSSH_PRIVATE_NAMES:-$repo/.mishe-tauftauf/operator/private-names}
+if [ -f "$names" ]; then
+	for f in "$out"/*; do
+		case $f in *.tar.gz) tar -xzOf "$f" ;; *) cat "$f" ;; esac | grep -aiwF -f "$names" >/dev/null && { echo "release refused: a private name is in $(basename "$f")"; exit 2; }
+	done
+fi
+(cd "$out" && sha256sum * > SHA256SUMS)
+subject=$(git -C "$repo" log -1 --format=%s "$sha")
+notes="Newest commit on main whose CI passed: ${sha}
+${subject}
+
+Linux: unpack the tarball for your CPU and put \`bssh\` on your PATH, or build it with \`tools/install.sh\`.
+Other computers (Mac, Windows): \`bssh-client.sh\` / \`bssh.ps1\` run bssh on the host that holds your networks over ssh, so they never go out of date.
+What is tested, row by row: docs/acceptance.md at this commit. Updated automatically; the tag \`latest\` moves with each CI-passed commit."
+git -C "$repo" tag -f latest "$sha" >/dev/null && git -C "$repo" push -q -f origin refs/tags/latest || { echo "release: cannot push the tag"; exit 3; }
+if gh release view latest -R "$slug" >/dev/null 2>&1; then
+	gh release edit latest -R "$slug" --notes "$notes" --title "bssh latest" >/dev/null || exit 3
+else
+	gh release create latest -R "$slug" --verify-tag --title "bssh latest" --notes "$notes" >/dev/null || exit 3
+fi
+gh release upload latest -R "$slug" --clobber "$out"/* >/dev/null || exit 3
+echo "release latest is $sha"
