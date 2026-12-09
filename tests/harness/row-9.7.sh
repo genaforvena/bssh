@@ -18,9 +18,16 @@ set -eu
 root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+# The checkout may be shallow (CI clones a few commits) and a clone of a
+# shallow repo stays shallow, so history is fetched from its origin: the
+# script walks HEAD's history and the test needs HEAD~2.
 # The working tree's script is what is being tested, not the last committed one.
 repo=$work/repo
 git clone -q "$root" "$repo"
+if [ -f "$root/.git/shallow" ]; then
+	git -C "$repo" fetch -q --unshallow "$(git -C "$root" remote get-url origin)"
+fi
+git -C "$repo" log --oneline -3 >/dev/null || fail "the clone has no HEAD~2 to test with"
 cp "$root/tools/install.sh" "$repo/tools/install.sh"
 bin=$work/bin
 fake=$work/ci-runs
