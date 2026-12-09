@@ -16,6 +16,8 @@ Build bssh as [docs/design.md](docs/design.md) describes, until every row of
   each with `--memory 512m --cpus 1`, removed when the test ends. Never `--privileged`, never a bind
   mount of a host directory except this checkout read-only. FUSE inside them needs
   `--device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor=unconfined`.
+- **Never `pkill`, `killall` or `kill` by pattern on the host**, also not from a test script: the part
+  of a harness outside `docker exec` runs on the host. Signal inside the container, by exact name.
 - **Never run `bssh join`, `sudo`, `mount` or `sshfs` on the host.** The host is not a test machine.
 - **Never connect to any other machine** over SSH or the network, whatever keys or names you find.
   Real hardware belongs to the owner (rows marked `owner`).

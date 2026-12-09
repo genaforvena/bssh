@@ -82,5 +82,13 @@ wait_ready "$node1"
 wait_ready "$node2"
 
 status=0
-node1=$node1 node2=$node2 NET=$NET sh -c "$command" || status=$?
+# The script runs on the HOST. A bare pkill or killall there kills the host's processes (it has
+# killed the whole working session before), so both refuse; use `docker exec NODE pkill`.
+guard=$(mktemp -d)
+for tool in pkill killall; do
+	printf '#!/bin/sh\necho "%s on the host is refused: use docker exec NODE %s" >&2\nexit 99\n' "$tool" "$tool" >"$guard/$tool"
+	chmod +x "$guard/$tool"
+done
+PATH=$guard:$PATH node1=$node1 node2=$node2 NET=$NET sh -c "$command" || status=$?
+rm -rf "$guard"
 exit "$status"
