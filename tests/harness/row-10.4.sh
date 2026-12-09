@@ -72,9 +72,12 @@ EOF
 	}
 
 	# Skipped in a session: one line says it, /beta is not there, alpha works.
+	# /alpha on alpha is a link to /, so its hostname is the container own,
+	# which is checked against what the shell says there.
+	alpha=$(docker exec "$node1" hostname)
 	run /tmp/10.4-skip.log beta "cat /alpha/etc/hostname; test ! -e /beta && echo no-beta"
 	[ "$status" -eq 0 ] || { echo "row 10.4: the skipped session exited $status" >&2; exit 1; }
-	grep -q alpha /tmp/10.4-skip.log || { echo "row 10.4: the session did not run on alpha" >&2; exit 1; }
+	grep -qx "$alpha" /tmp/10.4-skip.log || { echo "row 10.4: the session did not run on alpha" >&2; exit 1; }
 	grep -q no-beta /tmp/10.4-skip.log || { echo "row 10.4: /beta is present although beta was skipped" >&2; exit 1; }
 	[ "$(grep -c "^bssh:.*beta" /tmp/10.4-skip.log)" -eq 1 ] ||
 		{ echo "row 10.4: the skip of beta is not said on exactly one line" >&2; exit 1; }
@@ -91,8 +94,8 @@ EOF
 	grep -q no-beta /tmp/10.4-unknown.log || { echo "row 10.4: beta is not skipped when the list also has an unknown name" >&2; exit 1; }
 
 	# Skipped in join: beta is named as left out and nothing new is created
-	# for it. Remove the link on alpha first so its return would show.
-	docker exec "$node2" rm -f /alpha
+	# for it. Remove the mount point on beta first so its return would show.
+	docker exec "$node2" rmdir /alpha
 	set +e
 	docker exec -u mesh -e HOME=/home/mesh -e BSSH_SKIP=beta "$node1" /bssh join --sudo /home.net \
 		</dev/null > /tmp/10.4-join.log 2>&1
@@ -100,6 +103,8 @@ EOF
 	set -e
 	cat /tmp/10.4-join.log
 	grep -q beta /tmp/10.4-join.log || { echo "row 10.4: join did not name the skipped beta" >&2; exit 1; }
+	grep -q "beta: already joined" /tmp/10.4-join.log &&
+		{ echo "row 10.4: join handled beta although beta was skipped" >&2; exit 1; }
 	docker exec "$node2" test ! -e /alpha ||
 		{ echo "row 10.4: join created alpha on beta although beta was skipped" >&2; exit 1; }
 	[ "$join_status" -eq 0 ] || echo "row 10.4: note: join with only a skipped member exited $join_status"

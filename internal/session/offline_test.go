@@ -86,6 +86,30 @@ func TestOfflineHintStillFails(t *testing.T) {
 	}
 }
 
+// TestApplySkip: BSSH_SKIP leaves members out as if offline (one line each,
+// in network order), and an unknown name is reported once instead of being
+// dropped silently. Row 10.4.
+func TestApplySkip(t *testing.T) {
+	var errOut bytes.Buffer
+	s := &session{
+		net: &netfile.Network{Name: "home", Machines: []netfile.Machine{
+			{Name: "alpha"},
+			{Name: "beta", Host: "192.0.2.1", Kind: netfile.SSH},
+			{Name: "router", Host: "192.0.2.2", Kind: netfile.Light},
+		}},
+		opts:    Options{Err: &errOut, Skip: "router,beta,gamma"},
+		offline: map[string]bool{},
+	}
+	s.applySkip()
+	if !s.offline["beta"] || !s.offline["router"] || s.offline["alpha"] {
+		t.Fatalf("offline = %v, want beta and router", s.offline)
+	}
+	want := "bssh: beta is offline\nbssh: router is offline\nbssh: BSSH_SKIP: no member gamma\n"
+	if errOut.String() != want {
+		t.Fatalf("printed %q, want %q", errOut.String(), want)
+	}
+}
+
 // TestDevNullIsNotATerminal: /dev/null is a character device, but not a
 // terminal. Taking it for one made `bssh NAME </dev/null` enter the
 // interactive path and fail with "inappropriate ioctl for device" instead of

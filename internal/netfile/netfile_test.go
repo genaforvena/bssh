@@ -1,6 +1,9 @@
 package netfile
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestParse(t *testing.T) {
 	n, err := Parse("home.net", "# my network\nalpha local\n\nbeta  user@beta.example\n")
@@ -78,6 +81,29 @@ func TestParseErrors(t *testing.T) {
 	} {
 		if _, err := Parse("n.net", text); err == nil {
 			t.Errorf("%s: Parse accepted %q", name, text)
+		}
+	}
+}
+
+func TestApplySkip(t *testing.T) {
+	n, err := Parse("home.net", "alpha local\nbeta 192.0.2.1\nrouter 192.0.2.1 light\nphone adb:R58M1234\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		list         string
+		skipped, unk []string
+	}{
+		{"", nil, nil},
+		{"phone", []string{"phone"}, nil},
+		{"phone,beta", []string{"beta", "phone"}, nil},               // network order, not list order
+		{" beta , gamma ,beta", []string{"beta"}, []string{"gamma"}}, // spaces, repeats, unknown once
+		{"gamma,delta", nil, []string{"gamma", "delta"}},
+	} {
+		skipped, unknown := n.ApplySkip(tc.list)
+		if strings.Join(skipped, ",") != strings.Join(tc.skipped, ",") ||
+			strings.Join(unknown, ",") != strings.Join(tc.unk, ",") {
+			t.Errorf("ApplySkip(%q) = %v, %v; want %v, %v", tc.list, skipped, unknown, tc.skipped, tc.unk)
 		}
 	}
 }

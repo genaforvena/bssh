@@ -455,19 +455,29 @@ func runJoin(r *run, args []string) error {
 		return err
 	}
 	r.net = n.Name
-	opts := join.Options{UseSudo: *useSudo, Log: r.stderr()}
+	// BSSH_SKIP leaves members out of this join and the session, for
+	// software that has no business on a phone or router (row 10.4).
+	skip := os.Getenv("BSSH_SKIP")
+	opts := join.Options{UseSudo: *useSudo, Log: r.stderr(), Skip: skip}
 	if !*useSudo && os.Geteuid() != 0 {
 		opts.UseSudo = true
 	}
 	if err := join.Join(context.Background(), n, opts); err != nil {
 		return err
 	}
-	names := make([]string, len(n.Machines))
-	for i, m := range n.Machines {
-		names[i] = m.Name
+	skipped, _ := n.ApplySkip(skip)
+	skipSet := map[string]bool{}
+	for _, name := range skipped {
+		skipSet[name] = true
 	}
-	r.members = names
-	fmt.Printf("joined %s: %s\n", n.Name, strings.Join(names, " "))
+	var joined []string
+	for _, m := range n.Machines {
+		if !skipSet[m.Name] {
+			joined = append(joined, m.Name)
+		}
+	}
+	r.members = joined
+	fmt.Printf("joined %s: %s\n", n.Name, strings.Join(joined, " "))
 	return nil
 }
 
@@ -482,7 +492,7 @@ func runSession(ctx context.Context, r *run, netPath string, args []string) erro
 		names[i] = m.Name
 	}
 	r.members = names
-	opts := session.Options{Log: r.stderr()}
+	opts := session.Options{Log: r.stderr(), Skip: os.Getenv("BSSH_SKIP")}
 	if len(args) > 0 {
 		// A file is run as a script; anything else is a command line, as with ssh.
 		if info, err := os.Stat(args[0]); err == nil && info.Mode().IsRegular() { //nolint:gosec // the path the user typed, as sh opens it

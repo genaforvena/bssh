@@ -126,6 +126,35 @@ func Parse(path, text string) (*Network, error) {
 	return n, nil
 }
 
+// ApplySkip reads a BSSH_SKIP list ("name,name") against n. It returns the
+// members named there, in network order, and the names that are not members of
+// n, once each and in the order written. An empty list skips nothing. Skipping
+// is how software with no business on a phone or router keeps away from it
+// (docs/design.md, Light members).
+func (n *Network) ApplySkip(list string) (skipped, unknown []string) {
+	want := map[string]bool{}
+	var order []string
+	for _, f := range strings.Split(list, ",") {
+		if f = strings.TrimSpace(f); f != "" && !want[f] {
+			want[f] = true
+			order = append(order, f)
+		}
+	}
+	member := map[string]bool{}
+	for _, m := range n.Machines {
+		member[m.Name] = true
+		if want[m.Name] {
+			skipped = append(skipped, m.Name)
+		}
+	}
+	for _, f := range order {
+		if !member[f] {
+			unknown = append(unknown, f)
+		}
+	}
+	return skipped, unknown
+}
+
 // member builds the machine name reached at dest: local, an adb device, or an
 // SSH destination. A destination is spliced into ssh's argv and a serial into
 // adb's, so both are checked here rather than at the first failure.

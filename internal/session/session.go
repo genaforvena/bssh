@@ -32,6 +32,9 @@ type Options struct {
 	Err io.Writer
 	// Log receives a line per mounted machine; nil discards them.
 	Log io.Writer
+	// Skip is a BSSH_SKIP list: the named members are left out of this
+	// session as if they were offline, with one line saying so.
+	Skip string
 	// Command, when set, is a shell program text to run instead of In.
 	Command string
 	// Script, when set, is a shell program file to run instead of In; Args are
@@ -81,6 +84,7 @@ func Run(ctx context.Context, n *netfile.Network, opts Options) error {
 			s.offline[name] = true
 		}
 	}
+	s.applySkip()
 	if err := checkJoined(ctx, n, join.SSHRunner, s.offline); err != nil {
 		return err
 	}

@@ -78,6 +78,9 @@ type Options struct {
 	UseSudo bool
 	// Log receives a progress line per member; nil discards them.
 	Log io.Writer
+	// Skip is a BSSH_SKIP list: the named members are left out of this join,
+	// with one line saying so, and an unknown name is reported.
+	Skip string
 }
 
 // Join creates /<name> for every machine of n on every machine of n. A
@@ -92,46 +95,20 @@ func Join(ctx context.Context, n *netfile.Network, opts Options) error {
 	for i, m := range n.Machines {
 		runners[i] = SSHRunner(m)
 	}
+	skip := skipMembers(n, opts.Skip, logf)
 
-	// Preflight: on every member each name is either free or already set up by an earlier join.
-	// Anything else stops the join before anything is created. A member that cannot be
-	// reached is named and left out, so the others are still joined (row 9.5).
-	missing := make([][]netfile.Machine, len(n.Machines))
-	unreached := make([]error, len(n.Machines))
-	for i, m := range n.Machines {
-		if m.Light() {
-			logf("%s: light member, nothing to join", m.Name)
-			continue
-		}
-		// The check goes on stdin: sshd rejoins the remote argv with spaces, so `sh -c`
-		// arguments would be mangled. Names are validated, so interpolating is safe.
-		out, err := runners[i](ctx, stateScript("", m.Name, names(n)), "sh")
-		if err != nil {
-			err = fmt.Errorf("checking %s: %w%s", m.Name, err, loginHint(n.Name, err))
-			logf("%s; leaving it out", err)
-			unreached[i] = err
-			continue
-		}
-		states := strings.Fields(out)
-		if len(states) != len(n.Machines) {
-			return fmt.Errorf("checking %s: unexpected answer %q", m.Name, out)
-		}
-		for j, other := range n.Machines {
-			switch states[j] {
-			case "done":
-			case "free":
-				missing[i] = append(missing[i], other)
-			default:
-				return fmt.Errorf("%s: /%s already exists on %s; remove it or pick another name",
-					n.Name, other.Name, m.Name)
-			}
-		}
+	missing, unreached, err := preflight(ctx, n, runners, skip, logf)
+	if err != nil {
+		return err
 	}
 
 	// One privileged command per member creates all its missing names at once.
 	for i, m := range n.Machines {
 		if unreached[i] != nil {
 			continue // named above; nothing was checked or created there
+		}
+		if skip[m.Name] {
+			continue // named above
 		}
 		if len(missing[i]) == 0 {
 			logf("%s: already joined", m.Name)
@@ -195,6 +172,21 @@ func stateScript(root, own string, all []string) string {
 	return script
 }
 
+// skipMembers reads a BSSH_SKIP list: the members to leave out, each named in
+// one line, and an unknown name reported. Row 10.4.
+func skipMembers(n *netfile.Network, list string, logf func(string, ...any)) map[string]bool {
+	skipped, unknown := n.ApplySkip(list)
+	skip := map[string]bool{}
+	for _, name := range skipped {
+		skip[name] = true
+		logf("%s: left out (BSSH_SKIP)", name)
+	}
+	for _, name := range unknown {
+		logf("BSSH_SKIP: no member %s", name)
+	}
+	return skip
+}
+
 func names(n *netfile.Network) []string {
 	out := make([]string, len(n.Machines))
 	for i, m := range n.Machines {
@@ -214,4 +206,46 @@ func loginHint(network string, err error) string {
 		return ""
 	}
 	return "; the key was refused (the member may want a password): run bssh join " + network + " from a terminal"
+}
+
+// preflight asks every member that will be joined whether each /<name> is free
+// or already set up, and returns per member the names still to create and the
+// members that could not be reached (named and left out, row 9.5). Anything
+// else stops the join before anything is created.
+func preflight(ctx context.Context, n *netfile.Network, runners []Runner, skip map[string]bool, logf func(string, ...any)) ([][]netfile.Machine, []error, error) {
+	missing := make([][]netfile.Machine, len(n.Machines))
+	unreached := make([]error, len(n.Machines))
+	for i, m := range n.Machines {
+		if m.Light() {
+			logf("%s: light member, nothing to join", m.Name)
+			continue
+		}
+		if skip[m.Name] {
+			continue // named above
+		}
+		// The check goes on stdin: sshd rejoins the remote argv with spaces, so `sh -c`
+		// arguments would be mangled. Names are validated, so interpolating is safe.
+		out, err := runners[i](ctx, stateScript("", m.Name, names(n)), "sh")
+		if err != nil {
+			err = fmt.Errorf("checking %s: %w%s", m.Name, err, loginHint(n.Name, err))
+			logf("%s; leaving it out", err)
+			unreached[i] = err
+			continue
+		}
+		states := strings.Fields(out)
+		if len(states) != len(n.Machines) {
+			return nil, nil, fmt.Errorf("checking %s: unexpected answer %q", m.Name, out)
+		}
+		for j, other := range n.Machines {
+			switch states[j] {
+			case "done":
+			case "free":
+				missing[i] = append(missing[i], other)
+			default:
+				return nil, nil, fmt.Errorf("%s: /%s already exists on %s; remove it or pick another name",
+					n.Name, other.Name, m.Name)
+			}
+		}
+	}
+	return missing, unreached, nil
 }

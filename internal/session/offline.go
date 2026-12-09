@@ -78,6 +78,22 @@ func (s *session) nameOffline() {
 	}
 }
 
+// applySkip leaves the members of BSSH_SKIP out of the session as if they
+// were offline: no mount, no dial, and paths under them fail with "<member>
+// is offline" (row 10.4). Each is named in one line, and a name that is not a
+// member is reported rather than silently dropped. This is set by software
+// that has no business on a phone or router (docs/design.md, Light members).
+func (s *session) applySkip() {
+	skipped, unknown := s.net.ApplySkip(s.opts.Skip)
+	for _, name := range skipped {
+		s.offline[name] = true
+		s.noteOffline(name)
+	}
+	for _, name := range unknown {
+		fmt.Fprintf(s.opts.Err, "bssh: BSSH_SKIP: no member %s\n", name)
+	}
+}
+
 // offlineHandlers are the runner options that make a path under an offline
 // member fail at once with "<member> is offline", for every way the shell
 // touches a path: redirections, `cd`, test -e/-d/-f, globbing and `[ -x ]`.

@@ -152,3 +152,43 @@ func TestJoinSkipsLight(t *testing.T) {
 		t.Errorf("ssh was run for the light member: %s", data)
 	}
 }
+
+// TestJoinSkipsBSSHSkip: BSSH_SKIP leaves a member out of join: nothing is
+// checked or created on it, one line says so, and an unknown name is
+// reported. Row 10.4.
+func TestJoinSkipsBSSHSkip(t *testing.T) {
+	dir := t.TempDir()
+	log := filepath.Join(dir, "ssh.log")
+	stub := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> " + log + "\necho done done\n"
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(stub), 0o700); err != nil { //nolint:gosec // a test stub
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "alpha", Host: "user@reachable", Kind: netfile.SSH},
+		{Name: "beta", Host: "user@skipped", Kind: netfile.SSH},
+	}}
+	var out strings.Builder
+	if err := Join(context.Background(), n, Options{Log: &out, Skip: "beta,gamma"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "beta: left out (BSSH_SKIP)") {
+		t.Errorf("log = %q: the skipped member is not named", out.String())
+	}
+	if !strings.Contains(out.String(), "BSSH_SKIP: no member gamma") {
+		t.Errorf("log = %q: the unknown name is not reported", out.String())
+	}
+	if !strings.Contains(out.String(), "alpha: already joined") {
+		t.Errorf("log = %q: alpha was not joined", out.String())
+	}
+	if strings.Contains(out.String(), "beta: already joined") {
+		t.Errorf("log = %q: the skipped member was still handled", out.String())
+	}
+	data, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "skipped") {
+		t.Errorf("ssh was run for the skipped member: %s", data)
+	}
+}
