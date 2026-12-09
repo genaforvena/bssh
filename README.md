@@ -2,7 +2,7 @@
 
 SSH to a network rather than a machine.
 
-**Status: the network shell is being built.** The binary has `bssh join`
+**Status: working, tracked row by row.** The binary has `bssh join`
 (sets a machine up and creates `/<machine>` entries on every member) and a
 session shell (`bssh NETWORK` or `bssh NETWORK SCRIPT [ARG...]`). What works is
 tracked row by row in [docs/acceptance.md](docs/acceptance.md): the two-container
@@ -13,9 +13,9 @@ machine its path names, the shell behaviours around exit status, stdin and
 Ctrl-C, interactive use in a real terminal, and full-screen programs with
 resizing on another member, the terminal after a program, a dropped machine or
 a killed session, and Mac members served over NFS through the SSH tunnel are
-verified; the rest is open (see the table), including a real macOS member.
-Harnesses for every row already exist under `tests/harness/`, but a row counts
-only once it is verified.
+verified. Only a real macOS member (rows 6.1 and 8.8) is still open, waiting on
+the owner and real hardware. Each tested row has a harness under
+`tests/harness/`.
 The design is in [docs/design.md](docs/design.md) and how the repository is
 built in [docs/operations.md](docs/operations.md).
 
@@ -58,8 +58,6 @@ $ bssh alpha                  # open a shell
 $ bssh alpha script.sh        # run a script or command on the network
 ```
 
-Not yet: a real macOS member (rows 6.1 and 8.8) needs the owner and real
-hardware. Everything else in the table is verified.
 [docs/acceptance.md](docs/acceptance.md) is the honest list of what works.
 
 Test machines are Docker containers (see [docs/operations.md](docs/operations.md)).
