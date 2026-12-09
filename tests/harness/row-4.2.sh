@@ -70,10 +70,15 @@ EOF
 	docker exec -u mesh -e HOME=/home/mesh -d "$node1" /bssh /home.net /tmp/slow \
 		> /tmp/killed.log 2>&1 || :
 	sleep 3
-	# Match bssh by name with pidof: it reads /proc/*/comm, which the
-	# kernel truncates to 15 characters, so the full argv is not reliable.
-	pid=$(docker exec "$node1" pidof bssh || :)
-	pid=${pid%% *}
+	# The session is the bssh whose argv is the network and the script; the
+	# mount holder is also a detached bssh (argv has __mount-holder) and
+	# must not be the one killed.
+	pid=$(docker exec "$node1" sh -c "
+		for d in /proc/[0-9]*; do
+			case \$(cat \$d/comm 2>/dev/null) in bssh) ;; *) continue ;; esac
+			grep -q __mount-holder \$d/cmdline 2>/dev/null && continue
+			echo \${d#/proc/}; break
+		done")
 	[ -n "$pid" ] || { echo "row 4.2: killed session: no bssh process" >&2; exit 1; }
 	# SIGKILL bssh itself: its children (ssh, sshfs, sftp-server) are
 	# orphaned just as in a crash. busybox kill takes no process group.
