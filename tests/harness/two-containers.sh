@@ -9,6 +9,7 @@
 # id_ed25519.pub); sshd accepts that key as root and as mesh, an ordinary user
 # with passwordless sudo. Tests run bssh and ssh as mesh, like a real user:
 # docker exec -u mesh -e HOME=/home/mesh ... Inside node1: ssh mesh@node2 true.
+# Set BSSH_NODES=3 for a third container, node3, on the same network.
 #
 # Exit status is the command's, or 1 when a node never became ready.
 set -eu
@@ -21,11 +22,14 @@ suffix=$$-$(date +%s)
 NET=bssh-net-$suffix
 node1=bssh-n1-$suffix
 node2=bssh-n2-$suffix
+node3=
+[ "${BSSH_NODES:-2}" = 3 ] && node3=bssh-n3-$suffix
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/bssh-harness.XXXXXX")
 status=1
 
 cleanup() {
-	docker rm -f "$node1" "$node2" >/dev/null 2>&1 || :
+	# shellcheck disable=SC2086 # node3 is empty unless a third node was made
+	docker rm -f "$node1" "$node2" $node3 >/dev/null 2>&1 || :
 	docker network rm "$NET" >/dev/null 2>&1 || :
 	rm -rf "$tmp"
 }
@@ -80,6 +84,10 @@ start_node "$node1"
 start_node "$node2"
 wait_ready "$node1"
 wait_ready "$node2"
+if [ -n "$node3" ]; then
+	start_node "$node3"
+	wait_ready "$node3"
+fi
 
 status=0
 # The script runs on the HOST. A bare pkill or killall there kills the host's processes (it has
@@ -89,6 +97,6 @@ for tool in pkill killall; do
 	printf '#!/bin/sh\necho "%s on the host is refused: use docker exec NODE %s" >&2\nexit 99\n' "$tool" "$tool" >"$guard/$tool"
 	chmod +x "$guard/$tool"
 done
-PATH=$guard:$PATH node1=$node1 node2=$node2 NET=$NET sh -c "$command" || status=$?
+PATH=$guard:$PATH node1=$node1 node2=$node2 node3=$node3 NET=$NET sh -c "$command" || status=$?
 rm -rf "$guard"
 exit "$status"
