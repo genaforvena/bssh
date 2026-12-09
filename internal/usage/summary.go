@@ -2,9 +2,11 @@ package usage
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"sort"
@@ -73,16 +75,25 @@ func ReadLog(path string) (entries []Entry, bad int, err error) {
 		return nil, 0, err
 	}
 	defer f.Close() //nolint:errcheck // read-only
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 4096), maxLine)
-	for sc.Scan() {
+	// Read whole lines however long they are: a line over maxLine is damage
+	// and is counted and skipped below, but the records after it must still
+	// read. bufio.Scanner would stop at the first one.
+	r := bufio.NewReaderSize(f, maxLine)
+	for {
+		line, tooLong, rerr := readLine(r)
+		if errors.Is(rerr, io.EOF) {
+			return entries, bad, nil
+		}
+		if rerr != nil {
+			return entries, bad, rerr
+		}
 		var rec record
-		if json.Unmarshal(sc.Bytes(), &rec) != nil {
+		if tooLong || json.Unmarshal(line, &rec) != nil {
 			bad++
 			continue
 		}
-		ts, err := time.Parse(time.RFC3339, rec.Time)
-		if err != nil {
+		ts, perr := time.Parse(time.RFC3339, rec.Time)
+		if perr != nil {
 			bad++
 			continue
 		}
@@ -97,10 +108,37 @@ func ReadLog(path string) (entries []Entry, bad int, err error) {
 			Members: rec.Members,
 		})
 	}
-	if err := sc.Err(); err != nil {
-		return entries, bad, err
+}
+
+// readLine reads one line from r without its newline, however long it is.
+// tooLong reports a line over maxLine: the rest of it is read and dropped so
+// the next line still reads. err is io.EOF only when nothing was left.
+func readLine(r *bufio.Reader) (line []byte, tooLong bool, err error) {
+	for {
+		chunk, rerr := r.ReadSlice('\n')
+		if !tooLong {
+			if len(line)+len(chunk) > maxLine {
+				tooLong, line = true, nil
+			} else {
+				line = append(line, chunk...)
+			}
+		}
+		switch {
+		case rerr == nil:
+		case errors.Is(rerr, bufio.ErrBufferFull):
+			continue
+		case errors.Is(rerr, io.EOF):
+			if len(line) == 0 && !tooLong {
+				return nil, false, io.EOF
+			}
+		default:
+			return line, tooLong, rerr
+		}
+		if tooLong {
+			return nil, true, nil
+		}
+		return bytes.TrimSuffix(line, []byte("\n")), false, nil
 	}
-	return entries, bad, nil
 }
 
 // Summarize counts the runs of entries whose start is after since (all of

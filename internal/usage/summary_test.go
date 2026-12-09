@@ -88,6 +88,29 @@ func TestReadLogDamaged(t *testing.T) {
 	}
 }
 
+// TestReadLogOverLongLine: a line past maxLine is damage; it is counted and
+// skipped, and the whole records after it still read.
+func TestReadLogOverLongLine(t *testing.T) {
+	path := fixture(t)
+	whole, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.SplitAfter(string(whole), "\n")
+	junk := strings.Repeat("a", maxLine+4096)
+	damaged := lines[0] + junk + "\n" + strings.Join(lines[1:], "")
+	if err := os.WriteFile(path, []byte(damaged), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	entries, bad, err := ReadLog(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 4 || bad != 1 {
+		t.Errorf("ReadLog = %d entries, %d bad; want 4 whole, 1 damaged", len(entries), bad)
+	}
+}
+
 // TestReadLogMissing: a missing log is an empty log, and reads as one line.
 func TestReadLogMissing(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "usage.jsonl")
