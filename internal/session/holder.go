@@ -127,16 +127,6 @@ func (r *mountRefs) add(delta, pid int) (int, error) {
 	return ref, r.write(ref, old)
 }
 
-// zeroState removes the state file under the lock: the count is zero, so a
-// reader takes it as no holder rather than a dead one's pid.
-func (r *mountRefs) zeroState() error {
-	if err := r.lockFile(); err != nil {
-		return err
-	}
-	defer r.unlockFile() //nolint:errcheck // nothing left to report to
-	return r.write(0, 0)
-}
-
 // processAlive reports whether pid is a running process.
 func processAlive(pid int) bool {
 	if pid <= 0 {
@@ -350,7 +340,7 @@ func RunHolder(args []string) error {
 		return err
 	}
 
-	h := &holder{point: point, paths: p, refs: refs, stop: stop, ln: ln}
+	h := &holder{point: point, paths: p, refs: refs, stop: stop, ln: ln, light: kind == "light"}
 	return h.serve()
 }
 
@@ -380,6 +370,7 @@ type holder struct {
 	refs  *mountRefs
 	stop  func() // waits for the mount's process to end after the unmount
 	ln    net.Listener
+	light bool // stop is the FUSE server, which unmounts itself
 
 	mu   sync.Mutex
 	done bool
@@ -450,40 +441,41 @@ func (h *holder) drop() (last bool, finish func()) {
 		return false, nil
 	}
 	h.done = true
-	// The count is zero and this holder owns the drop: clear the state while
-	// still holding the lock, so a session starting a new holder never reads
-	// this dead one's pid as alive (its pid could be reused).
-	stateErr := h.refs.zeroState()
+	// The count is zero and this holder owns the drop. Keep the state lock
+	// held through the unmount: a session starting a new holder waits on it,
+	// so it cannot mount the point before this unmount is done (its mount
+	// would be torn down by this one). The state is cleared here too, so a
+	// session never reads this dead holder's pid as alive (its pid could be
+	// reused).
+	if err := h.refs.lockFile(); err != nil {
+		return true, func() { _ = h.ln.Close() }
+	}
+	stateErr := h.refs.write(0, 0)
 	return true, func() {
-		if err := unmount(h.point); err != nil {
-			fmt.Fprintf(os.Stderr, "bssh: unmounting %s: %v\n", h.point, err)
+		defer h.refs.unlockFile() //nolint:errcheck // nothing left to report to
+		// A light member's stop is the FUSE server, which unmounts
+		// itself: an extra fusermount here would only race it.
+		if h.needsUnmount() {
+			if err := unmount(h.point); err != nil {
+				fmt.Fprintf(os.Stderr, "bssh: unmounting %s: %v\n", h.point, err)
+			}
 		}
 		h.stop()
-		h.removeFiles(stateErr)
+		h.removeFilesLocked(stateErr)
 		_ = h.ln.Close()
 	}
 }
 
-// removeFiles deletes the holder's socket, state and log. The unmount before
-// it can take a while, and a new session may have started a new holder for the
-// same point meanwhile; that holder's files must survive.
-func (h *holder) removeFiles(stateErr error) {
-	refs, err := openMountRefs(h.point)
-	if err != nil {
-		return
-	}
-	defer refs.close()
-	if err := refs.lockFile(); err != nil {
-		return
-	}
-	defer refs.unlockFile() //nolint:errcheck // nothing left to report to
-	// zeroState removed this holder's state before the unmount, and a new
-	// holder writes its own state (with its pid) under this same lock before
-	// it creates its socket. So a pid other than this process means a newer
-	// holder owns the point, and its files must survive.
-	if _, pid := refs.read(); pid != 0 && pid != os.Getpid() {
-		return
-	}
+// needsUnmount reports whether the mount's process must be unmounted before
+// stop waits for it. A light member's stop is the FUSE server: it unmounts
+// itself.
+func (h *holder) needsUnmount() bool { return !h.light }
+
+// removeFilesLocked deletes the holder's socket, state and log, under the
+// state lock drop took: no new holder can have started meanwhile.
+func (h *holder) removeFilesLocked(stateErr error) {
+	// The state lock is held from the zeroed state through here, so no new
+	// holder can have written its pid: these files are this holder's.
 	_ = os.Remove(h.paths.sock)
 	_ = os.Remove(h.paths.log)
 	if stateErr != nil {

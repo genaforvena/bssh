@@ -169,8 +169,15 @@ EOF
 		grep -qx "$host" "/tmp/10.2-pair-$n-b.log" ||
 			{ echo "row 10.2: pair $n second session read $(cat "/tmp/10.2-pair-$n-b.log")" >&2; exit 1; }
 	done
-	# No holder survives the pairs: every session dropped its mount.
-	docker exec "$node1" sh -c "! pgrep -f __mount-holder" ||
-		{ echo "row 10.2: a mount holder survives the sessions" >&2; exit 1; }
+	# No holder survives the pairs: every session dropped its mount. The
+	# last drop answers the session before it unmounts, and a light holder
+	# gives its FUSE loop a 2 s grace when the point is already unmounted,
+	# so allow it a bounded time to exit.
+	i=0
+	while docker exec "$node1" sh -c "pgrep -f __mount-holder" >/dev/null; do
+		i=$((i + 1))
+		[ "$i" -lt 10 ] || { echo "row 10.2: a mount holder survives the sessions" >&2; exit 1; }
+		sleep 1
+	done
 '
 echo "PASS row 10.2: a light ssh member without sftp or stat is read-only, runs programs, and join leaves it alone"

@@ -2,16 +2,16 @@ package session
 
 import (
 	"errors"
+	"net"
 	"os"
 	"testing"
+	"time"
 )
 
-// TestHolderRemoveFilesKeepsNewHolder checks the last drop's cleanup: the
-// unmount is slow, and a new session may have started a new holder for the
-// same point meanwhile. The old holder must remove only files that still
-// name it, or it deletes the new holder's socket and state (row 10.2: the
-// second command in a session then cannot dial the mount).
-func TestHolderRemoveFilesKeepsNewHolder(t *testing.T) {
+// TestHolderRemoveFilesLocked checks the last drop's cleanup: it runs under
+// the state lock drop took, so no new holder can have started meanwhile and
+// the files removed are this holder's own (row 10.2).
+func TestHolderRemoveFilesLocked(t *testing.T) {
 	point := t.TempDir() + "/beta"
 	p := pathsFor(point)
 	refs, err := openMountRefs(point)
@@ -20,43 +20,83 @@ func TestHolderRemoveFilesKeepsNewHolder(t *testing.T) {
 	}
 	defer refs.close()
 	h := &holder{point: point, paths: p, refs: refs}
-	touch := func() {
-		t.Helper()
-		for _, f := range []string{p.sock, p.log} {
-			if err := os.WriteFile(f, nil, 0o600); err != nil {
-				t.Fatal(err)
-			}
+	for _, f := range []string{p.sock, p.log, p.state} {
+		if err := os.WriteFile(f, nil, 0o600); err != nil {
+			t.Fatal(err)
 		}
 	}
-	exists := func(f string) bool {
-		t.Helper()
-		_, err := os.Stat(f)
-		return err == nil
-	}
-
-	// A newer holder owns the point: nothing is removed.
-	touch()
-	if _, err := refs.add(1, os.Getpid()+1); err != nil {
+	if err := refs.lockFile(); err != nil {
 		t.Fatal(err)
 	}
-	h.removeFiles(nil)
-	for _, f := range []string{p.sock, p.state, p.log} {
-		if !exists(f) {
-			t.Fatalf("%s was removed while a newer holder owned it", f)
-		}
-	}
-
-	// This holder still owns the point: its files go.
-	if _, err := refs.add(-1, 0); err != nil {
+	h.removeFilesLocked(nil)
+	if err := refs.unlockFile(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := refs.add(1, os.Getpid()); err != nil {
-		t.Fatal(err)
-	}
-	h.removeFiles(errors.New("zeroState failed"))
-	for _, f := range []string{p.sock, p.state, p.log} {
-		if exists(f) {
+	for _, f := range []string{p.sock, p.log} {
+		if _, err := os.Stat(f); err == nil {
 			t.Fatalf("%s survives its own holder's cleanup", f)
 		}
 	}
+	// A failed state clear leaves the state file to be removed too.
+	if err := os.WriteFile(p.state, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := refs.lockFile(); err != nil {
+		t.Fatal(err)
+	}
+	h.removeFilesLocked(errors.New("zeroState failed"))
+	if err := refs.unlockFile(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(p.state); err == nil {
+		t.Fatal("the state file survives a failed clear")
+	}
+}
+
+// TestHolderDropHoldsStateLock checks the window between the last drop and the
+// unmount: drop keeps the state lock until finish has unmounted and removed
+// the files, so a session starting a new holder cannot mount the point and
+// have its mount torn down by the old holder's late unmount (row 10.2).
+func TestHolderDropHoldsStateLock(t *testing.T) {
+	point := t.TempDir() + "/beta"
+	refs, err := openMountRefs(point)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln, err := net.Listen("unix", t.TempDir()+"/sock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &holder{point: point, paths: pathsFor(point), refs: refs, stop: func() {}, ln: ln}
+	if _, err := refs.add(1, os.Getpid()); err != nil {
+		t.Fatal(err)
+	}
+	last, finish := h.drop()
+	if !last {
+		t.Fatal("the only reference was not the last")
+	}
+	// A session starting a new holder now blocks on the lock.
+	other, err := openMountRefs(point)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.close()
+	locked := make(chan error, 1)
+	go func() { locked <- other.lockFile() }()
+	select {
+	case err := <-locked:
+		_ = err
+		t.Fatal("a new holder could take the state lock before the unmount")
+	case <-time.After(200 * time.Millisecond):
+	}
+	finish()
+	select {
+	case err := <-locked:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(200 * time.Millisecond):
+		t.Fatal("the state lock was not released after finish")
+	}
+	_ = other.unlockFile()
 }
