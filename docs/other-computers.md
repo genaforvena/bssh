@@ -11,31 +11,22 @@ the current version.
 - The host has bssh installed. It keeps itself current: a timer installs the newest commit whose
   CI passed (`tools/install.sh`) and publishes it as the GitHub release `latest` (`tools/release.sh`).
 
-## Mac or Linux
+## One line per platform
 
-```console
-$ mkdir -p ~/bin ~/.config/bssh
-$ curl -L -o ~/bin/bssh https://github.com/genaforvena/bssh/releases/latest/download/bssh-client.sh
-$ chmod +x ~/bin/bssh
-$ echo YOURHOST > ~/.config/bssh/host        # the ssh name of the host
-$ bssh show home                             # works like on the host
-```
+Replace `YOURHOST` with the ssh name of the Linux host that holds your networks.
 
-Make sure `~/bin` is on your PATH (`export PATH=$HOME/bin:$PATH` in `~/.zshrc` or `~/.bash_profile`).
+| Where | Paste this |
+|---|---|
+| The Linux host itself (full bssh) | `curl -fsSL https://github.com/genaforvena/bssh/releases/latest/download/install.sh \| sh` |
+| ... and keep it current daily | `curl -fsSL https://github.com/genaforvena/bssh/releases/latest/download/install.sh \| sh -s -- --auto` |
+| A Mac, or another Linux computer (launcher) | `curl -fsSL https://github.com/genaforvena/bssh/releases/latest/download/install.sh \| sh -s -- --client YOURHOST` |
+| Windows 10/11, PowerShell | `$env:BSSH_HOST='YOURHOST'; irm https://github.com/genaforvena/bssh/releases/latest/download/install.ps1 \| iex` |
 
-## Windows (PowerShell or Windows Terminal)
-
-The OpenSSH client ships with Windows 10 and 11.
-
-```powershell
-mkdir $HOME\bin, $HOME\.config\bssh -Force
-Invoke-WebRequest https://github.com/genaforvena/bssh/releases/latest/download/bssh.ps1 -OutFile $HOME\bin\bssh.ps1
-Set-Content $HOME\.config\bssh\host YOURHOST
-Set-Alias bssh $HOME\bin\bssh.ps1            # put this line in your $PROFILE to keep it
-bssh show home
-```
-
-If PowerShell refuses to run the script: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+Each checks its download against the release's `SHA256SUMS` and stops if it does not match. Linux and
+Mac install into `~/.local/bin` (the script tells you if it is not on your PATH); Windows installs
+`bssh.cmd` and `bssh.ps1` into `~\bin` and adds it to your PATH, so `bssh` works in a new PowerShell,
+Windows Terminal or `cmd` window without changing the script policy. Run the same line again to update.
+The Windows installer has so far only been read, not run, so tell me if it stumbles.
 
 ## Notes
 

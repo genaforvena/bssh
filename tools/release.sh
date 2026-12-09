@@ -25,6 +25,8 @@ for arch in amd64 arm64; do
 done
 [ -f "$tmp/src/tools/client/bssh" ] && cp "$tmp/src/tools/client/bssh" "$out/bssh-client.sh"
 [ -f "$tmp/src/tools/client/bssh.ps1" ] && cp "$tmp/src/tools/client/bssh.ps1" "$out/bssh.ps1"
+[ -f "$tmp/src/tools/get.sh" ] && cp "$tmp/src/tools/get.sh" "$out/install.sh"
+[ -f "$tmp/src/tools/get.ps1" ] && cp "$tmp/src/tools/get.ps1" "$out/install.ps1"
 names=${BSSH_PRIVATE_NAMES:-$repo/.mishe-tauftauf/operator/private-names}
 if [ -f "$names" ]; then
 	for f in "$out"/*; do
@@ -37,6 +39,7 @@ notes="Newest commit on main whose CI passed: ${sha}
 ${subject}
 
 Linux: unpack the tarball for your CPU and put \`bssh\` on your PATH, or build it with \`tools/install.sh\`.
+One line: \`curl -fsSL https://github.com/$slug/releases/latest/download/install.sh | sh\` (Linux), \`... | sh -s -- --client HOST\` (Mac), install.ps1 (Windows): see docs/other-computers.md.
 Other computers (Mac, Windows): \`bssh-client.sh\` / \`bssh.ps1\` run bssh on the host that holds your networks over ssh, so they never go out of date.
 What is tested, row by row: docs/acceptance.md at this commit. Updated automatically; the tag \`latest\` moves with each CI-passed commit."
 git -C "$repo" tag -f latest "$sha" >/dev/null && git -C "$repo" push -q -f origin refs/tags/latest || { echo "release: cannot push the tag"; exit 3; }
