@@ -15,7 +15,9 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
+	"time"
 
 	"github.com/genaforvena/bssh/internal/netfile"
 )
@@ -30,15 +32,52 @@ type lightFS struct {
 	name string
 	// run runs one command on the member and returns its stdout and status.
 	run func(ctx context.Context, argv []string, stdin []byte) ([]byte, int, error)
+	// stalling is set once a command on the member was cut at stallLimit:
+	// every later call fails at once with the same error, so a client
+	// walking a tree does not spend 30 s per name on a member that never
+	// answers. Reset when a command answers again.
+	stalling atomic.Bool
 }
 
-// ctx is the context of one call on the member. There is no per-command
-// deadline: a big read is many commands, and a deadline would cut a slow but
-// working member mid-read (row 10.3, the 50 MB file). A member that stalls is
-// bounded by ssh's own liveness options and by the session's signal; row 10.5
-// owns the 30 s give-up.
+// stallLimit is how long one command on a light member may go without
+// answering. A member that is slow but working sends output and keeps
+// going; one that never answers (a forced command that sleeps, a wedged
+// shell) is cut here, so a listing or read gives up within 30 s instead of
+// hanging the session (row 10.5). A member that stalls between many reads
+// of one big file gets the same limit for each read, not for the whole file.
+const stallLimit = 30 * time.Second
+
+// stallError is a command on a member that did not answer within stallLimit.
+type stallError struct {
+	member string
+}
+
+func (e *stallError) Error() string { return e.member + ": no answer within " + stallLimit.String() }
+
+// exec runs one command on the member, remembering a stall: once one command
+// is cut at stallLimit, every later call fails at once with the same error,
+// until a command answers again. Without it a client walking a tree pays 30 s
+// per name on a member that never answers (row 10.5).
+func (l *lightFS) exec(ctx context.Context, argv []string) ([]byte, int, error) {
+	if l.stalling.Load() {
+		return nil, -1, &stallError{member: l.name}
+	}
+	out, status, err := l.run(ctx, argv, nil)
+	var stall *stallError
+	switch {
+	case errors.As(err, &stall):
+		l.stalling.Store(true)
+	case err == nil && status == 0:
+		l.stalling.Store(false)
+	}
+	return out, status, err
+}
+
+// ctx is the context of one call on the member, bounded by stallLimit:
+// exec.CommandContext kills the ssh (or adb) command when it expires, and
+// the runner reports that as a stallError naming the member.
 func (l *lightFS) ctx() (context.Context, context.CancelFunc) {
-	return context.WithCancel(context.Background())
+	return context.WithTimeout(context.Background(), stallLimit)
 }
 
 // attr is what a member said about a path, in the kernel's own mode bits
@@ -55,7 +94,7 @@ func (l *lightFS) stat(p string) (attr, error) {
 	q := shellQuote(p)
 	ctx, cancel := l.ctx()
 	defer cancel()
-	out, status, err := l.run(ctx, []string{
+	out, status, err := l.exec(ctx, []string{
 		"if [ -L " + q + " ]; then echo link; " +
 			"elif [ -d " + q + " ]; then echo dir; " +
 			"elif [ -f " + q + " ]; then echo file; " +
@@ -63,7 +102,7 @@ func (l *lightFS) stat(p string) (attr, error) {
 			"else exit 3; fi; " +
 			"wc -c < " + q + " 2>/dev/null || echo 0; " +
 			"stat -c %Y " + q + " 2>/dev/null || echo 0",
-	}, nil)
+	})
 	if err != nil {
 		return attr{}, err
 	}
@@ -100,7 +139,7 @@ func (l *lightFS) read(p string, off int64, size int) ([]byte, error) {
 	}
 	ctx, cancel := l.ctx()
 	defer cancel()
-	out, status, err := l.run(ctx, readArgv(p, off, size), nil)
+	out, status, err := l.exec(ctx, readArgv(p, off, size))
 	if err != nil {
 		return nil, err
 	}
@@ -130,7 +169,7 @@ func readArgv(p string, off int64, size int) []string {
 func (l *lightFS) readdir(p string) ([]string, error) {
 	ctx, cancel := l.ctx()
 	defer cancel()
-	out, status, err := l.run(ctx, []string{"ls -a " + shellQuote(p)}, nil)
+	out, status, err := l.exec(ctx, []string{"ls -a " + shellQuote(p)})
 	if err != nil {
 		return nil, err
 	}
@@ -151,7 +190,7 @@ func (l *lightFS) readdir(p string) ([]string, error) {
 func (l *lightFS) readlink(p string) (string, error) {
 	ctx, cancel := l.ctx()
 	defer cancel()
-	out, status, err := l.run(ctx, []string{"readlink " + shellQuote(p)}, nil)
+	out, status, err := l.exec(ctx, []string{"readlink " + shellQuote(p)})
 	if err != nil {
 		return "", err
 	}
@@ -188,6 +227,12 @@ func lightRunner(m netfile.Machine) func(ctx context.Context, argv []string, std
 		cmd.Stdout = &out
 		cmd.Stderr = &errOut
 		err := cmd.Run()
+		if ctx.Err() != nil && err != nil {
+			// The command was cut by stallLimit (or the session ended):
+			// name the member, since ssh's own "signal: killed" blames
+			// nothing a person could act on.
+			return []byte(out.String()), -1, &stallError{member: m.Name}
+		}
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
 			return []byte(out.String()), exit.ExitCode(), nil

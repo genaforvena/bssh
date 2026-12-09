@@ -2,11 +2,53 @@ package session
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/genaforvena/bssh/internal/netfile"
 )
+
+// A member that never answers must be cut with an error naming it, not hang
+// the session (row 10.5): the runner turns a killed ssh into a stallError,
+// and one call on the member is bounded by stallLimit.
+func TestLightStallGivesUp(t *testing.T) {
+	l := &lightFS{name: "beta"}
+	ctx, cancel := l.ctx()
+	defer cancel()
+	if deadline, ok := ctx.Deadline(); !ok || time.Until(deadline) > stallLimit {
+		t.Fatalf("lightFS.ctx deadline = %v, %v; want about %s", deadline, ok, stallLimit)
+	}
+
+	// A stub ssh that never answers, on PATH: the runner starts it as it
+	// would the real ssh, and the context kills it.
+	dir := t.TempDir()
+	stub := filepath.Join(dir, "ssh")
+	if err := os.WriteFile(stub, []byte("#!/bin/sh\nexec sleep 600\n"), 0o755); err != nil { //nolint:gosec // a test stub
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	run := lightRunner(netfile.Machine{Name: "beta", Host: "unused"})
+	short, stop := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer stop()
+	start := time.Now()
+	_, _, err := run(short, []string{"ls"}, nil)
+	var stall *stallError
+	if !errors.As(err, &stall) {
+		t.Fatalf("err = %v, want a stallError", err)
+	}
+	if !strings.Contains(err.Error(), "beta") {
+		t.Errorf("error %q does not name the member", err)
+	}
+	if took := time.Since(start); took > 5*time.Second {
+		t.Errorf("the stall took %s, want about 200ms", took)
+	}
+}
 
 // The read command must return exactly the bytes at off, whatever the offset
 // does to the block boundary: dd seeks by whole blocks, then the extra bytes

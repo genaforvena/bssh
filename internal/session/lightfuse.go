@@ -7,6 +7,8 @@ package session
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"syscall"
 	"time"
@@ -150,7 +152,15 @@ func (n *lightNode) Readdir(_ context.Context) (fs.DirStream, syscall.Errno) {
 		a, err := n.fs.stat(joinPath(n.path, name))
 		if err != nil {
 			// A name that vanished between listing and stat: a link
-			// is the safe default, the next lookup says more.
+			// is the safe default, the next lookup says more. A
+			// member that stalled is named in the error and the
+			// listing fails, rather than spending stallLimit per
+			// name on a member that never answers.
+			var stall *stallError
+			if errors.As(err, &stall) {
+				fmt.Fprintln(os.Stderr, "bssh:", err)
+				return nil, errno(err)
+			}
 			entries = append(entries, fuse.DirEntry{Name: name, Mode: fuse.S_IFLNK})
 			continue
 		}
