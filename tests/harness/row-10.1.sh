@@ -75,3 +75,18 @@ done
 run sh -c 'printf "alpha local\nphone adb:\n" > /home/mesh/.config/bssh/err.net'
 out=$(run /bssh show err 2>&1) || :
 echo "$out" | grep -q "adb:SERIAL" || fail "a bad serial does not say what to type: $out"
+
+# A device that answers only after 35 s: `bssh show` bounds each adb ask at
+# 20 s. Without the bound this takes 35 s; with it, well under.
+run sh -c 'mkdir -p /home/mesh/slow && cat > /home/mesh/slow/adb <<EOF
+#!/bin/sh
+sleep 35
+echo device
+EOF
+chmod +x /home/mesh/slow/adb'
+run sh -c 'printf "alpha local\nslow adb:x\n" > /home/mesh/.config/bssh/slow.net'
+start=$(date +%s)
+out=$(run sh -c 'PATH=/home/mesh/slow:$PATH /bssh show slow' 2>&1) || fail "bssh show slow failed: $out"
+elapsed=$(( $(date +%s) - start ))
+[ "$elapsed" -lt 32 ] || fail "a slow adb was not given up on in 20 s: took ${elapsed}s"
+echo "$out" | grep -q "does not answer: adb x" || fail "a slow adb is not explained: $out"
