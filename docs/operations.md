@@ -83,9 +83,14 @@ and 1 CPU each, removed afterwards; the safety rules are in
   pipe unchanged (NUL checked apart), a command's stdout and stderr stay
   separate, a piped or redirected command sees no terminal even from that
   interactive session, and the pane's `stty -a` is unchanged afterwards.
-- `tests/harness/row-8.5.sh` (not yet verified) checks row 8.5: after a
-  program ends, a machine drops or the session is killed, the pty's `stty -a`
-  is as before bssh started and a typed line still echoes and edits.
+- `tests/harness/row-8.5.sh` checks row 8.5: after a program ends, a machine
+  drops or the session is killed, the pty's `stty -a` is as before bssh
+  started and a typed line still echoes and edits.
+- `tests/harness/row-6.0a.sh` checks rows 6.0a and 6.0b, the NFS service for
+  members without `sshfs`: beta reports Darwin through a stand-in, and a
+  userspace NFS client (the stand-in for `mount_nfs`) reads, creates, chmods
+  and renames through the tunnel, a second mount is refused, and the mount
+  stops with the session. It needs the FUSE arguments AGENTS.md names.
 - Every harness that runs `bssh` builds it first and runs inside
   `two-containers.sh`; the ones needing mounts pass the FUSE arguments
   AGENTS.md names. Harnesses exist for rows that are not yet `verified`: they

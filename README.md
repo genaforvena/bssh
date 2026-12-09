@@ -11,10 +11,11 @@ test harness, `/<machine>` during a session, a remote process resolving
 scripts, `cd`, redirects, wildcards, pipes, `test`), running a program on the
 machine its path names, the shell behaviours around exit status, stdin and
 Ctrl-C, interactive use in a real terminal, and full-screen programs with
-resizing on another member are verified; the rest is open (see the table),
-including the terminal after a dropped machine or a killed session, and the
-macOS NFS service. Harnesses for the open rows already exist under
-`tests/harness/`, but a row counts only once it is verified.
+resizing on another member, the terminal after a program, a dropped machine or
+a killed session, and Mac members served over NFS through the SSH tunnel are
+verified; the rest is open (see the table), including a real macOS member.
+Harnesses for every row already exist under `tests/harness/`, but a row counts
+only once it is verified.
 The design is in [docs/design.md](docs/design.md) and how the repository is
 built in [docs/operations.md](docs/operations.md).
 
@@ -57,12 +58,8 @@ $ bssh alpha                  # open a shell
 $ bssh alpha script.sh        # run a script or command on the network
 ```
 
-Not yet: Mac members are not served until rows 6.0a/6.0b are verified, and
-row 8.5 (the terminal echoes and edits normally after a program ends, a
-machine drops or the session is killed) is not verified. Rows 8.1-8.4, 8.6
-and 8.7 (a real terminal on another member, resizing, Ctrl-C and Ctrl-D
-reaching the program, pipes and redirection getting no terminal, full-screen
-programs on the driver, and a member without your terminal type) are.
+Not yet: a real macOS member (rows 6.1 and 8.8) needs the owner and real
+hardware. Everything else in the table is verified.
 [docs/acceptance.md](docs/acceptance.md) is the honest list of what works.
 
 Test machines are Docker containers (see [docs/operations.md](docs/operations.md)).
