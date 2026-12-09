@@ -70,8 +70,9 @@ full walk-through, case by case, is [docs/daily-use.md](docs/daily-use.md).
    else `tool: no command`.
 4. **bssh says where a command ran** whenever that was not where you stand.
 5. **One machine behaves like plain `sh`.** The same script gives the same output.
-6. **Machines come and go.** One that is off is named (`bssh: alpha is offline`)
-   within seconds and left out; it never hangs your shell.
+6. **Machines come and go.** One that is off is left out; the first command
+   that touches it says so (`bssh: alpha is offline`) and fails at once, never
+   hangs your shell.
 
 ## What works today
 

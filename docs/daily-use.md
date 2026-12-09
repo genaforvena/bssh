@@ -122,11 +122,13 @@ Piped or redirected commands get no terminal.
 
 ## When a machine is asleep
 
-A member that cannot be reached when the session starts is left out: bssh says
-in one line which one, opens with the rest, and a path under the missing one
-fails at once with `"<name> is offline"`, never a hang. Start a new session
-after it returns and it is included again. A machine that drops mid-session
-fails in bounded time and works again on return (row 4.3).
+A member that cannot be reached when the session starts is left out: bssh
+opens with the rest, and the first command that touches it (a path under it,
+or a program on it) is told in one line and fails at once with
+`"<name> is offline"`, never a hang. A command that never mentions it is not
+told about it. Start a new session after it returns and it is included again.
+A machine that drops mid-session fails in bounded time and works again on
+return (row 4.3).
 
 **Row 9.1** (offline members, the exact wording above) is `verified` by the
 breaker (test of record and attack run pass). Running two sessions at once
