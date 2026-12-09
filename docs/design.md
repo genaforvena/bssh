@@ -94,6 +94,26 @@ bssh replaces ssh for the owner and for software on the home network, all day, f
   the previous copy is kept.
 - **One command shows the state:** members, reachable or not, joined or not, sessions open.
 
+## Light members
+
+Some machines cannot be joined: a router, a phone. A light member needs nothing installed on it and
+nothing created on it.
+
+- It is written in the network file with the word `light` after its destination; a phone attached by
+  USB is `adb:SERIAL` instead of an ssh destination.
+- `bssh join` does nothing on it and says so.
+- Its files appear at `/<name>` on the driver, read-only, built from what the machine has: its sftp
+  service if it has one, else plain shell commands over ssh or adb. Writing is refused with a read-only
+  error; there is no setting that allows it.
+- A program path under `/<name>/` runs there, and so does a bare name when the current directory is
+  under it. Paths in arguments are not rewritten, and the machine cannot see the others: it says that
+  when asked to run something that needs them.
+- Offline means left out, as for any member.
+- `BSSH_SKIP=name,name` leaves the named members out of every session, as if they were offline and with
+  one line saying so. Software that has no business on a phone or router sets it.
+- Reading a phone is reading a person's private data: nothing from a light member is ever copied
+  into a repository, a log or a public text by bssh itself.
+
 ## Terminals
 
 Full-screen programs work wherever they run, as over ssh.
