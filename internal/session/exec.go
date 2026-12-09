@@ -20,6 +20,8 @@ type member struct {
 	name  string
 	point string
 	host  string // SSH destination; empty for the machine bssh runs on
+	adb   string // adb serial; set instead of host for a phone
+	light bool   // never joined, mounted read-only
 }
 
 func (m member) local() bool { return m.host == "" }
@@ -28,7 +30,14 @@ func (m member) local() bool { return m.host == "" }
 func (s *session) members() []member {
 	out := make([]member, 0, len(s.net.Machines))
 	for _, m := range s.net.Machines {
-		out = append(out, member{name: m.Name, point: "/" + m.Name, host: m.Host})
+		mb := member{name: m.Name, point: "/" + m.Name, host: m.Host, adb: m.ADB, light: m.Light()}
+		if m.Local() {
+			// The file's word for this machine ("local", or its own
+			// hostname) is never an SSH destination: nothing about this
+			// machine is reached over the network.
+			mb.host = ""
+		}
+		out = append(out, mb)
 	}
 	return out
 }

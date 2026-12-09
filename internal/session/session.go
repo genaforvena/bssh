@@ -130,12 +130,29 @@ func (s *session) logf(format string, args ...any) {
 // remote member sees the driver's files at the same path.
 func (s *session) mountAll() error {
 	for _, m := range s.net.Machines {
-		if m.Local() || m.Light() || s.offline[m.Name] {
+		if m.Local() || s.offline[m.Name] {
 			continue
 		}
 		point := "/" + m.Name
 		if err := os.MkdirAll(point, 0o755); err != nil { //nolint:gosec // a mount point in /, like any other
 			return fmt.Errorf("%s: %w", point, err)
+		}
+		if m.Light() {
+			// A light member has nothing installed and is never joined: its
+			// tree is read over ssh shell commands or adb and served here
+			// read-only by a FUSE mount (rows 10.2, 10.3).
+			s.logf("mounting %s at %s (light, read-only)", m.Name, point)
+			kind := "SSH"
+			dest := m.Host
+			if m.ADB != "" {
+				kind, dest = "ADB", m.ADB
+			}
+			sm, err := acquireMount(point, []string{"light", m.Name, kind, dest})
+			if err != nil {
+				return fmt.Errorf("%s: %w", m.Name, err)
+			}
+			s.shared = append(s.shared, sm)
+			continue
 		}
 		s.logf("mounting %s:/ at %s", m.Host, point)
 		// -f keeps sshfs in the foreground: by default it forks away from

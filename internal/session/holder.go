@@ -24,6 +24,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/genaforvena/bssh/internal/netfile"
 	"golang.org/x/sys/unix"
 )
 
@@ -321,6 +322,12 @@ func RunHolder(args []string) error {
 	switch kind {
 	case "sshfs":
 		stop, err = startSSHFS(rest)
+	case "light":
+		var m netfile.Machine
+		m, err = lightMemberFrom(rest)
+		if err == nil {
+			stop, err = lightMount(m, point)
+		}
 	case "nfs":
 		if len(rest) < 1 {
 			err = errors.New(HolderCommand + ": nfs needs a host")

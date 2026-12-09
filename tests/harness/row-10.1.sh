@@ -77,11 +77,11 @@ out=$(run /bssh show err 2>&1) || :
 echo "$out" | grep -q "adb:SERIAL" || fail "a bad serial does not say what to type: $out"
 
 # A device that answers only after 35 s: `bssh show` bounds each adb ask at
-# 20 s. Without the bound this takes 35 s; with it, well under.
+# 20 s. The stall is `exec sleep`, so the bound can kill it: a shell wrapping
+# a sleep would wait for the sleep to end, as a real adb daemon might.
 run sh -c 'mkdir -p /home/mesh/slow && cat > /home/mesh/slow/adb <<EOF
 #!/bin/sh
-sleep 35
-echo device
+exec sleep 35
 EOF
 chmod +x /home/mesh/slow/adb'
 run sh -c 'printf "alpha local\nslow adb:x\n" > /home/mesh/.config/bssh/slow.net'
@@ -90,3 +90,24 @@ out=$(run sh -c 'PATH=/home/mesh/slow:$PATH /bssh show slow' 2>&1) || fail "bssh
 elapsed=$(( $(date +%s) - start ))
 [ "$elapsed" -lt 32 ] || fail "a slow adb was not given up on in 20 s: took ${elapsed}s"
 echo "$out" | grep -q "does not answer: adb x" || fail "a slow adb is not explained: $out"
+
+# Each member gets its own 20 s: a member that answers is reported as
+# answering even when it follows one that hangs. A shared deadline would
+# report the second member as not answering without ever asking its adb,
+# so this check fails on a shared context and passes on a per-member one.
+run sh -c 'mkdir -p /home/mesh/split && cat > /home/mesh/split/adb <<EOF
+#!/bin/sh
+# adb -s SERIAL get-state: only serial x stalls.
+[ "\$2" = x ] && exec sleep 35
+echo device
+EOF
+chmod +x /home/mesh/split/adb'
+run sh -c 'printf "alpha local\nslow adb:x\nphone adb:good\n" > /home/mesh/.config/bssh/two.net'
+start=$(date +%s)
+out=$(run sh -c 'PATH=/home/mesh/split:$PATH /bssh show two' 2>&1) || fail "bssh show two failed: $out"
+elapsed=$(( $(date +%s) - start ))
+[ "$elapsed" -lt 32 ] || fail "a slow member after another was not bounded: took ${elapsed}s"
+echo "$out" | grep -q "2. slow (light, adb x, read-only; does not answer: adb x" ||
+	fail "the slow member is not explained: $out"
+echo "$out" | grep -q "3. phone (light, adb good, read-only; answers (device)" ||
+	fail "a member after a slow one was not asked on its own: $out"

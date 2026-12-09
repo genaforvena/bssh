@@ -69,7 +69,15 @@ ADB
 	printf "alpha local\nphone adb:PHONE1\n" > "$net"
 	docker cp "$BSSH_BIN" "$node1:/bssh"
 	docker cp "$net" "$node1:/home.net"
-	docker exec "$node1" apk add --no-cache sudo >/dev/null
+	# join creates the light member mount point on the driver; the
+	# session runs before join here, so make it as join would: an empty
+	# directory of the user who runs the session.
+	# join makes the driver own name a link to /; without it a bare
+	# command is looked up on the light member first.
+	docker exec "$node1" sh -c "ln -sfn / /alpha"
+	docker exec "$node1" sh -c "mkdir -p /phone && chown mesh: /phone"
+	# The driver mounts the light member with FUSE, so it needs fusermount.
+	docker exec "$node1" apk add --no-cache sudo fuse >/dev/null
 	# The stand-in adb runs ssh as mesh on alpha: the same non-interactive
 	# host key and identity settings a user would have.
 	docker exec "$node1" sh -c "

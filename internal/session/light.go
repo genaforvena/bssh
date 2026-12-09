@@ -1,0 +1,219 @@
+// Light members: machines that are never joined and need nothing installed on
+// them (a router, a phone). Their tree is read over plain ssh shell commands
+// (or adb) and served to the shell at /<name> by a userspace read-only FUSE
+// filesystem, so ls, cat, find and copies out work unchanged, writing is
+// refused by the kernel as read-only, and a program under /<name> runs there.
+
+package session
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/genaforvena/bssh/internal/netfile"
+)
+
+// runTimeout bounds one command on a light member, so a machine that stalls
+// fails a call in bounded time instead of hanging the session (design rule 7).
+const runTimeout = 20 * time.Second
+
+// readLimit bounds one read from a light member; the FUSE layer asks for at
+// most this much, and a member that stalls fails in bounded time.
+const readLimit = 128 << 10
+
+// lightFS is a light member's read-only filesystem as the FUSE server sees it:
+// paths are absolute on the member, and every call goes to the member itself.
+type lightFS struct {
+	name string
+	// run runs one command on the member and returns its stdout and status.
+	run func(ctx context.Context, argv []string, stdin []byte) ([]byte, int, error)
+}
+
+func (l *lightFS) ctx() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), runTimeout)
+}
+
+// attr is what a member said about a path, in the kernel's own mode bits
+// (syscall.S_IFDIR and friends, not Go's os.FileMode).
+type attr struct {
+	mode  uint32
+	size  uint64
+	mtime int64 // seconds since the epoch
+}
+
+// stat reads one path's metadata from the member: a directory, a regular file,
+// a link as itself, or another node as a plain read-only file.
+func (l *lightFS) stat(p string) (attr, error) {
+	q := shellQuote(p)
+	ctx, cancel := l.ctx()
+	defer cancel()
+	out, status, err := l.run(ctx, []string{
+		"if [ -L " + q + " ]; then echo link; " +
+			"elif [ -d " + q + " ]; then echo dir; " +
+			"elif [ -f " + q + " ]; then echo file; " +
+			"elif [ -e " + q + " ]; then echo other; " +
+			"else exit 3; fi; " +
+			"wc -c < " + q + " 2>/dev/null || echo 0; " +
+			"stat -c %Y " + q + " 2>/dev/null || echo 0",
+	}, nil)
+	if err != nil {
+		return attr{}, err
+	}
+	if status == 3 {
+		return attr{}, os.ErrNotExist
+	}
+	lines := strings.Fields(string(out))
+	if status != 0 || len(lines) < 1 {
+		return attr{}, fmt.Errorf("%s: %s", p, strings.TrimSpace(string(out)))
+	}
+	a := attr{mode: syscall.S_IFREG | 0o444}
+	switch lines[0] {
+	case "dir":
+		a.mode = syscall.S_IFDIR | 0o555
+	case "link":
+		a.mode = syscall.S_IFLNK | 0o777
+	}
+	if len(lines) > 1 {
+		a.size, _ = strconv.ParseUint(lines[1], 10, 64)
+	}
+	if len(lines) > 2 {
+		a.mtime, _ = strconv.ParseInt(lines[2], 10, 64)
+	}
+	return a, nil
+}
+
+// read returns up to size bytes at off from a regular file.
+func (l *lightFS) read(p string, off int64, size int) ([]byte, error) {
+	if size <= 0 {
+		return nil, nil
+	}
+	if size > readLimit {
+		size = readLimit
+	}
+	ctx, cancel := l.ctx()
+	defer cancel()
+	out, status, err := l.run(ctx, []string{
+		"dd if=" + shellQuote(p) + " bs=1 skip=" + strconv.FormatInt(off, 10) +
+			" count=" + strconv.Itoa(size) + " 2>/dev/null",
+	}, nil)
+	if err != nil {
+		return nil, err
+	}
+	if status != 0 {
+		return nil, fmt.Errorf("%s: reading: status %d", p, status)
+	}
+	return out, nil
+}
+
+// readdir lists one directory.
+func (l *lightFS) readdir(p string) ([]string, error) {
+	ctx, cancel := l.ctx()
+	defer cancel()
+	out, status, err := l.run(ctx, []string{"ls -a " + shellQuote(p)}, nil)
+	if err != nil {
+		return nil, err
+	}
+	if status != 0 {
+		return nil, fmt.Errorf("%s: listing: status %d", p, status)
+	}
+	var names []string
+	for _, n := range strings.Split(strings.TrimRight(string(out), "\n"), "\n") {
+		if n == "" || n == "." || n == ".." {
+			continue
+		}
+		names = append(names, n)
+	}
+	return names, nil
+}
+
+// readlink returns a link's target as the member shows it.
+func (l *lightFS) readlink(p string) (string, error) {
+	ctx, cancel := l.ctx()
+	defer cancel()
+	out, status, err := l.run(ctx, []string{"readlink " + shellQuote(p)}, nil)
+	if err != nil {
+		return "", err
+	}
+	if status != 0 {
+		return "", os.ErrInvalid
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+// lightArgv is how a command runs on a light member: ssh for an ssh member, adb
+// for a phone.
+func lightArgv(m netfile.Machine, argv []string) []string {
+	if m.ADB != "" {
+		return append([]string{"adb", "-s", m.ADB, "shell"}, argv...)
+	}
+	return append([]string{
+		"ssh",
+		"-o", "ServerAliveInterval=5",
+		"-o", "ServerAliveCountMax=3",
+		"-o", "ConnectTimeout=10",
+		m.Host,
+	}, argv...)
+}
+
+// lightRunner runs a command on m and returns stdout and the exit status.
+func lightRunner(m netfile.Machine) func(ctx context.Context, argv []string, stdin []byte) ([]byte, int, error) {
+	return func(ctx context.Context, argv []string, stdin []byte) ([]byte, int, error) {
+		full := lightArgv(m, argv)
+		cmd := exec.CommandContext(ctx, full[0], full[1:]...)
+		if stdin != nil {
+			cmd.Stdin = strings.NewReader(string(stdin))
+		}
+		var out, errOut strings.Builder
+		cmd.Stdout = &out
+		cmd.Stderr = &errOut
+		err := cmd.Run()
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return []byte(out.String()), exit.ExitCode(), nil
+		}
+		if err != nil {
+			return []byte(out.String()), -1, err
+		}
+		return []byte(out.String()), 0, nil
+	}
+}
+
+// lightMount starts a light member's FUSE mount at point and returns the wait
+// for it to be gone. It runs in the mount holder, so every session of the
+// network shares the one mount.
+func lightMount(m netfile.Machine, point string) (func(), error) {
+	fs := &lightFS{name: m.Name, run: lightRunner(m)}
+	srv := newFuseServer(fs)
+	if err := srv.mount(point, []string{"ro", "fsname=bssh:" + m.Name}); err != nil {
+		return nil, fmt.Errorf("%s: mounting at %s: %w", m.Name, point, err)
+	}
+	var once sync.Once
+	return func() { once.Do(func() { srv.unmount() }) }, nil
+}
+
+// lightMemberFrom reads the holder's arguments for a light mount: NAME SSH HOST
+// or NAME ADB SERIAL.
+func lightMemberFrom(args []string) (netfile.Machine, error) {
+	if len(args) < 3 {
+		return netfile.Machine{}, errors.New(HolderCommand + ": light needs a name, a kind and a destination")
+	}
+	m := netfile.Machine{Name: args[0], Kind: netfile.Light}
+	switch args[1] {
+	case "ADB":
+		m.ADB = args[2]
+		m.Host = "adb:" + args[2]
+	case "SSH":
+		m.Host = args[2]
+	default:
+		return netfile.Machine{}, fmt.Errorf("%s: light kind %q", HolderCommand, args[1])
+	}
+	return m, nil
+}

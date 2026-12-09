@@ -23,6 +23,8 @@
 #     on beta, and beta's authorized_keys is unchanged);
 #   - after join the session still reads beta.
 set -eu
+BSSH_DOCKER_ARGS="--device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor=unconfined"
+export BSSH_DOCKER_ARGS
 root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 (cd "$root" && CGO_ENABLED=0 go build -o "$root/bssh" ./cmd/bssh)
 BSSH_BIN=$root/bssh
@@ -34,7 +36,20 @@ export BSSH_BIN
 	printf "alpha local\nbeta %s light\n" "$node2" > "$net"
 	docker cp "$BSSH_BIN" "$node1:/bssh"
 	docker cp "$net" "$node1:/home.net"
-	docker exec "$node1" apk add --no-cache sudo >/dev/null
+	# The session reads /beta through FUSE on alpha, which needs /dev/fuse
+	# and the capability AGENTS.md names; the nodes are started with them.
+	# join creates the light member mount point on the driver; the
+	# session runs before join here, so make it as join would: an empty
+	# directory of the user who runs the session.
+	# join makes the driver own name a link to /; without it a bare
+	# command is looked up on the light member first. A shell in / under
+	# the link still has to be able to cd there on the member, so the link
+	# is a directory holding links to its entries, as join leaves / for
+	# everything but the mount points.
+	docker exec "$node1" sh -c "mkdir -p /alpha && for e in /[!a]*; do ln -sfn \$e /alpha/\$(basename \$e); done"
+	docker exec "$node1" sh -c "mkdir -p /beta && chown mesh: /beta"
+	# The driver mounts the light member with FUSE, so it needs fusermount.
+	docker exec "$node1" apk add --no-cache sudo fuse >/dev/null
 	docker exec "$node2" apk add --no-cache dropbear >/dev/null
 	# Beta has no sftp service and no stat: dropbear on 2222, stat gone.
 	for f in /usr/bin/stat /bin/stat; do

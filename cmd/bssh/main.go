@@ -234,7 +234,12 @@ func runShow(args []string) error {
 		joined, joinedErr = "not joined", ": "+err.Error()
 	}
 	for i, m := range n.Machines {
-		fmt.Printf("  %d. %s (%s)\n", i+1, m.Name, memberLine(ctx, m, joined, joinedErr))
+		// Each member gets its own bound: a member that stalls must not
+		// starve the next one's answer, which a shared deadline would do.
+		mctx, mcancel := context.WithTimeout(context.Background(), 20*time.Second)
+		line := memberLine(mctx, m, joined, joinedErr)
+		mcancel()
+		fmt.Printf("  %d. %s (%s)\n", i+1, m.Name, line)
 	}
 
 	if sessions := session.Sessions(n.Name); len(sessions) == 0 {

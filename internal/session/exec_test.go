@@ -69,6 +69,32 @@ func TestRemoteDir(t *testing.T) {
 	}
 }
 
+// A member written `local` is this machine, whatever the code path: it is
+// never handed to ssh as a destination, and a light member beside it keeps its
+// own destination. Before, the file's word "local" went to ssh, which failed
+// with "Could not resolve hostname local" on every command.
+func TestLocalMemberIsNeverSSH(t *testing.T) {
+	net := &netfile.Network{Machines: []netfile.Machine{
+		{Name: "alpha", Host: "local", Kind: netfile.Local},
+		{Name: "phone", Host: "adb:good", Kind: netfile.Light, ADB: "good"},
+		{Name: "beta", Host: "me@beta", Kind: netfile.SSH},
+	}}
+	s := &session{net: net}
+	byName := map[string]member{}
+	for _, m := range s.members() {
+		byName[m.name] = m
+	}
+	if m := byName["alpha"]; !m.local() || m.host != "" {
+		t.Errorf("a local member: local() = %v, host = %q; want true, empty", m.local(), m.host)
+	}
+	if m := byName["beta"]; m.local() || m.host != "me@beta" {
+		t.Errorf("an ssh member: local() = %v, host = %q; want false, me@beta", m.local(), m.host)
+	}
+	if m := byName["phone"]; !m.light || m.adb != "good" {
+		t.Errorf("a light member: light = %v, adb = %q; want true, good", m.light, m.adb)
+	}
+}
+
 // A vanished machine must not hold the shell (design rule 7): the ssh bssh
 // runs to a member carries a bounded keepalive, and a terminal only when the
 // command has one.
