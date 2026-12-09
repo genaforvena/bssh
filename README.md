@@ -15,9 +15,10 @@ on another member, the terminal after a program, a dropped machine or a killed
 session, Mac members served over NFS through the SSH tunnel, offline members
 left out of a session, and running from a systemd unit are verified. Open rows
 are in the table: many sessions at once, tmux inside an ssh login, `bssh show`
-listing open sessions, the installed program, light members (router, phone), a
-real macOS member and the owner's week, which wait on the owner and real
-hardware. Each tested row has a harness under `tests/harness/`.
+listing open sessions and the installed program are landed (implemented and
+tested, awaiting the breaker); light members (router, phone), a real macOS
+member and the owner's week wait on the owner and real hardware. Each tested
+row has a harness under `tests/harness/`.
 The design is in [docs/design.md](docs/design.md), how to use it day to day in
 [docs/daily-use.md](docs/daily-use.md), and how the repository is
 built in [docs/operations.md](docs/operations.md).

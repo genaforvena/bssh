@@ -159,8 +159,8 @@ and 1 CPU each, removed afterwards; the safety rules are in
   `two-containers.sh`; the ones needing mounts pass the FUSE arguments
   AGENTS.md names. Harnesses exist for rows that are not yet `verified` too: they
   prove what the code does when run, not that the row is accepted. Many rows
-  have none yet: 6.1 and 8.8 (real macOS hardware), 9.6, 9.7, 10.1-10.3, 10.5, and
-  the owner-only 9.8 and 10.6-10.7 (6.0b is checked by row-6.0a.sh).
+  have none yet: 6.1 and 8.8 (real macOS hardware), 10.1-10.3, 10.5, and the
+  owner-only 9.8 and 10.6-10.7 (6.0b is checked by row-6.0a.sh).
 - `tests/corpus/run.sh` runs every `tests/corpus/cases/*.sh` under `sh` and under
   `bash --posix` and compares stdout and exit status (corpus sanity, no bssh
   needed). `--bssh 'bssh net'` compares `sh` with bssh once a one-machine network
