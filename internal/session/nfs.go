@@ -8,12 +8,15 @@ package session
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
 	"fmt"
+	"math/big"
 	"net"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -149,12 +152,11 @@ func newView(root string, hide []string) view {
 }
 
 // nfsMountScript runs on the member for as long as the session: it mounts, says so, and unmounts
-// when its input ends, which is when bssh closes the session or dies. sshd reports the port it
-// allocated for the forward on stderr as "Allocated port N"; the script reads it from there.
-func nfsMountScript(point string) string {
+// when its input ends, which is when bssh closes the session or dies.
+func nfsMountScript(point string, port int) string {
 	p := shellQuote(point)
-	return "read -r _ _ port <&2 || exit 1\n" +
-		"mount_nfs -o vers=3,tcp,port=$port,mountport=$port,nolocks,soft,intr,timeo=50,retrans=3 127.0.0.1:/ " + p + " || exit 1\n" +
+	opts := fmt.Sprintf("vers=3,tcp,port=%d,mountport=%d,nolocks,soft,intr,timeo=50,retrans=3", port, port)
+	return "mount_nfs -o " + opts + " 127.0.0.1:/ " + p + " || exit 1\n" +
 		"trap 'sync; umount -f " + point + "; echo " + unmountedLine + "' EXIT\n" +
 		"trap 'exit 0' HUP INT TERM PIPE\n" +
 		"echo " + mountedLine + "\n" +
@@ -189,6 +191,28 @@ func serveNFS(root string, hide []string) (net.Listener, error) {
 	return listener, nil
 }
 
+// freeRemotePort asks host's shell for a loopback port it can bind right now, so the reverse
+// forward does not collide with a port already in use there. The shell closes the socket at
+// once; the sshd then binds it for the forward. A shell without a way to bind falls back to a
+// random port in the 40000..59999 range, and a collision then shows as a forward error.
+func freeRemotePort(host string) int {
+	// #nosec G204 -- host is the network file's SSH destination.
+	out, err := exec.Command("ssh", "-o", "ControlPath=none", "-o", "BatchMode=yes", host,
+		"python3 -c 'import socket; s=socket.socket(); s.bind((\"127.0.0.1\", 0)); print(s.getsockname()[1]); s.close()' 2>/dev/null || "+
+			"perl -e 'use Socket; socket(S, PF_INET, SOCK_STREAM, 0) or die; bind(S, sockaddr_in(0, inet_aton(\"127.0.0.1\"))) or die; "+
+			"print (sockport(S)); close S'").Output()
+	if err == nil {
+		if port, err := strconv.Atoi(strings.TrimSpace(string(out))); err == nil && port > 0 {
+			return port
+		}
+	}
+	n, err := rand.Int(rand.Reader, big.NewInt(20000))
+	if err != nil {
+		return 40000
+	}
+	return 40000 + int(n.Int64())
+}
+
 // mountBackNFS gives host this machine at point over NFS. stop unmounts and ends the server.
 func (s *session) mountBackNFS(host, point string, hide []string) (stop func(), err error) {
 	listener, err := serveNFS("/", hide)
@@ -200,13 +224,12 @@ func (s *session) mountBackNFS(host, point string, hide []string) (stop func(), 
 		_ = listener.Close()
 		return nil, fmt.Errorf("nfs server: no TCP port")
 	}
+	remotePort := freeRemotePort(host)
 	ctx, cancel := context.WithCancel(context.Background())
-	// Port 0: let the member's sshd pick a free port instead of guessing one
-	// that may already be in use there.
 	// #nosec G204 -- host is the network file's SSH destination; point is a validated member name.
 	cmd := exec.CommandContext(ctx, "ssh", "-o", "ControlPath=none", "-o", "ExitOnForwardFailure=yes",
-		"-R", fmt.Sprintf("127.0.0.1:0:127.0.0.1:%d", local.Port),
-		host, nfsMountScript(point))
+		"-R", fmt.Sprintf("127.0.0.1:%d:127.0.0.1:%d", remotePort, local.Port),
+		host, nfsMountScript(point, remotePort))
 	cmd.Stderr = s.opts.Err
 	cmd.SysProcAttr = childAttr()
 	fail := func(cause error) (func(), error) {

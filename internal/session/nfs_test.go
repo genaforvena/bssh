@@ -51,8 +51,8 @@ func TestViewHidesMembersAndWritesThrough(t *testing.T) {
 }
 
 func TestNFSScriptUnmountsWhenInputEnds(t *testing.T) {
-	s := nfsMountScript("/alpha")
-	for _, want := range []string{"read -r _ _ port <&2", "port=$port,mountport=$port", "trap 'sync; umount -f /alpha;", "cat >/dev/null"} {
+	s := nfsMountScript("/alpha", 40001)
+	for _, want := range []string{"port=40001,mountport=40001", "trap 'sync; umount -f /alpha;", "cat >/dev/null"} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("script lacks %q:\n%s", want, s)
 		}

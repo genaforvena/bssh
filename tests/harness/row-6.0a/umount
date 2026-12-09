@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stand-in umount for row 6.0a: stop the userspace NFS client that holds
+# the mount, as unmounting would end a real one.
+pkill -TERM -f /nfsclient || :

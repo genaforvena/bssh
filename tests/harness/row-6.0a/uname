@@ -1,0 +1,7 @@
+#!/bin/sh
+# Stand-in uname for row 6.0a: beta reports Darwin, so bssh serves alpha
+# over NFS instead of sshfs. Everything but -s is the real uname.
+case $1 in
+-s) echo Darwin ;;
+*) /bin/uname "$@" ;;
+esac

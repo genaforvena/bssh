@@ -1,0 +1,31 @@
+#!/bin/sh
+# Stand-in mount_nfs for row 6.0a: instead of a kernel mount it runs the
+# userspace NFS client (tests/harness/nfsclient) on the forwarded port,
+# which holds the mount until umount signals it.
+#
+#   mount_nfs -o vers=3,...,port=P,... 127.0.0.1:/ POINT
+port=
+point=
+prev=
+for a in "$@"; do
+	if [ "$prev" = -o ]; then
+		oldifs=$IFS
+		IFS=,
+		for opt in $a; do
+			case $opt in
+			port=*) port=${opt#port=} ;;
+			esac
+		done
+		IFS=$oldifs
+	elif [ "$a" != -o ]; then
+		case $a in
+		127.0.0.1:/|127.0.0.1:/*) ;;
+		-*) ;;
+		*) point=$a ;;
+		esac
+	fi
+	prev=$a
+done
+[ -n "$port" ] || { echo mount_nfs: no port >&2; exit 1; }
+[ -n "$point" ] || { echo mount_nfs: no point >&2; exit 1; }
+exec /nfsclient -port "$port" -point "$point" -results /tmp/row6/results
