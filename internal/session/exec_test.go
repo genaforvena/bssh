@@ -30,7 +30,7 @@ func TestRemoteDir(t *testing.T) {
 	// networks: one where it is local, one where it is only reachable by SSH.
 	net := &netfile.Network{Machines: []netfile.Machine{
 		{Name: "alpha", Host: ""},
-		{Name: "beta", Host: "me@beta"},
+		{Name: "beta", Host: "me@beta", Kind: netfile.SSH},
 	}}
 	s := &session{net: net}
 	var beta, alpha member
@@ -63,7 +63,7 @@ func TestRemoteDir(t *testing.T) {
 	}
 
 	// No local member: there is no /<driver> mount to map into.
-	noLocal := &session{net: &netfile.Network{Machines: []netfile.Machine{{Name: "beta", Host: "me@beta"}}}}
+	noLocal := &session{net: &netfile.Network{Machines: []netfile.Machine{{Name: "beta", Host: "me@beta", Kind: netfile.SSH}}}}
 	if got := noLocal.remoteDir("/home/x", beta); got != "/home/x" {
 		t.Errorf("without a local member remoteDir = %q, want unchanged", got)
 	}
@@ -177,7 +177,7 @@ func TestElsewhereHint(t *testing.T) {
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	s := &session{net: &netfile.Network{Machines: []netfile.Machine{
 		{Name: "alpha", Host: ""},
-		{Name: "tmp", Host: "me@member"},
+		{Name: "tmp", Host: "me@member", Kind: netfile.SSH},
 	}}}
 	memberPath := filepath.Join(dir, "tool")
 	if err := os.WriteFile(memberPath, nil, 0o600); err != nil {

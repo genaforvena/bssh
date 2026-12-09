@@ -66,7 +66,7 @@ func TestCheckJoined(t *testing.T) {
 		t.Fatalf("one-machine network on the local machine: %v", err)
 	}
 	remote := &netfile.Network{Name: "home", Machines: []netfile.Machine{
-		{Name: "alpha"}, {Name: "beta", Host: "beta.example"},
+		{Name: "alpha"}, {Name: "beta", Host: "beta.example", Kind: netfile.SSH},
 	}}
 	err = checkJoined(ctx, remote, probe, nil)
 	if !asked || err == nil || !strings.Contains(err.Error(), "beta:/alpha") {
@@ -81,11 +81,34 @@ func TestCheckJoined(t *testing.T) {
 	}
 	// A remote member: only then can the check fail to reach it.
 	err = checkJoined(ctx, &netfile.Network{Name: "home", Machines: []netfile.Machine{
-		{Name: "unreachable", Host: "192.0.2.1"},
+		{Name: "unreachable", Host: "192.0.2.1", Kind: netfile.SSH},
 	}}, fakeRunner(map[string]string{}), nil)
 
 	if err == nil || !strings.Contains(err.Error(), "checking unreachable") {
 		t.Fatalf("unreachable member: %v", err)
+	}
+	// A light member is never joined: it must neither be asked nor required
+	// on the others, or every network with a phone would be refused.
+	withLight := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "alpha"},
+		{Name: "beta", Host: "beta.example", Kind: netfile.SSH},
+		{Name: "phone", Host: "adb:SERIAL", Kind: netfile.Light, ADB: "SERIAL"},
+	}}
+	askedFor := map[string]bool{}
+	record := func(m netfile.Machine) join.Runner {
+		return func(_ context.Context, script string, _ string, _ ...string) (string, error) {
+			askedFor[m.Name] = true
+			if strings.Contains(script, "phone") {
+				return "phone\n", nil
+			}
+			return "", nil
+		}
+	}
+	if err := checkJoined(ctx, withLight, record, nil); err != nil {
+		t.Fatalf("network with a light member: %v", err)
+	}
+	if askedFor["phone"] {
+		t.Error("the light member was asked to join")
 	}
 }
 
@@ -106,7 +129,7 @@ func TestLoginHint(t *testing.T) {
 
 func TestCheckSSHFS(t *testing.T) {
 	remote := &netfile.Network{Name: "home", Machines: []netfile.Machine{
-		{Name: "alpha"}, {Name: "beta", Host: "beta.example"},
+		{Name: "alpha"}, {Name: "beta", Host: "beta.example", Kind: netfile.SSH},
 	}}
 	// An empty PATH cannot find sshfs; the error must say how to install it
 	// (row 7.3), not merely that the executable is missing.

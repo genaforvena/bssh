@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,4 +24,60 @@ func TestLoadNetworkByNameFileNameAndPath(t *testing.T) {
 	if _, err := loadNetwork("hmoe"); err == nil || !strings.Contains(err.Error(), "known networks: home") {
 		t.Errorf("unknown name: %v; want the known networks listed", err)
 	}
+}
+
+// TestShowLightMembers: `bssh show` marks a light member as light, says it is
+// never joined, and says whether it answers (row 10.1). The adb stand-in on
+// PATH answers for one serial and refuses another, and the ssh light member
+// is unreachable in bounded time (192.0.2.1 is TEST-NET, never routed here).
+func TestShowLightMembers(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("BSSH_CONFIG_DIR", dir)
+	net := "alpha local\nrouter 192.0.2.1 light\nphone adb:good\nother adb:bad\n"
+	if err := os.WriteFile(filepath.Join(dir, "home.net"), []byte(net), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	adb := "#!/bin/sh\n[ \"$2\" = good ] || { echo 'error: device not found' >&2; exit 1; }\necho device\n"
+	if err := os.WriteFile(filepath.Join(bin, "adb"), []byte(adb), 0o755); err != nil { //nolint:gosec // a test stub
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	out := captureStdout(t, func() {
+		if err := runShow([]string{"home"}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	for _, want := range []string{
+		"1. alpha (local",
+		"2. router (light, ssh 192.0.2.1, read-only; unreachable, never joined)",
+		"3. phone (light, adb good, read-only; answers (device), never joined)",
+		"4. other (light, adb bad, read-only; does not answer: adb bad: error: device not found, never joined)",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("show output does not contain %q:\n%s", want, out)
+		}
+	}
+}
+
+// captureStdout runs f with stdout redirected to a pipe and returns what it
+// printed.
+func captureStdout(t *testing.T, f func()) string {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := os.Stdout
+	os.Stdout = w
+	defer func() { os.Stdout = old }()
+	f()
+	_ = w.Close()
+	var b strings.Builder
+	if _, err := io.Copy(&b, r); err != nil {
+		t.Fatal(err)
+	}
+	_ = r.Close()
+	return b.String()
 }

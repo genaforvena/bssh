@@ -105,14 +105,30 @@ func New(dir, name string) (string, error) {
 }
 
 // Append adds one machine line to the network file at path, keeping the order
-// of the file. It refuses a name the network already has and a host that would
-// confuse the parser, and leaves the file unchanged on any error.
-func Append(path, name, host string) error {
+// of the file. It refuses a name the network already has and a destination that
+// would confuse the parser (user@host, host, local, host light, or adb:SERIAL),
+// and leaves the file unchanged on any error.
+func Append(path, name, dest string) error {
 	if err := CheckName(name); err != nil {
 		return err
 	}
-	if host == "" || strings.HasPrefix(host, "-") || strings.ContainsAny(host, " \t") {
-		return fmt.Errorf("%q is not an SSH destination: use user@host, host, or local", host)
+	fields := strings.Fields(dest)
+	if len(fields) == 0 || len(fields) > 2 || (len(fields) == 2 && fields[1] != "light") {
+		return fmt.Errorf("%q is not a destination: use user@host, host, local, host light, or adb:SERIAL", dest)
+	}
+	m, err := member(name, fields[0])
+	if err != nil {
+		return err
+	}
+	if len(fields) == 2 {
+		if m.Local() {
+			return fmt.Errorf("%s is this machine; it cannot be light", name)
+		}
+		m.Kind = Light
+	}
+	line := name + " " + fields[0]
+	if m.Light() && !strings.HasPrefix(fields[0], "adb:") {
+		line += " light"
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -124,8 +140,8 @@ func Append(path, name, host string) error {
 		return err
 	}
 	if n != nil {
-		for _, m := range n.Machines {
-			if m.Name == name {
+		for _, other := range n.Machines {
+			if other.Name == name {
 				return fmt.Errorf("%s already has a machine %s", n.Name, name)
 			}
 		}
@@ -133,8 +149,9 @@ func Append(path, name, host string) error {
 	if len(data) > 0 && data[len(data)-1] != '\n' {
 		data = append(data, '\n')
 	}
-	data = append(data, name+" "+host+"\n"...)
+	data = append(data, line+"\n"...)
 	// The path is the user's own network file (from Find or New), name is one
-	// validated path element, and host cannot hold whitespace: no traversal.
+	// validated path element, and dest has no whitespace beyond one 'light':
+	// no traversal.
 	return os.WriteFile(path, data, 0o600) //nolint:gosec // G703: see above
 }

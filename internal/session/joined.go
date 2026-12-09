@@ -32,8 +32,8 @@ func CheckJoined(ctx context.Context, n *netfile.Network, runnerFor func(netfile
 func checkJoined(ctx context.Context, n *netfile.Network, runnerFor func(netfile.Machine) join.Runner, offline map[string]bool) error {
 	var missing []string
 	for _, m := range n.Machines {
-		if offline[m.Name] {
-			continue
+		if m.Light() || offline[m.Name] {
+			continue // a light member is never joined; an offline one cannot be asked
 		}
 		// Only what a session would mount matters: the local machine's own
 		// filesystem is already there under its real paths, so /<local> is
@@ -41,7 +41,13 @@ func checkJoined(ctx context.Context, n *netfile.Network, runnerFor func(netfile
 		// network that never needed a join at all.
 		script := ""
 		for _, other := range n.Machines {
-			if m.Local() && other.Name == m.Name {
+			if other.Name == m.Name && (m.Local() || m.Light()) {
+				continue
+			}
+			if other.Light() {
+				// A light member is never joined: nothing creates its
+				// /<name> on anyone, so requiring it would refuse every
+				// network with one.
 				continue
 			}
 			p := "/" + other.Name
@@ -105,7 +111,7 @@ func checkSSHFS(n *netfile.Network) error {
 // i.e. whether the session mounts anything at all.
 func hasRemote(n *netfile.Network) bool {
 	for _, m := range n.Machines {
-		if !m.Local() {
+		if !m.Local() && !m.Light() {
 			return true
 		}
 	}

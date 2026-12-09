@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -23,7 +24,8 @@ const usage = `usage:
   bssh join NETWORK [--sudo]            set every machine of NETWORK up (needs admin rights once per machine)
   bssh networks                        list the networks in the config directory
   bssh new NAME                        create an empty network NAME
-  bssh add NAME MEMBER SSH-DESTINATION add a machine to network NAME (SSH-DESTINATION is user@host, host, or local)
+  bssh add NAME MEMBER DESTINATION  add a machine to network NAME (DESTINATION is user@host, host,
+                                    local, host light, or adb:SERIAL)
   bssh show [NETWORK]                  show a network's file, machines and lookup order
 
 A NETWORK is a name like home (looked up in the config directory) or a path to a network file.
@@ -232,16 +234,9 @@ func runShow(args []string) error {
 		joined, joinedErr = "not joined", ": "+err.Error()
 	}
 	for i, m := range n.Machines {
-		where := "ssh " + m.Host
-		state := "reachable"
-		switch {
-		case m.Local():
-			where = "local, the machine you type on"
-		case err != nil && strings.Contains(err.Error(), "checking "+m.Name+":"):
-			state = "unreachable"
-		}
-		fmt.Printf("  %d. %s (%s; %s, %s%s)\n", i+1, m.Name, where, state, joined, joinedErr)
+		fmt.Printf("  %d. %s (%s)\n", i+1, m.Name, memberLine(ctx, m, joined, joinedErr))
 	}
+
 	if sessions := session.Sessions(n.Name); len(sessions) == 0 {
 		fmt.Println("  sessions: none open")
 	} else {
@@ -251,6 +246,53 @@ func runShow(args []string) error {
 		}
 	}
 	return nil
+}
+
+// memberLine is one member's state as `bssh show` prints it, inside its
+// parentheses: where it is, whether it answers, and whether it is joined.
+func memberLine(ctx context.Context, m netfile.Machine, joined, joinedErr string) string {
+	where := "ssh " + m.Host
+	state, joinedState := "reachable", joined
+	switch {
+	case m.Local():
+		where = "local, the machine you type on"
+	case m.Light():
+		where = "light, ssh " + m.Host + ", read-only"
+		if m.ADB != "" {
+			where = "light, adb " + m.ADB + ", read-only"
+		}
+		joinedState = "never joined"
+		state = answerState(ctx, m)
+	case strings.Contains(joinedErr, "checking "+m.Name+":"):
+		state = "unreachable"
+	}
+	if joinedState == joined && joinedErr != "" {
+		return where + "; " + state + ", " + joinedState + joinedErr
+	}
+	return where + "; " + state + ", " + joinedState
+}
+
+// answerState says whether a light member answers now, in one word: for adb it
+// is the device's state as adb reports it, for ssh a bounded connection test.
+// A member that does not answer is not an error here: `bssh show` still lists
+// it, and the session leaves it out like an offline member.
+func answerState(ctx context.Context, m netfile.Machine) string {
+	if m.ADB != "" {
+		if _, err := exec.LookPath("adb"); err != nil {
+			return "unknown, adb is not installed"
+		}
+		cmd := exec.CommandContext(ctx, "adb", "-s", m.ADB, "get-state")
+		out, err := cmd.CombinedOutput()
+		state := strings.TrimSpace(string(out))
+		if err != nil {
+			return "does not answer: adb " + m.ADB + ": " + state
+		}
+		return "answers (" + state + ")"
+	}
+	if session.Reachable(m.Host) {
+		return "reachable"
+	}
+	return "unreachable"
 }
 
 func runJoin(args []string) error {

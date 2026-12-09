@@ -42,7 +42,7 @@ func TestJoinLoginHint(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)
-	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "beta", Host: "user@host"}}}
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "beta", Host: "user@host", Kind: netfile.SSH}}}
 	err := Join(context.Background(), n, Options{})
 	if err == nil || !strings.Contains(err.Error(), "run bssh join home from a terminal") {
 		t.Fatalf("Join with a refused key = %v", err)
@@ -58,7 +58,7 @@ func TestJoinTimeoutNoHint(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)
-	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "beta", Host: "user@host"}}}
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "beta", Host: "user@host", Kind: netfile.SSH}}}
 	err := Join(context.Background(), n, Options{})
 	if err == nil || strings.Contains(err.Error(), "bssh join home") {
 		t.Fatalf("Join with an unreachable member = %v", err)
@@ -77,7 +77,7 @@ func TestSSHRunnerBounded(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)
-	_, _ = SSHRunner(netfile.Machine{Name: "beta", Host: "user@host"})(context.Background(), "in", "sh", "-c", "true")
+	_, _ = SSHRunner(netfile.Machine{Name: "beta", Host: "user@host", Kind: netfile.SSH})(context.Background(), "in", "sh", "-c", "true")
 	got, err := os.ReadFile(log)
 	if err != nil {
 		t.Fatal(err)
@@ -106,8 +106,8 @@ func TestJoinLeavesOutUnreachable(t *testing.T) {
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{
-		{Name: "alpha", Host: "user@reachable"},
-		{Name: "gamma", Host: "user@unreachable"},
+		{Name: "alpha", Host: "user@reachable", Kind: netfile.SSH},
+		{Name: "gamma", Host: "user@unreachable", Kind: netfile.SSH},
 	}}
 	var log strings.Builder
 	err := Join(context.Background(), n, Options{Log: &log})
@@ -119,5 +119,36 @@ func TestJoinLeavesOutUnreachable(t *testing.T) {
 	}
 	if strings.Contains(log.String(), "gamma: already joined") {
 		t.Fatalf("log = %q: gamma was called already joined", log.String())
+	}
+}
+
+// TestJoinSkipsLight: a light member is never joined, so join creates nothing
+// on it and says so in one line (row 10.1). The stub ssh records every command
+// it is given, so a check or create on the light member's behalf would show.
+func TestJoinSkipsLight(t *testing.T) {
+	dir := t.TempDir()
+	log := filepath.Join(dir, "ssh.log")
+	stub := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> " + log + "\necho done done\n"
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(stub), 0o700); err != nil { //nolint:gosec // a test stub
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "alpha", Host: "user@reachable", Kind: netfile.SSH},
+		{Name: "router", Host: "192.0.2.1", Kind: netfile.Light},
+	}}
+	var out strings.Builder
+	if err := Join(context.Background(), n, Options{Log: &out}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "router: light member, nothing to join") {
+		t.Errorf("log = %q: the light member is not said to be skipped", out.String())
+	}
+	data, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "192.0.2.1") {
+		t.Errorf("ssh was run for the light member: %s", data)
 	}
 }

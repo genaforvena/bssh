@@ -99,6 +99,10 @@ func Join(ctx context.Context, n *netfile.Network, opts Options) error {
 	missing := make([][]netfile.Machine, len(n.Machines))
 	unreached := make([]error, len(n.Machines))
 	for i, m := range n.Machines {
+		if m.Light() {
+			logf("%s: light member, nothing to join", m.Name)
+			continue
+		}
 		// The check goes on stdin: sshd rejoins the remote argv with spaces, so `sh -c`
 		// arguments would be mangled. Names are validated, so interpolating is safe.
 		out, err := runners[i](ctx, stateScript("", m.Name, names(n)), "sh")

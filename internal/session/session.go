@@ -130,7 +130,7 @@ func (s *session) logf(format string, args ...any) {
 // remote member sees the driver's files at the same path.
 func (s *session) mountAll() error {
 	for _, m := range s.net.Machines {
-		if m.Local() || s.offline[m.Name] {
+		if m.Local() || m.Light() || s.offline[m.Name] {
 			continue
 		}
 		point := "/" + m.Name
@@ -188,7 +188,7 @@ func (s *session) reachStates() map[string]reach {
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	for _, m := range s.net.Machines {
-		if m.Local() {
+		if m.Local() || m.Light() {
 			continue
 		}
 		wg.Add(1)
@@ -232,6 +232,10 @@ func dial(host string) reach {
 	return offline
 }
 
+// Reachable reports whether host answers an SSH connection within reachWait,
+// without opening a session. A member that refuses the key still answers.
+func Reachable(host string) bool { return dial(host) != offline }
+
 // mountBack gives every remote member this machine at /<local name> over the
 // SSH channel bssh already has: ssh runs sshfs -o passive there, and the
 // channel's other end is an SFTP server inside bssh serving /. That server
@@ -263,7 +267,7 @@ func (s *session) mountBack() error {
 		hidePaths = append(hidePaths, "/"+name)
 	}
 	for _, m := range s.net.Machines {
-		if m.Local() || s.offline[m.Name] {
+		if m.Local() || m.Light() || s.offline[m.Name] {
 			continue
 		}
 		darwin, err := isDarwin(m.Host)

@@ -106,6 +106,29 @@ func TestNew(t *testing.T) {
 	}
 }
 
+// checkAppendRefusals: a destination Append cannot write is refused, and the
+// file is left exactly as it was.
+func checkAppendRefusals(t *testing.T, path, before string) {
+	t.Helper()
+	for _, tc := range []struct{ name, host string }{
+		{"alpha", "other@192.0.2.2"},    // already listed
+		{"delta", ""},                   // no destination
+		{"delta", "a b"},                // would split into two fields
+		{"bad/name", "local"},           // not a machine name
+		{"epsilon", "host heavy"},       // the only word after a host is light
+		{"epsilon", "-oProxyCommand=x"}, // read as an ssh option
+		{"epsilon", "adb:"},             // adb with no serial
+		{"epsilon", "local light"},      // this machine is not light
+	} {
+		if err := Append(path, tc.name, tc.host); err == nil {
+			t.Errorf("Append(%q, %q) succeeded", tc.name, tc.host)
+		}
+	}
+	if after, err := os.ReadFile(path); err != nil || string(after) != before {
+		t.Errorf("a refused Append changed the file: %q, %v", after, err)
+	}
+}
+
 func TestAppend(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "work.net")
@@ -140,18 +163,24 @@ func TestAppend(t *testing.T) {
 	}
 
 	// Nothing changes on refusal.
-	for _, tc := range []struct{ name, host string }{
-		{"alpha", "other@192.0.2.2"}, // already listed
-		{"delta", ""},                // no destination
-		{"delta", "a b"},             // would split into two fields
-		{"bad/name", "local"},        // not a machine name
-	} {
-		if err := Append(path, tc.name, tc.host); err == nil {
-			t.Errorf("Append(%q, %q) succeeded", tc.name, tc.host)
-		}
+	checkAppendRefusals(t, path, string(data))
+
+	// A light member and an adb device are written as the parser reads them.
+	if err := Append(path, "router", "192.0.2.1 light"); err != nil {
+		t.Fatal(err)
 	}
-	if after, err := os.ReadFile(path); err != nil || string(after) != string(data) {
-		t.Errorf("a refused Append changed the file: %q, %v", after, err)
+	if err := Append(path, "phone", "adb:SERIAL"); err != nil {
+		t.Fatal(err)
+	}
+	n, err = Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := n.Machines[3]; m.Name != "router" || !m.Light() || m.ADB != "" {
+		t.Errorf("router = %+v, want a light ssh member", m)
+	}
+	if m := n.Machines[4]; m.Name != "phone" || !m.Light() || m.ADB != "SERIAL" {
+		t.Errorf("phone = %+v, want a light adb member", m)
 	}
 }
 

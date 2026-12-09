@@ -337,7 +337,7 @@ func TestDarwinMemberMountsOverNFS(t *testing.T) {
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{
 		{Name: "alpha"},
-		{Name: "beta", Host: "beta"},
+		{Name: "beta", Host: "beta", Kind: netfile.SSH},
 	}}
 	var errb bytes.Buffer
 	s := &session{net: n, opts: Options{Err: &errb, Log: &errb}}
