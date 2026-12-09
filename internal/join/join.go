@@ -101,7 +101,7 @@ func Join(ctx context.Context, n *netfile.Network, opts Options) error {
 		// arguments would be mangled. Names are validated, so interpolating is safe.
 		out, err := runners[i](ctx, stateScript("", m.Name, names(n)), "sh")
 		if err != nil {
-			return fmt.Errorf("checking %s: %w", m.Name, err)
+			return fmt.Errorf("checking %s: %w%s", m.Name, err, loginHint(n.Name))
 		}
 		states := strings.Fields(out)
 		if len(states) != len(n.Machines) {
@@ -182,4 +182,13 @@ func names(n *netfile.Network) []string {
 		out[i] = m.Name
 	}
 	return out
+}
+
+// loginHint is what to add to a member's login failure. ssh in BatchMode
+// refuses a machine that wants a password ("Permission denied
+// (publickey,password)") instead of asking, and its raw text names no fix;
+// without a terminal the join's own sudo prompt is impossible too, so the
+// message says to run the join from one.
+func loginHint(network string) string {
+	return "; the key was refused (the member may want a password): run bssh join " + network + " from a terminal"
 }

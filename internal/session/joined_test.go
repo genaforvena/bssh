@@ -89,6 +89,21 @@ func TestCheckJoined(t *testing.T) {
 	}
 }
 
+// TestLoginHint: a member that refuses the key is told what to type, and any
+// other failure is left as it is (a typo in the hint would send the user to a
+// join that cannot help).
+func TestLoginHint(t *testing.T) {
+	refused := errors.New("beta: Permission denied (publickey,password).: exit status 255")
+	got := loginHint(refused, "home")
+	if !strings.Contains(got.Error(), "run bssh join home") || !errors.Is(got, refused) {
+		t.Fatalf("loginHint(refused) = %v", got)
+	}
+	other := errors.New("beta: No route to host: exit status 255")
+	if got := loginHint(other, "home"); !errors.Is(got, other) || got.Error() != other.Error() {
+		t.Fatalf("loginHint(other) = %v, want it unchanged", got)
+	}
+}
+
 func TestCheckSSHFS(t *testing.T) {
 	remote := &netfile.Network{Name: "home", Machines: []netfile.Machine{
 		{Name: "alpha"}, {Name: "beta", Host: "beta.example"},

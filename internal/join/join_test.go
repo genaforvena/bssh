@@ -32,6 +32,23 @@ func TestStateScript(t *testing.T) {
 	}
 }
 
+// TestJoinLoginHint: a member that refuses the key is told what to type (row
+// 9.3: a member needing a password for join says to run bssh join NAME), not
+// just the raw ssh error.
+func TestJoinLoginHint(t *testing.T) {
+	dir := t.TempDir()
+	stub := "#!/bin/sh\necho 'Permission denied (publickey,password).' >&2\nexit 255\n"
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(stub), 0o700); err != nil { //nolint:gosec // a test stub
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "beta", Host: "user@host"}}}
+	err := Join(context.Background(), n, Options{})
+	if err == nil || !strings.Contains(err.Error(), "run bssh join home from a terminal") {
+		t.Fatalf("Join with a refused key = %v", err)
+	}
+}
+
 // TestSSHRunnerBounded checks what row 4.5 needs of the preflight's ssh: a
 // connect timeout and BatchMode, so an offline member fails in bounded time
 // instead of hanging on the 75 s TCP default or asking for a password with no
