@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"mvdan.cc/sh/v3/expand"
 	"mvdan.cc/sh/v3/interp"
@@ -138,18 +139,21 @@ func hasExec(m member, env expand.Environ, name string) bool {
 // cwd and its arguments mean the same file there.
 func (s *session) runOn(ctx context.Context, hc interp.HandlerContext, m member, args []string) error {
 	remote := "cd " + shellQuote(s.remoteDir(hc.Dir, m)) + " && exec " + shellJoin(args)
-	argv := []string{"ssh"}
 	// A command whose input and output are both the user's terminal gets a
 	// real terminal on m (design: Terminals); any other gets none, so pipes
 	// carry bytes unchanged and stderr stays apart.
-	if isTerminal(hc.Stdin) && isTerminalWriter(hc.Stdout) {
-		argv = append(argv, "-t")
-	}
-	argv = append(argv, m.host, remote)
+	argv := sshArgv(m.host, isTerminal(hc.Stdin) && isTerminalWriter(hc.Stdout), remote)
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Stdin = hc.Stdin
 	cmd.Stdout = hc.Stdout
 	cmd.Stderr = hc.Stderr
+	// The ssh process dies with bssh: a killed session must not leave a
+	// remote program (less, say) painting over the restored terminal.
+	cmd.SysProcAttr = childAttr()
+	// A session ended from outside (internal/session/session.go) cancels ctx:
+	// the connection is closed now, not after its keepalive bound, and the
+	// program on the far side is ended with it.
+	cmd.WaitDelay = 5 * time.Second
 	err := cmd.Run()
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
@@ -164,6 +168,23 @@ func (s *session) runOn(ctx context.Context, hc interp.HandlerContext, m member,
 		return interp.ExitStatus(127)
 	}
 	return nil
+}
+
+// sshArgv is the ssh command that runs remote on host. A vanished machine
+// must not hold an interactive program or the shell (design rule 7): the
+// keepalive ends a silent connection after 5 s * 3 = 15 s, and a dead one
+// after 5 s * 6 = 30 s, both bounded.
+func sshArgv(host string, tty bool, remote string) []string {
+	argv := []string{
+		"ssh",
+		"-o", "ServerAliveInterval=5",
+		"-o", "ServerAliveCountMax=3",
+		"-o", "ConnectTimeout=10",
+	}
+	if tty {
+		argv = append(argv, "-t")
+	}
+	return append(argv, host, remote)
 }
 
 // remoteDir is the directory the shell is in, as m sees it. A directory under

@@ -80,11 +80,15 @@ EOF
 		docker exec "$node1" sh -c "
 			if ! grep -q speed /tmp/before; then
 				echo NO-TTY
-			elif cmp -s /tmp/before /tmp/after; then
-				echo RESTORED
 			else
-				echo NOT-RESTORED
-				diff -u /tmp/before /tmp/after
+				# The escapes in the pty output prove nothing; stty -a
+				# names each setting, so compare before and after.
+				if cmp -s /tmp/before /tmp/after; then
+					echo RESTORED
+				else
+					echo NOT-RESTORED
+					diff -u /tmp/before /tmp/after
+				fi
 			fi" >> "$out" 2>&1 || :
 		sed "s/\r//g" "$out" | cat -v > "$out-clean"
 		fail() {
@@ -106,8 +110,15 @@ EOF
 	# on its own in bounded time (design rule 7), restore the terminal and
 	# leave the shell usable, so nothing is typed after the pause: the wait
 	# is longer than the keepalive bound, and the shell must be back.
-	pty_run "docker pause $node2; sleep 40" "echo exit" dropped
+	pty_run "while ! docker exec $node2 pgrep -f ^less >/dev/null 2>&1; do sleep 0.2; done; docker pause $node2; sleep 40" "echo exit" dropped
+	# Beta stays paused once the wait is over, so bring it back before the
+	# killed case: a machine that does not answer is a different case.
+	docker unpause $node2
 	# 3. The session is killed from outside while less is open.
-	pty_run "docker exec $node1 pkill -TERM -x bssh || :" "" killed
+	# bssh takes seconds to go after the signal, so wait until it is gone
+	# before typing: a line queued behind it would be swallowed.
+	# The wait is bounded: a bssh that does not exit is a failure of
+	# restore, reported by the missing read= line, not a hung harness.
+	pty_run "while ! docker exec $node2 pgrep -f ^less >/dev/null 2>&1; do sleep 0.2; done; docker exec $node1 pkill -TERM -f ^/bssh || :; i=0; while docker exec $node1 pgrep -f ^/bssh >/dev/null 2>&1; do i=\$((i+1)); [ \$i -lt 150 ] || break; sleep 0.2; done" "" killed
 '
 echo "PASS row 8.5: the terminal was restored and edited normally after each ending"

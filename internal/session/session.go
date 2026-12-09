@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -440,6 +441,25 @@ func (s *session) shell(ctx context.Context) error {
 		return err
 	}
 	defer restore()
+	// A session ended from outside (SIGTERM, a hangup) must still leave the
+	// terminal as it was: a signal death skips the deferred restore. The
+	// signal cancels the session; the running command (less on a member,
+	// say) is ended with it and waited for, so it cannot paint over the
+	// restored terminal on its way out; then bssh exits with the signal's
+	// status, as a shell reports it (128+n).
+	end := make(chan os.Signal, 1)
+	signal.Notify(end, syscall.SIGTERM, syscall.SIGHUP)
+	defer signal.Stop(end)
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	var ending atomic.Bool
+	go func() {
+		if _, ok := <-end; !ok {
+			return
+		}
+		ending.Store(true)
+		stop()
+	}()
 	editor := newLineEditor(src, s.opts.Err)
 	editor.live = true
 	editor.prompt = func() string { return s.prompt(runner) }
@@ -466,6 +486,14 @@ func (s *session) shell(ctx context.Context) error {
 		// next line.
 		restore()
 		runErr := s.run(ctx, runner, prog, true)
+		// A signal (SIGTERM, a hangup) cancelled the session: the command
+		// has ended (its ssh died with bssh), so leave now, without
+		// re-entering raw mode. The terminal stays restored (deferred),
+		// and a line typed behind bssh must be read by the shell after
+		// it, not swallowed by the editor.
+		if ending.Load() {
+			return ExitStatus(128 + int(syscall.SIGTERM))
+		}
 		restore, err = rawMode(src)
 		if err != nil {
 			return err

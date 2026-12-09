@@ -1,6 +1,7 @@
 package session
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/genaforvena/bssh/internal/netfile"
@@ -63,5 +64,26 @@ func TestRemoteDir(t *testing.T) {
 	noLocal := &session{net: &netfile.Network{Machines: []netfile.Machine{{Name: "beta", Host: "me@beta"}}}}
 	if got := noLocal.remoteDir("/home/x", beta); got != "/home/x" {
 		t.Errorf("without a local member remoteDir = %q, want unchanged", got)
+	}
+}
+
+// A vanished machine must not hold the shell (design rule 7): the ssh bssh
+// runs to a member carries a bounded keepalive, and a terminal only when the
+// command has one.
+func TestSSHArgv(t *testing.T) {
+	argv := sshArgv("me@beta", true, "exec vi")
+	joined := strings.Join(argv, " ")
+	for _, want := range []string{"ServerAliveInterval=5", "ServerAliveCountMax=3", "ConnectTimeout=10", "-t"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("sshArgv = %q, want %s", joined, want)
+		}
+	}
+	if argv[len(argv)-2] != "me@beta" || argv[len(argv)-1] != "exec vi" {
+		t.Errorf("sshArgv = %q, want host then remote command last", joined)
+	}
+	for _, a := range sshArgv("me@beta", false, "exec cat") {
+		if a == "-t" {
+			t.Errorf("no terminal was asked for, but sshArgv has -t: %q", strings.Join(argv, " "))
+		}
 	}
 }
