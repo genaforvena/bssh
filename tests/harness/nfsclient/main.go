@@ -73,6 +73,18 @@ func main() {
 		return
 	}
 
+	exercise(target, addr, report, fail)
+
+	// Hold the mount, like a real mounted filesystem, until umount signals
+	// it or the session's stdin closes (bssh closing the session).
+	watchMarker(func() { c.Close() }, func() {})
+	report("stopped")
+	_ = point
+}
+
+// exercise performs the operations a real NFS mount supports, then checks
+// that a second mount is refused while this one holds the service.
+func exercise(target *nfsclient.Target, addr string, report, fail func(string, ...any)) {
 	// create
 	w, err := target.OpenFile("tmp/row6-new", 0o644)
 	if err != nil {
@@ -117,12 +129,6 @@ func main() {
 	}
 	c2.Close()
 	report("second mount refused")
-
-	// Hold the mount, like a real mounted filesystem, until umount signals
-	// it or the session's stdin closes (bssh closing the session).
-	watchMarker(func() { c.Close() }, func() {})
-	report("stopped")
-	_ = point
 }
 
 // watchMarker keeps reading the marker every second until the client is
