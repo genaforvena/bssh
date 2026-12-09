@@ -5,3 +5,4 @@
 *.prof
 scratch/
 __pycache__/
+.local/
