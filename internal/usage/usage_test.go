@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/user"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -232,5 +233,21 @@ func TestFirstError(t *testing.T) {
 		if got := FirstError(tc.in...); got != tc.want {
 			t.Errorf("FirstError(%q) = %q, want %q", tc.in, got, tc.want)
 		}
+	}
+}
+
+// A unit or cron job may run with an empty environment: the log still goes to
+// the account's state directory instead of failing (row 9.3).
+func TestDirWithoutHome(t *testing.T) {
+	t.Setenv("BSSH_STATE_DIR", "")
+	t.Setenv("XDG_STATE_HOME", "")
+	t.Setenv("HOME", "")
+	u, err := user.Current()
+	if err != nil || u.HomeDir == "" {
+		t.Skipf("no account home: %v", err)
+	}
+	dir, err := Dir()
+	if err != nil || dir != filepath.Join(u.HomeDir, ".local", "state", "bssh") {
+		t.Errorf("Dir without HOME = %q, %v; want under %q", dir, err, u.HomeDir)
 	}
 }

@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/genaforvena/bssh/internal/home"
 )
 
 // record is one line of the log, with the plant's field names.
@@ -69,7 +71,7 @@ func Who(stdinIsTTY, stdoutIsTTY bool, invocationID string) string {
 
 // Dir is where the log lives: BSSH_STATE_DIR when set, else bssh under the
 // user's state directory ($XDG_STATE_HOME, else ~/.local/state, as systemd
-// and the XDG spec read it).
+// and the XDG spec read it; ~ is the account database's when HOME is unset).
 func Dir() (string, error) {
 	if dir := os.Getenv("BSSH_STATE_DIR"); dir != "" {
 		return dir, nil
@@ -77,11 +79,11 @@ func Dir() (string, error) {
 	if base := os.Getenv("XDG_STATE_HOME"); base != "" {
 		return filepath.Join(base, "bssh"), nil
 	}
-	home, err := os.UserHomeDir()
+	dir, err := home.Dir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, ".local", "state", "bssh"), nil
+	return filepath.Join(dir, ".local", "state", "bssh"), nil
 }
 
 // Path is the log file.

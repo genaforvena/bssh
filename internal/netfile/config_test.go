@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/user"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -193,5 +194,17 @@ func TestConfigDir(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", "/xdg")
 	if dir, err := ConfigDir(); err != nil || dir != filepath.Join("/xdg", "bssh") {
 		t.Errorf("ConfigDir = %q, %v", dir, err)
+	}
+
+	// An empty environment (a unit or cron job): ~ comes from the account
+	// database, so the config is still found (row 9.3).
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("HOME", "")
+	u, err := user.Current()
+	if err != nil || u.HomeDir == "" {
+		t.Skipf("no account home: %v", err)
+	}
+	if dir, err := ConfigDir(); err != nil || dir != filepath.Join(u.HomeDir, ".config", "bssh") {
+		t.Errorf("ConfigDir without HOME = %q, %v; want under %q", dir, err, u.HomeDir)
 	}
 }

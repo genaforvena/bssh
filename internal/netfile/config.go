@@ -6,21 +6,28 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/genaforvena/bssh/internal/home"
 )
 
 // Ext is the network file extension. A network's name is its file name without it.
 const Ext = ".net"
 
 // ConfigDir is where network files live when a command names no path: the bssh
-// directory under the user's config home ($BSSH_CONFIG_DIR overrides it). A bare
-// network name, "home" or "home.net", is looked up there.
+// directory under the user's config home ($BSSH_CONFIG_DIR overrides it; else
+// $XDG_CONFIG_HOME, else ~/.config, with ~ from the account database when HOME
+// is unset). A bare network name, "home" or "home.net", is looked up there.
 func ConfigDir() (string, error) {
 	if dir := os.Getenv("BSSH_CONFIG_DIR"); dir != "" {
 		return dir, nil
 	}
-	base, err := os.UserConfigDir()
-	if err != nil {
-		return "", err
+	base := os.Getenv("XDG_CONFIG_HOME")
+	if base == "" {
+		dir, err := home.Dir()
+		if err != nil {
+			return "", err
+		}
+		base = filepath.Join(dir, ".config")
 	}
 	return filepath.Join(base, "bssh"), nil
 }

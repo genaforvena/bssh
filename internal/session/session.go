@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/genaforvena/bssh/internal/home"
 	"github.com/genaforvena/bssh/internal/join"
 	"github.com/genaforvena/bssh/internal/netfile"
 	"golang.org/x/term"
@@ -609,9 +610,9 @@ func (s *session) shell(ctx context.Context) error {
 func (s *session) prompt(runner *interp.Runner) string {
 	dir := runner.Dir
 	m := s.currentMachine(dir)
-	home, _ := os.UserHomeDir()
-	if home != "" && strings.HasPrefix(dir, home) {
-		dir = "~" + strings.TrimPrefix(dir, home)
+	homeDir, _ := home.Dir()
+	if homeDir != "" && strings.HasPrefix(dir, homeDir) {
+		dir = "~" + strings.TrimPrefix(dir, homeDir)
 	}
 	if m.name == "" {
 		return fmt.Sprintf("%s $ ", dir)
