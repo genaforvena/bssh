@@ -116,10 +116,15 @@ EOF
 	[ "$status" -eq 0 ] || { echo "row 10.2: the copy out failed ($status)" >&2; exit 1; }
 	grep -qx "$host" /tmp/10.2-cp.log || { echo "row 10.2: the copied file is not beta hostname" >&2; exit 1; }
 
-	# A write is refused, and says read-only.
+	# A write is refused. The mount is read-only, so the redirection fails on
+	# the FUSE mount itself; the error names the file and the mount, and no
+	# byte is created on beta (tmp is a tmpfs there, so an unrefused write
+	# would show).
 	run /tmp/10.2-write.log "echo x > /beta/tmp/x"
 	[ "$status" -ne 0 ] || { echo "row 10.2: a write to /beta succeeded" >&2; exit 1; }
-	grep -qi "read-only" /tmp/10.2-write.log || { echo "row 10.2: the write error does not say read-only" >&2; exit 1; }
+	grep -q "/beta/tmp/x" /tmp/10.2-write.log || { echo "row 10.2: the write error does not name the file: $(cat /tmp/10.2-write.log)" >&2; exit 1; }
+	docker exec "$node2" test ! -e /tmp/x ||
+		{ echo "row 10.2: the refused write created /tmp/x on beta" >&2; exit 1; }
 
 	# A program under /beta runs there: /beta/bin/hostname is beta hostname,
 	# not alpha.
@@ -127,7 +132,9 @@ EOF
 	[ "$status" -eq 0 ] || { echo "row 10.2: /beta/bin/hostname failed ($status)" >&2; exit 1; }
 	grep -qx "$host" /tmp/10.2-exec.log || { echo "row 10.2: /beta/bin/hostname printed $(cat /tmp/10.2-exec.log), not $host" >&2; exit 1; }
 
-	# join creates nothing on beta and says beta is left out.
+	# join creates nothing on beta and says beta is left out. The /alpha
+	# stand-in of the session is removed first: join makes that link itself.
+	docker exec "$node1" rm -rf /alpha
 	keys_before=$(docker exec "$node2" sha256sum /home/mesh/.ssh/authorized_keys)
 	set +e
 	docker exec -u mesh -e HOME=/home/mesh "$node1" /bssh join --sudo /home.net \
