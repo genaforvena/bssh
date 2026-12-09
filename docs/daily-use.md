@@ -126,8 +126,10 @@ fails at once with `"<name> is offline"`, never a hang. Start a new session
 after it returns and it is included again. A machine that drops mid-session
 fails in bounded time and works again on return (row 4.3).
 
-**Row 9.1** (offline members, the exact wording above) is still `todo`: the
-parts of this paragraph that are tested are 4.3 and 4.5.
+**Row 9.1** (offline members, the exact wording above) is `landed`: the code and
+its automated test are committed, and the breaker has not yet marked it
+`verified`. Two sessions at once (9.2) is not tested either, so start one session
+at a time.
 
 ## How to see state
 
@@ -152,9 +154,17 @@ and is **not available yet**.
 
 ## Not working yet
 
-The acceptance table is the source of truth. As of this page: offline members
-(9.1), two sessions at once (9.2), running from a systemd unit (9.3), tmux
-inside an ssh login (9.4), joining over several members at once (9.5), showing
-open sessions (9.6), the installed program's CI provenance (9.7), and the
+The acceptance table is the source of truth. As of this page: two sessions at
+once (9.2), running from a systemd unit (9.3), tmux inside an ssh login (9.4),
+joining over several members at once (9.5), showing open sessions (9.6), the
+installed program's CI provenance (9.7), light members (10.1-10.5) and the
 owner's week of real use (9.8) are `todo` or `owner`. A real macOS member
-(6.1) and editing there (8.8) wait on the owner's hardware.
+(6.1), editing there (8.8) and the owner's real router and phones (10.6, 10.7)
+wait on the owner's hardware.
+
+## Light members: router and phone
+
+The design has router and phone members that need nothing installed on them,
+read-only, written in the network file as `NAME DEST light` or `NAME adb:SERIAL`
+(see [design.md](design.md#light-members)). This is **not available yet**: the
+acceptance rows 10.1-10.5 are `todo` and 10.6-10.7 wait on the owner.
