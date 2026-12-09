@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 
@@ -51,7 +52,7 @@ func checkJoined(ctx context.Context, n *netfile.Network, runnerFor func(netfile
 		}
 		out, err := runnerFor(m)(ctx, script, "sh")
 		if err != nil {
-			return fmt.Errorf("checking %s: %w", m.Name, loginHint(err, n.Name))
+			return fmt.Errorf("checking %s: %w", m.Name, loginHint(err, m.Name))
 		}
 		for _, name := range strings.Fields(out) {
 			missing = append(missing, m.Name+":/"+name)
@@ -66,14 +67,19 @@ func checkJoined(ctx context.Context, n *netfile.Network, runnerFor func(netfile
 
 // loginHint turns a member's login failure into what to type. ssh in
 // BatchMode refuses a machine that wants a password ("Permission denied
-// (publickey,password)") instead of asking, and its raw text names no fix;
-// without a terminal the join's own sudo prompt is impossible too, so the
-// message says to run the join from one.
-func loginHint(err error, network string) error {
+// (publickey,password)") instead of asking, and its raw text names no fix; the
+// join that would take a new key is named after the member. Without a
+// terminal the join's own sudo prompt is impossible too, so the message then
+// says to run it from one.
+func loginHint(err error, member string) error {
 	if !strings.Contains(err.Error(), "Permission denied") {
 		return err
 	}
-	return fmt.Errorf("%w; the key was refused (the member may want a password): run bssh join %s from a terminal", err, network)
+	hint := fmt.Sprintf("; the key was refused (the member may want a password): run bssh join %s", member)
+	if !isTerminal(os.Stdin) {
+		hint += " from a terminal"
+	}
+	return fmt.Errorf("%w%s", err, hint)
 }
 
 // sshfsHint is what a missing sshfs is called in an error, with the install

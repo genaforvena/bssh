@@ -49,6 +49,22 @@ func TestJoinLoginHint(t *testing.T) {
 	}
 }
 
+// TestJoinTimeoutNoHint: an unreachable member (ssh timed out, no refusal of
+// the key) must not be told to join: the join cannot help a dead connection.
+func TestJoinTimeoutNoHint(t *testing.T) {
+	dir := t.TempDir()
+	stub := "#!/bin/sh\necho 'Connection timed out during banner exchange' >&2\nexit 255\n"
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(stub), 0o700); err != nil { //nolint:gosec // a test stub
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "beta", Host: "user@host"}}}
+	err := Join(context.Background(), n, Options{})
+	if err == nil || strings.Contains(err.Error(), "bssh join home") {
+		t.Fatalf("Join with an unreachable member = %v", err)
+	}
+}
+
 // TestSSHRunnerBounded checks what row 4.5 needs of the preflight's ssh: a
 // connect timeout and BatchMode, so an offline member fails in bounded time
 // instead of hanging on the 75 s TCP default or asking for a password with no

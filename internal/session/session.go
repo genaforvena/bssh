@@ -72,7 +72,13 @@ func Run(ctx context.Context, n *netfile.Network, opts Options) error {
 	signal.Notify(signals, os.Interrupt)
 	defer signal.Stop(signals)
 	s := &session{net: n, opts: opts}
-	s.offline = s.unreachable()
+	s.reaches = s.reachStates()
+	s.offline = map[string]bool{}
+	for name, r := range s.reaches {
+		if r == offline {
+			s.offline[name] = true
+		}
+	}
 	if err := checkJoined(ctx, n, join.SSHRunner, s.offline); err != nil {
 		return err
 	}
@@ -96,6 +102,7 @@ type session struct {
 	back     []*backMount      // reverse mounts: remote members see this machine
 	stopNFS  []func()          // reverse mounts over NFS
 	offline  map[string]bool   // members left out because they could not be reached
+	reaches  map[string]reach  // what the dial found on each remote member
 }
 
 // reachWait is how long one member gets to answer before it is left out.
@@ -160,17 +167,25 @@ func (s *session) mountAll() error {
 	return s.mountBack()
 }
 
-// unreachable dials every remote member at once and returns the names of the
-// ones that do not answer within reachWait. A machine that sleeps or drops
-// packets is left out of the session instead of holding it up (design: Daily
-// use), and each one is named in a single line. A member whose address
-// refuses the connection at once is not offline: it answers, so it is tried
-// and its own error is reported as before.
-func (s *session) unreachable() map[string]bool {
-	offline := map[string]bool{}
+// reach is what dialing a member found out about it.
+type reach int
+
+const (
+	reachable reach = iota // ssh ran a command there
+	refused                // it answers, but will not let this key in
+	offline                // it does not answer within reachWait
+)
+
+// reachStates dials every remote member at once. A machine that sleeps or
+// drops packets is left out of the session instead of holding it up (design:
+// Daily use), and each one is named in a single line. A member that answers
+// but refuses the key is not offline: it is tried, and its login failure says
+// what to run (row 9.3). A member whose address refuses the connection at once
+// is likewise tried, and its own error is reported as before.
+func (s *session) reachStates() map[string]reach {
+	states := map[string]reach{}
 	var wg sync.WaitGroup
 	var mu sync.Mutex
-	var names []string
 	for _, m := range s.net.Machines {
 		if m.Local() {
 			continue
@@ -178,36 +193,42 @@ func (s *session) unreachable() map[string]bool {
 		wg.Add(1)
 		go func(m netfile.Machine) {
 			defer wg.Done()
-			if reachable(m.Host) {
-				return
-			}
+			r := dial(m.Host)
 			mu.Lock()
-			offline[m.Name] = true
-			names = append(names, m.Name)
+			states[m.Name] = r
 			mu.Unlock()
 		}(m)
 	}
 	wg.Wait()
 	for _, m := range s.net.Machines {
-		if offline[m.Name] {
+		if states[m.Name] == offline {
 			fmt.Fprintf(s.opts.Err, "bssh: %s is offline\n", m.Name)
 		}
 	}
-	return offline
+	return states
 }
 
-// reachable reports whether host answers an SSH connection within reachWait.
-// It asks ssh itself, so an alias, a user@host or a port from the ssh config
-// works exactly as it does for the session's own connections, and a machine
-// that is up but slow to answer still gets the full wait.
-func reachable(host string) bool {
+// dial asks ssh whether host answers within reachWait. It asks ssh itself, so
+// an alias, a user@host or a port from the ssh config works exactly as it does
+// for the session's own connections, and a machine that is up but slow to
+// answer still gets the full wait. Only a "Permission denied" answer means the
+// machine is there but will not let this key in; anything else is offline.
+func dial(host string) reach {
 	ctx, cancel := context.WithTimeout(context.Background(), reachWait)
 	defer cancel()
 	// #nosec G204 -- host is the network file's SSH destination.
 	cmd := exec.CommandContext(ctx, "ssh", "-o", "BatchMode=yes",
 		"-o", "ConnectTimeout="+strconv.Itoa(int(reachWait/time.Second)), host, "true")
 	cmd.SysProcAttr = childAttr()
-	return cmd.Run() == nil
+	var errOut strings.Builder
+	cmd.Stderr = &errOut
+	if cmd.Run() == nil {
+		return reachable
+	}
+	if strings.Contains(errOut.String(), "Permission denied") {
+		return refused
+	}
+	return offline
 }
 
 // mountBack gives every remote member this machine at /<local name> over the
