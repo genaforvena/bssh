@@ -49,7 +49,12 @@ func (s *session) offlineMember(p string) *offlineError {
 // it: its paths fail with "<member> is offline" anyway, and a program on it is
 // tried over ssh and fails with the reason. Called from offlineMember, which
 // every path handler and the exec hint go through.
+//
+// The shell runs background jobs concurrently, so two touches of one member
+// can arrive at once: the map and the line are written under notedMu.
 func (s *session) noteOffline(name string) {
+	s.notedMu.Lock()
+	defer s.notedMu.Unlock()
 	if s.noted == nil {
 		s.noted = map[string]bool{}
 	}

@@ -67,6 +67,26 @@ func TestRemoteDir(t *testing.T) {
 	if got := noLocal.remoteDir("/home/x", beta); got != "/home/x" {
 		t.Errorf("without a local member remoteDir = %q, want unchanged", got)
 	}
+
+	// A light member is never joined, so it has no /<driver>: a program under
+	// it must not cd into a path that does not exist there (row 10.2). Before,
+	// `/<name>/bin/prog` ran with "cd /alpha" and failed on beta.
+	lightNet := &netfile.Network{Machines: []netfile.Machine{
+		{Name: "alpha", Host: ""},
+		{Name: "beta", Host: "me@beta", Kind: netfile.Light},
+	}}
+	ls := &session{net: lightNet}
+	var lightBeta member
+	for _, m := range ls.members() {
+		if m.name == "beta" {
+			lightBeta = m
+		}
+	}
+	for _, dir := range []string{"/home/x", "/", "/beta/etc"} {
+		if got := ls.remoteDir(dir, lightBeta); got != dir {
+			t.Errorf("remoteDir(%q, light beta) = %q, want unchanged", dir, got)
+		}
+	}
 }
 
 // A member written `local` is this machine, whatever the code path: it is

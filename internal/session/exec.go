@@ -194,8 +194,21 @@ func hasExecFile(path string) bool {
 // stdio. Every path is passed as it is: join gives m this machine's tree at
 // /<driver>, and m's own tree is the same at /<m> and at /, so the shell's
 // cwd and its arguments mean the same file there.
+//
+// A light member has nothing created on it, so it has no /<name> link and no
+// /<driver> mount: a path under /<name> loses that prefix (it is the same file
+// at / there), and the driver's own paths are not on it at all, so it starts
+// at /. Only the program path is rewritten; arguments stay as written (design:
+// Light members).
 func (s *session) runOn(ctx context.Context, hc interp.HandlerContext, m member, args []string) error {
-	remote := "cd " + shellQuote(s.remoteDir(hc.Dir, m)) + " && exec " + shellJoin(args)
+	dir := s.remoteDir(hc.Dir, m)
+	if m.light {
+		dir = m.lightDir(hc.Dir)
+		if strings.HasPrefix(args[0], m.point+"/") {
+			args = append([]string{strings.TrimPrefix(args[0], m.point)}, args[1:]...)
+		}
+	}
+	remote := "cd " + shellQuote(dir) + " && exec " + shellJoin(args)
 	if term, ok := knownTerm(hc.Env.Get("TERM").String(), m.point); ok {
 		remote = "TERM=" + shellQuote(term) + " " + remote
 	}
@@ -203,6 +216,10 @@ func (s *session) runOn(ctx context.Context, hc interp.HandlerContext, m member,
 	// real terminal on m (design: Terminals); any other gets none, so pipes
 	// carry bytes unchanged and stderr stays apart.
 	argv := sshArgv(m.host, isTerminal(hc.Stdin) && isTerminalWriter(hc.Stdout), remote)
+	if m.adb != "" {
+		// adb hands the rest of the line to the device's shell as one string.
+		argv = []string{"adb", "-s", m.adb, "shell", remote}
+	}
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Stdin = hc.Stdin
 	cmd.Stdout = hc.Stdout
@@ -253,8 +270,13 @@ func sshArgv(host string, tty bool, remote string) []string {
 // is on the machine bssh runs on: m sees that machine at /<driver>, so /home/x
 // becomes /<driver>/home/x. Without a local member there is no such mount, and
 // the directory is used as it is.
+//
+// A light member is never joined and has nothing created on it, so it has no
+// /<driver>: mapping into it would cd to a path that does not exist. It gets
+// the directory as written, and a program under /<name>/ runs there with the
+// current directory when that is under the member (the common case).
 func (s *session) remoteDir(dir string, m member) string {
-	if m.local() {
+	if m.local() || m.light {
 		return dir
 	}
 	if _, ok := s.memberAt(filepath.Clean(dir)); ok {
@@ -266,6 +288,18 @@ func (s *session) remoteDir(dir string, m member) string {
 		}
 	}
 	return dir
+}
+
+// lightDir is dir as a light member sees it: a path under the member's own
+// tree /<name> is the same file at / there, since nothing was joined on it.
+// Anything else (a driver path) does not exist on the member, so it starts at
+// / and a relative path among the program's arguments still resolves there.
+func (m member) lightDir(dir string) string {
+	p := filepath.Clean(dir)
+	if p == m.point || strings.HasPrefix(p, m.point+"/") {
+		return strings.TrimPrefix(p, m.point)
+	}
+	return "/"
 }
 
 // shellQuote quotes one word for a POSIX shell.

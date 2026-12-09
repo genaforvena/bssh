@@ -101,6 +101,7 @@ type session struct {
 	shared  []*sharedMount   // mounts this session uses (sshfs and NFS), in mount order
 	back    []*backMount     // reverse mounts: remote members see this machine
 	offline map[string]bool  // members left out because they could not be reached
+	notedMu sync.Mutex       // guards noted: background jobs touch members at once
 	noted   map[string]bool  // offline members already named in one line
 	reaches map[string]reach // what the dial found on each remote member
 }
