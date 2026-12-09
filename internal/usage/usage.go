@@ -31,6 +31,18 @@ type record struct {
 // cmdLimit is how much of the command line a record keeps.
 const cmdLimit = 200
 
+// Limits on one log line: the design promises a single append below 4 KB, and
+// an sshfs or mount storm can print megabytes of error text, a huge network
+// name and thousands of member names in one run. The rest of a line (time,
+// who, cmd, rc, ms) is at most a few hundred bytes. memberCount also keeps a
+// 300-member network from writing a line of its own.
+const (
+	netLimit    = 128
+	errLimit    = 512
+	memberLimit = 64
+	memberCount = 32
+)
+
 // Entry is one run of bssh, as the log line holds it.
 type Entry struct {
 	When    time.Time
@@ -119,14 +131,19 @@ func Cut(words []string) string {
 		}
 		return r
 	}, line)
-	if len(line) <= cmdLimit {
-		return line
+	return cutUTF8(line, cmdLimit)
+}
+
+// cutUTF8 shortens s to at most n bytes without splitting a character.
+func cutUTF8(s string, n int) string {
+	if len(s) <= n {
+		return s
 	}
-	cut := cmdLimit
-	for cut > 0 && !utf8Start(line[cut]) {
+	cut := n
+	for cut > 0 && !utf8Start(s[cut]) {
 		cut--
 	}
-	return line[:cut]
+	return s[:cut]
 }
 
 // utf8Start reports whether b starts a rune (is not a continuation byte).
@@ -152,10 +169,19 @@ func Record(dir string, e Entry) {
 	} else if err := os.MkdirAll(dir, 0o700); err != nil {
 		return
 	}
-	// A struct, not a map: the field order is fixed in the line, and a nil
-	// Members list is written as an empty list.
+	// A struct, not a map: the field order is fixed in the line. Net, Err and
+	// the member names are cut, and the member list is capped, so the line
+	// stays below 4 KB (see the limits above).
 	if e.Members == nil {
 		e.Members = []string{}
+	}
+	e.Net = cutUTF8(e.Net, netLimit)
+	e.Err = cutUTF8(e.Err, errLimit)
+	if len(e.Members) > memberCount {
+		e.Members = e.Members[:memberCount]
+	}
+	for i, m := range e.Members {
+		e.Members[i] = cutUTF8(m, memberLimit)
 	}
 	line, err := json.Marshal(record{
 		Time:    e.When.UTC().Format(time.RFC3339),

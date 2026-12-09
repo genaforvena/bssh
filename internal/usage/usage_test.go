@@ -164,6 +164,33 @@ func TestCut(t *testing.T) {
 	}
 }
 
+// TestRecordLineIsBounded: a long error and many members still make one line
+// below the 4 KB an O_APPEND write may be atomic at (row 11.2's bound), and the
+// cut never splits a character.
+func TestRecordLineIsBounded(t *testing.T) {
+	dir := t.TempDir()
+	members := make([]string, 300)
+	for i := range members {
+		members[i] = strings.Repeat("m", 200) + fmt.Sprint(i)
+	}
+	Record(dir, Entry{
+		When: time.Now(), Cmd: strings.Repeat("c", 300),
+		Err:     "bssh: " + strings.Repeat("ü", 100_000),
+		Members: members,
+	})
+	data, err := os.ReadFile(Path(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := strings.TrimSuffix(string(data), "\n")
+	if len(line) >= 4096 {
+		t.Fatalf("line is %d bytes, want below 4096", len(line))
+	}
+	if !json.Valid([]byte(line)) {
+		t.Fatalf("line is not valid JSON: %q", line)
+	}
+}
+
 // TestWho: a terminal, a unit, or another program.
 func TestWho(t *testing.T) {
 	for _, tc := range []struct {
