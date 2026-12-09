@@ -8,7 +8,7 @@ the current version.
 ## What you need
 
 - You can already `ssh YOURHOST` from that computer (key login, so no password per command).
-- The host has bssh installed. It keeps itself current: a timer installs the newest commit whose
+- The host has bssh installed. It keeps itself current: the plant installs (the `installed` duty) the newest commit whose
   CI passed (`tools/install.sh`) and publishes it as the GitHub release `latest` (`tools/release.sh`).
 
 ## One line per platform
