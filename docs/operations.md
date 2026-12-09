@@ -30,6 +30,11 @@ and 1 CPU each, removed afterwards; the safety rules are in
   nodes (started with FUSE, `BSSH_DOCKER_ARGS`), it joins the network and feeds
   a session commands; `/<machine>` must show the other machine's filesystem,
   readable and writable, and the sshfs mount must be gone afterwards.
+- `tests/harness/row-1.4.sh` is the check for acceptance row 1.4: inside a
+  session on alpha, `/beta/etc/hostname` must be beta's hostname both from
+  `sh -c '...'` and from a script file kept on beta and run as
+  `sh /beta/tmp/script.sh`, and `uname -n` must say each one ran on beta, not
+  merely read the mount from alpha. Needs the FUSE arguments.
 - `tests/harness/row-1.6.sh` is the check for acceptance row 1.6 (the reverse
   direction): in one session on alpha, an `ssh` to beta runs a process there
   that must read and write alpha's files at `/alpha`, and beta must have no
@@ -59,6 +64,10 @@ and 1 CPU each, removed afterwards; the safety rules are in
   when beta is back, with no repair step.
 - `tests/harness/row-4.4.sh` checks row 4.4: `find /` and `du -s /` end on their
   own, despite each machine's tree containing the other.
+- `tests/harness/row-4.5.sh` checks row 4.5: with beta joined and then its ssh
+  port pointed at a listener that accepts and never answers (drops packets,
+  rather than refuses), bssh must name beta and exit inside 20 s, never
+  silently and never at the TCP timeout.
 - `tests/harness/row-5.1.sh` checks row 5.1 on a one-machine network: in a real
   terminal, the prompt, backspace editing, history recall and completion work.
 - `tests/harness/row-7.1.sh` checks row 7.1 in one container as an ordinary
@@ -66,6 +75,25 @@ and 1 CPU each, removed afterwards; the safety rules are in
   type; `bssh networks` prints home; and `bssh show home`, without hanging on
   an unreachable member, prints the file, the members in lookup order, and for
   each whether it is reachable and joined.
+- `tests/harness/row-7.2.sh` checks row 7.2 in one container as an ordinary
+  user: `bssh new work` creates `work.net` and `bssh networks` lists it; `bssh
+  add` adds the local machine and an SSH destination; `bssh show` prints them
+  in order; a second `new` must not overwrite the file; `add` to an unknown
+  network must not create it.
+- `tests/harness/row-7.3.sh` checks row 7.3: an unknown network name lists the
+  known ones for `bssh`, `show` and `join`; a network not joined says `bssh
+  join home`; a one-machine network needs no `sshfs`; a remote member without
+  it says how to install it. `row-7.3-mount.sh` is the failed-mount half: in a
+  container where the kernel refuses the FUSE mount, bssh says the mount was
+  refused and gives up at once.
+- `tests/harness/row-7.4.sh` checks row 7.4 with a fake `sudo` on PATH that
+  records its script: join runs sudo as a non-root user, names the machine and
+  the paths it will create before the password prompt, and the script creates
+  `/alpha` as a link to `/`.
+- `tests/harness/row-7.5.sh`, `row-7.6.sh` and `row-7.7.sh` check rows 7.5-7.7:
+  a network is found by name or file name from any directory; join can run
+  again after it stopped half way; words after the network name are a command
+  line unless the first is a script file.
 - `tests/harness/row-8.1.sh` checks row 8.1: in a real terminal, on a second
   member reached over SSH, `tty` succeeds and `vi` draws, takes single keys and
   returns to the shell. `tests/harness/row-8.2.sh` checks row 8.2 the same
@@ -112,8 +140,9 @@ and 1 CPU each, removed afterwards; the safety rules are in
 - Every harness that runs `bssh` builds it first and runs inside
   `two-containers.sh`; the ones needing mounts pass the FUSE arguments
   AGENTS.md names. Harnesses exist for rows that are not yet `verified` too: they
-  prove what the code does when run, not that the row is accepted. Every row
-  has one except 6.1 and 8.8, which wait on real macOS hardware (6.0b is
+  prove what the code does when run, not that the row is accepted. Many rows
+  have none yet: 6.1 and 8.8 (real macOS hardware), 9.4 (tmux inside an ssh
+  login), 9.6, 9.7, 10.1-10.5, and the owner-only 9.8 and 10.6-10.7 (6.0b is
   checked by row-6.0a.sh).
 - `tests/corpus/run.sh` runs every `tests/corpus/cases/*.sh` under `sh` and under
   `bash --posix` and compares stdout and exit status (corpus sanity, no bssh
