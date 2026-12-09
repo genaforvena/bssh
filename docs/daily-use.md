@@ -1,0 +1,160 @@
+# Using bssh instead of ssh
+
+This page maps the things you did with `ssh` to what you type with `bssh`. The
+examples use the network `home` with a machine `alpha`; a real network lists
+your own machines in `~/.config/bssh/home.net`.
+
+Which rows of [acceptance.md](acceptance.md) are `verified` decides what has been
+tested on real machines; where this page marks something **not verified**, the
+command was run only on a one-machine network on the machine I typed on, or not
+at all.
+
+## First, once
+
+```console
+$ bssh join home        # sets every machine up; asks for a password per machine
+```
+
+`join` needs admin rights on each machine once. It is safe to run again after a
+join that stopped (for example at a password): it finishes the members that are
+missing and says which were already done.
+
+Check what you have:
+
+```console
+$ bssh                  # the networks you have and what to type next
+$ bssh networks         # just their names
+$ bssh show home        # the file, and for each machine whether it is reachable and joined
+```
+
+## A shell on another machine
+
+`ssh alpha` becomes a shell on the whole network, not on one machine:
+
+```console
+$ bssh home
+$ ls /
+... alpha beta
+$ cd /alpha/tmp        # now you are in alpha's /tmp
+```
+
+Inside the shell a bare name runs on the machine holding the current directory,
+and `/alpha/...` always means alpha. bssh prints where a command ran when that
+was not the machine you are standing on.
+
+The shell's own line editing, history and completion work. **Not verified on a
+multi-machine network in this wake.**
+
+## One command
+
+```console
+$ bssh home uname -s          # runs the command line, prints Linux, returns its exit status
+$ bssh home 'echo hi | wc -c' # a whole shell line in quotes
+$ bssh home 'exit 3'; echo $? # 3
+```
+
+`bssh home COMMAND...` returns the command's exit status like `ssh`. Pipes,
+redirects and quotes inside the quoted line are understood by bssh's shell.
+
+## A script file
+
+```console
+$ bssh home deploy.sh one two
+```
+
+The file runs as a script; `$1` and `$2` are `one` and `two` inside it.
+
+## Copy a file
+
+There is no separate `scp`/`rsync` step: in a session every machine's tree is
+already mounted, so ordinary commands copy:
+
+```console
+$ bssh home 'cp /alpha/home/me/report.txt /beta/tmp/'
+$ bssh home 'cat /alpha/etc/hostname'
+```
+
+You can also pipe through a command:
+
+```console
+$ cat local.txt | bssh home 'cat > /alpha/tmp/local.txt'
+$ bssh home 'cat /alpha/tmp/local.txt' > back.txt
+```
+
+## Edit a file on another machine
+
+```console
+$ bssh home vi /alpha/etc/notes.txt
+```
+
+or in a shell session, `cd /alpha/dir` and run your editor there. A full-screen
+editor on the driver works (row 8.6); on another member it works in a real
+terminal (row 8.1). **Editing a file on a second machine was not run in this
+wake**; the `vi` test here ran on the one-machine network.
+
+## A long-running program
+
+```console
+$ bssh home 'make -j4'                 # waits, Ctrl-C goes to make, not to bssh
+$ bssh home 'sleep 2 && echo done'     # waits for the whole line
+$ bssh home 'nohup ./server &'         # starts it and returns
+```
+
+A command whose input and output are your terminal gets a real terminal on the
+machine it runs on, so Ctrl-C, Ctrl-D and window resizes reach the program.
+Piped or redirected commands get no terminal.
+
+## What is different from ssh
+
+- **The shell runs on the driver.** `bssh home` gives you a shell on the machine
+  you typed on; paths are `/<machine>/...` into the other machines' trees. With
+  `ssh` the shell itself ran on the far machine.
+- **One session, many machines.** `bssh join home` once, then one `bssh home`
+  reaches all of them.
+- **Paths are real.** `/alpha/home/me/x` is an ordinary path for scripts,
+  configs and programs, on every member.
+- **Nothing stays behind.** When the session ends, every mount and socket is
+  gone (row 4.2).
+- **A bare name follows your directory.** `tool` runs on the machine holding
+  the current directory.
+
+## When a machine is asleep
+
+A member that cannot be reached when the session starts is left out: bssh says
+in one line which one, opens with the rest, and a path under the missing one
+fails at once with `"<name> is offline"`, never a hang. Start a new session
+after it returns and it is included again. A machine that drops mid-session
+fails in bounded time and works again on return (row 4.3).
+
+**Row 9.1** (offline members, the exact wording above) is still `todo`: the
+parts of this paragraph that are tested are 4.3 and 4.5.
+
+## How to see state
+
+```console
+$ bssh show home       # per machine: reachable or not, joined or not
+```
+
+Listing the open sessions on a network (pid, since when, terminal) is row 9.6
+and is **not available yet**.
+
+## How to read an error
+
+- `bssh: no network nosuch; known networks: home` - the name is not in the
+  config directory; `bssh networks` lists the known ones.
+- `<name> is not joined yet (... missing); run bssh join <name>` - run that.
+- `sshfs is not installed; install it (Debian/Ubuntu: sudo apt install sshfs,
+  macOS: brew install macfuse sshfs)` - install it on the machine you type on.
+- `"nope": no command` (exit 127) - the bare name is on none of the machines.
+- `bssh: add: "bad/name" is not a machine name: use letters, digits, '.', '_' or '-'`
+  - machine names cannot contain `/`.
+- `bssh: new: /home/me/.config/bssh/home.net already exists; pick another name or edit it with bssh show`.
+
+## Not working yet
+
+The acceptance table is the source of truth. As of this page: offline members
+(9.1), two sessions at once (9.2), running from a systemd unit (9.3), tmux
+inside an ssh login (9.4), joining over several members at once (9.5), showing
+open sessions (9.6), the installed program's CI provenance (9.7), and the
+owner's week of real use (9.8) are `todo` or `owner`. A real macOS member
+(6.1) and editing there (8.8) wait on the owner's hardware.

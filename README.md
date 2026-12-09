@@ -16,7 +16,8 @@ a killed session, and Mac members served over NFS through the SSH tunnel are
 verified. Only a real macOS member (rows 6.1 and 8.8) is still open, waiting on
 the owner and real hardware. Each tested row has a harness under
 `tests/harness/`.
-The design is in [docs/design.md](docs/design.md) and how the repository is
+The design is in [docs/design.md](docs/design.md), how to use it day to day in
+[docs/daily-use.md](docs/daily-use.md), and how the repository is
 built in [docs/operations.md](docs/operations.md).
 
 The idea: the machines you own show up as one tree, and you work in one shell.
