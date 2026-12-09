@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	nfsclient "github.com/willscott/go-nfs-client/nfs"
 	"github.com/willscott/go-nfs-client/nfs/rpc"
@@ -236,6 +237,31 @@ func TestNFSNoEscapeThroughLinks(t *testing.T) {
 	}
 	if _, _, err := target.Lookup("alpha/secret"); err == nil {
 		t.Fatal("a hidden path was readable")
+	}
+}
+
+func TestViewMetadataStaysInsideRoot(t *testing.T) {
+	// A link out of the served tree must not let chmod or chtimes change the
+	// target: the bound filesystem refuses it, as it does for stat.
+	outside := t.TempDir()
+	secret := filepath.Join(outside, "secret")
+	if err := os.WriteFile(secret, []byte("s"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(root, "link")); err != nil {
+		t.Fatal(err)
+	}
+	v := newView(root, nil)
+	if err := v.Chmod("link/secret", 0o777); err == nil {
+		t.Fatal("Chmod through a link outside the root succeeded")
+	}
+	if err := v.Chtimes("link/secret", time.Now(), time.Now()); err == nil {
+		t.Fatal("Chtimes through a link outside the root succeeded")
+	}
+	info, err := os.Stat(secret)
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("outside file = %v, %v; want mode 0600 untouched", info, err)
 	}
 }
 

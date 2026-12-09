@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -34,9 +35,11 @@ const (
 // does not come back to itself. Writes and metadata changes go to the real files.
 type view struct {
 	billy.Filesystem
-	root string
+	root string   // the served tree, resolved
 	hide []string // names directly under root
 }
+
+func (v view) real(name string) string { return path.Join(v.root, path.Join("/", name)) }
 
 func (v view) hidden(name string) bool {
 	first, _, _ := strings.Cut(strings.TrimPrefix(path.Join("/", name), "/"), "/")
@@ -47,8 +50,6 @@ func (v view) hidden(name string) bool {
 	}
 	return false
 }
-
-func (v view) real(name string) string { return path.Join(v.root, path.Join("/", name)) }
 
 func (v view) Open(name string) (billy.File, error) { return v.OpenFile(name, os.O_RDONLY, 0) }
 
@@ -109,15 +110,15 @@ func (v view) Rename(from, to string) error {
 }
 
 func (v view) Chmod(name string, mode os.FileMode) error {
-	if v.hidden(name) {
-		return os.ErrNotExist
+	if err := v.check(name); err != nil {
+		return err
 	}
-	return os.Chmod(v.real(name), mode)
+	return v.Filesystem.(billy.Chmod).Chmod(name, mode)
 }
 
 func (v view) Chtimes(name string, atime, mtime time.Time) error {
-	if v.hidden(name) {
-		return os.ErrNotExist
+	if err := v.check(name); err != nil {
+		return err
 	}
 	return os.Chtimes(v.real(name), atime, mtime)
 }
@@ -126,7 +127,25 @@ func (v view) Chtimes(name string, atime, mtime time.Time) error {
 func (v view) Chown(string, int, int) error  { return nil }
 func (v view) Lchown(string, int, int) error { return nil }
 
+// check refuses a name that is hidden or whose resolved path leaves the served tree.
+func (v view) check(name string) error {
+	if v.hidden(name) {
+		return os.ErrNotExist
+	}
+	resolved, err := filepath.EvalSymlinks(v.real(name))
+	if err != nil {
+		return err
+	}
+	if resolved != v.root && !strings.HasPrefix(resolved, v.root+string(filepath.Separator)) {
+		return os.ErrNotExist
+	}
+	return nil
+}
+
 func newView(root string, hide []string) view {
+	if r, err := filepath.EvalSymlinks(root); err == nil {
+		root = r
+	}
 	return view{Filesystem: osfs.New(root, osfs.WithBoundOS()), root: root, hide: hide}
 }
 
