@@ -126,6 +126,17 @@ Full-screen programs work wherever they run, as over ssh.
 - The interactive shell itself edits lines, keeps history, completes paths and shows in its prompt
   which machine and directory it is on.
 
+## Usage log
+
+Everyone uses bssh: the owner, services, the minds. How it is used, where it fails and what is slow is
+the best guide to what to build next, so bssh keeps its own record: one line per run in a private file
+in the user's state directory (`~/.local/state/bssh/usage.jsonl`, readable only by that user, never
+committed, never sent anywhere). A line says when, who (terminal, service or other program), which
+network, the command words, exit code, duration and the first error bssh printed; it never holds file
+contents. Logging must never change a run. `bssh usage` summarises it for a person; the plant reads the
+same file to steer development: each error class that is not handled is a task, and handling one needs a
+test that fails without the fix.
+
 ## Not in the first version
 
 Peer discovery, driving the network from any member, Windows, and using a
