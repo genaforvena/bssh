@@ -17,7 +17,9 @@ $ bssh join home        # sets every machine up; asks for a password per machine
 
 `join` needs admin rights on each machine once. It is safe to run again after a
 join that stopped (for example at a password): it finishes the members that are
-missing and says which were already done.
+missing and says which were already done. A member that cannot be reached is
+named and left out, the others are still joined, and `join` exits non-zero; run
+it again later and it finishes only the one left out (row 9.5, landed).
 
 Check what you have:
 
