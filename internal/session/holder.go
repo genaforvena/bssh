@@ -179,9 +179,15 @@ func acquireMount(point string, args []string) (*sharedMount, error) {
 		// The holder went away between the check and the dial: give the
 		// reference back and start a fresh one below.
 		_, _ = refs.add(-1, 0)
-	} else if err := refs.unlockFile(); err != nil {
-		return nil, err
+		if err := refs.lockFile(); err != nil {
+			return nil, err
+		}
 	}
+	// The lock stays held from the stale-state read until the new holder's
+	// pid is written: a holder started for a dead one reads the state in
+	// RunHolder and must see its own pid there, not the dead one's, or it
+	// exits as "a newer holder took over" and no socket is ever served.
+	// It is released before the dial: the holder needs it to serve.
 
 	exe, err := os.Executable()
 	if err != nil {
@@ -199,9 +205,6 @@ func acquireMount(point string, args []string) (*sharedMount, error) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	cmd.Stdout = logf
 	cmd.Stderr = logf
-	if err := refs.lockFile(); err != nil {
-		return nil, err
-	}
 	if err := cmd.Start(); err != nil {
 		_ = refs.unlockFile()
 		return nil, err
@@ -444,17 +447,40 @@ func (h *holder) drop() (last bool, finish func()) {
 	// The count is zero and this holder owns the drop: clear the state while
 	// still holding the lock, so a session starting a new holder never reads
 	// this dead one's pid as alive (its pid could be reused).
-	err = h.refs.zeroState()
+	stateErr := h.refs.zeroState()
 	return true, func() {
 		if err := unmount(h.point); err != nil {
 			fmt.Fprintf(os.Stderr, "bssh: unmounting %s: %v\n", h.point, err)
 		}
 		h.stop()
-		_ = os.Remove(h.paths.sock)
-		if err != nil {
-			_ = os.Remove(h.paths.state)
-		}
-		_ = os.Remove(h.paths.log)
+		h.removeFiles(stateErr)
 		_ = h.ln.Close()
+	}
+}
+
+// removeFiles deletes the holder's socket, state and log. The unmount before
+// it can take a while, and a new session may have started a new holder for the
+// same point meanwhile; that holder's files must survive.
+func (h *holder) removeFiles(stateErr error) {
+	refs, err := openMountRefs(h.point)
+	if err != nil {
+		return
+	}
+	defer refs.close()
+	if err := refs.lockFile(); err != nil {
+		return
+	}
+	defer refs.unlockFile() //nolint:errcheck // nothing left to report to
+	// zeroState removed this holder's state before the unmount, and a new
+	// holder writes its own state (with its pid) under this same lock before
+	// it creates its socket. So a pid other than this process means a newer
+	// holder owns the point, and its files must survive.
+	if _, pid := refs.read(); pid != 0 && pid != os.Getpid() {
+		return
+	}
+	_ = os.Remove(h.paths.sock)
+	_ = os.Remove(h.paths.log)
+	if stateErr != nil {
+		_ = os.Remove(h.paths.state)
 	}
 }
