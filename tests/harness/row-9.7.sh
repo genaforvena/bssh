@@ -14,10 +14,12 @@
 #   4. No passing run at all: exits 3 (undecidable) and installs nothing.
 #   5. The run list is out of order (an old passing run after a newer one):
 #      still installs the newest passing commit, not the last line read.
+#   6. A passing run for a commit that does not build: exit 2, nothing installed.
 set -eu
 root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+fail() { echo "FAIL: $*" >&2; exit 1; }
 # The checkout may be shallow (CI clones a few commits) and a clone of a
 # shallow repo stays shallow, so history is fetched from its origin: the
 # script walks HEAD's history and the test needs HEAD~2.
@@ -31,7 +33,6 @@ git -C "$repo" log --oneline -3 >/dev/null || fail "the clone has no HEAD~2 to t
 cp "$root/tools/install.sh" "$repo/tools/install.sh"
 bin=$work/bin
 fake=$work/ci-runs
-fail() { echo "FAIL: $*" >&2; exit 1; }
 
 # ci_runs writes the fake CI answer: every argument is one "<sha> <conclusion>" line.
 ci_runs() {
@@ -79,5 +80,21 @@ older=$(git -C "$repo" rev-parse HEAD~2)
 ci_runs "$older success" "$prev success"
 out=$(BSSH_CI_RUNS=$fake BSSH_INSTALL_DIR=$bin "$repo/tools/install.sh") || fail "fifth install failed: $out"
 [ "$(cat "$bin/.bssh.commit")" = "$prev" ] || fail "out-of-order runs installed $(cat "$bin/.bssh.commit"), want $prev"
+#
+# 6. A passing run for a commit that does not build: exit 2, nothing installed.
+cp "$bin/bssh.prev" "$work/prev-before"
+before=$(cat "$bin/.bssh.commit")
+printf 'package main\nfunc broken( {\n' > "$repo/cmd/bssh/broken_probe.go"
+git -C "$repo" add cmd/bssh/broken_probe.go
+git -C "$repo" -c user.email=test@example.invalid -c user.name=test commit -qm "does not build"
+broken=$(git -C "$repo" rev-parse HEAD)
+ci_runs "$broken success"
+if BSSH_CI_RUNS=$fake BSSH_INSTALL_DIR=$bin "$repo/tools/install.sh" > "$work/out" 2>&1; then
+	fail "install succeeded on a commit that does not build"
+else
+	[ $? -eq 2 ] || fail "exit was not 2 on a non-building commit: $(cat "$work/out")"
+fi
+[ "$(cat "$bin/.bssh.commit")" = "$before" ] || fail "a non-building commit changed the installed commit"
+cmp -s "$bin/bssh.prev" "$work/prev-before" || fail "a non-building commit changed bssh.prev"
 
 echo "row 9.7 PASS"

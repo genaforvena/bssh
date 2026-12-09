@@ -155,10 +155,9 @@ Listing the open sessions on a network (pid, since when, terminal) is part of
 
 ## Not working yet
 
-The acceptance table is the source of truth. As of this page: two sessions at
-once (9.2), tmux inside an ssh login (9.4) and showing open sessions (9.6) are
-`verified`; the installed program's CI provenance (9.7) is `landed` -
-implemented with a test, not yet accepted by the breaker. Light members
+The acceptance table is the source of truth. As of this page: tmux inside an
+ssh login (9.4), showing open sessions (9.6) and the installed program's CI
+provenance (9.7) are `verified`; two sessions at once (9.2) is `landed`. Light members
 (10.1-10.5) are `todo` and the owner's week of real use (9.8) is `owner`. A real
 macOS member (6.1), editing there (8.8) and the owner's real router and phones
 (10.6, 10.7) wait on the owner's hardware.

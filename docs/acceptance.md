@@ -52,7 +52,7 @@ the wording of the row itself, not a nearby behaviour that is easier to produce.
 | 9.4 | Inside tmux inside an ssh login (a pty chain, TERM=tmux-256color and xterm-256color): a full-screen program on another member draws, resizes with the outer window and ends cleanly, UTF-8 intact, tmux detach and re-attach keeps the session | verified |
 | 9.5 | `bssh join NAME` over several members joins the reachable ones, names the unreachable ones, exits non-zero, and running it again later finishes only those | verified |
 | 9.6 | `bssh show NAME` also lists the sessions open on the network now (pid, since when, from which terminal) | verified |
-| 9.7 | The installed program is the newest commit with a passing CI run, never a newer one; the previous copy stays as `bssh.prev`; the `installed` signal says which commit and whether CI passed | landed |
+| 9.7 | The installed program is the newest commit with a passing CI run, never a newer one; the previous copy stays as `bssh.prev`; the `installed` signal says which commit and whether CI passed | verified |
 | 9.8 | The owner's week: `bssh` used instead of ssh from the living-room Windows terminal and tmux on the driver for several days, with the failed commands of the `stumbles` signal all handled | owner |
 | 10.1 | The network file accepts `NAME DEST light` and `NAME adb:SERIAL`; `bssh show` marks them light and says whether each answers; a bad serial or destination is explained | todo |
 | 10.2 | A light ssh member that has no sftp service and no `stat` (a container running dropbear and busybox): `ls`, `cat`, `find` and a copy out of `/<name>/...` work in a session, a write fails with a read-only error, `bssh join` creates nothing on it, a program under it runs there | todo |

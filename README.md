@@ -13,9 +13,9 @@ machine its path names, the shell behaviours around exit status, stdin and
 Ctrl-C, interactive use in a real terminal, full-screen programs with resizing
 on another member, the terminal after a program, a dropped machine or a killed
 session, Mac members served over NFS through the SSH tunnel, offline members
-left out of a session, running from a systemd unit, tmux inside an ssh login
-and `bssh show` listing open sessions are verified. Open rows
-are in the table: many sessions at once and the installed program are landed
+left out of a session, running from a systemd unit, tmux inside an ssh login,
+`bssh show` listing open sessions and the installed program's CI provenance are
+verified. Open rows are in the table: many sessions at once is landed
 (implemented and tested, awaiting the breaker); light members (router, phone), a
 real macOS member and the owner's week wait on the owner and real hardware. Each tested
 row has a harness under `tests/harness/`.
