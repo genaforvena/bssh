@@ -1,6 +1,7 @@
 package session
 
 import (
+	"bytes"
 	"io"
 	"os"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/genaforvena/bssh/internal/netfile"
 	nfsclient "github.com/willscott/go-nfs-client/nfs"
 	"github.com/willscott/go-nfs-client/nfs/rpc"
 )
@@ -49,8 +51,8 @@ func TestViewHidesMembersAndWritesThrough(t *testing.T) {
 }
 
 func TestNFSScriptUnmountsWhenInputEnds(t *testing.T) {
-	s := nfsMountScript("/alpha", 40001)
-	for _, want := range []string{"port=40001,mountport=40001", "trap 'sync; umount -f /alpha;", "cat >/dev/null"} {
+	s := nfsMountScript("/alpha")
+	for _, want := range []string{"read -r _ _ port <&2", "port=$port,mountport=$port", "trap 'sync; umount -f /alpha;", "cat >/dev/null"} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("script lacks %q:\n%s", want, s)
 		}
@@ -265,6 +267,26 @@ func TestViewMetadataStaysInsideRoot(t *testing.T) {
 	}
 }
 
+func TestViewMetadataUnderRootSlash(t *testing.T) {
+	// The NFS server serves "/" (the session hides names below it), so every
+	// absolute path must count as inside. A prefix check on "/"+separator
+	// ("//") refused them all and broke chmod and touch through the mount.
+	f := filepath.Join(t.TempDir(), "x")
+	if err := os.WriteFile(f, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	v := newView("/", nil)
+	if err := v.Chmod(f, 0o640); err != nil {
+		t.Fatalf("Chmod(%q) under root / = %v; want nil", f, err)
+	}
+	if err := v.Chtimes(f, time.Now(), time.Now()); err != nil {
+		t.Fatalf("Chtimes(%q) under root / = %v; want nil", f, err)
+	}
+	if info, err := os.Stat(f); err != nil || info.Mode().Perm() != 0o640 {
+		t.Fatalf("file = %v, %v; want mode 0640", info, err)
+	}
+}
+
 func TestNFSStopsWithListener(t *testing.T) {
 	// stop() closes the listener; the member must then lose the service,
 	// like the session ending.
@@ -285,5 +307,52 @@ func TestNFSStopsWithListener(t *testing.T) {
 		if _, err := (&nfsclient.Mount{Client: c}).Mount("/", rpc.AuthNull); err == nil {
 			t.Fatal("a mount was granted after the server stopped")
 		}
+	}
+}
+
+func TestDarwinMemberMountsOverNFS(t *testing.T) {
+	// Row 6.0b: a member that reports Darwin is mounted with mount_nfs over
+	// the ssh tunnel, and no Linux-only command runs on it. The ssh stand-in
+	// records what bssh asks of the member; PATH puts it first for both.
+	dir := t.TempDir()
+	log := filepath.Join(dir, "cmds")
+	script := "#!/bin/sh\necho ssh \"$@\" >> " + log + "\n" +
+		"case \"$*\" in\n" +
+		"*\" uname -s\") echo Darwin;;\n" +
+		"*\"mount_nfs -o\"*) echo bssh-mounted; cat >/dev/null; echo bssh-unmounted;;\n" +
+		"*) echo \"stand-in: $*\" >&2; exit 1;;\n" +
+		"esac\n"
+	stub := filepath.Join(dir, "ssh")
+	if err := os.WriteFile(stub, []byte(script), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(stub, 0o755); err != nil { //nolint:gosec // a test stub must be executable
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "alpha"},
+		{Name: "beta", Host: "beta"},
+	}}
+	var errb bytes.Buffer
+	s := &session{net: n, opts: Options{Err: &errb, Log: &errb}}
+	if err := s.mountBack(); err != nil {
+		t.Fatalf("mountBack = %v\n%s", err, errb.String())
+	}
+	s.unmountAll()
+	asked, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(asked), "mount_nfs -o vers=3") {
+		t.Errorf("the Darwin member was not mounted with mount_nfs:\n%s", asked)
+	}
+	for _, linuxOnly := range []string{"mountpoint", "fusermount"} {
+		if strings.Contains(string(asked), linuxOnly) {
+			t.Errorf("%s ran on the Darwin member:\n%s", linuxOnly, asked)
+		}
+	}
+	if !strings.Contains(string(asked), "ssh -o ControlPath=none") || !strings.Contains(string(asked), "-R 127.0.0.1:") {
+		t.Errorf("the mount did not go through an ssh reverse forward:\n%s", asked)
 	}
 }
