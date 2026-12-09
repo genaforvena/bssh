@@ -325,6 +325,58 @@
     ],
     "wake_on": "state"
    }
+  },
+  {
+   "name": "release",
+   "command": [
+    "/bin/sh",
+    "{home}/../tools/release.sh"
+   ],
+   "every": 600,
+   "timeout": 600,
+   "max_age": 1500,
+   "unknown_codes": [
+    3
+   ],
+   "red_codes": [
+    2
+   ],
+   "resolver": "builder",
+   "replaces": [],
+   "covers": "the GitHub release 'latest' is the installed, CI-passed commit; RED if a private name stops it, UNKNOWN when GitHub cannot be asked",
+   "signal": {
+    "max_age": 1500,
+    "subscribers": [
+     "builder"
+    ],
+    "wake_on": "state"
+   }
+  },
+  {
+   "name": "github-inbox",
+   "command": [
+    "{python}",
+    "{home}/../checks/github-inbox.py"
+   ],
+   "every": 900,
+   "timeout": 120,
+   "max_age": 1900,
+   "unknown_codes": [
+    3
+   ],
+   "red_codes": [
+    2
+   ],
+   "resolver": "builder",
+   "replaces": [],
+   "covers": "an open issue or pull request on the repository is waiting for an answer (resolver answers it; third parties never get a PR from us)",
+   "signal": {
+    "max_age": 1900,
+    "subscribers": [
+     "builder"
+    ],
+    "wake_on": "state"
+   }
   }
  ],
  "retired": [],
