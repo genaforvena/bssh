@@ -94,9 +94,10 @@ full walk-through, case by case, is [docs/daily-use.md](docs/daily-use.md).
 What is tested, and what is not there yet, is listed in
 [docs/acceptance.md](docs/acceptance.md): every row is one behaviour with an
 automated test on throwaway Docker machines, and only `verified` rows are
-claimed. In progress: read-only **light members** (a router, an Android phone
-over `adb`), so a phone or a router's files show up without installing anything
-there.
+claimed. Read-only **light members** (a router, an Android phone over `adb`)
+work for the tested cases: a light ssh member without `sftp` or `stat`, a phone
+over `adb:`, and `BSSH_SKIP` to leave members out. Still in progress: giving up
+on a stalled light member within 30 s.
 
 Not in the first version: Windows machines as members (a Windows terminal is a
 fine *client* to log in from), peer discovery, using a machine as an internet exit.

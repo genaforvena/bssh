@@ -172,8 +172,9 @@ The acceptance table is the source of truth. As of this page: tmux inside an
 ssh login (9.4), showing open sessions (9.6), the installed program's CI
 provenance (9.7) and `bssh usage` (11.3) are `verified`. Light members work
 for the cases that are tested - a light ssh member without sftp or `stat`
-(10.2) and an `adb:` phone (10.3) are `verified`/`landed`, see below - while
-`BSSH_SKIP` (10.4) and the slow-member timeout (10.5) are still `todo`. The
+(10.2), an `adb:` phone (10.3), and `BSSH_SKIP` (10.4) are `verified`, see
+below - while giving up on a stalled member within 30 s (10.5) is still
+`todo`. The
 owner's week of real use (9.8) is `owner`. A real macOS member (6.1), editing
 there (8.8) and the owner's real router and phones (10.6, 10.7) wait on the
 owner's hardware.
@@ -189,6 +190,8 @@ whether it answers; `bssh join` creates nothing on it.
 What is tested: `ls`, `cat`, `find` and a copy out of `/<name>/...` work, a
 write fails with a read-only error, and a program under it runs there - for a
 light ssh member without sftp or `stat` (10.2, verified) and for a phone over
-`adb:` (10.3, landed). Leaving a member out with `BSSH_SKIP` (10.4) and giving
-up on a stalled one within 30 s (10.5) are not there yet, and the owner's real
-router and phones (10.6, 10.7) wait on the owner's hardware.
+`adb:` (10.3) - and `BSSH_SKIP=name,name` leaves members out of a session and
+out of join, naming each one it drops and reporting a name that is not in the
+network (10.4, verified). Giving up on a stalled one within 30 s (10.5) is not
+there yet, and the owner's real router and phones (10.6, 10.7) wait on the
+owner's hardware.
