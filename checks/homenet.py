@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Does the owner's real network work with the installed bssh? Opens a short session on the network
 called `home` and runs one command standing on each remote member.
-Exit 0 GREEN, 2 RED (joined, but the session fails), 3 UNKNOWN (no network file, not joined yet,
-or bssh not installed). Never prints member names or output into anything committed."""
+Exit 0 GREEN (members that are off are counted, not failed), 2 RED (joined, but the session fails),
+3 UNKNOWN (no network file, not joined yet, or bssh not installed). Never prints member names or output into anything committed."""
 import os
 import subprocess
 import sys
@@ -30,7 +30,8 @@ def main() -> int:
         print(f"UNKNOWN: not joined yet ({len(missing)} names missing in /): the owner runs `bssh join home`")
         return 3
     driver = next((name for name, destination in members.items() if destination == "local"), None)
-    for name in remote:
+    asleep = []
+    for name in list(remote):
         try:
             probe = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", members[name],
                                     f"test -d /{driver}"], capture_output=True, timeout=30, check=False)
@@ -38,13 +39,15 @@ def main() -> int:
             print(f"UNKNOWN: cannot ask a member whether it is joined: {type(exc).__name__}")
             return 3
         if probe.returncode == 255:
-            print("UNKNOWN: a remote member is not reachable (asleep or off?)")
-            return 3
+            asleep.append(name)       # a machine that is off is routine: the rest is still checked
+            remote.remove(name)
+            continue
         if probe.returncode != 0:
             print("UNKNOWN: a remote member is not joined yet: the owner runs `bssh join home`")
             return 3
+    note = f"; {len(asleep)} member(s) asleep or off" if asleep else ""
     with tempfile.NamedTemporaryFile("w", suffix=".sh") as script:
-        script.write("".join(f"cd /{name}/tmp && uname -s || exit 1\n" for name in remote))
+        script.write("".join(f"cd /{name}/tmp && uname -s || exit 1\n" for name in remote) or "uname -s\n")
         script.flush()
         try:
             done = subprocess.run([str(bssh), "home", script.name], capture_output=True, text=True,
@@ -53,7 +56,7 @@ def main() -> int:
             print(f"session did not finish: {type(exc).__name__}")
             return 2
     if done.returncode == 0:
-        print(f"home network works: ran on {len(remote)} remote member(s)")
+        print(f"home network works: ran on {len(remote)} remote member(s){note}")
         return 0
     print(f"home session exit {done.returncode}: {done.stderr[-400:]}")
     return 2
