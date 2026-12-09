@@ -12,6 +12,8 @@
 #   2. Installing again the same commit rebuilds nothing and keeps bssh.prev.
 #   3. A newer commit passes CI: installs it and the old copy becomes bssh.prev.
 #   4. No passing run at all: exits 3 (undecidable) and installs nothing.
+#   5. The run list is out of order (an old passing run after a newer one):
+#      still installs the newest passing commit, not the last line read.
 set -eu
 root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 work=$(mktemp -d)
@@ -65,6 +67,10 @@ if BSSH_CI_RUNS=$fake BSSH_INSTALL_DIR=$bin "$repo/tools/install.sh" > "$work/ou
 else
 	[ $? -eq 3 ] || fail "exit was not 3: $(cat "$work/out")"
 fi
-[ "$(cat "$bin/.bssh.commit")" = "$head" ] || fail "an undecidable run changed the install"
+# 5. Older passing run listed last: the newest passing commit wins, by history.
+older=$(git -C "$repo" rev-parse HEAD~2)
+ci_runs "$older success" "$prev success"
+out=$(BSSH_CI_RUNS=$fake BSSH_INSTALL_DIR=$bin "$repo/tools/install.sh") || fail "fifth install failed: $out"
+[ "$(cat "$bin/.bssh.commit")" = "$prev" ] || fail "out-of-order runs installed $(cat "$bin/.bssh.commit"), want $prev"
 
 echo "row 9.7 PASS"

@@ -21,18 +21,27 @@ ci_runs() {
 head=$(git -C "$repo" rev-parse HEAD) || exit 3
 runs=$(ci_runs) || { echo "installed bssh UNKNOWN: cannot ask GitHub for CI runs (gh missing or not logged in)"; exit 3; }
 history=$(git -C "$repo" log --format=%H "$head") || exit 3
-# gh lists runs newest first, so the first successful run that is in this history is the newest
-# passing commit; a commit that is not pushed yet has no run and is skipped.
-target=
+# The run order is not trusted: a run for an older commit may be listed after a
+# newer one. So take every commit in this history whose run passed, then pick
+# the newest by position in `git log` (newest first).
+passing=
 while read -r sha conclusion; do
 	[ "$conclusion" = success ] || continue
 	if printf '%s\n' "$history" | grep -qx "$sha"; then
-		target=$sha
-		break
+		passing="$passing $sha"
 	fi
 done <<EOF
 $runs
 EOF
+target=
+for sha in $history; do
+	case " $passing " in
+	*" $sha "*)
+		target=$sha
+		break
+		;;
+	esac
+done
 if [ -z "$target" ]; then
 	echo "installed bssh UNKNOWN: no commit up to $head has a passing CI run"
 	exit 3
