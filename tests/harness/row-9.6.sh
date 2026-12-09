@@ -79,6 +79,12 @@ EOF
 	session_lines() {
 		printf "%s\n" "$1" | grep -cE "^[[:space:]]*(-[[:space:]]*)?session[[:space:]]*:?[[:space:]]*[0-9]+([[:space:]]|,)" || :
 	}
+	# lists_pid OUT PID: OUT lists PID as a whole number, not merely as a
+	# substring of another number (a port or container name contains "90"
+	# often enough to keep a killed pid looking listed forever).
+	lists_pid() {
+		printf "%s\n" "$1" | grep -qE "(^|[^0-9])$2([^0-9]|\$)"
+	}
 
 	start A
 	wait_pids 1
@@ -92,7 +98,7 @@ EOF
 	[ "$(session_lines "$out")" -eq 3 ] ||
 		{ echo "row 9.6: show lists $(session_lines "$out") sessions, want 3" >&2; exit 1; }
 	for p in $(session_pids); do
-		printf "%s\n" "$out" | grep -q "$p" || { echo "row 9.6: show does not list pid $p" >&2; exit 1; }
+		lists_pid "$out" "$p" || { echo "row 9.6: show does not list pid $p" >&2; exit 1; }
 	done
 	# The terminal is named: a pty path the sessions really run on.
 	tty1=$(docker exec -u mesh "$node1" sh -c "readlink /proc/$(session_pids | sed -n 1p)/fd/0" 2>/dev/null) || :
@@ -110,7 +116,7 @@ EOF
 	while :; do
 		out=$(show)
 		n=$(session_lines "$out")
-		if [ "$n" -eq 2 ] && ! printf "%s\n" "$out" | grep -q "$pidA"; then
+		if [ "$n" -eq 2 ] && ! lists_pid "$out" "$pidA"; then
 			break
 		fi
 		i=$((i + 1))
