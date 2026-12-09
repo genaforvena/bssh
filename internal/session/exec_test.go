@@ -124,6 +124,46 @@ func TestKnownTerm(t *testing.T) {
 	}
 }
 
+// A program is often a symlink (busybox: /bin/cat -> /bin/busybox), so a link
+// is followed and judged by its target: a link to a program is one, a
+// dangling link and a link to a directory are not. The unreadable-link case
+// (sshfs refuses readlink) is exercised by tests/harness/row-3.4.sh, where a
+// missed member would silently run the command on the driver.
+func TestHasExecFileLinks(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "busybox")
+	if err := os.WriteFile(target, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	//nolint:gosec // 0700 on a file that is meant to be run
+	if err := os.Chmod(target, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "cat")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	if !hasExecFile(link) {
+		t.Errorf("hasExecFile(%q) = false, want true: the link is a program", link)
+	}
+	// A readable link follows its target: dangling is not a program, and a
+	// link to a directory is not one either.
+	dangling := filepath.Join(dir, "dangling")
+	if err := os.Symlink(filepath.Join(dir, "missing"), dangling); err != nil {
+		t.Fatal(err)
+	}
+	if hasExecFile(dangling) {
+		t.Errorf("hasExecFile(%q) = true, want false: the target is missing", dangling)
+	}
+	toDir := filepath.Join(dir, "todir")
+	if err := os.Symlink(dir, toDir); err != nil {
+		t.Fatal(err)
+	}
+	if hasExecFile(toDir) {
+		t.Errorf("hasExecFile(%q) = true, want false: the target is a directory", toDir)
+	}
+}
+
 // A joined command line loses inner quotes, so an absolute path meant for a
 // member can run on the driver and fail there: the error then names the path
 // that runs it on the member instead.

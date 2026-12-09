@@ -149,11 +149,30 @@ func (s *session) elsewhereHint(name string) string {
 }
 
 // hasExecFile reports whether path is an executable file, not a directory.
-// A program is often a symlink (sh -> dash), so the link is followed; a
-// dangling one is not a program.
+// A member's file comes over sshfs, which may refuse to read a symlink
+// (busybox links /bin/cat to /bin/busybox and readlink gets EPERM), so a link
+// whose target cannot be read is judged by its own mode: a link is executable
+// when it is followed by the kernel on the member, which is where the command
+// runs. A dangling link is still not a program.
 func hasExecFile(path string) bool {
 	info, err := os.Stat(path)
-	return err == nil && !info.IsDir() && info.Mode()&0o111 != 0
+	if err == nil {
+		return !info.IsDir() && info.Mode()&0o111 != 0
+	}
+	linfo, lerr := os.Lstat(path)
+	if lerr != nil || linfo.Mode()&os.ModeSymlink == 0 {
+		return false
+	}
+	target, lerr := os.Readlink(path)
+	if lerr != nil {
+		// The link cannot be read here; a link that was made to be run is.
+		return linfo.Mode()&0o111 != 0
+	}
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(filepath.Dir(path), target)
+	}
+	tinfo, terr := os.Stat(target)
+	return terr == nil && !tinfo.IsDir() && tinfo.Mode()&0o111 != 0
 }
 
 // runOn runs args on m over SSH, from the interpreter's directory, with its
