@@ -2,6 +2,7 @@ package session
 
 import (
 	"bytes"
+	"os"
 	"strings"
 	"testing"
 
@@ -40,6 +41,32 @@ func TestOfflineNoticeOnlyWhenTouched(t *testing.T) {
 	}
 }
 
+// TestNameOfflineAtSessionStart: a bare shell (no command, no script) names
+// every offline member once, at the start, in network order; a later touch
+// does not repeat it. Rows 4.5 and 9.1: an interactive session is never
+// silent about a member it left out.
+func TestNameOfflineAtSessionStart(t *testing.T) {
+	var errOut bytes.Buffer
+	s := &session{
+		net: &netfile.Network{Name: "home", Machines: []netfile.Machine{
+			{Name: "alpha"},
+			{Name: "beta", Host: "192.0.2.1", Kind: netfile.SSH},
+			{Name: "gamma", Host: "192.0.2.2", Kind: netfile.SSH},
+		}},
+		opts:    Options{Err: &errOut},
+		offline: map[string]bool{"gamma": true, "beta": true},
+	}
+	s.nameOffline()
+	if got, want := errOut.String(), "bssh: beta is offline\nbssh: gamma is offline\n"; got != want {
+		t.Fatalf("start of the shell printed %q, want %q", got, want)
+	}
+	s.nameOffline()
+	_ = s.offlineMember("/beta/etc/hostname")
+	if strings.Count(errOut.String(), "is offline") != 2 {
+		t.Fatalf("a member was named more than once: %q", errOut.String())
+	}
+}
+
 // TestOfflineHintStillFails: the exec hint keeps failing a program under the
 // offline member, and names it only once across the shell's calls.
 func TestOfflineHintStillFails(t *testing.T) {
@@ -56,5 +83,28 @@ func TestOfflineHintStillFails(t *testing.T) {
 	}
 	if got := strings.Count(errOut.String(), "bssh: beta is offline\n"); got != 1 {
 		t.Fatalf("the member was named %d times, want once: %q", got, errOut.String())
+	}
+}
+
+// TestDevNullIsNotATerminal: /dev/null is a character device, but not a
+// terminal. Taking it for one made `bssh NAME </dev/null` enter the
+// interactive path and fail with "inappropriate ioctl for device" instead of
+// running the input as a script.
+func TestDevNullIsNotATerminal(t *testing.T) {
+	f, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	if isTerminal(f) {
+		t.Fatal("/dev/null was taken for a terminal")
+	}
+	if isTerminalWriter(f) {
+		t.Fatal("/dev/null was taken for a terminal on output")
+	}
+	if restore, err := rawMode(f); err != nil {
+		t.Fatalf("rawMode on /dev/null: %v", err)
+	} else {
+		restore()
 	}
 }

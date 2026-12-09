@@ -123,8 +123,9 @@ Piped or redirected commands get no terminal.
 ## When a machine is asleep
 
 A member that cannot be reached when the session starts is left out: bssh
-opens with the rest, and the first command that touches it (a path under it,
-or a program on it) is told in one line and fails at once with
+opens with the rest. A bare shell names it in one line at the start; a
+command or script (`bssh home COMMAND`) names it only when the first thing
+touches it (a path under it, or a program on it), and that fails at once with
 `"<name> is offline"`, never a hang. A command that never mentions it is not
 told about it. Start a new session after it returns and it is included again.
 A machine that drops mid-session fails in bounded time and works again on

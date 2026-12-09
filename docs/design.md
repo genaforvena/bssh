@@ -80,9 +80,10 @@ The two-container harness and the shell corpus that check these claims live in
 bssh replaces ssh for the owner and for software on the home network, all day, from many windows.
 
 - **Machines come and go.** A member that cannot be reached when a session starts is left out:
-  bssh opens with the others, names it in one line the first time a command touches it (a path under
-  it, or a program on it), and a path under the missing one fails at once with "<name> is offline",
-  never a hang. A command that never mentions it is not told about it. A session started after it
+  bssh opens with the others. A bare interactive shell names each missing member in one line at
+  the start; a COMMAND or SCRIPT run names it only when the first thing touches it (a path under
+  it, or a program on it), so a mistyped path is not blamed on a sleeping machine. A path under
+  the missing one fails at once with "<name> is offline", never a hang. A session started after it
   returns includes it.
 - **Many sessions at once.** Several terminals, tmux windows and programs run sessions on one network
   at the same time. Ending or killing one does not touch the others' mounts; the last one out leaves

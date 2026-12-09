@@ -45,10 +45,10 @@ func (s *session) offlineMember(p string) *offlineError {
 	return nil
 }
 
-// noteOffline names an offline member once, the first time something touches
-// it: its paths fail with "<member> is offline" anyway, and a program on it is
-// tried over ssh and fails with the reason. Called from offlineMember, which
-// every path handler and the exec hint go through.
+// noteOffline names an offline member once: its paths fail with "<member> is
+// offline" anyway, and a program on it is tried over ssh and fails with the
+// reason. Called from offlineMember, which every path handler and the exec
+// hint go through, and from nameOffline at the start of an interactive shell.
 //
 // The shell runs background jobs concurrently, so two touches of one member
 // can arrive at once: the map and the line are written under notedMu.
@@ -63,6 +63,19 @@ func (s *session) noteOffline(name string) {
 	}
 	s.noted[name] = true
 	fmt.Fprintf(s.opts.Err, "bssh: %s is offline\n", name)
+}
+
+// nameOffline names every offline member, once, in network order. An
+// interactive shell started with no command and no script touches nothing by
+// itself, so without this it would open with a sleeping member and say
+// nothing at all (rows 4.5 and 9.1: never silent). A COMMAND or SCRIPT run
+// keeps the lazy notice of noteOffline.
+func (s *session) nameOffline() {
+	for _, m := range s.net.Machines {
+		if s.offline[m.Name] {
+			s.noteOffline(m.Name)
+		}
+	}
 }
 
 // offlineHandlers are the runner options that make a path under an offline

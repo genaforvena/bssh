@@ -119,6 +119,7 @@ while True:
 	[ "$status" -eq 0 ] || { echo "row 9.1: the interactive session exited $status" >&2; exit 1; }
 	[ "$elapsed" -lt 20 ] || { echo "row 9.1: the interactive session took ${elapsed}s, more than 20 s" >&2; exit 1; }
 	grep -q "$node2" /tmp/9.1-interactive.log || { echo "row 9.1: the interactive session did not run on beta" >&2; exit 1; }
-	! grep -q gamma /tmp/9.1-interactive.log || { echo "row 9.1: gamma named for an untouched member in the session" >&2; exit 1; }
+	# A bare shell names the missing member at the start, exactly once.
+	[ "$(grep -c "gamma is offline" /tmp/9.1-interactive.log)" -eq 1 ] || { echo "row 9.1: the interactive session did not name gamma once at the start" >&2; exit 1; }
 '
 echo "PASS row 9.1: one offline member of three is left out silently, the others work, and its paths fail at once naming it"

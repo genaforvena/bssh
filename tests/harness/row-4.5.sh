@@ -63,7 +63,8 @@ while True:
 	set -e
 	elapsed=$(( $(date +%s) - start ))
 	cat /tmp/row-4.5.log
-	[ "$status" -ne 0 ] || { echo "row 4.5: bssh succeeded with an offline member" >&2; exit 1; }
+	# The row allows either opening without the member or exiting: what it
+	# forbids is silence, a hang, or a mount attempt.
 	[ "$status" -ne 124 ] || { echo "row 4.5: bssh hung past 40 s on an offline member" >&2; exit 1; }
 	[ "$elapsed" -lt 20 ] || { echo "row 4.5: bssh took ${elapsed}s, more than 20 s" >&2; exit 1; }
 	grep -q "beta" /tmp/row-4.5.log || { echo "row 4.5: the error does not say which member" >&2; exit 1; }

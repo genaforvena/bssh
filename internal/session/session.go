@@ -92,6 +92,13 @@ func Run(ctx context.Context, n *netfile.Network, opts Options) error {
 		return err
 	}
 	defer s.unmountAll()
+	// A bare shell is interactive: with no command and no script nothing will
+	// ever touch a member, so the offline ones are named here, once each. A
+	// COMMAND or SCRIPT run stays quiet until it touches one (row 9.1: a
+	// mistyped path must not be answered with "<member> is offline").
+	if s.opts.Command == "" && s.opts.Script == "" {
+		s.nameOffline()
+	}
 	return s.shell(ctx)
 }
 
@@ -203,10 +210,11 @@ const (
 // address refuses the connection at once is likewise tried, and its own error
 // is reported as before.
 //
-// An offline member is named once, when the first thing that touches it runs
-// (a path under it, or a program on it), not at start: a command that never
-// mentions it must not be told about it (a `cat` of a mistyped path answered
-// with "beta is offline" blames the wrong thing). See noteOffline.
+// An offline member is named once: at the start of an interactive shell (no
+// command, no script), and otherwise when the first thing touches it (a path
+// under it, or a program on it). A COMMAND or SCRIPT run that never mentions
+// it must not be told about it (a `cat` of a mistyped path answered with
+// "beta is offline" blames the wrong thing). See noteOffline and nameOffline.
 func (s *session) reachStates() map[string]reach {
 	states := map[string]reach{}
 	var wg sync.WaitGroup
@@ -631,21 +639,15 @@ func (s *session) run(ctx context.Context, runner *interp.Runner, prog *syntax.F
 // isTerminalWriter reports whether w is a terminal, like isTerminal.
 func isTerminalWriter(w io.Writer) bool {
 	f, ok := w.(*os.File)
-	if !ok {
-		return false
-	}
-	fi, err := f.Stat()
-	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+	return ok && term.IsTerminal(int(f.Fd()))
 }
 
-// isTerminal reports whether r is a terminal (a character device).
+// isTerminal reports whether r is a terminal. A character device is not
+// enough: /dev/null is one too, so a session fed </dev/null would be taken for
+// an interactive one and rawMode would fail on it with ENOTTY.
 func isTerminal(r io.Reader) bool {
 	f, ok := r.(*os.File)
-	if !ok {
-		return false
-	}
-	fi, err := f.Stat()
-	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+	return ok && term.IsTerminal(int(f.Fd()))
 }
 
 // rawMode puts a terminal into raw mode and returns the function that puts it
