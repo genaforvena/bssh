@@ -65,6 +65,17 @@ run_env() {
 log=/home/mesh/state/bssh/usage.jsonl
 lines() { docker exec "$node" sh -c "wc -l < $1" | tr -d ' '; }
 check_json() { docker exec "$node" jq -e . "$1" >/dev/null || fail "$2 is not valid JSON: $(docker exec "$node" cat "$1")"; }
+# whole: every line is one JSON object with exactly the design's fields. Two
+# writes spliced into one line would still parse as JSON (the second half's
+# braces), but its fields would be wrong or missing; a cut line would not
+# parse at all. (ts is the run's start, written at its end, so the times of
+# parallel runs are not in order and are not checked.)
+whole() {
+	docker exec "$node" jq -e -s '
+		length > 0 and
+		all(.[]; (keys | sort) == ["cmd", "err", "members", "ms", "net", "rc", "ts", "who"])
+	' "$log" >/dev/null || fail "$1: a line is cut or interleaved: $(docker exec "$node" cat "$log")"
+}
 
 # --- a normal run logs one well-formed line, privately ----------------------
 if out=$(run_env /home/mesh/state /home/mesh /bssh home true 2>&1); then rc=0; else rc=$?; fi
@@ -135,6 +146,7 @@ wait
 after=$(lines "$log")
 [ "$((after - before))" = 20 ] || fail "20 runs at once wrote $((after - before)) lines, want 20"
 check_json "$log" "the log after 20 parallel runs"
+whole "after 20 parallel runs"
 i=1
 while [ "$i" -le 20 ]; do
 	n=$(docker exec "$node" jq -r --arg m "badnet$i true" -s '[.[] | select(.cmd == $m)] | length' "$log")
@@ -148,6 +160,7 @@ docker exec -u mesh -e HOME=/home/mesh -e BSSH_CONFIG_DIR=/home/mesh/config \
 	-e XDG_STATE_HOME=/home/mesh/state "$node" \
 	sh -c '/bssh home sleep 5 >/dev/null 2>&1 & p=$!; sleep 1; kill -9 $p; wait $p || :' || :
 check_json "$log" "the log after a SIGKILLed run"
+whole "after a SIGKILLed run"
 [ "$(lines "$log")" = "$before" ] ||
 	fail "a killed run wrote a partial line: $(docker exec "$node" tail -n 1 "$log")"
 

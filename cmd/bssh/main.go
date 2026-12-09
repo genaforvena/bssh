@@ -10,8 +10,11 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/genaforvena/bssh/internal/join"
@@ -47,8 +50,33 @@ type run struct {
 }
 
 func main() {
-	r := &run{start: time.Now(), cmd: os.Args[1:]}
-	err := r.do()
+	os.Exit(runMain(os.Args[1:]))
+}
+
+// run is one bssh run: it runs what was asked and returns the exit status,
+// recording the run first.
+func runMain(args []string) int {
+	r := &run{start: time.Now(), cmd: args}
+	// A terminating signal still leaves the run's line (design.md, "Usage
+	// log"): it cancels the run instead of killing bssh at once, then bssh
+	// records and exits with the signal's status, as a shell reports it
+	// (128+n). SIGINT belongs to the command running (see session.Run),
+	// so it keeps its default end here.
+	end := make(chan os.Signal, 1)
+	signal.Notify(end, terminating...)
+	defer signal.Stop(end)
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	var got atomic.Int32
+	go func() {
+		s, ok := <-end
+		if !ok {
+			return
+		}
+		got.Store(int32(s.(syscall.Signal))) //nolint:gosec // a signal number is 1..64
+		stop()
+	}()
+	err := r.do(ctx)
 	code := 0
 	var status session.ExitStatus
 	switch {
@@ -59,18 +87,23 @@ func main() {
 		fmt.Fprintln(r.stderr(), "bssh:", err)
 		code = 1
 	}
-	r.record(code)
-	if code != 0 {
-		os.Exit(code)
+	if sig := syscall.Signal(got.Load()); sig != 0 {
+		code = 128 + int(sig)
 	}
+	r.record(code)
+	return code
 }
 
+// terminating are the signals that end a run from outside: a service stop, a
+// hangup or a quit must still record the run. SIGKILL cannot be caught.
+var terminating = []os.Signal{syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT}
+
 // do runs what was asked and returns its error.
-func (r *run) do() error {
+func (r *run) do(ctx context.Context) error {
 	if len(os.Args) < 2 {
 		return runOverview()
 	}
-	return dispatch(r, os.Args[1], os.Args[2:])
+	return dispatch(ctx, r, os.Args[1], os.Args[2:])
 }
 
 // record appends this run to the usage log. It never changes the run's
@@ -128,7 +161,7 @@ func runOverview() error {
 
 // dispatch runs the subcommand named by the first argument, or opens a
 // session on a network when it is a network.
-func dispatch(r *run, cmd string, args []string) error {
+func dispatch(ctx context.Context, r *run, cmd string, args []string) error {
 	switch cmd {
 	case "join":
 		return runJoin(r, args)
@@ -146,7 +179,7 @@ func dispatch(r *run, cmd string, args []string) error {
 	case session.HolderCommand:
 		return session.RunHolder(args)
 	}
-	return runSession(r, cmd, args)
+	return runSession(ctx, r, cmd, args)
 }
 
 // runNetworks lists the network files of the config directory, one name per line.
@@ -386,7 +419,7 @@ func runJoin(r *run, args []string) error {
 	return nil
 }
 
-func runSession(r *run, netPath string, args []string) error {
+func runSession(ctx context.Context, r *run, netPath string, args []string) error {
 	n, err := loadNetwork(netPath)
 	if err != nil {
 		return err
@@ -407,5 +440,5 @@ func runSession(r *run, netPath string, args []string) error {
 			opts.Command = strings.Join(args, " ")
 		}
 	}
-	return session.Run(context.Background(), n, opts)
+	return session.Run(ctx, n, opts)
 }
