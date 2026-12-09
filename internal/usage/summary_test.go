@@ -1,0 +1,127 @@
+package usage
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func day(d int) time.Time { return time.Date(2026, 12, d, 12, 0, 0, 0, time.UTC) }
+
+// fixture is a log with runs on two days, one error repeated, and a slow run.
+func fixture(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	for _, e := range []Entry{
+		{When: day(8), Who: "tty", Net: "home", Cmd: "home true", RC: 0, Elapsed: 20 * time.Millisecond},
+		{When: day(8), Who: "other", Cmd: "nosuchnet true", RC: 1, Elapsed: 5 * time.Millisecond, Err: "bssh: unknown network nosuchnet"},
+		{When: day(9), Who: "unit", Cmd: "home sleep 3", RC: 0, Elapsed: 3000 * time.Millisecond},
+		{When: day(9), Who: "other", Cmd: "nosuchnet ls", RC: 1, Elapsed: 6 * time.Millisecond, Err: "bssh: unknown network nosuchnet"},
+	} {
+		Record(dir, e)
+	}
+	return Path(dir)
+}
+
+// TestSummarizeCounts: days newest first, failures, errors by count with the
+// first example, slowest first, and who.
+func TestSummarizeCounts(t *testing.T) {
+	path := fixture(t)
+	entries, bad, err := ReadLog(path)
+	if err != nil || bad != 0 || len(entries) != 4 {
+		t.Fatalf("ReadLog = %d entries, %d bad, %v; want 4, 0, nil", len(entries), bad, err)
+	}
+	r := Summarize(entries, time.Time{})
+	if r.Runs != 4 || r.Failed != 2 {
+		t.Errorf("runs, failed = %d, %d; want 4, 2", r.Runs, r.Failed)
+	}
+	if len(r.Days) != 2 || r.Days[0].Day != "2026-12-09" || r.Days[0].Runs != 2 || r.Days[0].Failed != 1 {
+		t.Errorf("days = %+v, want 2026-12-09 (2 runs, 1 failed) first", r.Days)
+	}
+	if len(r.Errors) != 1 || r.Errors[0].Count != 2 || r.Errors[0].Example != "nosuchnet true" {
+		t.Errorf("errors = %+v, want one error ×2 with example [nosuchnet true]", r.Errors)
+	}
+	if len(r.Slowest) != 4 || r.Slowest[0].Cmd != "home sleep 3" || r.Slowest[0].Millis != 3000 {
+		t.Errorf("slowest = %+v, want home sleep 3 (3000 ms) first", r.Slowest)
+	}
+	if len(r.Who) != 3 || r.Who[0] != (WhoCount{Who: "other", Runs: 2}) {
+		t.Errorf("who = %+v, want other 2 first", r.Who)
+	}
+}
+
+// TestSummarizeSince: --since keeps only runs started after the cutoff.
+func TestSummarizeSince(t *testing.T) {
+	entries, _, err := ReadLog(fixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := Summarize(entries, time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC))
+	if r.Runs != 2 || r.Failed != 1 {
+		t.Errorf("since 2026-12-09: runs, failed = %d, %d; want 2, 1", r.Runs, r.Failed)
+	}
+	if len(r.Days) != 1 || r.Days[0].Day != "2026-12-09" {
+		t.Errorf("days = %+v, want only 2026-12-09", r.Days)
+	}
+}
+
+// TestReadLogDamaged: a cut line and a foreign line are skipped and counted,
+// whole records around them still read.
+func TestReadLogDamaged(t *testing.T) {
+	path := fixture(t)
+	whole, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.SplitAfter(string(whole), "\n")
+	damaged := lines[0] + `{"ts":"2026-12-09T12:00:00Z","who":"ot` + "\n" + "not json\n" + strings.Join(lines[1:], "")
+	if err := os.WriteFile(path, []byte(damaged), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	entries, bad, err := ReadLog(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 4 || bad != 2 {
+		t.Errorf("ReadLog = %d entries, %d bad; want 4 whole, 2 damaged", len(entries), bad)
+	}
+}
+
+// TestReadLogMissing: a missing log is an empty log, and reads as one line.
+func TestReadLogMissing(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "usage.jsonl")
+	entries, bad, err := ReadLog(path)
+	if err != nil || bad != 0 || len(entries) != 0 {
+		t.Fatalf("ReadLog(missing) = %d, %d, %v; want 0, 0, nil", len(entries), bad, err)
+	}
+	lines := Summarize(entries, time.Time{}).Lines()
+	if len(lines) != 1 || lines[0] != "no runs in the usage log" {
+		t.Errorf("Lines() = %q, want one line saying there are no runs", lines)
+	}
+}
+
+// TestReportLines: the summary is readable lines, head first.
+func TestReportLines(t *testing.T) {
+	entries, _, err := ReadLog(fixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := Summarize(entries, time.Time{}).Lines()
+	want := []string{
+		"4 runs, 2 failed",
+		"  2026-12-09  2 runs, 1 failed",
+		"  2026-12-08  2 runs, 1 failed",
+		"errors:",
+		"  2× bssh: unknown network nosuchnet  (nosuchnet true)",
+		"slowest:",
+		"    3000 ms  home sleep 3",
+		"      20 ms  home true",
+		"       6 ms  nosuchnet ls",
+		"       5 ms  nosuchnet true",
+		"who: other 2, tty 1, unit 1",
+	}
+	if got := strings.Join(lines, "\n"); got != strings.Join(want, "\n") {
+		t.Errorf("Lines() =\n%s\nwant\n%s", got, strings.Join(want, "\n"))
+	}
+}

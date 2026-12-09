@@ -1,0 +1,229 @@
+package usage
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"sort"
+	"strings"
+	"time"
+)
+
+// maxLine is the longest log line ReadLog accepts: a record is a few hundred
+// bytes, so anything near this is a damaged file, not a record.
+const maxLine = 64 * 1024
+
+// DayCount is one day of runs.
+type DayCount struct {
+	Day    string // 2006-01-02, UTC
+	Runs   int
+	Failed int
+}
+
+// ErrorCount is one first-error line, how often it happened, and one command
+// that got it.
+type ErrorCount struct {
+	Err     string
+	Count   int
+	Example string
+}
+
+// RunRef is one run in the slowest list.
+type RunRef struct {
+	Cmd    string
+	Millis int64
+}
+
+// WhoCount is one kind of caller (tty, unit or other).
+type WhoCount struct {
+	Who  string
+	Runs int
+}
+
+// Report is what `bssh usage` says about a span of the log.
+type Report struct {
+	Since   time.Time // zero: the whole log
+	Runs    int
+	Failed  int
+	Days    []DayCount   // newest day first
+	Errors  []ErrorCount // most common first
+	Slowest []RunRef     // slowest first, at most slowestShown
+	Who     []WhoCount   // tty, unit, other
+	Bad     int          // lines that were not a whole record
+}
+
+const (
+	slowestShown = 5
+	exampleShown = 60 // the longest example command a summary keeps
+)
+
+// ReadLog reads the log at path into entries: one per whole record, in file
+// order. A line that is not a whole record (a cut or foreign line) is counted
+// in bad and skipped, never fatal. A missing file is an empty log, not an
+// error; any other read error is returned.
+func ReadLog(path string) (entries []Entry, bad int, err error) {
+	f, err := os.Open(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, 0, nil
+	}
+	if err != nil {
+		return nil, 0, err
+	}
+	defer f.Close() //nolint:errcheck // read-only
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 4096), maxLine)
+	for sc.Scan() {
+		var rec record
+		if json.Unmarshal(sc.Bytes(), &rec) != nil {
+			bad++
+			continue
+		}
+		ts, err := time.Parse(time.RFC3339, rec.Time)
+		if err != nil {
+			bad++
+			continue
+		}
+		entries = append(entries, Entry{
+			When:    ts,
+			Who:     rec.Who,
+			Net:     rec.Net,
+			Cmd:     rec.Cmd,
+			RC:      rec.RC,
+			Elapsed: time.Duration(rec.Millis) * time.Millisecond,
+			Err:     rec.Err,
+			Members: rec.Members,
+		})
+	}
+	if err := sc.Err(); err != nil {
+		return entries, bad, err
+	}
+	return entries, bad, nil
+}
+
+// Summarize counts the runs of entries whose start is after since (all of
+// them when since is zero).
+func Summarize(entries []Entry, since time.Time) Report {
+	r := Report{Since: since}
+	days := map[string]*DayCount{}
+	errs := map[string]*ErrorCount{}
+	whoS := map[string]int{}
+	var slowest []RunRef
+	for _, e := range entries {
+		if !since.IsZero() && !e.When.After(since) {
+			continue
+		}
+		r.Runs++
+		failed := e.RC != 0
+		if failed {
+			r.Failed++
+		}
+		day := e.When.UTC().Format("2006-01-02")
+		d := days[day]
+		if d == nil {
+			d = &DayCount{Day: day}
+			days[day] = d
+		}
+		d.Runs++
+		if failed {
+			d.Failed++
+		}
+		if e.Err != "" {
+			ec := errs[e.Err]
+			if ec == nil {
+				ec = &ErrorCount{Err: e.Err}
+				errs[e.Err] = ec
+			}
+			ec.Count++
+			if ec.Example == "" {
+				ec.Example = shortCmd(e.Cmd)
+			}
+		}
+		whoS[e.Who]++
+		slowest = append(slowest, RunRef{Cmd: shortCmd(e.Cmd), Millis: e.Elapsed.Milliseconds()})
+	}
+	for _, d := range days {
+		r.Days = append(r.Days, *d)
+	}
+	sort.Slice(r.Days, func(i, j int) bool { return r.Days[i].Day > r.Days[j].Day })
+	for _, ec := range errs {
+		r.Errors = append(r.Errors, *ec)
+	}
+	sort.Slice(r.Errors, func(i, j int) bool {
+		a, b := r.Errors[i], r.Errors[j]
+		if a.Count != b.Count {
+			return a.Count > b.Count
+		}
+		return a.Err < b.Err
+	})
+	sort.Slice(slowest, func(i, j int) bool { return slowest[i].Millis > slowest[j].Millis })
+	if len(slowest) > slowestShown {
+		slowest = slowest[:slowestShown]
+	}
+	r.Slowest = slowest
+	for w, n := range whoS {
+		r.Who = append(r.Who, WhoCount{Who: w, Runs: n})
+	}
+	sort.Slice(r.Who, func(i, j int) bool {
+		a, b := r.Who[i], r.Who[j]
+		if a.Runs != b.Runs {
+			return a.Runs > b.Runs
+		}
+		return a.Who < b.Who
+	})
+	return r
+}
+
+// shortCmd keeps an example command on one line and short.
+func shortCmd(cmd string) string {
+	cmd = strings.Join(strings.Fields(cmd), " ")
+	if len(cmd) <= exampleShown {
+		return cmd
+	}
+	cut := exampleShown
+	for cut > 0 && !utf8Start(cmd[cut]) {
+		cut--
+	}
+	return cmd[:cut] + "…"
+}
+
+// Lines is the summary as `bssh usage` prints it: one line for an empty
+// span, else the counts, then days, errors, slowest commands and callers.
+func (r Report) Lines() []string {
+	if r.Runs == 0 {
+		if !r.Since.IsZero() {
+			return []string{fmt.Sprintf("no runs since %s", r.Since.UTC().Format(time.RFC3339))}
+		}
+		return []string{"no runs in the usage log"}
+	}
+	head := fmt.Sprintf("%d runs, %d failed", r.Runs, r.Failed)
+	if !r.Since.IsZero() {
+		head += fmt.Sprintf(" since %s", r.Since.UTC().Format(time.RFC3339))
+	}
+	lines := []string{head}
+	for _, d := range r.Days {
+		lines = append(lines, fmt.Sprintf("  %s  %d runs, %d failed", d.Day, d.Runs, d.Failed))
+	}
+	if len(r.Errors) > 0 {
+		lines = append(lines, "errors:")
+		for _, e := range r.Errors {
+			lines = append(lines, fmt.Sprintf("  %d× %s  (%s)", e.Count, e.Err, e.Example))
+		}
+	}
+	if len(r.Slowest) > 0 {
+		lines = append(lines, "slowest:")
+		for _, s := range r.Slowest {
+			lines = append(lines, fmt.Sprintf("  %6d ms  %s", s.Millis, s.Cmd))
+		}
+	}
+	if len(r.Who) > 0 {
+		parts := make([]string, 0, len(r.Who))
+		for _, w := range r.Who {
+			parts = append(parts, fmt.Sprintf("%s %d", w.Who, w.Runs))
+		}
+		lines = append(lines, "who: "+strings.Join(parts, ", "))
+	}
+	return lines
+}
