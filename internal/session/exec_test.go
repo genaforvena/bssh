@@ -1,6 +1,8 @@
 package session
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -85,5 +87,39 @@ func TestSSHArgv(t *testing.T) {
 		if a == "-t" {
 			t.Errorf("no terminal was asked for, but sshArgv has -t: %q", strings.Join(argv, " "))
 		}
+	}
+}
+
+// An old member without the user's terminal type gets one it knows, and a
+// member that knows the user's keeps it (design: Terminals, row 8.7).
+func TestKnownTerm(t *testing.T) {
+	point := t.TempDir()
+	entry := func(term string) {
+		dir := filepath.Join(point, "usr/share/terminfo", string(term[0]))
+		if err := os.MkdirAll(dir, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, term), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, ok := knownTerm("", point); ok {
+		t.Errorf("knownTerm on an unset TERM: got %q", got)
+	}
+	// The member knows none of the fallbacks: the user's TERM is left alone.
+	if got, ok := knownTerm("tmux-256color", point); ok {
+		t.Errorf("knownTerm invented %q for a member that knows no fallback", got)
+	}
+	entry("xterm")
+	if got, ok := knownTerm("tmux-256color", point); !ok || got != "xterm" {
+		t.Errorf("knownTerm = %q, %v, want the fallback xterm", got, ok)
+	}
+	entry("xterm-256color")
+	if got, ok := knownTerm("tmux-256color", point); !ok || got != "xterm-256color" {
+		t.Errorf("knownTerm = %q, %v, want the most capable fallback", got, ok)
+	}
+	entry("tmux-256color")
+	if got, ok := knownTerm("tmux-256color", point); ok {
+		t.Errorf("knownTerm replaced a term the member knows: got %q", got)
 	}
 }

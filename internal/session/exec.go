@@ -139,6 +139,9 @@ func hasExec(m member, env expand.Environ, name string) bool {
 // cwd and its arguments mean the same file there.
 func (s *session) runOn(ctx context.Context, hc interp.HandlerContext, m member, args []string) error {
 	remote := "cd " + shellQuote(s.remoteDir(hc.Dir, m)) + " && exec " + shellJoin(args)
+	if term, ok := knownTerm(hc.Env.Get("TERM").String(), m.point); ok {
+		remote = "TERM=" + shellQuote(term) + " " + remote
+	}
 	// A command whose input and output are both the user's terminal gets a
 	// real terminal on m (design: Terminals); any other gets none, so pipes
 	// carry bytes unchanged and stderr stays apart.
@@ -235,3 +238,42 @@ var builtinNames = map[string]bool{
 
 // isBuiltin reports whether name is one of the shell's own commands.
 func isBuiltin(name string) bool { return builtinNames[name] }
+
+// knownTerm reports the terminal type to give a command on the member rooted
+// at point. The user's TERM is kept when the member knows it, else the first
+// of fallbackTerms it knows is used, and when it knows none the user's TERM is
+// left alone. A member without the user's entry (an old system, tmux-256color)
+// would otherwise refuse to run a full-screen program (design: Terminals).
+func knownTerm(term, point string) (string, bool) {
+	if term == "" || hasTerminfo(point, term) {
+		return "", false
+	}
+	for _, alt := range fallbackTerms {
+		if hasTerminfo(point, alt) {
+			return alt, true
+		}
+	}
+	return "", false
+}
+
+// fallbackTerms are terminal types nearly every system knows, most capable
+// first.
+var fallbackTerms = []string{"xterm-256color", "xterm", "vt100", "ansi", "dumb"}
+
+// hasTerminfo reports whether the member rooted at point has a terminfo entry
+// for term, in the directories ncurses and termcap read.
+func hasTerminfo(point, term string) bool {
+	if term == "" {
+		return false
+	}
+	for _, dir := range []string{"/usr/share/terminfo", "/usr/lib/terminfo", "/lib/terminfo", "/etc/terminfo"} {
+		// Both layouts exist: one directory named by the first letter, and
+		// the older hashed one named by the first byte in hex.
+		for _, sub := range []string{string(term[0]), fmt.Sprintf("%x", term[0])} {
+			if _, err := os.Lstat(filepath.Join(point, dir, sub, term)); err == nil {
+				return true
+			}
+		}
+	}
+	return false
+}
