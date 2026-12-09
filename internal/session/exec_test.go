@@ -123,3 +123,41 @@ func TestKnownTerm(t *testing.T) {
 		t.Errorf("knownTerm replaced a term the member knows: got %q", got)
 	}
 }
+
+// A joined command line loses inner quotes, so an absolute path meant for a
+// member can run on the driver and fail there: the error then names the path
+// that runs it on the member instead.
+func TestElsewhereHint(t *testing.T) {
+	// A member is mounted at /<its name>, so the test member is /tmp and the
+	// program lives in a temp dir under it.
+	dir, err := os.MkdirTemp("/tmp", "hint")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	s := &session{net: &netfile.Network{Machines: []netfile.Machine{
+		{Name: "alpha", Host: ""},
+		{Name: "tmp", Host: "me@member"},
+	}}}
+	memberPath := filepath.Join(dir, "tool")
+	if err := os.WriteFile(memberPath, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	path := strings.TrimPrefix(memberPath, "/tmp") // as the member sees it
+	if got := s.elsewhereHint(path); got != "" {
+		t.Errorf("elsewhereHint for a non-executable member file = %q, want none", got)
+	}
+	// The hint is about a program, so the member file must be executable.
+	//nolint:gosec // 0700 on a file that is meant to be run
+	if err := os.Chmod(memberPath, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	want := " (/tmp" + path + " runs it on tmp)"
+	if got := s.elsewhereHint(path); got != want {
+		t.Errorf("elsewhereHint(%q) = %q, want %q", path, got, want)
+	}
+	// A bare name is found through PATH already; there is no path to name.
+	if got := s.elsewhereHint("tool"); got != "" {
+		t.Errorf("elsewhereHint for a bare name = %q, want none", got)
+	}
+}

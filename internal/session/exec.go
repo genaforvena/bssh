@@ -70,7 +70,7 @@ func (s *session) execHandler(next interp.ExecHandlerFunc) interp.ExecHandlerFun
 			// shell would run is the one in this machine's PATH: run it here,
 			// but say what a plain shell says when there is none.
 			if _, err := exec.LookPath(args[0]); err != nil {
-				fmt.Fprintf(hc.Stderr, "%q: no command\n", args[0])
+				fmt.Fprintf(hc.Stderr, "%q: no command%s\n", args[0], s.elsewhereHint(args[0]))
 				return interp.ExitStatus(127)
 			}
 		}
@@ -125,12 +125,32 @@ func hasExec(m member, env expand.Environ, name string) bool {
 		if !filepath.IsAbs(dir) {
 			continue
 		}
-		info, err := os.Lstat(filepath.Join(m.point, dir, name))
-		if err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
+		if hasExecFile(filepath.Join(m.point, dir, name)) {
 			return true
 		}
 	}
 	return false
+}
+
+// elsewhereHint names a member that has an absolute program path this machine
+// lacks. A joined command line loses inner quotes, so `/beta/bin/sh -c '/sbin/mount'`
+// runs /sbin/mount here; the error then says which path to type instead.
+func (s *session) elsewhereHint(name string) string {
+	if !filepath.IsAbs(name) {
+		return ""
+	}
+	for _, m := range s.members() {
+		if !m.local() && hasExecFile(filepath.Join(m.point, name)) {
+			return fmt.Sprintf(" (%s runs it on %s)", m.point+name, m.name)
+		}
+	}
+	return ""
+}
+
+// hasExecFile reports whether path is an executable file, not a directory.
+func hasExecFile(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && !info.IsDir() && info.Mode()&0o111 != 0
 }
 
 // runOn runs args on m over SSH, from the interpreter's directory, with its
