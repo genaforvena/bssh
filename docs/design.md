@@ -133,9 +133,17 @@ the best guide to what to build next, so bssh keeps its own record: one line per
 in the user's state directory (`~/.local/state/bssh/usage.jsonl`, readable only by that user, never
 committed, never sent anywhere). A line says when, who (terminal, service or other program), which
 network, the command words, exit code, duration and the first error bssh printed; it never holds file
-contents. Logging must never change a run. `bssh usage` summarises it for a person; the plant reads the
-same file to steer development: each error class that is not handled is a task, and handling one needs a
-test that fails without the fix.
+contents. Logging must never change a run: one append per run (`O_APPEND`, a single write below 4 KB),
+the directory `0700` and the file `0600`, every logging error swallowed. `bssh usage` summarises it for
+a person; the plant reads the same file to steer development: each error class that is not handled is a
+task, and handling one needs a test that fails without the fix.
+
+The fields, read by both the plant and `bssh usage`: `ts` (RFC 3339, UTC), `who` (`tty` when stdin and
+stdout are a terminal, `unit` when `INVOCATION_ID` is set, else `other`), `net` (the network named,
+empty when none), `cmd` (the command words, cut at 200 characters), `rc` (exit code), `ms` (duration),
+`err` (the first line bssh printed that starts with `bssh:` or the ssh/mount error, empty on success),
+and `members` (the names touched, if cheap). A run that is killed or fails before it starts still
+leaves its line.
 
 ## Not in the first version
 
