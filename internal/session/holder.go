@@ -1,0 +1,412 @@
+package session
+
+// Several sessions of one network run at the same time (design: Many sessions
+// at once, acceptance row 9.2). sshfs stacks on a mount point, and unmounting
+// removes the top layer, so a mount owned by one session cannot be unmounted by
+// another without taking the other's view with it. Every mount is therefore
+// owned by a holder: a detached bssh process that runs the sshfs and stays until
+// the last session using it is gone. Sessions take a reference under an flock
+// on a state file in the per-user temporary directory; the one that drops the
+// last reference asks the holder to unmount and waits for it. A session killed
+// with SIGKILL closes its connection to the holder, which counts as a drop, so
+// nothing stays mounted after the last one, killed or not.
+
+import (
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"golang.org/x/sys/unix"
+)
+
+// HolderCommand is the hidden subcommand the mount holder runs as. It is not a
+// network name in practice, and it is not listed in the usage.
+const HolderCommand = "__mount-holder"
+
+// mountStateDir is where mount references live: under the user's temporary
+// directory, one directory per user, so two users never share references and
+// a stale one after a crash is only that user's.
+func mountStateDir() string {
+	return filepath.Join(os.TempDir(), "bssh-mounts-"+strconv.Itoa(os.Getuid()))
+}
+
+// mountPaths are the files of one mount point's holder.
+type mountPaths struct {
+	lock  string
+	state string
+	sock  string
+	log   string
+}
+
+func pathsFor(point string) mountPaths {
+	name := strings.TrimPrefix(point, "/")
+	name = strings.ReplaceAll(name, "/", "_")
+	dir := mountStateDir()
+	return mountPaths{
+		lock:  filepath.Join(dir, name+".lock"),
+		state: filepath.Join(dir, name+".state"),
+		sock:  filepath.Join(dir, name+".sock"),
+		log:   filepath.Join(dir, name+".log"),
+	}
+}
+
+// mountRefs is the state of one mount point: a reference count and the holder's
+// pid, written only while holding the flock on the lock file.
+type mountRefs struct {
+	lock  *os.File
+	state string
+}
+
+func openMountRefs(point string) (*mountRefs, error) {
+	p := pathsFor(point)
+	if err := os.MkdirAll(filepath.Dir(p.lock), 0o700); err != nil {
+		return nil, err
+	}
+	lock, err := os.OpenFile(p.lock, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	return &mountRefs{lock: lock, state: p.state}, nil
+}
+
+func (r *mountRefs) close() { _ = r.lock.Close() }
+
+func (r *mountRefs) lockFile() error   { return unix.Flock(int(r.lock.Fd()), unix.LOCK_EX) }
+func (r *mountRefs) unlockFile() error { return unix.Flock(int(r.lock.Fd()), unix.LOCK_UN) }
+
+// read returns the count and holder pid; a missing state file is 0, 0.
+func (r *mountRefs) read() (ref, pid int) {
+	b, err := os.ReadFile(r.state)
+	if err != nil {
+		return 0, 0
+	}
+	f := strings.Fields(string(b))
+	if len(f) != 2 {
+		return 0, 0
+	}
+	ref, _ = strconv.Atoi(f[0])
+	pid, _ = strconv.Atoi(f[1])
+	return ref, pid
+}
+
+func (r *mountRefs) write(ref, pid int) error {
+	if ref <= 0 {
+		if err := os.Remove(r.state); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	return os.WriteFile(r.state, []byte(fmt.Sprintf("%d %d\n", ref, pid)), 0o600)
+}
+
+// add changes the count by delta under the lock and returns the new count. A
+// non-zero pid replaces the holder pid.
+func (r *mountRefs) add(delta, pid int) (int, error) {
+	if err := r.lockFile(); err != nil {
+		return 0, err
+	}
+	defer r.unlockFile() //nolint:errcheck // nothing left to report to
+	ref, old := r.read()
+	if pid != 0 {
+		old = pid
+	}
+	ref += delta
+	if ref < 0 {
+		ref = 0
+	}
+	return ref, r.write(ref, old)
+}
+
+// processAlive reports whether pid is a running process.
+func processAlive(pid int) bool {
+	if pid <= 0 {
+		return false
+	}
+	err := syscall.Kill(pid, 0)
+	return err == nil || errors.Is(err, syscall.EPERM)
+}
+
+// sharedMount is one session's reference to a mount owned by a holder.
+type sharedMount struct {
+	point string
+	conn  net.Conn
+}
+
+// acquireMount takes a reference to point's mount, starting a holder with
+// sshfsArgs (sshfs's own arguments, starting with the remote and the point)
+// when none is running.
+func acquireMount(point string, sshfsArgs []string) (*sharedMount, error) {
+	p := pathsFor(point)
+	refs, err := openMountRefs(point)
+	if err != nil {
+		return nil, err
+	}
+	defer refs.close()
+
+	if err := refs.lockFile(); err != nil {
+		return nil, err
+	}
+	ref, pid := refs.read()
+	if ref > 0 && processAlive(pid) {
+		if err := refs.write(ref+1, pid); err != nil {
+			_ = refs.unlockFile()
+			return nil, err
+		}
+		_ = refs.unlockFile()
+		conn, err := waitDial(p.sock, mountWait)
+		if err == nil {
+			return &sharedMount{point: point, conn: conn}, nil
+		}
+		// The holder went away between the check and the dial: give the
+		// reference back and start a fresh one below.
+		_, _ = refs.add(-1, 0)
+	} else if err := refs.unlockFile(); err != nil {
+		return nil, err
+	}
+
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	logf, err := os.OpenFile(p.log, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	defer logf.Close() //nolint:errcheck // the holder keeps its own copy
+	_ = os.Remove(p.sock)
+	cmd := exec.Command(exe, append([]string{HolderCommand, point}, sshfsArgs...)...)
+	// The holder outlives the session that started it: no parent-death signal,
+	// and its own session so a terminal's signals do not reach it.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.Stdout = logf
+	cmd.Stderr = logf
+	if err := refs.lockFile(); err != nil {
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		_ = refs.unlockFile()
+		return nil, err
+	}
+	holderPID := cmd.Process.Pid
+	_ = cmd.Process.Release()
+	if err := refs.write(1, holderPID); err != nil {
+		_ = refs.unlockFile()
+		return nil, err
+	}
+	_ = refs.unlockFile()
+
+	conn, err := waitDial(p.sock, mountWait)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %s", point, logTail(p.log, err))
+	}
+	return &sharedMount{point: point, conn: conn}, nil
+}
+
+// waitDial connects to a holder's socket until it answers or the deadline.
+func waitDial(sock string, timeout time.Duration) (net.Conn, error) {
+	deadline := time.Now().Add(timeout)
+	for {
+		conn, err := net.Dial("unix", sock)
+		if err == nil {
+			return conn, nil
+		}
+		if time.Now().After(deadline) {
+			return nil, err
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// logTail is the holder's last logged line, else the fallback error.
+func logTail(path string, fallback error) string {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return fallback.Error()
+	}
+	lines := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
+	if last := strings.TrimSpace(lines[len(lines)-1]); last != "" {
+		return last
+	}
+	return fallback.Error()
+}
+
+// close drops this session's reference. The one that drops the last asks the
+// holder to unmount and waits for it to exit, so a normal end leaves nothing
+// mounted when it returns.
+func (m *sharedMount) close() error {
+	if m.conn == nil {
+		return nil
+	}
+	_ = m.conn.SetDeadline(time.Now().Add(mountWait))
+	_, werr := m.conn.Write([]byte("q\n"))
+	var reply string
+	if werr == nil {
+		buf := make([]byte, 64)
+		for {
+			n, err := m.conn.Read(buf)
+			reply += string(buf[:n])
+			if err != nil || strings.Contains(reply, "\n") {
+				break
+			}
+		}
+	}
+	cerr := m.conn.Close()
+	m.conn = nil
+	// The holder is gone (a write error, or it closed the connection without
+	// a word): not this session's error, the next session starts a fresh one.
+	// "busy" means another session still uses the mount: keep it.
+	switch {
+	case werr != nil || strings.Contains(reply, "busy") || (reply == "" && cerr == nil):
+	case !strings.Contains(reply, "done"):
+		return fmt.Errorf("unmounting %s: the mount holder did not answer: %q", m.point, reply)
+	}
+	return nil //nolint:nilerr // the holder is gone; closing the connection already dropped the reference
+}
+
+// RunHolder is the hidden subcommand: it owns one mount until the last
+// session drops it. args are the mount point followed by sshfs's arguments.
+func RunHolder(args []string) error {
+	if len(args) < 2 {
+		return errors.New(HolderCommand + ": mount point and sshfs arguments are required")
+	}
+	point, sshfsArgs := args[0], args[1:]
+	p := pathsFor(point)
+	refs, err := openMountRefs(point)
+	if err != nil {
+		return err
+	}
+	defer refs.close()
+	if err := refs.lockFile(); err != nil {
+		return err
+	}
+	ref, pid := refs.read()
+	if ref < 1 || pid != os.Getpid() {
+		// A newer holder took over; this one has nothing.
+		_ = refs.unlockFile()
+		return nil
+	}
+	_ = os.Remove(p.sock)
+	ln, err := net.Listen("unix", p.sock)
+	if err != nil {
+		_ = refs.unlockFile()
+		return err
+	}
+	defer ln.Close() //nolint:errcheck // the files are removed below
+
+	sshfsBin, err := exec.LookPath("sshfs")
+	if err != nil {
+		_ = refs.unlockFile()
+		return err
+	}
+	// #nosec G204 -- sshfsArgs come from bssh's own mount code.
+	sshfs := exec.Command(sshfsBin, sshfsArgs...)
+	sshfs.SysProcAttr = childAttr()
+	sshfs.Stdout = os.Stdout
+	sshfs.Stderr = os.Stderr
+	if err := sshfs.Start(); err != nil {
+		_ = refs.unlockFile()
+		return err
+	}
+	_ = refs.unlockFile()
+
+	h := &holder{point: point, paths: p, refs: refs, sshfs: sshfs, ln: ln}
+	return h.serve()
+}
+
+// holder owns one mount: it serves the sessions attached to it and unmounts
+// when the last one is gone.
+type holder struct {
+	point string
+	paths mountPaths
+	refs  *mountRefs
+	sshfs *exec.Cmd
+	ln    net.Listener
+
+	mu   sync.Mutex
+	done bool
+}
+
+func (h *holder) serve() error {
+	var wg sync.WaitGroup
+	for {
+		conn, err := h.ln.Accept()
+		if err != nil {
+			break
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			h.session(conn)
+		}()
+	}
+	wg.Wait()
+	// Accept fails only when the listener is closed, which the last drop does:
+	// nothing left to serve is not an error.
+	return nil //nolint:nilerr // see above
+}
+
+// session serves one attached session: "q" asks for a drop with a reply, and
+// a closed connection (a killed session) is a drop without one.
+func (h *holder) session(conn net.Conn) {
+	defer conn.Close() //nolint:errcheck // the session's end
+	buf := make([]byte, 64)
+	for {
+		n, err := conn.Read(buf)
+		if n > 0 && strings.Contains(string(buf[:n]), "q") {
+			last, finish := h.drop()
+			if last {
+				// Answer first: unmounting can take a while, and the
+				// session waits for this line. Then finish it here, not in
+				// the goroutine: serve waits for this goroutine before the
+				// process exits.
+				_, _ = conn.Write([]byte("done\n"))
+				finish()
+				return
+			}
+			_, _ = conn.Write([]byte("busy\n"))
+			// One attachment is one reference: it is dropped now, and the
+			// session's close of the connection must not drop it again.
+			return
+		}
+		if err != nil {
+			if last, finish := h.drop(); last {
+				finish()
+			}
+			return
+		}
+	}
+}
+
+// drop removes one reference. It reports whether this call ended the holder's
+// last reference, and if so returns finish, which unmounts and exits: the
+// caller answers the session first, since unmounting can take a while.
+func (h *holder) drop() (last bool, finish func()) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.done {
+		return true, func() {}
+	}
+	ref, err := h.refs.add(-1, 0)
+	if err != nil || ref > 0 {
+		return false, nil
+	}
+	h.done = true
+	return true, func() {
+		if err := unmount(h.point); err != nil {
+			fmt.Fprintf(os.Stderr, "bssh: unmounting %s: %v\n", h.point, err)
+		}
+		_ = h.sshfs.Wait()
+		_ = os.Remove(h.paths.sock)
+		_ = os.Remove(h.paths.state)
+		_ = os.Remove(h.paths.log)
+		_ = h.ln.Close()
+	}
+}

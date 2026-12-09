@@ -94,15 +94,13 @@ func Run(ctx context.Context, n *netfile.Network, opts Options) error {
 }
 
 type session struct {
-	net      *netfile.Network
-	opts     Options
-	mounted  []string          // local mountpoints, in mount order
-	front    []*exec.Cmd       // the sshfs processes holding those mounts
-	frontErr []*mountErrBuffer // the last line sshfs printed for each of them
-	back     []*backMount      // reverse mounts: remote members see this machine
-	stopNFS  []func()          // reverse mounts over NFS
-	offline  map[string]bool   // members left out because they could not be reached
-	reaches  map[string]reach  // what the dial found on each remote member
+	net     *netfile.Network
+	opts    Options
+	shared  []*sharedMount   // local mounts this session uses, in mount order
+	back    []*backMount     // reverse mounts: remote members see this machine
+	stopNFS []func()         // reverse mounts over NFS
+	offline map[string]bool  // members left out because they could not be reached
+	reaches map[string]reach // what the dial found on each remote member
 }
 
 // reachWait is how long one member gets to answer before it is left out.
@@ -148,21 +146,22 @@ func (s *session) mountAll() error {
 		// 5 s * 3 = 15 s, well inside a shell's patience. reconnect keeps
 		// the mount and retries, so it works again when the machine
 		// returns without a repair step.
-		cmd := exec.Command("sshfs", m.Host+":/", point, "-f",
+		//
+		// The mount is shared with any other session on this network (row
+		// 9.2): a holder owns the sshfs, and this session only references
+		// it, so ending this one never unmounts another's view.
+		sm, err := acquireMount(point, []string{
+			m.Host + ":/", point, "-f",
 			"-o", "reconnect",
 			"-o", "auto_unmount",
 			"-o", "ServerAliveInterval=5",
 			"-o", "ServerAliveCountMax=3",
-			"-o", "ConnectTimeout=10")
-		errBuf := &mountErrBuffer{out: s.opts.Err}
-		cmd.Stderr = errBuf
-		cmd.SysProcAttr = childAttr()
-		if err := cmd.Start(); err != nil {
+			"-o", "ConnectTimeout=10",
+		})
+		if err != nil {
 			return fmt.Errorf("mounting %s at %s: %w", m.Host, point, err)
 		}
-		s.mounted = append(s.mounted, point)
-		s.front = append(s.front, cmd)
-		s.frontErr = append(s.frontErr, errBuf)
+		s.shared = append(s.shared, sm)
 	}
 	return s.mountBack()
 }
@@ -381,28 +380,12 @@ func (s *session) unmountAll() {
 	}
 	wg.Wait()
 	s.back = nil
-	for i := len(s.mounted) - 1; i >= 0; i-- {
-		point := s.mounted[i]
-		err := unmount(point)
-		if err == nil {
-			continue
+	for i := len(s.shared) - 1; i >= 0; i-- {
+		if err := s.shared[i].close(); err != nil {
+			fmt.Fprintf(s.opts.Err, "bssh: %v\n", err)
 		}
-		// A mount that never appeared cannot be unmounted; the sshfs itself is
-		// the useful part of that failure (a missing /dev/fuse, a kernel that
-		// forbids FUSE mounts), and it printed its reason on stderr.
-		if reason := s.frontErr[i].last(); reason != "" {
-			fmt.Fprintf(s.opts.Err, "bssh: %s: %s\n", point, reason)
-			continue
-		}
-		fmt.Fprintf(s.opts.Err, "bssh: unmounting %s: %v\n", point, err)
 	}
-	// The unmounted sshfs exits; reap it so no process is left behind.
-	for _, cmd := range s.front {
-		_ = cmd.Wait()
-	}
-	s.front = nil
-	s.frontErr = nil
-	s.mounted = nil
+	s.shared = nil
 }
 
 // mountErrBuffer passes sshfs's stderr through and keeps its last line, so a

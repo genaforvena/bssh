@@ -89,6 +89,8 @@ func dispatch(cmd string, args []string) error {
 	case "-h", "--help", "help":
 		fmt.Print(usage)
 		return nil
+	case session.HolderCommand:
+		return session.RunHolder(args)
 	}
 	return runSession(cmd, args)
 }
