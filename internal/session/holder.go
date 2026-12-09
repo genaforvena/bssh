@@ -314,12 +314,18 @@ func RunHolder(args []string) error {
 		// A newer holder took over; this one has nothing.
 		return nil
 	}
+	// Go's unix listener removes its path on Close, which would delete a
+	// newer holder's socket (row 10.2: the next session then dials nothing).
+	// Unlink is set to false, and this holder removes only its own file.
 	_ = os.Remove(p.sock)
 	ln, err := net.Listen("unix", p.sock)
 	if err != nil {
 		return err
 	}
-	defer ln.Close() //nolint:errcheck // the files are removed below
+	defer ln.Close() //nolint:errcheck // the files are removed below, under the state lock
+	if ul, ok := ln.(*net.UnixListener); ok {
+		ul.SetUnlinkOnClose(false)
+	}
 
 	var stop func()
 	switch kind {
