@@ -101,6 +101,7 @@ type session struct {
 	shared  []*sharedMount   // mounts this session uses (sshfs and NFS), in mount order
 	back    []*backMount     // reverse mounts: remote members see this machine
 	offline map[string]bool  // members left out because they could not be reached
+	noted   map[string]bool  // offline members already named in one line
 	reaches map[string]reach // what the dial found on each remote member
 }
 
@@ -196,10 +197,15 @@ const (
 
 // reachStates dials every remote member at once. A machine that sleeps or
 // drops packets is left out of the session instead of holding it up (design:
-// Daily use), and each one is named in a single line. A member that answers
-// but refuses the key is not offline: it is tried, and its login failure says
-// what to run (row 9.3). A member whose address refuses the connection at once
-// is likewise tried, and its own error is reported as before.
+// Daily use). A member that answers but refuses the key is not offline: it is
+// tried, and its login failure says what to run (row 9.3). A member whose
+// address refuses the connection at once is likewise tried, and its own error
+// is reported as before.
+//
+// An offline member is named once, when the first thing that touches it runs
+// (a path under it, or a program on it), not at start: a command that never
+// mentions it must not be told about it (a `cat` of a mistyped path answered
+// with "beta is offline" blames the wrong thing). See noteOffline.
 func (s *session) reachStates() map[string]reach {
 	states := map[string]reach{}
 	var wg sync.WaitGroup
@@ -218,11 +224,6 @@ func (s *session) reachStates() map[string]reach {
 		}(m)
 	}
 	wg.Wait()
-	for _, m := range s.net.Machines {
-		if states[m.Name] == offline {
-			fmt.Fprintf(s.opts.Err, "bssh: %s is offline\n", m.Name)
-		}
-	}
 	return states
 }
 

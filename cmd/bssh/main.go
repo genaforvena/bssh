@@ -351,18 +351,21 @@ func runShow(r *run, args []string) error {
 	// "reachable" is only claimed when the joined check actually answered for
 	// every member: a refused or timed-out connection is unreachable, and the
 	// check's own error says why (row 7.1 asks for both facts per member).
+	// Only the member that failed is named as unreachable: the others were
+	// never asked, and the local machine is joined by being here.
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	joined, joinedErr := "joined", ""
+	joined, failed := "joined", ""
 	err = session.CheckJoined(ctx, n, join.SSHRunner)
 	if err != nil {
-		joined, joinedErr = "not joined", ": "+err.Error()
+		failed = failedMember(err)
+		joined = "not joined"
 	}
 	for i, m := range n.Machines {
 		// Each member gets its own bound: a member that stalls must not
 		// starve the next one's answer, which a shared deadline would do.
 		mctx, mcancel := context.WithTimeout(context.Background(), 20*time.Second)
-		line := memberLine(mctx, m, joined, joinedErr)
+		line := memberLine(mctx, m, joined, failed == m.Name)
 		mcancel()
 		fmt.Printf("  %d. %s (%s)\n", i+1, m.Name, line)
 	}
@@ -378,14 +381,29 @@ func runShow(r *run, args []string) error {
 	return nil
 }
 
+// failedMember is the member a joined-check error is about, or "".
+func failedMember(err error) string {
+	if i := strings.Index(err.Error(), "checking "); i >= 0 {
+		rest := err.Error()[i+len("checking "):]
+		if j := strings.Index(rest, ":"); j > 0 {
+			return rest[:j]
+		}
+	}
+	return ""
+}
+
 // memberLine is one member's state as `bssh show` prints it, inside its
 // parentheses: where it is, whether it answers, and whether it is joined.
-func memberLine(ctx context.Context, m netfile.Machine, joined, joinedErr string) string {
+// failed is the member the joined check could not reach: only it is called
+// unreachable, and its raw ssh error is not repeated here (the check's own
+// words are long and name no fix; a joined member that answers is joined).
+func memberLine(ctx context.Context, m netfile.Machine, joined string, failed bool) string {
 	where := "ssh " + m.Host
 	state, joinedState := "reachable", joined
 	switch {
 	case m.Local():
 		where = "local, the machine you type on"
+		joinedState = "joined"
 	case m.Light():
 		where = "light, ssh " + m.Host + ", read-only"
 		if m.ADB != "" {
@@ -393,11 +411,9 @@ func memberLine(ctx context.Context, m netfile.Machine, joined, joinedErr string
 		}
 		joinedState = "never joined"
 		state = answerState(ctx, m)
-	case strings.Contains(joinedErr, "checking "+m.Name+":"):
-		state = "unreachable"
-	}
-	if joinedState == joined && joinedErr != "" {
-		return where + "; " + state + ", " + joinedState + joinedErr
+	case failed:
+		state = "unreachable (not checked)"
+		joinedState = "not joined"
 	}
 	return where + "; " + state + ", " + joinedState
 }

@@ -80,10 +80,11 @@ while True:
 		[ "$elapsed" -lt 20 ] || { echo "row 9.1: bssh took ${elapsed}s, more than 20 s" >&2; exit 1; }
 	}
 
-	# A command: the other two members work, gamma is named exactly once.
+	# A command: the other two members work, and gamma, never mentioned, is
+	# not named at all (the notice comes only when something touches it).
 	timed /tmp/9.1-cmd.log /home.net "cat /alpha/etc/hostname; cat /beta/etc/hostname"
 	grep -q "$node2" /tmp/9.1-cmd.log || { echo "row 9.1: the command did not run on beta" >&2; exit 1; }
-	[ "$(grep -c gamma /tmp/9.1-cmd.log)" -eq 1 ] || { echo "row 9.1: gamma named $(grep -c gamma /tmp/9.1-cmd.log) times, want once" >&2; exit 1; }
+	! grep -q gamma /tmp/9.1-cmd.log || { echo "row 9.1: gamma named for a command that never touched it" >&2; exit 1; }
 
 	# A path under the missing member fails at once with "<member> is offline",
 	# not after a TCP timeout.
@@ -99,8 +100,13 @@ while True:
 	grep -q "gamma is offline" /tmp/9.1-offline.log || { echo "row 9.1: the error does not say \"gamma is offline\"" >&2; exit 1; }
 	[ "$elapsed" -lt 15 ] || { echo "row 9.1: the offline path took ${elapsed}s" >&2; exit 1; }
 
-	# An interactive session: opens within 20 s, works with the others, names
-	# gamma once.
+	# A command that never touches the missing member is not told about it:
+	# a mistyped path must be blamed on the path, not on the sleeping machine.
+	docker exec -u mesh -e HOME=/home/mesh -e TERM=dumb "$node1" timeout 15 /bssh /home.net "cat /alpha/etc/hostname; cat /nosuch/etc/hostname" </dev/null > /tmp/9.1-unrelated.log 2>&1 || true
+	cat /tmp/9.1-unrelated.log
+	! grep -q "gamma is offline" /tmp/9.1-unrelated.log || { echo "row 9.1: an unrelated command was told gamma is offline" >&2; exit 1; }
+
+	# An interactive session: opens within 20 s, works with the others.
 	start=$(date +%s)
 	set +e
 	printf "cat /beta/etc/hostname\nexit\n" |
@@ -113,6 +119,6 @@ while True:
 	[ "$status" -eq 0 ] || { echo "row 9.1: the interactive session exited $status" >&2; exit 1; }
 	[ "$elapsed" -lt 20 ] || { echo "row 9.1: the interactive session took ${elapsed}s, more than 20 s" >&2; exit 1; }
 	grep -q "$node2" /tmp/9.1-interactive.log || { echo "row 9.1: the interactive session did not run on beta" >&2; exit 1; }
-	[ "$(grep -c gamma /tmp/9.1-interactive.log)" -eq 1 ] || { echo "row 9.1: gamma named $(grep -c gamma /tmp/9.1-interactive.log) times in the session, want once" >&2; exit 1; }
+	! grep -q gamma /tmp/9.1-interactive.log || { echo "row 9.1: gamma named for an untouched member in the session" >&2; exit 1; }
 '
-echo "PASS row 9.1: one offline member of three is named once, the others work, and its paths fail at once"
+echo "PASS row 9.1: one offline member of three is left out silently, the others work, and its paths fail at once naming it"

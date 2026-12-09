@@ -81,3 +81,32 @@ func captureStdout(t *testing.T, f func()) string {
 	_ = r.Close()
 	return b.String()
 }
+
+// TestShowUnreachableMember: a member that does not answer is called
+// unreachable (not checked), never "not joined", and the local machine stays
+// joined; no raw ssh error or exit status is printed. 192.0.2.1 is TEST-NET,
+// never routed here, so the connection fails in bounded time.
+func TestShowUnreachableMember(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("BSSH_CONFIG_DIR", dir)
+	net := "alpha local\nbeta 192.0.2.1\n"
+	if err := os.WriteFile(filepath.Join(dir, "home.net"), []byte(net), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := captureStdout(t, func() {
+		if err := runShow(&run{}, []string{"home"}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	for _, want := range []string{
+		"1. alpha (local, the machine you type on; reachable, joined)",
+		"2. beta (ssh 192.0.2.1; unreachable (not checked), not joined)",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("show output does not contain %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "exit status") || strings.Contains(out, "1. alpha (local, the machine you type on; reachable, not joined") {
+		t.Errorf("show repeats a raw error or calls the local machine not joined:\n%s", out)
+	}
+}

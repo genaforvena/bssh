@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -37,10 +38,26 @@ func (s *session) offlineMember(p string) *offlineError {
 		}
 		point := "/" + m.Name
 		if p == point || len(p) > len(point) && p[:len(point)+1] == point+"/" {
+			s.noteOffline(m.Name)
 			return &offlineError{name: m.Name}
 		}
 	}
 	return nil
+}
+
+// noteOffline names an offline member once, the first time something touches
+// it: its paths fail with "<member> is offline" anyway, and a program on it is
+// tried over ssh and fails with the reason. Called from offlineMember, which
+// every path handler and the exec hint go through.
+func (s *session) noteOffline(name string) {
+	if s.noted == nil {
+		s.noted = map[string]bool{}
+	}
+	if s.noted[name] {
+		return
+	}
+	s.noted[name] = true
+	fmt.Fprintf(s.opts.Err, "bssh: %s is offline\n", name)
 }
 
 // offlineHandlers are the runner options that make a path under an offline
