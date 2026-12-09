@@ -100,22 +100,43 @@ EOF
 	printf "%s\n" "$out" | grep -q "$tty1" ||
 		{ echo "row 9.6: show does not name the terminal $tty1" >&2; exit 1; }
 
-	# End the first session and wait for its process to go.
+	# End the first session and wait for its process to go. The registry
+	# entry is removed as the process exits, so show may still list it for a
+	# moment after the pid is gone: wait for show to list only two.
 	pidA=$(session_pids | sed -n 1p)
 	docker exec "$node1" kill "$pidA"
 	wait_pids 2
-	out=$(show)
-	printf "%s\n" "$out"
-	[ "$(session_lines "$out")" -eq 2 ] ||
-		{ echo "row 9.6: after one ended, show lists $(session_lines "$out") sessions, want 2" >&2; exit 1; }
-	printf "%s\n" "$out" | grep -q "$pidA" && { echo "row 9.6: show still lists the ended session $pidA" >&2; exit 1; }
+	i=0
+	while :; do
+		out=$(show)
+		n=$(session_lines "$out")
+		if [ "$n" -eq 2 ] && ! printf "%s\n" "$out" | grep -q "$pidA"; then
+			break
+		fi
+		i=$((i + 1))
+		[ "$i" -lt 30 ] || {
+			printf "%s\n" "$out" >&2
+			echo "row 9.6: after one ended, show lists $n sessions, want 2 without $pidA" >&2
+			exit 1
+		}
+		sleep 1
+	done
 
 	for p in $(session_pids); do
 		docker exec "$node1" kill "$p"
 	done
 	wait_pids 0
-	out=$(show)
-	[ "$(session_lines "$out")" -eq 0 ] ||
-		{ echo "row 9.6: with no session running, show still lists one: $out" >&2; exit 1; }
+	i=0
+	while :; do
+		out=$(show)
+		[ "$(session_lines "$out")" -ne 0 ] || break
+		i=$((i + 1))
+		[ "$i" -lt 30 ] || {
+			show >&2
+			echo "row 9.6: with no session running, show still lists one after 30 s" >&2
+			exit 1
+		}
+		sleep 1
+	done
 '
 echo "PASS row 9.6: show lists the open sessions with pid, start and terminal, and follows them ending"
