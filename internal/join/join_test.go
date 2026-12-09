@@ -88,3 +88,36 @@ func TestSSHRunnerBounded(t *testing.T) {
 		}
 	}
 }
+
+// TestJoinLeavesOutUnreachable: a member that cannot be reached is named and
+// left out, the others are still joined, and the join fails so a second run
+// finishes the rest (row 9.5). The stub ssh answers "done done" for the
+// reachable member (so nothing is created on this test's own filesystem) and
+// times out for the other.
+func TestJoinLeavesOutUnreachable(t *testing.T) {
+	dir := t.TempDir()
+	stub := "#!/bin/sh\n" +
+		"case \"$*\" in\n" +
+		"*unreachable*) echo 'Connection timed out during banner exchange' >&2; exit 255;;\n" +
+		"esac\n" +
+		"echo done done\n"
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(stub), 0o700); err != nil { //nolint:gosec // a test stub
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "alpha", Host: "user@reachable"},
+		{Name: "gamma", Host: "user@unreachable"},
+	}}
+	var log strings.Builder
+	err := Join(context.Background(), n, Options{Log: &log})
+	if err == nil || !strings.Contains(err.Error(), "gamma") {
+		t.Fatalf("Join = %v, want an error naming gamma", err)
+	}
+	if !strings.Contains(log.String(), "alpha: already joined") {
+		t.Fatalf("log = %q: alpha was not joined", log.String())
+	}
+	if strings.Contains(log.String(), "gamma: already joined") {
+		t.Fatalf("log = %q: gamma was called already joined", log.String())
+	}
+}

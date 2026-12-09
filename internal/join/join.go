@@ -94,14 +94,19 @@ func Join(ctx context.Context, n *netfile.Network, opts Options) error {
 	}
 
 	// Preflight: on every member each name is either free or already set up by an earlier join.
-	// Anything else stops the join before anything is created.
+	// Anything else stops the join before anything is created. A member that cannot be
+	// reached is named and left out, so the others are still joined (row 9.5).
 	missing := make([][]netfile.Machine, len(n.Machines))
+	unreached := make([]error, len(n.Machines))
 	for i, m := range n.Machines {
 		// The check goes on stdin: sshd rejoins the remote argv with spaces, so `sh -c`
 		// arguments would be mangled. Names are validated, so interpolating is safe.
 		out, err := runners[i](ctx, stateScript("", m.Name, names(n)), "sh")
 		if err != nil {
-			return fmt.Errorf("checking %s: %w%s", m.Name, err, loginHint(n.Name, err))
+			err = fmt.Errorf("checking %s: %w%s", m.Name, err, loginHint(n.Name, err))
+			logf("%s; leaving it out", err)
+			unreached[i] = err
+			continue
 		}
 		states := strings.Fields(out)
 		if len(states) != len(n.Machines) {
@@ -121,6 +126,9 @@ func Join(ctx context.Context, n *netfile.Network, opts Options) error {
 
 	// One privileged command per member creates all its missing names at once.
 	for i, m := range n.Machines {
+		if unreached[i] != nil {
+			continue // named above; nothing was checked or created there
+		}
 		if len(missing[i]) == 0 {
 			logf("%s: already joined", m.Name)
 			continue
@@ -154,6 +162,13 @@ func Join(ctx context.Context, n *netfile.Network, opts Options) error {
 		}
 		if err != nil {
 			return fmt.Errorf("creating directories on %s (run bssh join again to finish): %w", m.Name, err)
+		}
+	}
+	// A member left out is the join's failure: the others are joined, and running it
+	// again finishes only it.
+	for _, err := range unreached {
+		if err != nil {
+			return err
 		}
 	}
 	return nil
