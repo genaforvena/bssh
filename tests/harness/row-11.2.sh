@@ -62,7 +62,7 @@ run_env() {
 	fi
 }
 
-log=/home/mesh/state/usage.jsonl
+log=/home/mesh/state/bssh/usage.jsonl
 lines() { docker exec "$node" sh -c "wc -l < $1" | tr -d ' '; }
 check_json() { docker exec "$node" jq -e . "$1" >/dev/null || fail "$2 is not valid JSON: $(docker exec "$node" cat "$1")"; }
 
@@ -98,7 +98,7 @@ same_output() {
 	st=$1 home=$2 what=$3 want=$4 wantrc=$5
 	shift 5
 	start=$(date +%s)
-	if out=$(run_env "$st" "$home" "$@"); then rc=0; else rc=$?; fi
+	if out=$(run_env "$st" "$home" "$@" 2>&1); then rc=0; else rc=$?; fi
 	took=$(($(date +%s) - start))
 	[ "$out" = "$want" ] || fail "$what changed the output: got [$out], want [$want]"
 	[ "$rc" = "$wantrc" ] || fail "$what changed the exit code: got $rc, want $wantrc"
@@ -137,7 +137,7 @@ after=$(lines "$log")
 check_json "$log" "the log after 20 parallel runs"
 i=1
 while [ "$i" -le 20 ]; do
-	n=$(docker exec "$node" jq -r --arg m "badnet$i true" '[select(.cmd == $m)] | length' "$log")
+	n=$(docker exec "$node" jq -r --arg m "badnet$i true" -s '[.[] | select(.cmd == $m)] | length' "$log")
 	[ "$n" = 1 ] || fail "run $i appears $n times, want exactly 1 whole line"
 	i=$((i + 1))
 done
@@ -157,7 +157,7 @@ run_env /home/mesh/state /home/mesh /bssh home echo "$(printf 'a\nb')" 'héllo' 
 [ "$(( $(lines "$log") - before ))" = 1 ] || fail "a run with a newline in a word did not write one line"
 check_json "$log" "the log after a newline in a command word"
 last=$(docker exec "$node" tail -n 1 "$log")
-[ "$(docker exec "$node" jq -r .cmd <<EOF | wc -l
+[ "$(docker exec -i "$node" jq -r .cmd <<EOF | wc -l
 $last
 EOF
 )" = 1 ] || fail "the cmd field of the last line spans lines: $last"

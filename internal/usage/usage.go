@@ -8,6 +8,8 @@ package usage
 
 import (
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -137,7 +139,19 @@ func Record(dir string, e Entry) {
 	if dir == "" {
 		return
 	}
-	_ = os.MkdirAll(dir, 0o700)
+	// MkdirAll leaves an existing directory's mode alone, and umask trims
+	// the mode of a new one: a new directory is made private, an existing one
+	// (a read-only one too) is left as it is.
+	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return
+		}
+		if err := os.Chmod(dir, 0o700); err != nil { //nolint:gosec // the log is private: 0700 is the point
+			return
+		}
+	} else if err := os.MkdirAll(dir, 0o700); err != nil {
+		return
+	}
 	// A struct, not a map: the field order is fixed in the line, and a nil
 	// Members list is written as an empty list.
 	if e.Members == nil {
