@@ -27,9 +27,9 @@ You need a Go toolchain to build it, and `ssh` access to your other machines.
 
 ```console
 $ git clone https://github.com/genaforvena/bssh && cd bssh
-$ tools/install.sh                       # builds the last commit into ~/.local/bin
+$ tools/install.sh                       # builds the newest CI-passing commit into ~/.local/bin (needs the GitHub CLI logged in)
 $ bssh new home                          # an empty network called "home"
-$ bssh add home me local                 # this machine
+$ bssh add home laptop local             # this machine
 $ bssh add home alpha me@alpha.lan       # another machine, reached over ssh
 $ bssh join home                         # one-time setup (asks for admin rights per machine)
 $ bssh home                              # you are in
@@ -40,7 +40,7 @@ whether it is joined. A network is just a text file, `~/.config/bssh/home.net`,
 one machine per line in lookup order:
 
 ```
-me local
+laptop local
 alpha me@alpha.lan
 ```
 
@@ -75,9 +75,11 @@ full walk-through, case by case, is [docs/daily-use.md](docs/daily-use.md).
 
 ## What works today
 
-- Linux machines (they need `sshfs`; `bssh join` checks) and **Macs with
-  nothing installed on them**: their files are served over the ssh tunnel for
-  the length of your session.
+- Linux machines. They need `sshfs` on the machine you type on; `bssh join`
+  checks and says how to install it.
+- A **Mac member** with nothing installed on it, served over the ssh tunnel
+  (rows 6.0a/6.0b, tested against stand-ins; real macOS hardware is 6.1, still
+  with the owner).
 - Full-screen programs (`vi`, `htop`, `tmux`) on any machine, with resizing and
   Ctrl-C reaching the right program, also when you log in to your host from
   another computer and run `bssh` inside `tmux`.
