@@ -19,7 +19,7 @@ $ bssh join home        # sets every machine up; asks for a password per machine
 join that stopped (for example at a password): it finishes the members that are
 missing and says which were already done. A member that cannot be reached is
 named and left out, the others are still joined, and `join` exits non-zero; run
-it again later and it finishes only the one left out (row 9.5, landed).
+it again later and it finishes only the one left out (row 9.5, verified).
 
 Check what you have:
 
@@ -129,9 +129,8 @@ after it returns and it is included again. A machine that drops mid-session
 fails in bounded time and works again on return (row 4.3).
 
 **Row 9.1** (offline members, the exact wording above) is `verified` by the
-breaker (test of record and attack run pass). Two sessions at once (9.2) is
-implemented and tested but not yet accepted by the breaker, so start one
-session at a time for now.
+breaker (test of record and attack run pass), and so is running two sessions at
+once (9.2).
 
 ## How to see state
 
@@ -140,8 +139,7 @@ $ bssh show home       # per machine: reachable or not, joined or not
 ```
 
 Listing the open sessions on a network (pid, since when, terminal) is part of
-`bssh show` (row 9.6). It is implemented and tested but not yet accepted by
-the breaker.
+`bssh show` (row 9.6), verified by the breaker.
 
 ## How to read an error
 
@@ -158,12 +156,12 @@ the breaker.
 ## Not working yet
 
 The acceptance table is the source of truth. As of this page: two sessions at
-once (9.2), tmux inside an ssh login (9.4), showing open sessions (9.6) and the
-installed program's CI provenance (9.7) are `landed` - implemented with a test,
-not yet accepted by the breaker. Light members (10.1-10.5) are `todo` and the
-owner's week of real use (9.8) is `owner`. A real macOS member
-(6.1), editing there (8.8) and the owner's real router and phones (10.6, 10.7)
-wait on the owner's hardware.
+once (9.2), tmux inside an ssh login (9.4) and showing open sessions (9.6) are
+`verified`; the installed program's CI provenance (9.7) is `landed` -
+implemented with a test, not yet accepted by the breaker. Light members
+(10.1-10.5) are `todo` and the owner's week of real use (9.8) is `owner`. A real
+macOS member (6.1), editing there (8.8) and the owner's real router and phones
+(10.6, 10.7) wait on the owner's hardware.
 
 ## Light members: router and phone
 
