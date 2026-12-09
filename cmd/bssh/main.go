@@ -242,6 +242,14 @@ func runShow(args []string) error {
 		}
 		fmt.Printf("  %d. %s (%s; %s, %s%s)\n", i+1, m.Name, where, state, joined, joinedErr)
 	}
+	if sessions := session.Sessions(n.Name); len(sessions) == 0 {
+		fmt.Println("  sessions: none open")
+	} else {
+		fmt.Printf("  sessions: %d open\n", len(sessions))
+		for _, s := range sessions {
+			fmt.Printf("    session %d, since %s, on %s\n", s.PID, s.Since.Local().Format(time.RFC3339), s.TTY)
+		}
+	}
 	return nil
 }
 

@@ -48,7 +48,7 @@ EOF
 	# start: run one more session on alpha with its own pty (script(1)),
 	# in the background, running sleep 300 so it stays open until killed.
 	start() {
-		docker exec -d "$node1" sh -c \
+		docker exec -d -u mesh -e HOME=/home/mesh "$node1" sh -c \
 			"TERM=xterm script -qec \"/bssh /home.net sleep 300\" /dev/null </dev/null >/tmp/session-\$1.log 2>&1"
 	}
 	# session_pids: pids on alpha of the bssh sessions on /home.net, in start order.
@@ -77,7 +77,7 @@ EOF
 	# session_lines OUT: how many session lines OUT lists (a line with a pid,
 	# a start time and a terminal, not merely the word "session" anywhere).
 	session_lines() {
-		printf "%s\n" "$1" | grep -cE "^[[:space:]]*(-[[:space:]]*)?session[[:space:]]*:?[[:space:]]*[0-9]+[[:space:]]" || :
+		printf "%s\n" "$1" | grep -cE "^[[:space:]]*(-[[:space:]]*)?session[[:space:]]*:?[[:space:]]*[0-9]+([[:space:]]|,)" || :
 	}
 
 	start A
@@ -95,7 +95,8 @@ EOF
 		printf "%s\n" "$out" | grep -q "$p" || { echo "row 9.6: show does not list pid $p" >&2; exit 1; }
 	done
 	# The terminal is named: a pty path the sessions really run on.
-	tty1=$(docker exec "$node1" sh -c "readlink /proc/$(session_pids | sed -n 1p)/fd/0")
+	tty1=$(docker exec -u mesh "$node1" sh -c "readlink /proc/$(session_pids | sed -n 1p)/fd/0" 2>/dev/null) || :
+	[ -n "$tty1" ] || { echo "row 9.6: cannot read the terminal of the first session" >&2; exit 1; }
 	printf "%s\n" "$out" | grep -q "$tty1" ||
 		{ echo "row 9.6: show does not name the terminal $tty1" >&2; exit 1; }
 

@@ -71,6 +71,8 @@ func Run(ctx context.Context, n *netfile.Network, opts Options) error {
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt)
 	defer signal.Stop(signals)
+	unregister := RegisterSession(n.Name)
+	defer unregister()
 	s := &session{net: n, opts: opts}
 	s.reaches = s.reachStates()
 	s.offline = map[string]bool{}
