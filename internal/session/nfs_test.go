@@ -315,6 +315,10 @@ func TestDarwinMemberMountsOverNFS(t *testing.T) {
 	// Row 6.0b: a member that reports Darwin is mounted with mount_nfs over
 	// the ssh tunnel, and no Linux-only command runs on it. The ssh stand-in
 	// records what bssh asks of the member; PATH puts it first for both.
+	//
+	// Not parallel: the mount holder's paths are one directory per user
+	// (/tmp/bssh-mounts-UID), so two of these tests at once share a point
+	// and their holders race.
 	dir := t.TempDir()
 	log := filepath.Join(dir, "cmds")
 	script := "#!/bin/sh\necho ssh \"$@\" >> " + log + "\n" +

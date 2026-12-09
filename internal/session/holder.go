@@ -107,8 +107,9 @@ func (r *mountRefs) write(ref, pid int) error {
 	return os.WriteFile(r.state, []byte(fmt.Sprintf("%d %d\n", ref, pid)), 0o600)
 }
 
-// add changes the count by delta under the lock and returns the new count. A
-// non-zero pid replaces the holder pid.
+// add changes the count by delta under the lock (it takes the lock itself;
+// drop calls it while holding h.mu, not the file lock) and returns the new
+// count. A non-zero pid replaces the holder pid.
 func (r *mountRefs) add(delta, pid int) (int, error) {
 	if err := r.lockFile(); err != nil {
 		return 0, err
@@ -123,6 +124,16 @@ func (r *mountRefs) add(delta, pid int) (int, error) {
 		ref = 0
 	}
 	return ref, r.write(ref, old)
+}
+
+// zeroState removes the state file under the lock: the count is zero, so a
+// reader takes it as no holder rather than a dead one's pid.
+func (r *mountRefs) zeroState() error {
+	if err := r.lockFile(); err != nil {
+		return err
+	}
+	defer r.unlockFile() //nolint:errcheck // nothing left to report to
+	return r.write(0, 0)
 }
 
 // processAlive reports whether pid is a running process.
@@ -141,9 +152,8 @@ type sharedMount struct {
 }
 
 // acquireMount takes a reference to point's mount, starting a holder with
-// sshfsArgs (sshfs's own arguments, starting with the remote and the point)
-// when none is running.
-func acquireMount(point string, sshfsArgs []string) (*sharedMount, error) {
+// args (the mount kind followed by its own arguments) when none is running.
+func acquireMount(point string, args []string) (*sharedMount, error) {
 	p := pathsFor(point)
 	refs, err := openMountRefs(point)
 	if err != nil {
@@ -182,7 +192,7 @@ func acquireMount(point string, sshfsArgs []string) (*sharedMount, error) {
 	}
 	defer logf.Close() //nolint:errcheck // the holder keeps its own copy
 	_ = os.Remove(p.sock)
-	cmd := exec.Command(exe, append([]string{HolderCommand, point}, sshfsArgs...)...)
+	cmd := exec.Command(exe, append([]string{HolderCommand, point}, args...)...)
 	// The holder outlives the session that started it: no parent-death signal,
 	// and its own session so a terminal's signals do not reach it.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
@@ -272,12 +282,19 @@ func (m *sharedMount) close() error {
 }
 
 // RunHolder is the hidden subcommand: it owns one mount until the last
-// session drops it. args are the mount point followed by sshfs's arguments.
+// session drops it. args are the mount point, the kind of mount, and the
+// arguments of that kind:
+//
+//	POINT sshfs SSHFS-ARGS...
+//	POINT nfs HOST HIDE...
+//
+// The NFS kind gives HOST this machine at POINT; HIDE is the member names left
+// out of the served tree.
 func RunHolder(args []string) error {
-	if len(args) < 2 {
-		return errors.New(HolderCommand + ": mount point and sshfs arguments are required")
+	if len(args) < 3 {
+		return errors.New(HolderCommand + ": mount point, kind and its arguments are required")
 	}
-	point, sshfsArgs := args[0], args[1:]
+	point, kind, rest := args[0], args[1], args[2:]
 	p := pathsFor(point)
 	refs, err := openMountRefs(point)
 	if err != nil {
@@ -288,37 +305,55 @@ func RunHolder(args []string) error {
 		return err
 	}
 	ref, pid := refs.read()
+	_ = refs.unlockFile()
 	if ref < 1 || pid != os.Getpid() {
 		// A newer holder took over; this one has nothing.
-		_ = refs.unlockFile()
 		return nil
 	}
 	_ = os.Remove(p.sock)
 	ln, err := net.Listen("unix", p.sock)
 	if err != nil {
-		_ = refs.unlockFile()
 		return err
 	}
 	defer ln.Close() //nolint:errcheck // the files are removed below
 
-	sshfsBin, err := exec.LookPath("sshfs")
+	var stop func()
+	switch kind {
+	case "sshfs":
+		stop, err = startSSHFS(rest)
+	case "nfs":
+		if len(rest) < 1 {
+			err = errors.New(HolderCommand + ": nfs needs a host")
+		} else {
+			stop, err = startNFS(rest[0], point, rest[1:])
+		}
+	default:
+		err = fmt.Errorf("%s: unknown mount kind %q", HolderCommand, kind)
+	}
 	if err != nil {
-		_ = refs.unlockFile()
 		return err
 	}
-	// #nosec G204 -- sshfsArgs come from bssh's own mount code.
-	sshfs := exec.Command(sshfsBin, sshfsArgs...)
+
+	h := &holder{point: point, paths: p, refs: refs, stop: stop, ln: ln}
+	return h.serve()
+}
+
+// startSSHFS mounts args (sshfs's own arguments, starting with the remote and
+// the point) and returns the wait for it to end.
+func startSSHFS(args []string) (func(), error) {
+	sshfsBin, err := exec.LookPath("sshfs")
+	if err != nil {
+		return nil, err
+	}
+	// #nosec G204 -- args come from bssh's own mount code.
+	sshfs := exec.Command(sshfsBin, args...)
 	sshfs.SysProcAttr = childAttr()
 	sshfs.Stdout = os.Stdout
 	sshfs.Stderr = os.Stderr
 	if err := sshfs.Start(); err != nil {
-		_ = refs.unlockFile()
-		return err
+		return nil, err
 	}
-	_ = refs.unlockFile()
-
-	h := &holder{point: point, paths: p, refs: refs, sshfs: sshfs, ln: ln}
-	return h.serve()
+	return func() { _ = sshfs.Wait() }, nil
 }
 
 // holder owns one mount: it serves the sessions attached to it and unmounts
@@ -327,7 +362,7 @@ type holder struct {
 	point string
 	paths mountPaths
 	refs  *mountRefs
-	sshfs *exec.Cmd
+	stop  func() // waits for the mount's process to end after the unmount
 	ln    net.Listener
 
 	mu   sync.Mutex
@@ -399,13 +434,19 @@ func (h *holder) drop() (last bool, finish func()) {
 		return false, nil
 	}
 	h.done = true
+	// The count is zero and this holder owns the drop: clear the state while
+	// still holding the lock, so a session starting a new holder never reads
+	// this dead one's pid as alive (its pid could be reused).
+	err = h.refs.zeroState()
 	return true, func() {
 		if err := unmount(h.point); err != nil {
 			fmt.Fprintf(os.Stderr, "bssh: unmounting %s: %v\n", h.point, err)
 		}
-		_ = h.sshfs.Wait()
+		h.stop()
 		_ = os.Remove(h.paths.sock)
-		_ = os.Remove(h.paths.state)
+		if err != nil {
+			_ = os.Remove(h.paths.state)
+		}
 		_ = os.Remove(h.paths.log)
 		_ = h.ln.Close()
 	}

@@ -213,8 +213,12 @@ func freeRemotePort(host string) int {
 	return 40000 + int(n.Int64())
 }
 
-// mountBackNFS gives host this machine at point over NFS. stop unmounts and ends the server.
-func (s *session) mountBackNFS(host, point string, hide []string) (stop func(), err error) {
+// startNFS gives host this machine at point over NFS: a server on loopback, an
+// ssh forward to host, and mount_nfs there. It runs in the mount holder, so
+// every session of the network shares the one mount: macOS's NFS server grants
+// one mount only, and a second mount_nfs is refused (acceptance row 9.2). It
+// returns the wait for the mount to end after it is unmounted.
+func startNFS(host, point string, hide []string) (func(), error) {
 	listener, err := serveNFS("/", hide)
 	if err != nil {
 		return nil, err
@@ -230,7 +234,7 @@ func (s *session) mountBackNFS(host, point string, hide []string) (stop func(), 
 	cmd := exec.CommandContext(ctx, "ssh", "-o", "ControlPath=none", "-o", "ExitOnForwardFailure=yes",
 		"-R", fmt.Sprintf("127.0.0.1:%d:127.0.0.1:%d", remotePort, local.Port),
 		host, nfsMountScript(point, remotePort))
-	cmd.Stderr = s.opts.Err
+	cmd.Stderr = os.Stderr
 	cmd.SysProcAttr = childAttr()
 	fail := func(cause error) (func(), error) {
 		cancel()
@@ -278,7 +282,7 @@ func (s *session) mountBackNFS(host, point string, hide []string) (stop func(), 
 		select {
 		case <-unmounted:
 		case <-time.After(mountWait):
-			fmt.Fprintf(s.opts.Err, "bssh: %s: %s may still be mounted\n", host, point)
+			fmt.Fprintf(os.Stderr, "bssh: %s: %s may still be mounted\n", host, point)
 		}
 		// ssh would now wait for the forwarded connection the member keeps open.
 		cancel()

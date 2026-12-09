@@ -98,9 +98,8 @@ func Run(ctx context.Context, n *netfile.Network, opts Options) error {
 type session struct {
 	net     *netfile.Network
 	opts    Options
-	shared  []*sharedMount   // local mounts this session uses, in mount order
+	shared  []*sharedMount   // mounts this session uses (sshfs and NFS), in mount order
 	back    []*backMount     // reverse mounts: remote members see this machine
-	stopNFS []func()         // reverse mounts over NFS
 	offline map[string]bool  // members left out because they could not be reached
 	reaches map[string]reach // what the dial found on each remote member
 }
@@ -153,6 +152,7 @@ func (s *session) mountAll() error {
 		// 9.2): a holder owns the sshfs, and this session only references
 		// it, so ending this one never unmounts another's view.
 		sm, err := acquireMount(point, []string{
+			"sshfs",
 			m.Host + ":/", point, "-f",
 			"-o", "reconnect",
 			"-o", "auto_unmount",
@@ -272,11 +272,11 @@ func (s *session) mountBack() error {
 		}
 		if darwin {
 			s.logf("mounting this machine at %s on %s (nfs)", point, m.Name)
-			stop, err := s.mountBackNFS(m.Host, point, hide)
+			sm, err := acquireMount(point, append([]string{"nfs", m.Host}, hide...))
 			if err != nil {
-				return err
+				return fmt.Errorf("%s: %w", m.Host, err)
 			}
-			s.stopNFS = append(s.stopNFS, stop)
+			s.shared = append(s.shared, sm)
 			continue
 		}
 		ctx, cancel := context.WithCancel(context.Background())
@@ -363,10 +363,6 @@ func waitMount(ctx context.Context, host, point string, errBuf *mountErrBuffer) 
 // The reverse mounts are stopped first: ssh exits and its sshfs there
 // unmounts when the channel closes.
 func (s *session) unmountAll() {
-	for _, stop := range s.stopNFS {
-		stop()
-	}
-	s.stopNFS = nil
 	var wg sync.WaitGroup
 	for i := len(s.back) - 1; i >= 0; i-- {
 		b := s.back[i]

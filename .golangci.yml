@@ -26,6 +26,8 @@ linters:
       excludes:
         - G204 # running ssh and the user's commands is what this program does
         - G304 # opening paths the user names is what this program does
+        - G702 # the taint-analysis form of G204: ssh and sshfs run network-file values
+        - G703 # the taint-analysis form of G304: state files live under the user's temp dir
 formatters:
   enable:
     - gofumpt

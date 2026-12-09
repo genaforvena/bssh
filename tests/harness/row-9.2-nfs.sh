@@ -8,16 +8,18 @@
 # 6.0a), so alpha is served to it over NFS through the SSH tunnel instead of
 # sshfs.
 #
-# Two bssh sessions run at once on alpha. Each has its own NFS server and
-# forward, and a userspace NFS client on beta (the stand-in for macOS's
-# mount_nfs) mounts it, reads a marker through it and then keeps re-reading
-# it every second until it is stopped, so "still usable" is an observed read.
+# Two bssh sessions run at once on alpha. The NFS reverse mount is owned by a
+# holder shared by both, like the sshfs side: macOS's NFS server grants one
+# mount only, so a second session must reuse the first's mount instead of
+# asking for another. A userspace NFS client on beta (the stand-in for macOS's
+# mount_nfs) mounts it once, refuses a second mount with macOS's EPERM line,
+# reads a marker through it and keeps re-reading every second, so "still
+# usable" is an observed read.
 #
-# Phase 1: A and B are mounted. Ending A normally must stop only A's mount:
-#   B keeps reading. Killing B with SIGKILL then stops B's mount too, and
-#   nothing is left mounted or listening.
-# Phase 2: C and D are mounted. Killing D with SIGKILL must leave C reading
-#   and mounted. Ending C leaves nothing mounted or listening.
+# Phase 1: A and B run, one mount. Ending A normally must leave B reading.
+#   Killing B with SIGKILL then stops the mount, and nothing is left.
+# Phase 2: C and D run. Killing D with SIGKILL must leave C reading.
+#   Ending C leaves nothing mounted or listening.
 set -eu
 BSSH_DOCKER_ARGS="--device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor=unconfined"
 export BSSH_DOCKER_ARGS
@@ -79,6 +81,14 @@ done
 [ -n \"\$point\" ] || { echo mount_nfs: no point >&2; exit 1; }
 dir=/tmp/row92/\$(basename \"\$point\")
 mkdir -p \"\$dir\"
+# One mount per server, as the NFS server on macOS does: the second
+# mount_nfs of the same point gets EPERM, with its own words. The lock
+# is held by the client process, so it is free again when the client exits.
+exec 9>\"\$dir/mount.lock\"
+if ! flock -n 9; then
+	printf \"mount_nfs: can\\047t mount / from 127.0.0.1 onto %s: Operation not permitted\\n\" \"\$point\" >&2
+	exit 1
+fi
 exec /nfsclient -port \"\$port\" -point \"\$point\" -results \"\$dir/results\" -watch
 EOF
 cat > /usr/local/bin/umount <<\"EOF\"
@@ -109,16 +119,22 @@ chmod +x /usr/local/bin/mount_nfs /usr/local/bin/umount"
 			tr \"\\0\" \" \" < /proc/\$p/cmdline | grep -q \"/tmp/s-$1\" && echo \$p
 		done" 2>/dev/null | head -1
 	}
-	# Both sessions mount alpha at the same point on beta (/alpha), so a
-	# client is not attributable by mount point. Counts instead: clients
-	# serving mounts, and marker reads across all of them. Each session
-	# has its own NFS server, so a read through the other member only
-	# succeeds while that session server and forward are up.
+	# Both sessions mount alpha at the same point on beta (/alpha), and the
+	# NFS server grants one mount only (as macOS does), so there must be
+	# exactly one client serving it, shared by both sessions: its reads keep
+	# going while either session is up.
 	reads() {
 		docker exec "$node2" sh -c "cat /tmp/row92/*/results 2>/dev/null | grep -c \"^read ok\" || echo 0" | head -1
 	}
 	clients() {
 		docker exec "$node2" sh -c "pidof nfsclient | wc -w" | head -1
+	}
+	# refused: fail if any session log shows a mount_nfs that was refused,
+	# the failure macOS shows for a second mount of the same server (the
+	# holder log is inside the container, not here).
+	refused() {
+		bad=$(cat /tmp/session-nfs-*.log 2>/dev/null | grep -F "mount / from 127.0.0.1" || :)
+		[ -z "$bad" ] || { echo "row 9.2 nfs: a mount was refused: $bad" >&2; exit 1; }
 	}
 	# wait_for WHAT COUNT CMD: CMD prints a number; wait until it is COUNT or more.
 	wait_for() {
@@ -151,10 +167,12 @@ chmod +x /usr/local/bin/mount_nfs /usr/local/bin/umount"
 		[ "$i" -lt 60 ] || { echo "row 9.2 nfs: the two sessions did not start" >&2; exit 1; }
 		sleep 1
 	done
-	wait_for "two clients" 2 clients
+	wait_for "one client" 1 clients
 	wait_for "reads with both sessions" 4 reads
+	refused
 
-	# Ending A normally stops only A: one client and the reads keep going.
+	# Ending A normally leaves the shared mount of B up: the client and the
+	# reads keep going.
 	docker exec "$node1" kill -TERM "$(session_pid A)"
 	i=0
 	while [ -n "$(session_pid A)" ]; do
@@ -162,7 +180,7 @@ chmod +x /usr/local/bin/mount_nfs /usr/local/bin/umount"
 		[ "$i" -lt 30 ] || { echo "row 9.2 nfs: session A did not end" >&2; exit 1; }
 		sleep 1
 	done
-	wait_for "one client after A ended" 1 clients
+	[ "$(clients)" -eq 1 ] || { echo "row 9.2 nfs: the client went away with A, while B still runs" >&2; exit 1; }
 	before=$(reads)
 	sleep 3
 	[ "$(reads)" -gt "$before" ] || {
@@ -171,11 +189,12 @@ chmod +x /usr/local/bin/mount_nfs /usr/local/bin/umount"
 		exit 1
 	}
 
-	# Killing B with SIGKILL stops its mount, and nothing is left.
+	# Killing B with SIGKILL drops the last reference: the mount goes.
 	docker exec "$node1" kill -KILL "$(session_pid B)"
 	no_mounts
 
-	# Phase 2: killing D leaves C reading and mounted; ending C leaves nothing.
+	# Phase 2: killing D leaves the shared mount of C reading; ending C leaves
+	# nothing.
 	start C; start D
 	i=0
 	while [ -z "$(session_pid C)" ] || [ -z "$(session_pid D)" ]; do
@@ -183,10 +202,12 @@ chmod +x /usr/local/bin/mount_nfs /usr/local/bin/umount"
 		[ "$i" -lt 60 ] || { echo "row 9.2 nfs: the second pair did not start" >&2; exit 1; }
 		sleep 1
 	done
-	wait_for "two clients again" 2 clients
+	wait_for "one client again" 1 clients
 	wait_for "reads with C and D" 4 reads
+	refused
 	docker exec "$node1" kill -KILL "$(session_pid D)"
-	wait_for "one client after D was killed" 1 clients
+	sleep 1
+	[ "$(clients)" -eq 1 ] || { echo "row 9.2 nfs: the client went away with D, while C still runs" >&2; exit 1; }
 	before=$(reads)
 	sleep 3
 	[ "$(reads)" -gt "$before" ] || {
