@@ -146,8 +146,10 @@ Every run also appends one line to a private log at
 `~/.local/state/bssh/usage.jsonl` (`$XDG_STATE_HOME` or `$BSSH_STATE_DIR`
 move it): time, who ran it, network, command words, exit code, duration and
 the first error. It is a record for debugging and for steering development,
-not something you edit; summarizing it with `bssh usage` (11.3) is not built
-yet.
+not something you edit. `bssh usage` summarises it: runs and failures per day,
+each error with a count and an example command, the slowest commands and who
+ran them (a terminal, a service or another program); `bssh usage --since 24h`
+keeps only the last day. An empty or missing log says so in one line.
 
 ## How to read an error
 

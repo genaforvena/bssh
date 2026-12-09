@@ -33,6 +33,7 @@ const usageText = `usage:
   bssh add NAME MEMBER DESTINATION  add a machine to network NAME (DESTINATION is user@host, host,
                                     local, host light, or adb:SERIAL)
   bssh show [NETWORK]                  show a network's file, machines and lookup order
+  bssh usage [--since 24h]             summarise the usage log: runs, failures, errors, slowest, who
 
 A NETWORK is a name like home (looked up in the config directory) or a path to a network file.
 The config directory is $BSSH_CONFIG_DIR, else bssh under the user config directory.
@@ -173,6 +174,8 @@ func dispatch(ctx context.Context, r *run, cmd string, args []string) error {
 		return runAdd(args)
 	case "show":
 		return runShow(r, args)
+	case "usage":
+		return runUsage(args)
 	case "-h", "--help", "help":
 		fmt.Print(usageText)
 		return nil
@@ -197,6 +200,39 @@ func runNetworks() error {
 	}
 	if len(paths) == 0 {
 		fmt.Fprintf(os.Stderr, "no networks in %s\n", dir)
+	}
+	return nil
+}
+
+// runUsage summarises the usage log: runs per day, failures, the most common
+// errors with one example command, the slowest commands and who ran them.
+// --since takes a duration (24h, 90m, 168h) and keeps runs started after it.
+func runUsage(args []string) error {
+	var since time.Duration
+	fs := flag.NewFlagSet("usage", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	fs.DurationVar(&since, "since", 0, "only runs started within this duration, e.g. 24h")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("usage takes no arguments, only --since: bssh usage [--since 24h]")
+	}
+	dir, err := usage.Dir()
+	if err != nil {
+		return err
+	}
+	entries, _, err := usage.ReadLog(usage.Path(dir))
+	if err != nil {
+		return err
+	}
+	var after time.Time
+	if since > 0 {
+		after = time.Now().Add(-since)
+	}
+	report := usage.Summarize(entries, after)
+	for _, line := range report.Lines() {
+		fmt.Println(line)
 	}
 	return nil
 }
