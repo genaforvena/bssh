@@ -46,3 +46,11 @@ the wording of the row itself, not a nearby behaviour that is easier to produce.
 | 8.6 | A full-screen program on the driver works from the interactive shell: no keystroke is eaten by bssh | verified |
 | 8.7 | A member without the terminal type of the user (an old system, `TERM=tmux-256color`) still runs the program | verified |
 | 8.8 | An editor and a process viewer on the real macOS member, from `bssh NAME` | owner |
+| 9.1 | Offline members: with one of three members unreachable (an address that drops packets), `bssh NAME COMMAND` and an interactive session open within 20 s, name the missing member once, work with the others, and a path under the missing one fails at once with "<member> is offline". Supersedes the "or exits" of 4.5 | todo |
+| 9.2 | Two sessions on one network at the same time, started in different terminals: both work; ending the first leaves the second's mounts usable; killing the second with SIGKILL while the first runs leaves the first working; after the last one nothing is mounted anywhere. The same with the NFS member | todo |
+| 9.3 | `bssh NAME COMMAND` from a systemd user unit (no terminal, `env -i` plus PATH): output, stderr and exit status come back, a command that would prompt fails instead of waiting, and a member needing a password for join says to run `bssh join NAME` | todo |
+| 9.4 | Inside tmux inside an ssh login (a pty chain, TERM=tmux-256color and xterm-256color): a full-screen program on another member draws, resizes with the outer window and ends cleanly, UTF-8 intact, tmux detach and re-attach keeps the session | todo |
+| 9.5 | `bssh join NAME` over several members joins the reachable ones, names the unreachable ones, exits non-zero, and running it again later finishes only those | todo |
+| 9.6 | `bssh show NAME` also lists the sessions open on the network now (pid, since when, from which terminal) | todo |
+| 9.7 | The installed program is the newest commit with a passing CI run, never a newer one; the previous copy stays as `bssh.prev`; the `installed` signal says which commit and whether CI passed | todo |
+| 9.8 | The owner's week: `bssh` used instead of ssh from the living-room Windows terminal and tmux on the driver for several days, with the failed commands of the `stumbles` signal all handled | owner |

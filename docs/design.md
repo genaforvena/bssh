@@ -75,6 +75,25 @@ The two-container harness and the shell corpus that check these claims live in
   programs that resolve it (`cd -P`, `pwd -P`, `realpath`) see `/`.
 - **Different OS or CPU.** A program only runs on a machine it was built for. bssh does not convert.
 
+## Daily use
+
+bssh replaces ssh for the owner and for software on the home network, all day, from many windows.
+
+- **Machines come and go.** A member that cannot be reached when a session starts is left out: bssh
+  says in one line which, opens with the others, and a path under the missing one fails at once with
+  "<name> is offline", never a hang. A session started after it returns includes it.
+- **Many sessions at once.** Several terminals, tmux windows and programs run sessions on one network
+  at the same time. Ending or killing one does not touch the others' mounts; the last one out leaves
+  nothing mounted.
+- **Programs are users too.** `bssh NAME COMMAND` works with no terminal, no prompts and a minimal
+  environment (a systemd unit, cron): stdout, stderr and the exit status come back, and it never waits
+  for a password.
+- **From anywhere you can ssh in.** Used inside tmux, over an ssh login from any terminal, including a
+  Windows one.
+- **The installed program is a good one.** The copy on PATH is the newest commit whose CI passed, and
+  the previous copy is kept.
+- **One command shows the state:** members, reachable or not, joined or not, sessions open.
+
 ## Terminals
 
 Full-screen programs work wherever they run, as over ssh.
