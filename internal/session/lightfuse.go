@@ -39,9 +39,29 @@ func (f *fuseServer) mount(point string, options []string) error {
 	return nil
 }
 
+// unmount unmounts the mount and waits for the serve loop to end. go-fuse's
+// Unmount already waits when it succeeds. It returns early when the point is
+// already unmounted (the session's own teardown did it) without ending the
+// loop, so waiting unconditionally would hang forever and keep the holder's
+// socket (row 10.2: the next session dials a socket nobody serves). After a
+// failed unmount the loop gets a short grace, then the holder returns and
+// the process exit releases the fd.
 func (f *fuseServer) unmount() {
-	if f.server != nil {
-		_ = f.server.Unmount()
+	if f.server == nil {
+		return
+	}
+	if err := f.server.Unmount(); err == nil {
+		f.server.Wait()
+		return
+	}
+	done := make(chan struct{})
+	go func() {
+		f.server.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
 	}
 }
 

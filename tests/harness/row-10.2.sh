@@ -153,5 +153,24 @@ EOF
 	run /tmp/10.2-after.log "cat /beta/etc/hostname"
 	[ "$status" -eq 0 ] || { echo "row 10.2: beta unreadable after join ($status)" >&2; exit 1; }
 	grep -qx "$host" /tmp/10.2-after.log || { echo "row 10.2: beta hostname changed after join" >&2; exit 1; }
+
+	# Two sessions back to back with no pause, 20 times: the last drop of
+	# the first session unmounts, and the second must not start while that
+	# holder is still tearing down (or must take the point over cleanly). A
+	# holder that never exits leaves a socket nobody serves (row 10.2, a
+	# real device too).
+	n=0
+	while [ "$n" -lt 20 ]; do
+		n=$((n + 1))
+		run "/tmp/10.2-pair-$n-a.log" "cat /beta/etc/hostname"
+		[ "$status" -eq 0 ] || { echo "row 10.2: pair $n first session failed ($status)" >&2; exit 1; }
+		run "/tmp/10.2-pair-$n-b.log" "cat /beta/etc/hostname"
+		[ "$status" -eq 0 ] || { echo "row 10.2: pair $n second session failed ($status)" >&2; exit 1; }
+		grep -qx "$host" "/tmp/10.2-pair-$n-b.log" ||
+			{ echo "row 10.2: pair $n second session read $(cat "/tmp/10.2-pair-$n-b.log")" >&2; exit 1; }
+	done
+	# No holder survives the pairs: every session dropped its mount.
+	docker exec "$node1" sh -c "! pgrep -f __mount-holder" ||
+		{ echo "row 10.2: a mount holder survives the sessions" >&2; exit 1; }
 '
 echo "PASS row 10.2: a light ssh member without sftp or stat is read-only, runs programs, and join leaves it alone"
