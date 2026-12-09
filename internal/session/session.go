@@ -71,13 +71,14 @@ func Run(ctx context.Context, n *netfile.Network, opts Options) error {
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt)
 	defer signal.Stop(signals)
-	if err := checkJoined(ctx, n, join.SSHRunner); err != nil {
+	s := &session{net: n, opts: opts}
+	s.offline = s.unreachable()
+	if err := checkJoined(ctx, n, join.SSHRunner, s.offline); err != nil {
 		return err
 	}
 	if err := checkSSHFS(n); err != nil {
 		return err
 	}
-	s := &session{net: n, opts: opts}
 	if err := s.mountAll(); err != nil {
 		s.unmountAll()
 		return err
@@ -94,7 +95,13 @@ type session struct {
 	frontErr []*mountErrBuffer // the last line sshfs printed for each of them
 	back     []*backMount      // reverse mounts: remote members see this machine
 	stopNFS  []func()          // reverse mounts over NFS
+	offline  map[string]bool   // members left out because they could not be reached
 }
+
+// reachWait is how long one member gets to answer before it is left out.
+// The whole preflight dials the members at once, so it is this long at most,
+// not this long per member.
+const reachWait = 4 * time.Second
 
 // backMount is one remote member's view of this machine: ssh runs sshfs
 // there in passive mode, its SFTP channel served by this process.
@@ -117,7 +124,7 @@ func (s *session) logf(format string, args ...any) {
 // remote member sees the driver's files at the same path.
 func (s *session) mountAll() error {
 	for _, m := range s.net.Machines {
-		if m.Local() {
+		if m.Local() || s.offline[m.Name] {
 			continue
 		}
 		point := "/" + m.Name
@@ -153,6 +160,56 @@ func (s *session) mountAll() error {
 	return s.mountBack()
 }
 
+// unreachable dials every remote member at once and returns the names of the
+// ones that do not answer within reachWait. A machine that sleeps or drops
+// packets is left out of the session instead of holding it up (design: Daily
+// use), and each one is named in a single line. A member whose address
+// refuses the connection at once is not offline: it answers, so it is tried
+// and its own error is reported as before.
+func (s *session) unreachable() map[string]bool {
+	offline := map[string]bool{}
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	var names []string
+	for _, m := range s.net.Machines {
+		if m.Local() {
+			continue
+		}
+		wg.Add(1)
+		go func(m netfile.Machine) {
+			defer wg.Done()
+			if reachable(m.Host) {
+				return
+			}
+			mu.Lock()
+			offline[m.Name] = true
+			names = append(names, m.Name)
+			mu.Unlock()
+		}(m)
+	}
+	wg.Wait()
+	for _, m := range s.net.Machines {
+		if offline[m.Name] {
+			fmt.Fprintf(s.opts.Err, "bssh: %s is offline\n", m.Name)
+		}
+	}
+	return offline
+}
+
+// reachable reports whether host answers an SSH connection within reachWait.
+// It asks ssh itself, so an alias, a user@host or a port from the ssh config
+// works exactly as it does for the session's own connections, and a machine
+// that is up but slow to answer still gets the full wait.
+func reachable(host string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), reachWait)
+	defer cancel()
+	// #nosec G204 -- host is the network file's SSH destination.
+	cmd := exec.CommandContext(ctx, "ssh", "-o", "BatchMode=yes",
+		"-o", "ConnectTimeout="+strconv.Itoa(int(reachWait/time.Second)), host, "true")
+	cmd.SysProcAttr = childAttr()
+	return cmd.Run() == nil
+}
+
 // mountBack gives every remote member this machine at /<local name> over the
 // SSH channel bssh already has: ssh runs sshfs -o passive there, and the
 // channel's other end is an SFTP server inside bssh serving /. That server
@@ -184,7 +241,7 @@ func (s *session) mountBack() error {
 		hidePaths = append(hidePaths, "/"+name)
 	}
 	for _, m := range s.net.Machines {
-		if m.Local() {
+		if m.Local() || s.offline[m.Name] {
 			continue
 		}
 		darwin, err := isDarwin(m.Host)
@@ -414,12 +471,14 @@ func (s *session) shell(ctx context.Context) error {
 		src = strings.NewReader(s.opts.Command)
 	}
 	params := append([]string{"--"}, s.opts.Args...)
-	runner, err := interp.New(
+	runnerOpts := []interp.RunnerOption{
 		interp.StdIO(in, s.opts.Out, s.opts.Err),
 		interp.Dir(dir),
 		interp.Params(params...),
 		interp.ExecHandlers(s.execHandler),
-	)
+	}
+	runnerOpts = append(runnerOpts, s.offlineHandlers()...)
+	runner, err := interp.New(runnerOpts...)
 	if err != nil {
 		return err
 	}

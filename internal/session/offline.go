@@ -1,0 +1,94 @@
+package session
+
+import (
+	"context"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+
+	"mvdan.cc/sh/v3/interp"
+)
+
+// offlineError is what a path under a member that was left out fails with,
+// at once: the session never waits on a machine it could not reach (design:
+// Daily use, acceptance row 9.1).
+type offlineError struct{ name string }
+
+func (e offlineError) Error() string { return e.name + " is offline" }
+
+// offlineMember returns the member a path is under when that member was left
+// out of this session, else nil.
+func (s *session) offlineMember(p string) *offlineError {
+	if len(s.offline) == 0 {
+		return nil
+	}
+	if !filepath.IsAbs(p) {
+		// Without a directory a relative path cannot be placed under a
+		// member, and the shell itself reports the missing directory.
+		if dir, err := os.Getwd(); err == nil {
+			p = filepath.Join(dir, p)
+		}
+	}
+	p = filepath.Clean(p)
+	for _, m := range s.net.Machines {
+		if !s.offline[m.Name] {
+			continue
+		}
+		point := "/" + m.Name
+		if p == point || len(p) > len(point) && p[:len(point)+1] == point+"/" {
+			return &offlineError{name: m.Name}
+		}
+	}
+	return nil
+}
+
+// offlineHandlers are the runner options that make a path under an offline
+// member fail at once with "<member> is offline", for every way the shell
+// touches a path: redirections, `cd`, test -e/-d/-f, globbing and `[ -x ]`.
+// Without them the path is an empty directory (nothing was mounted there) or
+// a hang on a mount point the kernel still holds.
+func (s *session) offlineHandlers() []interp.RunnerOption {
+	nextOpen := interp.DefaultOpenHandler()
+	nextReadDir := interp.DefaultReadDirHandler2()
+	nextStat := interp.DefaultStatHandler()
+	nextAccess := interp.DefaultAccessHandler()
+	return []interp.RunnerOption{
+		interp.OpenHandler(func(ctx context.Context, path string, flag int, perm os.FileMode) (io.ReadWriteCloser, error) {
+			if err := s.offlineMember(path); err != nil {
+				return nil, &os.PathError{Op: "open", Path: path, Err: err}
+			}
+			return nextOpen(ctx, path, flag, perm)
+		}),
+		interp.ReadDirHandler2(func(ctx context.Context, path string) ([]fs.DirEntry, error) {
+			if err := s.offlineMember(path); err != nil {
+				return nil, err
+			}
+			return nextReadDir(ctx, path)
+		}),
+		interp.StatHandler(func(ctx context.Context, name string, followSymlinks bool) (fs.FileInfo, error) {
+			if err := s.offlineMember(name); err != nil {
+				return nil, err
+			}
+			return nextStat(ctx, name, followSymlinks)
+		}),
+		interp.AccessHandler(func(ctx context.Context, path string, mode interp.AccessMode) error {
+			if err := s.offlineMember(path); err != nil {
+				return err
+			}
+			return nextAccess(ctx, path, mode)
+		}),
+	}
+}
+
+// offlineHint is the member's offline message when a program or argument is
+// under an offline member, else the empty string: the shell's own "no such
+// file" would blame the path, not the sleeping machine.
+func (s *session) offlineHint(args ...string) string {
+	for _, a := range args {
+		if off := s.offlineMember(a); off != nil {
+			return off.Error()
+		}
+	}
+	return ""
+}

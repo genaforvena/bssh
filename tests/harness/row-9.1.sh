@@ -81,7 +81,7 @@ while True:
 	}
 
 	# A command: the other two members work, gamma is named exactly once.
-	timed /tmp/9.1-cmd.log /home.net sh -c "cat /alpha/etc/hostname; cat /beta/etc/hostname"
+	timed /tmp/9.1-cmd.log /home.net "cat /alpha/etc/hostname; cat /beta/etc/hostname"
 	grep -q "$node2" /tmp/9.1-cmd.log || { echo "row 9.1: the command did not run on beta" >&2; exit 1; }
 	[ "$(grep -c gamma /tmp/9.1-cmd.log)" -eq 1 ] || { echo "row 9.1: gamma named $(grep -c gamma /tmp/9.1-cmd.log) times, want once" >&2; exit 1; }
 
@@ -89,7 +89,7 @@ while True:
 	# not after a TCP timeout.
 	start=$(date +%s)
 	set +e
-	docker exec -u mesh -e HOME=/home/mesh -e TERM=dumb "$node1" timeout 15 /bssh /home.net sh -c "cat /gamma/etc/hostname" </dev/null > /tmp/9.1-offline.log 2>&1
+	docker exec -u mesh -e HOME=/home/mesh -e TERM=dumb "$node1" timeout 15 /bssh /home.net "cat /gamma/etc/hostname" </dev/null > /tmp/9.1-offline.log 2>&1
 	status=$?
 	set -e
 	elapsed=$(( $(date +%s) - start ))

@@ -31,13 +31,13 @@ func TestCheckJoined(t *testing.T) {
 	}}
 	ctx := context.Background()
 
-	if err := checkJoined(ctx, net, fakeRunner(map[string]string{})); err != nil {
+	if err := checkJoined(ctx, net, fakeRunner(map[string]string{}), nil); err != nil {
 		t.Fatalf("fully joined network: %v", err)
 	}
 
 	// One member half joined: the message names the network, the missing
 	// entry and the command that finishes it (row 7.3).
-	err := checkJoined(ctx, net, fakeRunner(map[string]string{"beta": "alpha\n"}))
+	err := checkJoined(ctx, net, fakeRunner(map[string]string{"beta": "alpha\n"}), nil)
 	if err == nil {
 		t.Fatal("half-joined network passed")
 	}
@@ -62,27 +62,28 @@ func TestCheckJoined(t *testing.T) {
 			return "", nil
 		}
 	}
-	if err := checkJoined(ctx, one, probe); err != nil {
+	if err := checkJoined(ctx, one, probe, nil); err != nil {
 		t.Fatalf("one-machine network on the local machine: %v", err)
 	}
 	remote := &netfile.Network{Name: "home", Machines: []netfile.Machine{
 		{Name: "alpha"}, {Name: "beta", Host: "beta.example"},
 	}}
-	err = checkJoined(ctx, remote, probe)
+	err = checkJoined(ctx, remote, probe, nil)
 	if !asked || err == nil || !strings.Contains(err.Error(), "beta:/alpha") {
 		t.Fatalf("remote member without /alpha: asked=%v err=%v", asked, err)
 	}
 
 	// A member that cannot be reached is a different failure: it must not
 	// pretend the network is simply unjoined.
-	err = checkJoined(ctx, net, fakeRunner(map[string]string{}))
+	err = checkJoined(ctx, net, fakeRunner(map[string]string{}), nil)
 	if err != nil {
 		t.Fatalf("reachable network: %v", err)
 	}
 	// A remote member: only then can the check fail to reach it.
 	err = checkJoined(ctx, &netfile.Network{Name: "home", Machines: []netfile.Machine{
 		{Name: "unreachable", Host: "192.0.2.1"},
-	}}, fakeRunner(map[string]string{}))
+	}}, fakeRunner(map[string]string{}), nil)
+
 	if err == nil || !strings.Contains(err.Error(), "checking unreachable") {
 		t.Fatalf("unreachable member: %v", err)
 	}

@@ -14,7 +14,7 @@ import (
 // CheckJoined is checkJoined for callers outside the session, such as
 // `bssh show`, which reports each member's state without opening a session.
 func CheckJoined(ctx context.Context, n *netfile.Network, runnerFor func(netfile.Machine) join.Runner) error {
-	return checkJoined(ctx, n, runnerFor)
+	return checkJoined(ctx, n, runnerFor, nil)
 }
 
 // checkJoined is the preflight every session runs before it mounts anything: on
@@ -23,11 +23,17 @@ func CheckJoined(ctx context.Context, n *netfile.Network, runnerFor func(netfile
 // such, with the command that finishes it, instead of failing later with a
 // mount error nobody can act on (acceptance row 7.3).
 //
+// A member that is offline is skipped: it cannot be asked, its absence is
+// already named in one line, and the session opens with the others (row 9.1).
+//
 // runnerFor is join.SSHRunner outside tests, so the check makes no
 // real connection in a unit test.
-func checkJoined(ctx context.Context, n *netfile.Network, runnerFor func(netfile.Machine) join.Runner) error {
+func checkJoined(ctx context.Context, n *netfile.Network, runnerFor func(netfile.Machine) join.Runner, offline map[string]bool) error {
 	var missing []string
 	for _, m := range n.Machines {
+		if offline[m.Name] {
+			continue
+		}
 		// Only what a session would mount matters: the local machine's own
 		// filesystem is already there under its real paths, so /<local> is
 		// neither mounted nor needed. Requiring it refused a one-machine

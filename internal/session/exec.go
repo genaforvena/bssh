@@ -51,6 +51,12 @@ func (s *session) memberAt(path string) (member, bool) {
 func (s *session) execHandler(next interp.ExecHandlerFunc) interp.ExecHandlerFunc {
 	return func(ctx context.Context, args []string) error {
 		hc := interp.HandlerCtx(ctx)
+		// A program or argument under a member left out of this session
+		// fails at once, naming the member instead of the path.
+		if hint := s.offlineHint(args...); hint != "" {
+			fmt.Fprintf(hc.Stderr, "bssh: %s: %s\n", args[0], hint)
+			return interp.ExitStatus(1)
+		}
 		m, ok := s.commandMachine(hc.Dir, hc.Env, args[0])
 		if ok {
 			if here := s.currentMachine(hc.Dir); here.name != m.name {
