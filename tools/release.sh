@@ -17,14 +17,14 @@ if [ "$have" = "$sha" ] && gh release view latest -R "$slug" >/dev/null 2>&1; th
 fi
 tmp=$(mktemp -d) || exit 3
 trap 'rm -rf "$tmp"' EXIT
-git -C "$repo" archive "$sha" | tar -x -C "$tmp/src" 2>/dev/null || { mkdir "$tmp/src" && git -C "$repo" archive "$sha" | tar -x -C "$tmp/src"; } || exit 3
+mkdir "$tmp/src" && git -C "$repo" archive "$sha" | tar -x -C "$tmp/src" || exit 3
 out="$tmp/out"; mkdir "$out"
 for arch in amd64 arm64; do
 	(cd "$tmp/src" && GOTOOLCHAIN=auto CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags="-s -w" -o "$tmp/bssh" ./cmd/bssh) || { echo "release: $sha does not build for $arch"; exit 2; }
 	tar -C "$tmp" -czf "$out/bssh-linux-$arch.tar.gz" bssh && rm "$tmp/bssh"
 done
-cp "$tmp/src/tools/client/bssh" "$out/bssh-client.sh"
-cp "$tmp/src/tools/client/bssh.ps1" "$out/bssh.ps1"
+[ -f "$tmp/src/tools/client/bssh" ] && cp "$tmp/src/tools/client/bssh" "$out/bssh-client.sh"
+[ -f "$tmp/src/tools/client/bssh.ps1" ] && cp "$tmp/src/tools/client/bssh.ps1" "$out/bssh.ps1"
 names=${BSSH_PRIVATE_NAMES:-$repo/.mishe-tauftauf/operator/private-names}
 if [ -f "$names" ]; then
 	for f in "$out"/*; do
