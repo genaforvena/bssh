@@ -91,6 +91,20 @@ and 1 CPU each, removed afterwards; the safety rules are in
   userspace NFS client (the stand-in for `mount_nfs`) reads, creates, chmods
   and renames through the tunnel, a second mount is refused, and the mount
   stops with the session. It needs the FUSE arguments AGENTS.md names.
+- `tests/harness/row-9.1.sh` checks row 9.1 with three members: after join, gamma
+  becomes silent (a listener accepts and answers nothing), and both `bssh NAME COMMAND`
+  and an interactive session must open within 20 s, name gamma once, work with alpha and
+  beta, and fail at once on `/gamma/...` with "gamma is offline".
+- `tests/harness/row-9.2.sh` checks row 9.2 with two sessions at once, each reading beta
+  in a loop: ending one leaves the other readable, SIGKILLing the other while the first
+  runs leaves the first mounted and reading, and the last one out leaves nothing. The
+  NFS member is not in it yet.
+- `tests/harness/row-9.3.sh` checks row 9.3 in the environment of a systemd user unit:
+  `setsid`, `env -i` plus PATH, no controlling terminal, stdin from `/dev/null` (the
+  containers have no systemd; the harness says so). stdout, stderr and the exit status
+  must come back separately, a command that would read the terminal must fail at once,
+  and a member needing a password for join must fail quickly saying to run
+  `bssh join beta`.
 - Every harness that runs `bssh` builds it first and runs inside
   `two-containers.sh`; the ones needing mounts pass the FUSE arguments
   AGENTS.md names. Harnesses exist for rows that are not yet `verified` too: they
