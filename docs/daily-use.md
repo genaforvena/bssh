@@ -142,6 +142,13 @@ $ bssh show home       # per machine: reachable or not, joined or not
 Listing the open sessions on a network (pid, since when, terminal) is part of
 `bssh show` (row 9.6), verified by the breaker.
 
+Every run also appends one line to a private log at
+`~/.local/state/bssh/usage.jsonl` (`$XDG_STATE_HOME` or `$BSSH_STATE_DIR`
+move it): time, who ran it, network, command words, exit code, duration and
+the first error. It is a record for debugging and for steering development,
+not something you edit; summarizing it with `bssh usage` (11.3) is not built
+yet.
+
 ## How to read an error
 
 - `bssh: no network nosuch; known networks: home` - the name is not in the
