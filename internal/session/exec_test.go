@@ -156,6 +156,26 @@ func TestElsewhereHint(t *testing.T) {
 	if got := s.elsewhereHint(path); got != want {
 		t.Errorf("elsewhereHint(%q) = %q, want %q", path, got, want)
 	}
+	// A program is often a symlink: the link is followed, and a dangling
+	// one is not a program.
+	link := filepath.Join(dir, "linked")
+	if err := os.Symlink(memberPath, link); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := s.elsewhereHint(strings.TrimPrefix(link, "/tmp")), " (/tmp"+strings.TrimPrefix(link, "/tmp")+" runs it on tmp)"; got != want {
+		t.Errorf("elsewhereHint through a symlink = %q, want %q", got, want)
+	}
+	dangling := filepath.Join(dir, "dangling")
+	if err := os.Symlink(filepath.Join(dir, "missing"), dangling); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.elsewhereHint(strings.TrimPrefix(dangling, "/tmp")); got != "" {
+		t.Errorf("elsewhereHint for a dangling link = %q, want none", got)
+	}
+	// The typed path is named as the member would see it, not with .. or //.
+	if got, want := s.elsewhereHint("/"+filepath.Base(dir)+"//./tool"), " (/tmp"+path+" runs it on tmp)"; got != want {
+		t.Errorf("elsewhereHint for an unclean path = %q, want %q", got, want)
+	}
 	// A bare name is found through PATH already; there is no path to name.
 	if got := s.elsewhereHint("tool"); got != "" {
 		t.Errorf("elsewhereHint for a bare name = %q, want none", got)

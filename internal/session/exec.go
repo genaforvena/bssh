@@ -139,6 +139,7 @@ func (s *session) elsewhereHint(name string) string {
 	if !filepath.IsAbs(name) {
 		return ""
 	}
+	name = filepath.Clean(name)
 	for _, m := range s.members() {
 		if !m.local() && hasExecFile(filepath.Join(m.point, name)) {
 			return fmt.Sprintf(" (%s runs it on %s)", m.point+name, m.name)
@@ -148,8 +149,10 @@ func (s *session) elsewhereHint(name string) string {
 }
 
 // hasExecFile reports whether path is an executable file, not a directory.
+// A program is often a symlink (sh -> dash), so the link is followed; a
+// dangling one is not a program.
 func hasExecFile(path string) bool {
-	info, err := os.Lstat(path)
+	info, err := os.Stat(path)
 	return err == nil && !info.IsDir() && info.Mode()&0o111 != 0
 }
 
