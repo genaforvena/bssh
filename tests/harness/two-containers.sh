@@ -61,7 +61,7 @@ start_node() {
 			chown mesh: /home/mesh/.ssh/id_ed25519
 			chmod 600 /home/mesh/.ssh/id_ed25519
 			mkdir -p /run/sshd
-			exec /usr/sbin/sshd -D -e -o PermitRootLogin=prohibit-password' >/dev/null
+			exec /usr/sbin/sshd -D -e -o PermitRootLogin=prohibit-password -o AllowTcpForwarding=yes' >/dev/null
 }
 
 # wait_ready NAME: sshd answers on NAME's port 22.
