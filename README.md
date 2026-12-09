@@ -1,71 +1,116 @@
 # bssh
 
-SSH to a network rather than a machine.
+**SSH to a network, not to a machine.**
 
-**Status: working, tracked row by row.** The binary has `bssh join`
-(sets a machine up and creates `/<machine>` entries on every member) and a
-session shell (`bssh NETWORK` or `bssh NETWORK SCRIPT [ARG...]`). What works is
-tracked row by row in [docs/acceptance.md](docs/acceptance.md): the two-container
-test harness, `/<machine>` during a session, a remote process resolving
-`/<driver>` paths, `/<own name>` on every machine, one-machine scripting (`sh`
-scripts, `cd`, redirects, wildcards, pipes, `test`), running a program on the
-machine its path names, the shell behaviours around exit status, stdin and
-Ctrl-C, interactive use in a real terminal, full-screen programs with resizing
-on another member, the terminal after a program, a dropped machine or a killed
-session, several sessions at once on one network, Mac members served over NFS
-through the SSH tunnel, offline members left out of a session, running from a
-systemd unit, tmux inside an ssh login,
-`bssh show` listing open sessions and the installed program's CI provenance are
-verified. Open rows are in the table: light members (router, phone), a real
-macOS member and the owner's week wait on the owner and real hardware. Each tested
-row has a harness under `tests/harness/`.
-The design is in [docs/design.md](docs/design.md), how to use it day to day in
-[docs/daily-use.md](docs/daily-use.md), and how the repository is
-built in [docs/operations.md](docs/operations.md).
-
-The idea: the machines you own show up as one tree, and you work in one shell.
+You own a few computers. With `ssh` you pick one, log in, and everything else
+is somewhere else: a different terminal, `scp` for every file, a different
+shell history. With `bssh` your machines behave like one machine: every
+machine's files appear under `/<name>`, a path to a program decides where it
+runs, and you stay in one shell.
 
 ```console
-$ bssh home.net
+$ bssh home
 $ ls /
-... alpha beta
+alpha  beta  gamma
 $ cd /beta/tmp
-$ /alpha/home/me/build/tool input.wav     # runs on alpha, reads and writes on beta
-$ uname -s                                # runs on beta, because you are standing there
+$ /alpha/home/me/build/tool input.wav    # runs on alpha, reads and writes on beta
+$ uname -s                               # runs on beta, because you are standing there
+$ cp /gamma/var/log/app.log .            # no scp: gamma's files are right there
 ```
 
+There is no server, no daemon and nothing to keep running. It is plain SSH
+underneath, and when you close the session every mount and socket is gone.
 
-## Getting started
+## Try it in two minutes
 
-Install this checkout (it builds the last commit into `~/.local/bin`):
+You need a Go toolchain to build it, and `ssh` access to your other machines.
 
 ```console
-$ tools/install.sh
+$ git clone https://github.com/genaforvena/bssh && cd bssh
+$ tools/install.sh                       # builds the last commit into ~/.local/bin
+$ bssh new home                          # an empty network called "home"
+$ bssh add home me local                 # this machine
+$ bssh add home alpha me@alpha.lan       # another machine, reached over ssh
+$ bssh join home                         # one-time setup (asks for admin rights per machine)
+$ bssh home                              # you are in
 ```
 
-Networks live in `~/.config/bssh` (`$BSSH_CONFIG_DIR` overrides that), one file
-per network, `NAME.net`, one machine per line in lookup order (`Name user@host`,
-or `Name local` for the machine you are on):
+`bssh show home` tells you, for each machine, whether it answers right now and
+whether it is joined. A network is just a text file, `~/.config/bssh/home.net`,
+one machine per line in lookup order:
 
 ```
-alpha me@alpha.example
-beta local
+me local
+alpha me@alpha.lan
 ```
 
-Then:
+## Using it instead of ssh
 
-```console
-$ bssh networks               # the networks you have
-$ bssh show alpha             # file, members, lookup order, which is local
-$ bssh join alpha             # set every machine up (admin rights once per machine)
-$ bssh alpha                  # open a shell
-$ bssh alpha script.sh        # run a script or command on the network
-```
+| You used to type | You type now |
+|---|---|
+| `ssh alpha` | `bssh home`, then `cd /alpha` |
+| `ssh alpha uname -s` | `bssh home /alpha/bin/uname -s` |
+| `ssh alpha 'make -j4'` | `bssh home 'cd /alpha/src && make -j4'` |
+| `scp alpha:report.txt .` | `bssh home 'cp /alpha/home/me/report.txt .'` |
+| `ssh alpha vi notes.txt` | `bssh home vi /alpha/home/me/notes.txt` |
+| run a script on one machine | `bssh home deploy.sh one two` |
 
-[docs/acceptance.md](docs/acceptance.md) is the honest list of what works.
+`bssh home COMMAND` returns the command's exit status like `ssh` does, so it
+works in scripts, cron jobs and systemd units: no terminal, no prompts. The
+full walk-through, case by case, is [docs/daily-use.md](docs/daily-use.md).
 
-Test machines are Docker containers (see [docs/operations.md](docs/operations.md)).
-The harness checks are `tests/harness/row-N.N.sh`, and the shell corpus runs
-without bssh via `sh tests/corpus/run.sh`.
+## The rules
+
+1. **One tree.** Every machine's whole filesystem is at `/<name>`, with the
+   permissions of the account you connect as.
+2. **A path to a program picks the machine.** `/alpha/.../tool` runs on alpha
+   wherever you stand.
+3. **A bare name follows where you are.** `tool` runs on the machine that holds
+   your current directory, else on the first machine in the file that has it,
+   else `tool: no command`.
+4. **bssh says where a command ran** whenever that was not where you stand.
+5. **One machine behaves like plain `sh`.** The same script gives the same output.
+6. **Machines come and go.** One that is off is named (`bssh: alpha is offline`)
+   within seconds and left out; it never hangs your shell.
+
+## What works today
+
+- Linux machines (they need `sshfs`; `bssh join` checks) and **Macs with
+  nothing installed on them**: their files are served over the ssh tunnel for
+  the length of your session.
+- Full-screen programs (`vi`, `htop`, `tmux`) on any machine, with resizing and
+  Ctrl-C reaching the right program, also when you log in to your host from
+  another computer and run `bssh` inside `tmux`.
+- Many sessions at once; ending or killing one never takes another's files away.
+- A machine that is offline or asks for a password gives a clear message, not a hang.
+
+What is tested, and what is not there yet, is listed in
+[docs/acceptance.md](docs/acceptance.md): every row is one behaviour with an
+automated test on throwaway Docker machines, and only `verified` rows are
+claimed. In progress: read-only **light members** (a router, an Android phone
+over `adb`) and a private **usage log** (`bssh usage`), so real use shows where
+bssh stumbles.
+
+Not in the first version: Windows machines as members (a Windows terminal is a
+fine *client* to log in from), peer discovery, using a machine as an internet exit.
+
+## Safety
+
+- bssh runs as you. It adds no service, leaves no listening port behind after a
+  session and keeps no password. `join` is the only step that asks for admin
+  rights, once per machine.
+- Everything your account can read on a machine is readable at `/<name>` during
+  your session, so join only machines you would let that account log in to anyway.
+
+## More
+
+- [docs/daily-use.md](docs/daily-use.md): day to day, command by command.
+- [docs/design.md](docs/design.md): the rules, how it works, what was decided and why.
+- [docs/acceptance.md](docs/acceptance.md): what is done and tested, row by row.
+- [docs/operations.md](docs/operations.md): how the repository is built and tested
+  (`tests/harness/row-N.N.sh`, Docker, CI).
+
+Found something that does not work as written here? That is a bug in bssh or in
+this page. Open an issue with the command you typed and what you got.
 
 Dedicated to the public domain under [CC0 1.0](LICENSE).
