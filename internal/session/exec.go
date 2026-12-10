@@ -357,7 +357,10 @@ func (s *session) remoteDir(dir string, m member) string {
 // / and a relative path among the program's arguments still resolves there.
 func (m member) lightDir(dir string) string {
 	p := filepath.Clean(dir)
-	if p == m.point || strings.HasPrefix(p, m.point+"/") {
+	if p == m.point {
+		return "/"
+	}
+	if strings.HasPrefix(p, m.point+"/") {
 		return strings.TrimPrefix(p, m.point)
 	}
 	return "/"

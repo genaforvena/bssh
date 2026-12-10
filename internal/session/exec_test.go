@@ -115,6 +115,23 @@ func TestLocalMemberIsNeverSSH(t *testing.T) {
 	}
 }
 
+// A light member sees its own tree at /, so a cwd under /<name> loses the
+// prefix, and any other cwd (a driver path it has no mount of) starts at /.
+func TestLightDir(t *testing.T) {
+	m := member{name: "beta", point: "/beta", host: "me@beta", light: true}
+	for _, tc := range []struct{ dir, want string }{
+		{"/beta/etc", "/etc"},
+		{"/beta", "/"},
+		{"/home/x", "/"},
+		{"/", "/"},
+		{"/beta2/x", "/"}, // a name that only shares the prefix is not beta's
+	} {
+		if got := m.lightDir(tc.dir); got != tc.want {
+			t.Errorf("lightDir(%q) = %q, want %q", tc.dir, got, tc.want)
+		}
+	}
+}
+
 // A vanished machine must not hold the shell (design rule 7): the ssh bssh
 // runs to a member carries a bounded keepalive, and a terminal only when the
 // command has one.
