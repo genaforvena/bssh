@@ -69,6 +69,13 @@ printf '%s\n' "$last" | grep -qF -- "covered by commit abc" || { echo "row 11.4:
 printf '{"ts":"%s","who":"tty","net":"home","cmd":"bssh home cat","rc":1,"ms":9,"err":"bssh: other failure","members":[]}\n' "$now" >> "$log"
 expect 2 "a second, unhandled error" python3 "$check" --handled "$tmp/handled.txt"
 
+# The handled key is of the error alone, so the same error class is handled
+# whether it came from `bssh home ls` or another command, and is counted once
+# with every occurrence.
+k2=$(printf 'bssh: other failure' | sha1sum | cut -c1-8)
+printf '%s commit def, TestOther\n' "$k2" >> "$tmp/handled.txt"
+expect 0 "the second error handled too" python3 "$check" --handled "$tmp/handled.txt"
+
 # The log's timestamps are UTC (RFC3339). A run 20 h old must still count in
 # the last day whatever the host's local time zone: parsing them as local time
 # dropped it on a UTC-9 host, hiding an unhandled error.
