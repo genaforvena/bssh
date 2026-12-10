@@ -186,3 +186,33 @@ func TestNoCommandIsLogged(t *testing.T) {
 		t.Errorf("recorded rc %d, err %q; want 127 and the no command line", e.RC, e.Err)
 	}
 }
+
+// TestMissingFileIsLogged: a program run with a path that does not exist
+// prints the shell's own line (there is nothing bssh can add: neither a
+// machine nor a program is missing) and it is the run's error in the usage
+// log, not a blank "exit status 1, no error line".
+func TestMissingFileIsLogged(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("BSSH_SKIP", "") // the machine running the tests may set one
+	t.Setenv("BSSH_CONFIG_DIR", dir)
+	state := t.TempDir()
+	t.Setenv("BSSH_STATE_DIR", state) // runMain records every run; never the real log
+	if err := os.WriteFile(filepath.Join(dir, "home.net"), []byte("alpha local\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	errOut := captureStderr(t, func() {
+		if code := runMain([]string{"home", "cat /no/such/file"}); code != 1 {
+			t.Errorf("bssh home 'cat /no/such/file' exited %d, want 1", code)
+		}
+	})
+	if !strings.Contains(errOut, "No such file or directory") {
+		t.Errorf("stderr %q does not say the file is missing", errOut)
+	}
+	entries, _, err := usage.ReadLog(usage.Path(state))
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("log: %d entries, err %v; want one", len(entries), err)
+	}
+	if e := entries[0]; e.RC != 1 || !strings.Contains(e.Err, "No such file or directory") {
+		t.Errorf("recorded rc %d, err %q; want 1 and the missing-file line", e.RC, e.Err)
+	}
+}
