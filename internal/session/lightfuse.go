@@ -7,7 +7,6 @@ package session
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"syscall"
@@ -131,7 +130,7 @@ func (n *lightNode) Getattr(_ context.Context, _ fs.FileHandle, out *fuse.AttrOu
 
 func (n *lightNode) Lookup(ctx context.Context, name string, out *fuse.EntryOut) (*fs.Inode, syscall.Errno) {
 	p := joinPath(n.path, name)
-	a, err := n.fs.stat(p)
+	a, err := n.fs.attr(p)
 	if err != nil {
 		return nil, n.fuseErrno(err)
 	}
@@ -143,27 +142,13 @@ func (n *lightNode) Lookup(ctx context.Context, name string, out *fuse.EntryOut)
 }
 
 func (n *lightNode) Readdir(_ context.Context) (fs.DirStream, syscall.Errno) {
-	names, err := n.fs.readdir(n.path)
+	list, err := n.fs.readdir(n.path)
 	if err != nil {
 		return nil, n.fuseErrno(err)
 	}
-	entries := make([]fuse.DirEntry, 0, len(names))
-	for _, name := range names {
-		a, err := n.fs.stat(joinPath(n.path, name))
-		if err != nil {
-			// A name that vanished between listing and stat: a link
-			// is the safe default, the next lookup says more. A
-			// member that stalled is named in the error and the
-			// listing fails, rather than spending stallLimit per
-			// name on a member that never answers.
-			var stall *stallError
-			if errors.As(err, &stall) {
-				return nil, n.fuseErrno(err)
-			}
-			entries = append(entries, fuse.DirEntry{Name: name, Mode: fuse.S_IFLNK})
-			continue
-		}
-		entries = append(entries, fuse.DirEntry{Name: name, Mode: a.mode & syscall.S_IFMT, Ino: inode(joinPath(n.path, name))})
+	entries := make([]fuse.DirEntry, 0, len(list))
+	for _, e := range list {
+		entries = append(entries, fuse.DirEntry{Name: e.name, Mode: e.mode & syscall.S_IFMT, Ino: inode(joinPath(n.path, e.name))})
 	}
 	return fs.NewListDirStream(entries), 0
 }

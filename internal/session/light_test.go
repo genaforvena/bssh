@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hanwen/go-fuse/v2/fuse"
+
 	"github.com/genaforvena/bssh/internal/netfile"
 )
 
@@ -49,6 +51,87 @@ func TestLightStallGivesUp(t *testing.T) {
 	}
 	if took := time.Since(start); took > 5*time.Second {
 		t.Errorf("the stall took %s, want about 200ms", took)
+	}
+}
+
+// A listing is one round trip (row 10.9): every name, its kind, size and
+// time come from one command, not one command per name, and a lookup after
+// the listing sends nothing.
+func TestReaddirOneRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	stub := filepath.Join(dir, "ssh")
+	// The member's listing: TYPE SIZE MTIME NAMELEN NAME, a directory, a
+	// file, a link, and a name with a space.
+	script := "#!/bin/sh\necho run >> " + filepath.Join(dir, "calls") +
+		"\nprintf 'd 4096 100 3 sub\\nf 12 101 4 file\\nl 7 102 4 link\\nf 3 103 3 a b\\n'\n"
+	if err := os.WriteFile(stub, []byte(script), 0o755); err != nil { //nolint:gosec // a test stub
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	l := &lightFS{name: "beta", run: lightRunner(netfile.Machine{Name: "beta", Host: "unused"})}
+	n := &lightNode{fs: l, path: "/etc"}
+	stream, errno := n.Readdir(context.Background())
+	if errno != 0 {
+		t.Fatalf("Readdir errno = %v", errno)
+	}
+	calls, err := os.ReadFile(filepath.Join(dir, "calls"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Count(string(calls), "run"); got != 1 {
+		t.Errorf("Readdir ran %d commands for 4 names, want 1", got)
+	}
+	want := []fuse.DirEntry{
+		{Name: "sub", Mode: fuse.S_IFDIR},
+		{Name: "file", Mode: fuse.S_IFREG},
+		{Name: "link", Mode: fuse.S_IFLNK},
+		{Name: "a b", Mode: fuse.S_IFREG},
+	}
+	for i, w := range want {
+		if !stream.HasNext() {
+			t.Fatalf("entry %d missing, want %v", i, w)
+		}
+		e, errno := stream.Next()
+		if errno != 0 {
+			t.Fatalf("entry %d: errno = %v", i, errno)
+		}
+		if e.Name != w.Name || e.Mode != w.Mode {
+			t.Errorf("entry %d = %s mode %o, want %s mode %o", i, e.Name, e.Mode, w.Name, w.Mode)
+		}
+	}
+	if stream.HasNext() {
+		t.Errorf("more entries than %d", len(want))
+	}
+
+	// The same directory is listed once per session: the second listing
+	// comes from the cache and sends nothing to the member.
+	if _, errno := n.Readdir(context.Background()); errno != 0 {
+		t.Fatalf("second Readdir errno = %v", errno)
+	}
+	if calls, _ := os.ReadFile(filepath.Join(dir, "calls")); strings.Count(string(calls), "run") != 1 {
+		t.Errorf("listing the same directory twice ran %d commands, want 1", strings.Count(string(calls), "run"))
+	}
+
+	// A lookup of a listed name comes from the listing too, with the size a
+	// read needs: a client walking the tree costs one command per directory.
+	for _, tt := range []struct {
+		path string
+		mode uint32
+		size uint64
+	}{
+		{"/etc/sub", syscall.S_IFDIR | 0o555, 4096},
+		{"/etc/file", syscall.S_IFREG | 0o444, 12},
+	} {
+		a, err := l.attr(tt.path)
+		if err != nil {
+			t.Fatalf("attr(%s) = %v", tt.path, err)
+		}
+		if a.mode != tt.mode || a.size != tt.size {
+			t.Errorf("attr(%s) = %o size %d, want %o size %d", tt.path, a.mode, a.size, tt.mode, tt.size)
+		}
+	}
+	if calls, _ := os.ReadFile(filepath.Join(dir, "calls")); strings.Count(string(calls), "run") != 1 {
+		t.Errorf("lookups after the listing ran %d commands, want 1 in all", strings.Count(string(calls), "run"))
 	}
 }
 

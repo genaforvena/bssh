@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"strconv"
 	"strings"
 	"sync"
@@ -40,6 +41,10 @@ type lightFS struct {
 	// reported holds the paths already written to the log, so a kernel that
 	// retries a failing call does not flood it with the same line.
 	reported sync.Map
+	// listed caches a directory's listing for the session: one round trip
+	// per directory, however often a client lists it (row 10.9).
+	listedMu sync.Mutex
+	listed   map[string][]dirEntry
 }
 
 // stallLimit is how long one command on a light member may go without
@@ -168,25 +173,108 @@ func readArgv(p string, off int64, size int) []string {
 	}
 }
 
-// readdir lists one directory.
-func (l *lightFS) readdir(p string) ([]string, error) {
+// readdir lists one directory in one round trip: a single command prints
+// every name with its kind, size and time, so a listing of N entries is one
+// ssh command, not N+1, and the result is kept for the session, so listing
+// the same directory again costs nothing (row 10.9).
+func (l *lightFS) readdir(p string) ([]dirEntry, error) {
+	l.listedMu.Lock()
+	if e, ok := l.listed[p]; ok {
+		l.listedMu.Unlock()
+		return e, nil
+	}
+	l.listedMu.Unlock()
+	q := shellQuote(p)
+	// -L before -d: a link to a directory is still a link, as stat of a
+	// name says. The three globs are every name, dotfiles included; a glob
+	// with no match is skipped by the existence test. wc and stat on each
+	// name run on the member, inside this one command, so a file's size
+	// and time come with the listing and a lookup after it needs nothing.
+	cmd := "cd " + q + " || exit 1; for n in * .[!.]* ..?*; do " +
+		"if [ -L \"$n\" ]; then t=l; elif [ -d \"$n\" ]; then t=d; elif [ -f \"$n\" ]; then t=f; " +
+		"elif [ -e \"$n\" ]; then t=o; else continue; fi; " +
+		"printf '%s %s %s %s %s\\n' \"$t\" \"$(wc -c < \"$n\" 2>/dev/null || echo 0)\" " +
+		"\"$(stat -c %Y \"$n\" 2>/dev/null || echo 0)\" \"${#n}\" \"$n\"; done"
 	ctx, cancel := l.ctx()
 	defer cancel()
-	out, status, err := l.exec(ctx, []string{"ls -a " + shellQuote(p)})
+	out, status, err := l.exec(ctx, []string{cmd})
 	if err != nil {
 		return nil, err
 	}
 	if status != 0 {
 		return nil, fmt.Errorf("%s: listing: status %d", p, status)
 	}
-	var names []string
-	for _, n := range strings.Split(strings.TrimRight(string(out), "\n"), "\n") {
-		if n == "" || n == "." || n == ".." {
+	var entries []dirEntry
+	for _, line := range strings.Split(strings.TrimRight(string(out), "\n"), "\n") {
+		// TYPE SIZE MTIME NAMELEN NAME: the name's length lets a name with
+		// spaces come back whole.
+		f := strings.SplitN(line, " ", 5)
+		if len(f) != 5 || len(f[0]) != 1 || f[4] == "" {
 			continue
 		}
-		names = append(names, n)
+		var nameLen int
+		if nameLen, err = strconv.Atoi(f[3]); err != nil || nameLen > len(f[4]) {
+			continue
+		}
+		size, _ := strconv.ParseUint(f[1], 10, 64)
+		mtime, _ := strconv.ParseInt(f[2], 10, 64)
+		entries = append(entries, dirEntry{
+			name: f[4][:nameLen], mode: dirMode(f[0][0]), size: size, mtime: mtime,
+		})
 	}
-	return names, nil
+	l.listedMu.Lock()
+	if l.listed == nil {
+		l.listed = map[string][]dirEntry{}
+	}
+	l.listed[p] = entries
+	l.listedMu.Unlock()
+	return entries, nil
+}
+
+// dirMode is the mode a listing's type letter stands for, with the same
+// permission bits stat gives: the kernel decides read, link or list by the
+// type, and a read-only member grants nothing more.
+func dirMode(t byte) uint32 {
+	switch t {
+	case 'd':
+		return syscall.S_IFDIR | 0o555
+	case 'l':
+		return syscall.S_IFLNK | 0o777
+	default:
+		return syscall.S_IFREG | 0o444
+	}
+}
+
+// attr is stat, answered from a directory's listing when the parent was
+// already listed: the listing carries each name's kind, size and time, so a
+// client walking a tree costs one command per directory, not one per entry
+// (row 10.9). A name the listing did not have (new since it ran) is stat'ed.
+func (l *lightFS) attr(p string) (attr, error) {
+	dir, name := path.Split(p)
+	dir = strings.TrimSuffix(dir, "/")
+	if dir == "" {
+		dir = "/"
+	}
+	l.listedMu.Lock()
+	entries, ok := l.listed[dir]
+	l.listedMu.Unlock()
+	if ok {
+		for _, e := range entries {
+			if e.name == name {
+				return attr{mode: e.mode, size: e.size, mtime: e.mtime}, nil
+			}
+		}
+	}
+	return l.stat(p)
+}
+
+// dirEntry is one name of a listing with what stat would say about it: the
+// kind in the kernel's mode bits, the size and the time.
+type dirEntry struct {
+	name  string
+	mode  uint32
+	size  uint64
+	mtime int64
 }
 
 // readlink returns a link's target as the member shows it.
