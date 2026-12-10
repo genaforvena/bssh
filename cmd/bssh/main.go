@@ -508,7 +508,7 @@ func runSession(ctx context.Context, r *run, netPath string, args []string) erro
 		names[i] = m.Name
 	}
 	r.members = names
-	opts := session.Options{Log: r.stderr(), Skip: os.Getenv("BSSH_SKIP")}
+	opts := session.Options{Err: r.stderr(), Log: r.stderr(), Skip: os.Getenv("BSSH_SKIP")}
 	if len(args) > 0 {
 		if isScriptFile(args[0]) {
 			opts.Script = args[0]

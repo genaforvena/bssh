@@ -162,7 +162,7 @@ keeps only the last day. An empty or missing log says so in one line.
 - `<name> is not joined yet (... missing); run bssh join <name>` - run that.
 - `sshfs is not installed; install it (Debian/Ubuntu: sudo apt install sshfs,
   macOS: brew install macfuse sshfs)` - install it on the machine you type on.
-- `"nope": no command` (exit 127) - the bare name is on none of the machines.
+- `bssh: "nope": no command` (exit 127) - the bare name is on none of the machines.
 - `bssh: add: "bad/name" is not a machine name: use letters, digits, '.', '_' or '-'`
   - machine names cannot contain `/`.
 - `bssh: new: /home/me/.config/bssh/home.net already exists; pick another name or edit it with bssh show`.

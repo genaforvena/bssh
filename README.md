@@ -67,7 +67,7 @@ full walk-through, case by case, is [docs/daily-use.md](docs/daily-use.md).
    wherever you stand.
 3. **A bare name follows where you are.** `tool` runs on the machine that holds
    your current directory, else on the first machine in the file that has it,
-   else `tool: no command`.
+   else `bssh: "tool": no command`.
 4. **bssh says where a command ran** whenever that was not where you stand.
 5. **One machine behaves like plain `sh`.** The same script gives the same output.
    A FILE you name runs as a script when it is text (a shebang program, or a

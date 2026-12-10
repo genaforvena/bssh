@@ -10,7 +10,7 @@
 #
 #   - standing in /alpha/tmp (alpha holds the cwd), `only-beta` is not there,
 #     so it is found on beta and runs there;
-#   - `nosuchcmd` is nowhere: stderr says `nosuchcmd: no command` and the
+#   - `nosuchcmd` is nowhere: stderr says `bssh: "nosuchcmd": no command` and the
 #     status is 127;
 #   - the shell keeps running after that (a following command still runs).
 #
@@ -82,8 +82,8 @@ EOF
 	[ "$(field pwd)" = /alpha/tmp ] || fail "only-beta s . was $(field pwd), not the shell s /alpha/tmp"
 	[ "$(field status)" = 127 ] || fail "nosuchcmd status $(field status), want 127"
 	case $(field msg) in
-	*"nosuchcmd"*"no command"*) ;;
-	*) fail "nosuchcmd said $(field msg), want nosuchcmd: no command" ;;
+	*"bssh: \"nosuchcmd\""*"no command"*) ;;
+	*) fail "nosuchcmd said $(field msg), want bssh: \"nosuchcmd\": no command" ;;
 	esac
 	[ "$(field still-running)" = yes ] || fail "the shell did not keep running after nosuchcmd"
 

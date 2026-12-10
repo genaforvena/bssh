@@ -12,7 +12,7 @@ feel like one. Inspired by Plan 9, constrained by the simplicity of SSH.
 2. **A path to a program picks the machine.** `/alpha/.../tool` runs on alpha wherever you stand.
 3. **A bare name follows where you are.** `tool` runs on the machine that holds the current
    directory. If it is not there, it is looked up on the others in network-file order. If nobody
-   has it: `tool: no command`.
+   has it: `bssh: "tool": no command`.
 4. **bssh says where a command ran** whenever that was not the current machine.
 5. **One machine behaves like `sh`.** With a one-machine network, the same script gives the same
    output as in a plain shell, apart from the `/<machine>` prefix being available.

@@ -97,9 +97,11 @@ func (s *session) execHandler(next interp.ExecHandlerFunc) interp.ExecHandlerFun
 		if !ok {
 			// Every machine's filesystem is here at /<name>, so the binary the
 			// shell would run is the one in this machine's PATH: run it here,
-			// but say what a plain shell says when there is none.
+			// and when there is none, name it as a plain shell would.
 			if _, err := exec.LookPath(args[0]); err != nil {
-				fmt.Fprintf(hc.Stderr, "%q: no command%s\n", args[0], s.elsewhereHint(args[0]))
+				// "bssh:" like every other line bssh prints, so the usage log
+				// keeps it as the run's error (design.md, "Usage log").
+				fmt.Fprintf(hc.Stderr, "bssh: %q: no command%s\n", args[0], s.elsewhereHint(args[0]))
 				return interp.ExitStatus(127)
 			}
 		}

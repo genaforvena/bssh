@@ -141,6 +141,7 @@ func TestVersionFlag(t *testing.T) {
 // the command's status is not a bssh failure.
 func TestExitStatusRecorded(t *testing.T) {
 	dir := t.TempDir()
+	t.Setenv("BSSH_SKIP", "") // the machine running the tests may set one
 	t.Setenv("BSSH_CONFIG_DIR", dir)
 	state := t.TempDir()
 	t.Setenv("BSSH_STATE_DIR", state) // runMain records every run; never the real log
@@ -156,5 +157,32 @@ func TestExitStatusRecorded(t *testing.T) {
 	}
 	if e := entries[0]; e.RC != 4 || e.Err != "" {
 		t.Errorf("recorded rc %d, err %q; want 4 and no error line", e.RC, e.Err)
+	}
+}
+
+// TestNoCommandIsLogged: a bare name that is nowhere fails in the shell, which
+// prints `bssh: "NAME": no command` and exits 127 (row 3.3). That line starts
+// with "bssh:", so the usage log keeps it as the run's error instead of a blank
+// "exit status 127, no error line".
+func TestNoCommandIsLogged(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("BSSH_SKIP", "") // the machine running the tests may set one
+	t.Setenv("BSSH_CONFIG_DIR", dir)
+	state := t.TempDir()
+	t.Setenv("BSSH_STATE_DIR", state) // runMain records every run; never the real log
+	if err := os.WriteFile(filepath.Join(dir, "home.net"), []byte("alpha local\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	captureStderr(t, func() {
+		if code := runMain([]string{"home", "nosuchcmd"}); code != 127 {
+			t.Errorf("bssh home nosuchcmd exited %d, want 127", code)
+		}
+	})
+	entries, _, err := usage.ReadLog(usage.Path(state))
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("log: %d entries, err %v; want one", len(entries), err)
+	}
+	if e := entries[0]; e.RC != 127 || !strings.Contains(e.Err, `"nosuchcmd"`) || !strings.Contains(e.Err, "no command") {
+		t.Errorf("recorded rc %d, err %q; want 127 and the no command line", e.RC, e.Err)
 	}
 }
