@@ -44,7 +44,11 @@ type Options struct {
 	// session as if they were offline, with one line saying so.
 	Skip string
 	// Command, when set, is a shell program text to run instead of In.
-	Command string
+	// JoinedArgs is how many words were joined to make it: a parse error
+	// then also says to quote the whole line, since the shell that started
+	// bssh already removed the inner quotes.
+	Command    string
+	JoinedArgs int
 	// Script, when set, is a shell program file to run instead of In; Args are
 	// its positional parameters ($1, $2, ...).
 	Script string
@@ -680,7 +684,7 @@ func (s *session) shell(ctx context.Context) error {
 	if !isTerminal(src) {
 		prog, err := parser.Parse(src, name)
 		if err != nil {
-			return err
+			return s.commandParseError(err)
 		}
 		return s.run(ctx, runner, prog, false)
 	}
@@ -760,6 +764,18 @@ func (s *session) shell(ctx context.Context) error {
 			return nil
 		}
 	}
+}
+
+// commandParseError is a parse error in a COMMAND line. When the line was
+// several words joined by bssh (bssh home sh -c "..." without quoting the
+// whole line), the outer shell already removed the quotes, so the error is
+// about the joined text, not what the user wrote: say how to keep it whole.
+func (s *session) commandParseError(err error) error {
+	var perr syntax.ParseError
+	if !errors.As(err, &perr) || s.opts.JoinedArgs < 2 {
+		return err
+	}
+	return fmt.Errorf("%w\nquote the whole line: bssh %s 'sh -c \"...\"'", err, s.net.Name)
 }
 
 // prompt is the interactive prompt: the machine and directory the shell is

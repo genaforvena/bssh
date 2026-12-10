@@ -65,6 +65,9 @@ that directory is missing from `PATH` (or use its full path).
 
 `bssh home COMMAND...` returns the command's exit status like `ssh`. Pipes,
 redirects and quotes inside the quoted line are understood by bssh's shell.
+Quote the whole line: your shell removes the quotes before bssh sees them, so
+`bssh home sh -c "if ..."` reaches bssh as separate words and fails to parse
+(the error says so). `bssh home 'sh -c "if ..."'` keeps it whole.
 
 ## A script file
 

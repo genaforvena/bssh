@@ -557,6 +557,7 @@ func runSession(ctx context.Context, r *run, netPath string, args []string) erro
 			opts.Args = args[1:]
 		} else {
 			opts.Command = strings.Join(args, " ")
+			opts.JoinedArgs = len(args)
 		}
 	}
 	return session.Run(ctx, n, opts)

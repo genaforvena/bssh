@@ -1,10 +1,13 @@
 package session
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"mvdan.cc/sh/v3/syntax"
 
 	"github.com/genaforvena/bssh/internal/netfile"
 )
@@ -224,6 +227,36 @@ func TestHasExecFileLinks(t *testing.T) {
 	}
 	if hasExecFile(toDir) {
 		t.Errorf("hasExecFile(%q) = true, want false: the target is a directory", toDir)
+	}
+}
+
+// A COMMAND line is the words joined by bssh, so the outer shell already
+// removed the user's quotes: `bssh home sh -c "if ...; then ...; fi"` arrives
+// as `sh -c if ...; then ...; fi`, and the parse error is about text the user
+// never wrote. When several words were joined, the error also says to quote
+// the whole line; a single word or a script has nothing to join, so it does
+// not.
+func TestCommandParseErrorSaysQuoteTheLine(t *testing.T) {
+	s := &session{net: &netfile.Network{Name: "home"}, opts: Options{JoinedArgs: 5}}
+	_, parseErr := syntax.NewParser().Parse(strings.NewReader("sh -c if true; then echo ok; fi\n"), "bssh")
+	if parseErr == nil {
+		t.Fatal("the joined line parsed; the test needs a line it cannot")
+	}
+	err := s.commandParseError(parseErr)
+	if !strings.Contains(err.Error(), "`then` can only be used in an `if`") {
+		t.Errorf("error %q lost the parser's own message", err)
+	}
+	if !strings.Contains(err.Error(), `quote the whole line: bssh home 'sh -c "..."'`) {
+		t.Errorf("error %q does not say to quote the whole line", err)
+	}
+	s.opts.JoinedArgs = 1
+	if err := s.commandParseError(parseErr); !errors.Is(err, parseErr) || err.Error() != parseErr.Error() {
+		t.Errorf("one word: error %q, want the parser's error unchanged", err)
+	}
+	other := errors.New("not a parse error")
+	s.opts.JoinedArgs = 5
+	if err := s.commandParseError(other); !errors.Is(err, other) || err.Error() != other.Error() {
+		t.Errorf("a non-parse error was changed: %q", err)
 	}
 }
 
