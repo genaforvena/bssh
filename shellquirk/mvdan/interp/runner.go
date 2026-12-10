@@ -392,6 +392,7 @@ func (r *Runner) stmt(ctx context.Context, st *syntax.Stmt) {
 	}
 	r.stmtDepth++
 	defer func() { r.stmtDepth-- }()
+	r.pollChld(ctx)
 	if r.stmtPending != 0 {
 		// A trapped signal arrived, so run its trap now that the previous
 		// statement is done, as sh does, and carry on afterwards.
@@ -2022,9 +2023,11 @@ func (r *Runner) trapSignal(sig uint8) {
 // else ends the shell like sh does, with 128+n.
 func (r *Runner) killSelf(sig uint8) {
 	switch cb, ok := r.sigTrap[sig]; {
-	case sig == 0:
 	case ok && cb != "":
 		r.trapSignal(sig)
+	case sig == 0 || sig == 17:
+		// CHLD with no trap is ignored by default, as in sh: kill -CHLD $$
+		// neither ends the shell nor fires anything.
 	case ok:
 		// ignored: trap ''
 	default:

@@ -497,6 +497,7 @@ dispatch:
 				}
 			}
 			r.pipeProcSubsts = nil
+			r.pollChld(ctx)
 			break
 		}
 		for _, arg := range args {
@@ -514,6 +515,7 @@ dispatch:
 			}
 			exit = *bg.exit
 			bg.hidden = true
+			r.pollChld(ctx)
 		}
 	case "builtin":
 		if len(args) < 1 {
@@ -1191,6 +1193,9 @@ dispatch:
 					delete(r.sigTrap, sig)
 				} else {
 					r.sigTrap[sig] = callback
+				}
+				if sig == 17 {
+					r.markChldSeen()
 				}
 			}
 		}

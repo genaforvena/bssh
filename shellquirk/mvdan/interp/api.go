@@ -424,6 +424,9 @@ type bgProc struct {
 	cancel   context.CancelCauseFunc // used by kill, as a job is a goroutine
 	hidden   bool                    // disowned, or finished and reported
 	notified bool                    // listed as running; see jobs -n
+	// chldSeen reports that a CHLD trap has run for this job's completion,
+	// so a batch of finishes coalesces into one trap run like the signal.
+	chldSeen bool
 }
 
 // newBgProc returns a background job with the next fake PID.
@@ -1381,6 +1384,7 @@ func (r *Runner) Run(ctx context.Context, node syntax.Node) error {
 	// Running an entire file implies an exit; a statement or command
 	// only exits the shell via the exit builtin, errexit, and so on.
 	if _, ok := node.(*syntax.File); ok || r.exit.exiting {
+		r.pollChld(ctx)
 		r.trapCallback(ctx, r.callbackExit, "exit")
 		if len(r.keptFiles) > 0 {
 			r.closeKeptFiles()

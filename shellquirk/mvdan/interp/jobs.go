@@ -20,7 +20,7 @@ import (
 
 // signalNames are the signals accepted by the kill builtin,
 // whose numbers are fixed by POSIX and the same on every platform.
-var signalNames = [...]string{1: "HUP", 2: "INT", 3: "QUIT", 6: "ABRT", 9: "KILL", 14: "ALRM", 15: "TERM"}
+var signalNames = [...]string{1: "HUP", 2: "INT", 3: "QUIT", 6: "ABRT", 9: "KILL", 14: "ALRM", 15: "TERM", 17: "CHLD"}
 
 // killSignal is the cause with which the kill builtin cancels a job.
 type killSignal uint8
@@ -111,6 +111,39 @@ func (r *Runner) jobList() []*bgProc {
 		}
 	}
 	return jobs
+}
+
+// pollChld runs the CHLD trap once if any background job has finished
+// since the last run, marking every finished job seen so a batch of
+// finishes coalesces into one run, like the real signal. Jobs finished
+// [Runner.markChldSeen], so only completions after the trap was set fire it.
+func (r *Runner) pollChld(ctx context.Context) {
+	cb, ok := r.sigTrap[17]
+	if !ok || cb == "" {
+		return
+	}
+	fired := false
+	for i := range r.bgProcs {
+		bg := &r.bgProcs[i]
+		if bg.procSubst || bg.chldSeen || !isDone(bg.done) {
+			continue
+		}
+		bg.chldSeen = true
+		fired = true
+	}
+	if fired && !r.handlingTrap {
+		r.trapCallback(ctx, cb, "CHLD")
+	}
+}
+
+// markChldSeen records every currently finished job as seen, so a CHLD
+// trap set now does not fire for jobs which already ended.
+func (r *Runner) markChldSeen() {
+	for i := range r.bgProcs {
+		if bg := &r.bgProcs[i]; bg.chldSeen || (!bg.procSubst && isDone(bg.done)) {
+			bg.chldSeen = true
+		}
+	}
 }
 
 // findJob finds a job by a spec such as %1, %+, %-, or %prefix,
@@ -310,7 +343,8 @@ func (r *Runner) killBuiltin(args []string) exitStatus {
 	for _, bg := range jobs {
 		switch {
 		case !isDone(bg.done):
-			if sig != 0 {
+			// CHLD's default action is to ignore it; it never ends a job.
+			if sig != 0 && sig != 17 {
 				bg.cancel(killSignal(sig))
 			}
 		case sig == 0:
