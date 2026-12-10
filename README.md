@@ -98,7 +98,9 @@ never holds file contents and never changes a run's output.
 - A private usage log and `bssh usage` to read it: runs and failures per day,
   each error with an example command, the slowest commands and who ran them
   (`--since 24h` keeps the last day).
-- A machine that is offline or asks for a password gives a clear message, not a hang.
+- A machine that is offline or asks for a password gives a clear message, not a hang: a
+  session's start dials every member at once, a second at most, so sleeping machines cost
+  your command almost nothing.
 - A mount a crashed session left behind is named, not hung on: the next
   command says which `/<name>` is dead and how to unmount it, and the session
   that ends it detaches it lazily instead of waiting on a gone machine.
