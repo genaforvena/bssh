@@ -106,8 +106,11 @@ nothing created on it.
   USB is `adb:SERIAL` instead of an ssh destination.
 - `bssh join` does nothing on it and says so.
 - Its files appear at `/<name>` on the driver, read-only, built from what the machine has: its sftp
-  service if it has one, else plain shell commands over ssh or adb. Writing is refused with a read-only
-  error; there is no setting that allows it.
+  service if it has one, else plain shell commands over ssh or adb.
+- Writing to it is refused with a read-only error; there is no setting that allows it.
+- The mount behind `/<name>` is taken on first access, not at session start: a session that never
+  touches the member costs no mount on it, and a command touching it mounts it once. A member that
+  does not answer is dialed when first touched and left out like any other.
 - A program path under `/<name>/` runs there, and so does a bare name when the current directory is
   under it. Paths in arguments are not rewritten, and the machine cannot see the others: it says that
   when asked to run something that needs them.
