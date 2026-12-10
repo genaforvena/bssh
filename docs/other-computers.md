@@ -37,4 +37,6 @@ The Windows installer has so far only been read, not run, so tell me if it stumb
   network's tree from where you sit.
 - Inside `tmux` on the host, run `bssh` as usual: the launcher is for the computer you sit at.
 - Release files: Linux binaries (amd64, arm64), the two launchers and `SHA256SUMS`, all from the same
-  commit; the release notes name it.
+  commit; the release notes name it, and are written only after the files upload, so a commit in the
+  notes means the release is complete. If `main` stays more than 6 hours ahead of `latest` (a failing
+  install or CI), the release check turns RED instead of quietly serving an old build.
