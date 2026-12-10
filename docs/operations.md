@@ -1,8 +1,9 @@
 # How this repository is built
 
-Three [Mishe](https://github.com/genaforvena) minds work here: `builder` writes code, `breaker`
-tests and reviews it, `docs` keeps the documentation true. The rules they follow are in
-[AGENTS.md](../AGENTS.md).
+Four [Mishe](https://github.com/genaforvena) minds work here: `builder` writes code, `breaker`
+tests and reviews it, `docs` keeps the documentation true, and `novice`, a small model that has only
+the README and these docs, uses bssh the way a newcomer would and reports where it fails. The rules
+they follow are in [AGENTS.md](../AGENTS.md).
 
 - `tools/gate.sh` is the quality gate: build, module tidiness, golangci-lint (with vet, staticcheck,
   security and formatting checks), race tests, shellcheck and ruff. `tools/lint-install.sh` installs

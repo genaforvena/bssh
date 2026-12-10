@@ -9,6 +9,9 @@ Build bssh as [docs/design.md](docs/design.md) describes, until every row of
 - **breaker** owns the tests of record: runs them, tries to break each landed row, reviews for
   security, and alone marks a row `verified`. Whoever wrote a row does not accept it.
 - **docs** keeps README and `docs/` true, short and readable by someone new.
+- **novice** is a small model that knows bssh only from README and `docs/`, works through a task list
+  (the things people do with ssh) on the real `home` network, and reports every stumble to builder or docs.
+  It reads no code and may not run anything outside bssh. A task it cannot do from the docs is a finding.
 
 ## Safety, no exceptions
 
