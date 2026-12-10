@@ -166,6 +166,10 @@ keeps only the last day. An empty or missing log says so in one line.
 - `bssh: add: "bad/name" is not a machine name: use letters, digits, '.', '_' or '-'`
   - machine names cannot contain `/`.
 - `bssh: new: /home/me/.config/bssh/home.net already exists; pick another name or edit it with bssh show`.
+- `cat: /alpha/nosuch: No such file or directory` - the shell's own line: the
+  path does not exist. `ls /alpha/` shows what the machine has. A mistyped
+  machine name (`/imac2`) gives the same line; `bssh show home` lists the real
+  names.
 
 ## In progress
 
