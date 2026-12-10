@@ -10,7 +10,8 @@ if (-not $hostName) {
     Write-Error 'bssh: say which host holds your networks: put its ssh name in ~\.config\bssh\host (or set BSSH_HOST)'
     exit 2
 }
-$cmd = '~/.local/bin/bssh'
+$remote = if ($env:BSSH_REMOTE_BIN) { $env:BSSH_REMOTE_BIN } else { '~/.local/bin/bssh' }
+$cmd = $remote
 foreach ($a in $args) { $cmd += " '" + ($a -replace "'", "'\''") + "'" }
 $flag = if ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected) { '-T' } else { '-t' }
 & ssh $flag $hostName $cmd

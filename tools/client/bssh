@@ -1,13 +1,13 @@
 #!/bin/sh
 # bssh from another computer (a Mac, a Linux box): runs the real bssh on the host that holds your
 # networks, so it is always the current version and needs nothing else installed here.
-# The host is the ssh name in $BSSH_HOST, or the first line of ~/.config/bssh/host.
+# The host's bssh is ~/.local/bin/bssh (BSSH_REMOTE_BIN overrides it, as BSSH_INSTALL_DIR does for the installers).
 host=${BSSH_HOST:-$(head -n 1 "$HOME/.config/bssh/host" 2>/dev/null)}
 if [ -z "$host" ]; then
 	echo "bssh: say which host holds your networks: echo YOURHOST > ~/.config/bssh/host (or set BSSH_HOST)" >&2
 	exit 2
 fi
-cmd='~/.local/bin/bssh'
+cmd="${BSSH_REMOTE_BIN:-~/.local/bin/bssh}"
 for a in "$@"; do
 	q=$(printf '%s' "$a" | sed "s/'/'\\\\''/g")
 	cmd="$cmd '$q'"
