@@ -32,7 +32,7 @@ func TestHolderRemoveFilesLocked(t *testing.T) {
 	if err := refs.unlockFile(); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{p.sock, p.log} {
+	for _, f := range []string{p.sock, p.log, p.lock} {
 		if _, err := os.Stat(f); err == nil {
 			t.Fatalf("%s survives its own holder's cleanup", f)
 		}

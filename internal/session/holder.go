@@ -471,7 +471,7 @@ func (h *holder) drop() (last bool, finish func()) {
 // itself.
 func (h *holder) needsUnmount() bool { return !h.light }
 
-// removeFilesLocked deletes the holder's socket, state and log, under the
+// removeFilesLocked deletes the holder's socket, state, log and lock, under the
 // state lock drop took: no new holder can have started meanwhile.
 func (h *holder) removeFilesLocked(stateErr error) {
 	// The state lock is held from the zeroed state through here, so no new
@@ -481,4 +481,8 @@ func (h *holder) removeFilesLocked(stateErr error) {
 	if stateErr != nil {
 		_ = os.Remove(h.paths.state)
 	}
+	// The lock file goes too: keeping it left one file per mount point ever
+	// touched -- every t.TempDir() of a test, forever, unbounded -- in the
+	// user's /tmp. A new holder creates it again under the same path.
+	_ = os.Remove(h.paths.lock)
 }
