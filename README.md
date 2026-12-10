@@ -85,9 +85,9 @@ never holds file contents and never changes a run's output.
    script without one); an executable binary like `/bin/uptime` is a command
    word, as with `ssh`.
 6. **Machines come and go.** One that is off is left out. A bare shell names it
-   at the start; a command or script names it when it first touches it
-   (`bssh: alpha is offline`), and that path fails at once, never hangs your
-   shell.
+   at the start (`bssh: alpha is offline`); a command or script names it when it
+   first touches it (`bssh: cat: alpha is offline`), and that path fails at
+   once, never hangs your shell.
 
 ## What works today
 

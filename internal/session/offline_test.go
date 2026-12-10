@@ -16,11 +16,11 @@ import (
 	"github.com/genaforvena/bssh/internal/netfile"
 )
 
-// TestOfflineNoticeOnlyWhenTouched: an offline member is named once, and only
-// when a path under it (or a program on it) is used: a command that never
-// mentions it stays quiet. Before this, every session with a sleeping member
-// started with "bssh: beta is offline", even for a mistyped local path.
-func TestOfflineNoticeOnlyWhenTouched(t *testing.T) {
+// TestOfflineMemberPrintsNothing: placing a path under an offline member only
+// reports it. The failure is printed by the one place that knows the command
+// (the exec hint, the lazy mount, or the start of an interactive shell), so a
+// path touched by several handlers is not named several times.
+func TestOfflineMemberPrintsNothing(t *testing.T) {
 	var errOut bytes.Buffer
 	s := &session{
 		net: &netfile.Network{Name: "home", Machines: []netfile.Machine{
@@ -32,19 +32,13 @@ func TestOfflineNoticeOnlyWhenTouched(t *testing.T) {
 	if off := s.offlineMember("/nosuch/etc/hostname"); off != nil {
 		t.Fatalf("a path outside every member is offline: %v", off)
 	}
+	for _, p := range []string{"/beta/etc/hostname", "/beta/other"} {
+		if off := s.offlineMember(p); off == nil || off.Error() != "beta is offline" {
+			t.Fatalf("offlineMember(%q) = %v, want beta is offline", p, off)
+		}
+	}
 	if errOut.Len() != 0 {
-		t.Fatalf("an untouched offline member was named: %q", errOut.String())
-	}
-	off := s.offlineMember("/beta/etc/hostname")
-	if off == nil || off.Error() != "beta is offline" {
-		t.Fatalf("a path under the offline member = %v, want beta is offline", off)
-	}
-	if errOut.String() != "bssh: beta is offline\n" {
-		t.Fatalf("first touch printed %q", errOut.String())
-	}
-	_ = s.offlineMember("/beta/other")
-	if strings.Count(errOut.String(), "beta is offline") != 1 {
-		t.Fatalf("the member was named more than once: %q", errOut.String())
+		t.Fatalf("offlineMember printed %q, want nothing", errOut.String())
 	}
 }
 
@@ -74,22 +68,32 @@ func TestNameOfflineAtSessionStart(t *testing.T) {
 	}
 }
 
-// TestOfflineHintStillFails: the exec hint keeps failing a program under the
-// offline member, and names it only once across the shell's calls.
-func TestOfflineHintStillFails(t *testing.T) {
-	var errOut bytes.Buffer
-	s := &session{
-		net:     &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "beta", Host: "192.0.2.1", Kind: netfile.SSH}}},
-		opts:    Options{Err: &errOut},
-		offline: map[string]bool{"beta": true},
-	}
-	for _, args := range [][]string{{"cat", "/beta/x"}, {"cat", "/beta/y"}} {
-		if hint := s.offlineHint(args...); hint != "beta is offline" {
-			t.Fatalf("offlineHint(%v) = %q", args, hint)
-		}
-	}
-	if got := strings.Count(errOut.String(), "bssh: beta is offline\n"); got != 1 {
-		t.Fatalf("the member was named %d times, want once: %q", got, errOut.String())
+// TestOfflineRunNamesMemberOnce: a COMMAND that reads a path under an offline
+// member fails at once, and its stderr names the member exactly once -- in
+// the line naming the command -- with no bare "bssh: <member> is offline"
+// notice in front (the owner's row: "cat /beta/Users" printed both).
+func TestOfflineRunNamesMemberOnce(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "alpha"}, {Name: "beta", Host: "192.0.2.1", Kind: netfile.SSH},
+	}}
+	for _, command := range []string{"cat /beta/etc/hostname", "cat < /beta/etc/hostname", "ls /beta"} {
+		t.Run(command, func(t *testing.T) {
+			var errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: command,
+				Out: io.Discard, Err: &errOut, Log: io.Discard,
+			}, offline: map[string]bool{"beta": true}}
+			var status ExitStatus
+			if err := s.shell(context.Background()); !errors.As(err, &status) || status.ExitCode() == 0 {
+				t.Fatalf("Run = %v, want a non-zero exit status", err)
+			}
+			if got := strings.Count(errOut.String(), "beta is offline"); got != 1 {
+				t.Fatalf("stderr names the member %d times, want once: %q", got, errOut.String())
+			}
+			if strings.Contains(errOut.String(), "bssh: beta is offline\n") {
+				t.Fatalf("stderr has a bare offline notice beside the command's: %q", errOut.String())
+			}
+		})
 	}
 }
 

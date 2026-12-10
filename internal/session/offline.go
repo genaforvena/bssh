@@ -19,7 +19,11 @@ type offlineError struct{ name string }
 func (e offlineError) Error() string { return e.name + " is offline" }
 
 // offlineMember returns the member a path is under when that member was left
-// out of this session, else nil.
+// out of this session, else nil. It prints nothing: every path handler calls
+// it, so a notice here repeats once per handler (open, stat, readdir) and
+// buries the command's own error. The member is named once by whoever prints
+// the failure: nameOffline at the start of an interactive shell, or the exec
+// hint and the lazy mount, which say "bssh: <program>: <member> is offline".
 func (s *session) offlineMember(p string) *offlineError {
 	if len(s.offline) == 0 {
 		return nil
@@ -38,17 +42,17 @@ func (s *session) offlineMember(p string) *offlineError {
 		}
 		point := "/" + m.Name
 		if p == point || len(p) > len(point) && p[:len(point)+1] == point+"/" {
-			s.noteOffline(m.Name)
 			return &offlineError{name: m.Name}
 		}
 	}
 	return nil
 }
 
-// noteOffline names an offline member once: its paths fail with "<member> is
-// offline" anyway, and a program on it is tried over ssh and fails with the
-// reason. Called from offlineMember, which every path handler and the exec
-// hint go through, and from nameOffline at the start of an interactive shell.
+// noteOffline names an offline member once, from the one place that prints
+// its failure: nameOffline at the start of an interactive shell, the exec
+// hint for a program or argument under it, or the lazy mount for a light
+// member. offlineMember only reports the member, so a path touched by several
+// handlers is not named several times.
 //
 // The shell runs background jobs concurrently, so two touches of one member
 // can arrive at once: the map and the line are written under notedMu.

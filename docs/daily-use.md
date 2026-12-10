@@ -132,11 +132,12 @@ Piped or redirected commands get no terminal.
 A member that cannot be reached when the session starts is left out: bssh
 opens with the rest. A bare shell names it in one line at the start; a
 command or script (`bssh home COMMAND`) names it only when the first thing
-touches it (a path under it, or a program on it), and that fails at once with
-`"<name> is offline"`, never a hang. A command that never mentions it is not
-told about it. Start a new session after it returns and it is included again.
-A machine that drops mid-session fails in bounded time and works again on
-return (row 4.3).
+touches it (a path under it, or a program on it), once, in the line that
+fails: `bssh: cat: <name> is offline` (or `open /<name>/...: <name> is
+offline`), never a hang. A command that never mentions it is not told about
+it. Start a new session after it returns and it is included again. A machine
+that drops mid-session fails in bounded time and works again on return (row
+4.3).
 
 **Row 9.1** (offline members, the exact wording above) is `verified` by the
 breaker (test of record and attack run pass). Running two sessions at once
