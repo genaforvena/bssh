@@ -70,6 +70,9 @@ full walk-through, case by case, is [docs/daily-use.md](docs/daily-use.md).
    else `tool: no command`.
 4. **bssh says where a command ran** whenever that was not where you stand.
 5. **One machine behaves like plain `sh`.** The same script gives the same output.
+   A FILE you name runs as a script when it is text (a shebang program, or a
+   script without one); an executable binary like `/bin/uptime` is a command
+   word, as with `ssh`.
 6. **Machines come and go.** One that is off is left out. A bare shell names it
    at the start; a command or script names it when it first touches it
    (`bssh: alpha is offline`), and that path fails at once, never hangs your
