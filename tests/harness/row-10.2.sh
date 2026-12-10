@@ -132,6 +132,19 @@ EOF
 	[ "$status" -eq 0 ] || { echo "row 10.2: /beta/bin/hostname failed ($status)" >&2; exit 1; }
 	grep -qx "$host" /tmp/10.2-exec.log || { echo "row 10.2: /beta/bin/hostname printed $(cat /tmp/10.2-exec.log), not $host" >&2; exit 1; }
 
+	# From the member root /beta the shell must cd to / on beta: a relative
+	# program path then still runs there (before, lightDir returned "" for
+	# /beta and the shell ran cd with an empty word, so ./bin/hostname was
+	# not found), and the pwd of the member reports /, not the driver path.
+	run /tmp/10.2-cwd-exec.log "cd /beta && ./bin/hostname"
+	[ "$status" -eq 0 ] || { echo "row 10.2: ./bin/hostname from /beta failed ($status)" >&2; exit 1; }
+	grep -qx "$host" /tmp/10.2-cwd-exec.log ||
+		{ echo "row 10.2: ./bin/hostname from /beta printed $(cat /tmp/10.2-cwd-exec.log), not $host" >&2; exit 1; }
+	run /tmp/10.2-cwd-pwd.log "cd /beta && ./bin/pwd"
+	[ "$status" -eq 0 ] || { echo "row 10.2: ./bin/pwd from /beta failed ($status)" >&2; exit 1; }
+	grep -qx "/" /tmp/10.2-cwd-pwd.log ||
+		{ echo "row 10.2: ./bin/pwd from /beta printed $(cat /tmp/10.2-cwd-pwd.log), not /" >&2; exit 1; }
+
 	# join creates nothing on beta and says beta is left out. The /alpha
 	# stand-in of the session is removed first: join makes that link itself.
 	docker exec "$node1" rm -rf /alpha
