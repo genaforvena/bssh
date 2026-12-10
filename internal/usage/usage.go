@@ -99,7 +99,9 @@ func Path(dir string) string { return filepath.Join(dir, "usage.jsonl") }
 // "bssh: <member> is offline" is a warning, not the reason a run failed: a
 // successful command may touch no member of a sleeping network, and a failed
 // one may have its real error after the warning. So a later bssh line wins over
-// it; it is kept only when nothing else was printed.
+// it; it is kept only when nothing else was printed. "bssh: BSSH_SKIP: no
+// member <name>" is the same kind of notice -- the skip list was set by whoever
+// started the run, not by the command -- so it is dropped too.
 func FirstError(lines ...string) string {
 	first, warning, fallback, other := "", "", "", ""
 	for _, text := range lines {
@@ -113,6 +115,9 @@ func FirstError(lines ...string) string {
 					if warning == "" {
 						warning = line
 					}
+					continue
+				}
+				if isSkipNotice(line) {
 					continue
 				}
 				if first == "" {
@@ -145,6 +150,13 @@ func FirstError(lines ...string) string {
 // answer ("bssh: beta is offline"), as offline.go prints it.
 func isOfflineWarning(line string) bool {
 	return strings.HasPrefix(line, "bssh: ") && strings.HasSuffix(line, " is offline")
+}
+
+// isSkipNotice reports whether line is bssh's notice that BSSH_SKIP named a
+// member the network does not have ("bssh: BSSH_SKIP: no member note3"), as
+// offline.go prints it.
+func isSkipNotice(line string) bool {
+	return strings.HasPrefix(line, "bssh: BSSH_SKIP: ")
 }
 
 // isNoise reports whether line is bssh's own progress notice (a mount
