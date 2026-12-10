@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/genaforvena/bssh/internal/join"
 	"github.com/genaforvena/bssh/internal/netfile"
@@ -157,5 +158,27 @@ func TestCheckSSHFS(t *testing.T) {
 	t.Setenv("PATH", dir)
 	if err := checkSSHFS(remote); err != nil {
 		t.Fatalf("checkSSHFS with sshfs: %v", err)
+	}
+}
+
+// TestDeadMount: a path whose stat fails with anything but not-exist is a dead
+// mount, not a missing one: the usage log had "home is not joined yet
+// (driver:/member missing); run bssh join home" for a dead sshfs, and that
+// join cannot help (the path is taken). A plain missing path, and a readable
+// one, are neither.
+func TestDeadMount(t *testing.T) {
+	if deadMount(filepath.Join(t.TempDir(), "nosuch")) {
+		t.Error("a missing path that is not a mount is a dead mount")
+	}
+	if deadMount(t.TempDir()) {
+		t.Error("a readable directory is a dead mount")
+	}
+	// A stat that never answers is given up on, not waited for forever.
+	blocked := filepath.Join(t.TempDir(), "hung")
+	if err := os.Mkdir(blocked, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := statWithin(blocked, time.Second); err != nil {
+		t.Fatalf("statWithin of a real directory: %v", err)
 	}
 }

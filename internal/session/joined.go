@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/genaforvena/bssh/internal/join"
 	"github.com/genaforvena/bssh/internal/netfile"
@@ -61,6 +63,13 @@ func checkJoined(ctx context.Context, n *netfile.Network, runnerFor func(netfile
 			return fmt.Errorf("checking %s: %w", m.Name, loginHint(err, m.Name))
 		}
 		for _, name := range strings.Fields(out) {
+			if deadMount("/" + name) {
+				// Not missing: a mount is there but nothing can be read
+				// through it. "run bssh join" would send the user to a
+				// command that cannot help.
+				return fmt.Errorf("/%s is mounted but not answering (a dead mount); unmount it: fusermount3 -uz /%s, or restart %s",
+					name, name, m.Name)
+			}
 			missing = append(missing, m.Name+":/"+name)
 		}
 	}
@@ -69,6 +78,32 @@ func checkJoined(ctx context.Context, n *netfile.Network, runnerFor func(netfile
 	}
 	return fmt.Errorf("%s is not joined yet (%s missing); run bssh join %s",
 		n.Name, strings.Join(missing, ", "), n.Name)
+}
+
+// deadMount reports whether p is there but unusable: stat fails with
+// anything but not-exist (a dead sshfs answers EIO, a hung one never answers).
+// The missing-name probe sees such a path as absent, so without this the user
+// is told to run a join that would find the path taken and change nothing.
+// A plain missing path is not a dead mount: that is what join creates.
+func deadMount(p string) bool {
+	err := statWithin(p, 5*time.Second)
+	return err != nil && !errors.Is(err, fs.ErrNotExist)
+}
+
+// statWithin is os.Stat, given up on after d: a hung FUSE mount can block a
+// stat forever, and a message that never comes is worse than "not answering".
+func statWithin(p string, d time.Duration) error {
+	done := make(chan error, 1)
+	go func() {
+		_, err := os.Stat(p)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(d):
+		return fmt.Errorf("%s: no answer after %s", p, d)
+	}
 }
 
 // loginHint turns a member's login failure into what to type. ssh in
