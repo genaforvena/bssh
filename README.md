@@ -34,6 +34,9 @@ $ bssh add home alpha me@alpha.lan       # another machine, reached over ssh
 $ bssh join home                         # one-time setup, the owner's act: admin rights and a password per machine
 $ bssh home                              # you are in
 ```
+Rerun `tools/install.sh` to update: it installs the newest commit whose CI
+passed, keeps the previous copy as `bssh.prev`, and `bssh --version` prints the
+commit you are running.
 
 `bssh show home` tells you, for each machine, whether it answers right now and
 whether it is joined. Machines are checked at once and each gets two seconds,
