@@ -47,6 +47,9 @@ export BSSH_DOCKER_ARGS
 	done
 	docker cp "$tmp/many" "$node2:/srv-many"
 	docker exec "$node2" sh -c "mkdir -p /srv && mv /srv-many /srv/many"
+	# A file that never answers a read (a fifo) must not stall or poison the
+	# member: a listing may not open a name to learn its size.
+	docker exec "$node2" sh -c "mkdir -p /srv/fifo && mkfifo /srv/fifo/pipe && printf hello > /srv/fifo/other && chown -R mesh: /srv/fifo"
 	printf "#!/bin/sh\necho \"\$*\" >> /tmp/cmds\nexec /bin/sh \"\$@\"\n" > "$tmp/logsh"
 	docker cp "$tmp/logsh" "$node2:/usr/local/bin/logsh"
 	docker exec "$node2" sh -c "
@@ -67,8 +70,8 @@ EOF
 		chown -R mesh: /home/mesh"
 
 	docker exec -u mesh -e HOME=/home/mesh -e TERM=dumb \
-		"$node1" timeout 90 /bssh /home.net "/bin/ls /beta/srv/many | wc -l; /bin/ls /beta/srv/many > /dev/null" \
-		</dev/null > "$tmp/out" 2>&1
+		"$node1" timeout 90 /bssh /home.net "/bin/ls /beta/srv/many | wc -l; /bin/ls /beta/srv/many > /dev/null; timeout 20 /bin/ls /beta/srv/fifo > /dev/null || echo fifo-listing-stalled; /bin/cat /beta/srv/fifo/other" \
+		</dev/null > "$tmp/out" 2>&1 || echo "bssh exited $?"
 	cat "$tmp/out"
 	docker cp "$node2:/tmp/cmds" "$tmp/cmds"
 	echo "commands on beta:"
@@ -82,5 +85,7 @@ EOF
 	# 120 stats.
 	cmds=$(wc -l < "$tmp/cmds")
 	[ "$cmds" -lt 20 ] || { echo "row 10.9: $cmds commands on the member for 120 names, want a handful" >&2; exit 1; }
+	! grep -q fifo-listing-stalled "$tmp/out" || { echo "row 10.9: listing a directory with a fifo stalled" >&2; exit 1; }
+	grep -qx hello "$tmp/out" || { echo "row 10.9: after listing a fifo directory the member no longer reads: $(cat "$tmp/out")" >&2; exit 1; }
 '
 echo "PASS row 10.9: a light member listing is one round trip per directory, cached for the session"
