@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"net"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -149,6 +150,43 @@ func TestReachStatesSkipsLightMembers(t *testing.T) {
 	}
 	if r := (&lazyMember{m: netfile.Machine{Name: "router", Host: dead}}).reachState(); r != offline {
 		t.Fatalf("router at a closed port = %v, want offline on first touch", r)
+	}
+}
+
+// TestReachStatesProbeIsShort: the dial at session start is a probe, bounded by
+// probeWait, not by the longer reachWait a real touch gets. The owner saw a
+// `bssh NAME true` cost 4 s while one member was unreachable (#375): a start must
+// not pay the touch wait for a member it only checks.
+//
+// The exact option is asserted, because ssh's ConnectTimeout is what actually
+// cuts the wait: a context alone does not make ssh stop at the banner exchange.
+func TestReachStatesProbeIsShort(t *testing.T) {
+	dir := t.TempDir()
+	log := filepath.Join(dir, "ssh.log")
+	stub := "#!/bin/sh\nfor a; do case $a in -o) ;; ConnectTimeout=*) echo \"$a\" >> " + log + ";; esac; done\nexec sleep 30\n"
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(stub), 0o700); err != nil { //nolint:gosec // a test stub
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	s := &session{net: &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "alpha"},
+		{Name: "beta", Host: "user@beta", Kind: netfile.SSH},
+	}}}
+	start := time.Now()
+	states := s.reachStates()
+	elapsed := time.Since(start)
+	if states["beta"] != offline {
+		t.Fatalf("a silent member = %v, want offline", states["beta"])
+	}
+	if elapsed >= reachWait {
+		t.Fatalf("the start probe took %s, want under reachWait (%s): it waited like a real touch", elapsed, reachWait)
+	}
+	b, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatalf("the start probe ran no ssh: %v", err)
+	}
+	if got, want := strings.TrimSpace(string(b)), "ConnectTimeout="+strconv.Itoa(int(probeWait/time.Second)); got != want {
+		t.Fatalf("the start probe asked ssh %q, want %q", got, want)
 	}
 }
 

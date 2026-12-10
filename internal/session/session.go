@@ -159,7 +159,7 @@ func (l *lazyMember) reachState() reach {
 			l.reach = reachable
 			return
 		}
-		l.reach = dial(l.m.Host)
+		l.reach = dial(l.m.Host, reachWait)
 	})
 	return l.reach
 }
@@ -220,10 +220,19 @@ func (s *session) lazyAt(p string) error {
 	return nil
 }
 
-// reachWait is how long one member gets to answer before it is left out.
-// The whole preflight dials the members at once, so it is this long at most,
-// not this long per member.
-const reachWait = 4 * time.Second
+// reachWait is how long a member gets to answer when something really
+// touches it: a light member's first access, or `bssh show` asking whether it
+// is up. A member that is up but slow to answer still gets the full wait.
+//
+// probeWait bounds the dial every session makes at its start, before anything
+// is mounted. It is shorter because it is only a probe: a member that does not
+// answer is left out of the session, and a member that does answer joins it.
+// The whole preflight dials the members at once, so this is the most a start
+// pays for a sleeping member, not this per member.
+const (
+	reachWait = 4 * time.Second
+	probeWait = 1 * time.Second
+)
 
 // backMount is one remote member's view of this machine: ssh runs sshfs
 // there in passive mode, its SFTP channel served by this process.
@@ -332,7 +341,7 @@ func (s *session) reachStates() map[string]reach {
 		wg.Add(1)
 		go func(m netfile.Machine) {
 			defer wg.Done()
-			r := dial(m.Host)
+			r := dial(m.Host, probeWait)
 			mu.Lock()
 			states[m.Name] = r
 			mu.Unlock()
@@ -342,17 +351,16 @@ func (s *session) reachStates() map[string]reach {
 	return states
 }
 
-// dial asks ssh whether host answers within reachWait. It asks ssh itself, so
+// dial asks ssh whether host answers within wait. It asks ssh itself, so
 // an alias, a user@host or a port from the ssh config works exactly as it does
-// for the session's own connections, and a machine that is up but slow to
-// answer still gets the full wait. Only a "Permission denied" answer means the
-// machine is there but will not let this key in; anything else is offline.
-func dial(host string) reach {
-	ctx, cancel := context.WithTimeout(context.Background(), reachWait)
+// for the session's own connections. Only a "Permission denied" answer means
+// the machine is there but will not let this key in; anything else is offline.
+func dial(host string, wait time.Duration) reach {
+	ctx, cancel := context.WithTimeout(context.Background(), wait)
 	defer cancel()
 	// #nosec G204 -- host is the network file's SSH destination.
 	cmd := exec.CommandContext(ctx, "ssh", "-o", "BatchMode=yes",
-		"-o", "ConnectTimeout="+strconv.Itoa(int(reachWait/time.Second)), host, "true")
+		"-o", "ConnectTimeout="+strconv.Itoa(int(wait/time.Second)), host, "true")
 	cmd.SysProcAttr = childAttr()
 	var errOut strings.Builder
 	cmd.Stderr = &errOut
@@ -367,7 +375,7 @@ func dial(host string) reach {
 
 // Reachable reports whether host answers an SSH connection within reachWait,
 // without opening a session. A member that refuses the key still answers.
-func Reachable(host string) bool { return dial(host) != offline }
+func Reachable(host string) bool { return dial(host, reachWait) != offline }
 
 // mountBack gives every remote member this machine at /<local name> over the
 // SSH channel bssh already has: ssh runs sshfs -o passive there, and the
