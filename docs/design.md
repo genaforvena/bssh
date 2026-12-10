@@ -147,7 +147,8 @@ task, and handling one needs a test that fails without the fix.
 The fields, read by both the plant and `bssh usage`: `ts` (RFC 3339, UTC), `who` (`tty` when stdin and
 stdout are a terminal, `unit` when `INVOCATION_ID` is set, else `other`), `net` (the network named,
 empty when none), `cmd` (the command words, cut at 200 characters), `rc` (exit code), `ms` (duration),
-`err` (the first line bssh printed that starts with `bssh:` or the ssh/mount error, empty on success),
+`err` (the first line bssh printed that starts with `bssh:`, else the ssh/mount error, else the
+program's own first error line -- a prompt or a mount notice is not one -- empty on success),
 and `members` (the names touched, if cheap). A run that is killed or fails before it starts still
 leaves its line.
 

@@ -32,7 +32,13 @@ type Options struct {
 	In  io.Reader
 	Out io.Writer
 	Err io.Writer
-	// Log receives a line per mounted machine; nil discards them.
+	// Prompt receives the interactive prompt and the line being edited; nil
+	// means Out. It is not Err: a prompt is not an error, and the usage log
+	// keeps its first error line from Err.
+	Prompt io.Writer
+	// Log receives a line per mounted machine; nil discards them. It is not
+	// Err: a progress line is not an error, and the usage log's first error
+	// line must not become "mounting ...".
 	Log io.Writer
 	// Skip is a BSSH_SKIP list: the named members are left out of this
 	// session as if they were offline, with one line saying so.
@@ -68,6 +74,9 @@ func Run(ctx context.Context, n *netfile.Network, opts Options) error {
 	}
 	if opts.Err == nil {
 		opts.Err = os.Stderr
+	}
+	if opts.Prompt == nil {
+		opts.Prompt = opts.Out
 	}
 	// Ctrl-C belongs to the command running, not to bssh: the shell ignores
 	// it and keeps going, as an interactive sh does. Otherwise a signal to
@@ -658,7 +667,9 @@ func (s *session) shell(ctx context.Context) error {
 		ending.Store(true)
 		stop()
 	}()
-	editor := newLineEditor(src, s.opts.Err)
+	// The prompt and the edited line go to Prompt, not Err: Err is where
+	// errors go, and the usage log keeps its first error line from there.
+	editor := newLineEditor(src, s.opts.Prompt)
 	editor.live = true
 	editor.prompt = func() string { return s.prompt(runner) }
 	editor.complete = func(line string, pos int) (string, []string) {

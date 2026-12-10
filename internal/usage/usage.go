@@ -89,11 +89,14 @@ func Dir() (string, error) {
 // Path is the log file.
 func Path(dir string) string { return filepath.Join(dir, "usage.jsonl") }
 
-// FirstError is the first line bssh printed that starts with "bssh:", or else
-// the first ssh or mount error line; empty when there is none. Other output
-// (a prompt, a progress line) is not an error.
+// FirstError is the first line bssh printed that starts with "bssh:", else the
+// first ssh or mount error line, else the first other line: the shell's own
+// errors ("cat: /x: No such file", `"name": no command`) are unprefixed, and
+// they are the reason a run failed. Empty when there is none. A prompt or a
+// progress line is not an error, so only the first line is kept as that last
+// resort.
 func FirstError(lines ...string) string {
-	fallback := ""
+	fallback, other := "", ""
 	for _, text := range lines {
 		for _, line := range strings.Split(text, "\n") {
 			line = strings.TrimSpace(line)
@@ -105,10 +108,28 @@ func FirstError(lines ...string) string {
 			}
 			if fallback == "" && isToolError(line) {
 				fallback = line
+				continue
+			}
+			if other == "" && !isNoise(line) {
+				other = line
 			}
 		}
 	}
-	return fallback
+	if fallback != "" {
+		return fallback
+	}
+	return other
+}
+
+// isNoise reports whether line is bssh's own progress notice (a mount
+// starting) or the prompt, rather than an error: neither says why a run
+// failed. The prompt is the machine and directory then " $ " (or "> " for a
+// continuation), as the shell draws it.
+func isNoise(line string) bool {
+	if strings.HasPrefix(line, "mounting ") {
+		return true
+	}
+	return strings.HasSuffix(line, "$") || line == ">"
 }
 
 // isToolError reports whether line is an error printed by ssh or a mount

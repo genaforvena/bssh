@@ -229,6 +229,20 @@ func TestFirstError(t *testing.T) {
 		},
 		{[]string{"/home $ "}, ""}, // a prompt is not an error
 		{[]string{"bssh: one", "bssh: two"}, "bssh: one"},
+		// The shell's own errors are unprefixed ("cat: /x: No such file",
+		// `"nosuchcmd": no command`): they are why a run failed, so the log
+		// keeps the first one after the bssh and tool lines (row 11.1).
+		{[]string{"cat: /nope: No such file or directory"}, "cat: /nope: No such file or directory"},
+		{[]string{`"nosuchcmd": no command`}, `"nosuchcmd": no command`},
+		{[]string{"open /nope/x: no such file or directory"}, "open /nope/x: no such file or directory"},
+		{
+			[]string{"cat: /nope: No such file or directory", "bssh: beta is offline"},
+			"bssh: beta is offline",
+		},
+		{
+			[]string{"cat: /nope: No such file or directory", "ssh: connect to host beta port 22: refused"},
+			"ssh: connect to host beta port 22: refused",
+		},
 	} {
 		if got := FirstError(tc.in...); got != tc.want {
 			t.Errorf("FirstError(%q) = %q, want %q", tc.in, got, tc.want)
