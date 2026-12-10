@@ -16,3 +16,11 @@ printf '%g %G\n' 1234567 0.00001
 printf '%10.4f|%-8.3e|%+d|% d|%#X\n' 3.14159 1234.5 5 5 255
 printf '%5.2s|%05.1f|%-6d|\n' abcdef 2.34 7
 printf '%f\n' "'A"
+# A '*' width or precision comes from the arguments: a negative width pads
+# on the right, a negative precision is as if omitted.
+printf '%*d|\n' 5 3
+printf '%-*d|\n' 5 3
+printf '%*s|\n' -5 hi
+printf '%.*s|\n' 2 abcdef
+printf '%.*s|\n' -2 abcdef
+printf '%*.*f|\n' 10 2 3.14159

@@ -595,13 +595,25 @@ func formatInto(sb *strings.Builder, format string, args []string, ansiC bool) (
 				}
 				sb.WriteByte(b)
 				fmts = nil
-			case '+', '-', ' ', '#':
-				if len(fmts) > 1 {
-					return 0, false, fmt.Errorf("invalid format char: %c", c)
+			case '+', '-', ' ', '#', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.':
+				fmts = append(fmts, c)
+			case '*':
+				// A '*' width or precision is the next argument.
+				if len(args) > 0 {
+					n := int(parsePrintfNum(args[0]))
+					args = args[1:]
+					if n < 0 && len(fmts) > 0 && fmts[len(fmts)-1] == '.' {
+						// A negative precision is as if omitted.
+						fmts = fmts[:len(fmts)-1]
+					} else {
+						if n < 0 {
+							// A negative width is the '-' flag and its size.
+							fmts = append([]byte{'%', '-'}, fmts[1:]...)
+							n = -n
+						}
+						fmts = append(fmts, strconv.Itoa(n)...)
+					}
 				}
-				fmts = append(fmts, c)
-			case '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.':
-				fmts = append(fmts, c)
 			case 's', 'b', 'd', 'i', 'u', 'o', 'x', 'X', 'f', 'F', 'e', 'E', 'g', 'G':
 				arg := ""
 				if len(args) > 0 {
