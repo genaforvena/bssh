@@ -12,9 +12,10 @@ The log is bssh's own record of runs (docs/design.md, "Usage log"), one JSON
 line per run in the user's state directory. --handled is the plant's file of
 handled errors, one per line: an error key, a space, and what covers it.
 
-Only a bssh error is a task. A run on a fixture network ("/tmp/x.net", or a
-name --network does not list) or a test binary is not the owner using bssh:
-those rows stay in the log but are not reported. "exit status N, no error
+Only a bssh error is a task. A run on a fixture network (a path, or a
+name that is not configured in the bssh config dir or --network) or a test
+binary is not the owner using bssh: those rows stay in the log but are not
+reported. "exit status N, no error
 line" is the command's own exit code, not a bssh error: it is counted in the
 failure rate and listed apart ("command exit"), never RED. A bssh line on a
 run that still succeeded ("bssh: router is offline") is a warning, printed
@@ -95,8 +96,21 @@ def counts_as_task(err: str, rc: int) -> bool:
     return rc != 0 or not err.endswith(" is offline")
 
 
+def configured_networks() -> list[str] | None:
+    """The networks in the bssh config dir, or None when the dir is missing or empty."""
+    dir = os.environ.get("BSSH_CONFIG_DIR")
+    if not dir:
+        base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+        dir = str(Path(base) / "bssh")
+    try:
+        names = sorted(p.stem for p in Path(dir).glob("*" + ".net") if p.is_file())
+    except OSError:
+        return None
+    return names or None
+
+
 def real_network(net: str, known: list[str] | None) -> bool:
-    """A network the owner configured, not a fixture ("/tmp/x.net") or a test name."""
+    """A network the owner configured, not a fixture ("/tmp/x.net", or a test name)."""
     if not net or net.startswith("/") or net.endswith(".net"):
         return False
     return known is None or net in known
@@ -125,6 +139,11 @@ def main() -> int:
         print(f"UNKNOWN: the usage log is stale: last written {age / 3600:.1f}h ago ({args.log})")
         return 3
 
+    # A network is the owner's when it is configured in the bssh config dir:
+    # a fixture's bare name ("two" for /tmp/two.net) is not.
+    known = args.network
+    if known is None:
+        known = configured_networks()
     handled, epoch = read_handled(args.handled) if args.handled else ({}, None)
     since = time.time() - args.since
     runs = failed = bad = skipped = 0
@@ -157,7 +176,7 @@ def main() -> int:
             # The owner's own use of bssh, not a test: a fixture network or a
             # test binary is not a bug report, and counting it kept this RED
             # for a day over rows the owner never ran.
-            if not real_network(str(rec.get("net") or ""), args.network):
+            if not real_network(str(rec.get("net") or ""), known):
                 skipped += 1
                 continue
             runs += 1

@@ -114,6 +114,17 @@ k=$(printf 'bssh: new class' | sha1sum | cut -c1-8)
 printf '%s commit xyz, TestNew\n' "$k" >> "$tmp/epoch.txt"
 expect 0 "the new class handled" python3 "$check" --handled "$tmp/epoch.txt"
 
+# A fixture network whose net field is only its bare name ("two" for
+# /tmp/two.net) is still a test: only a configured network is the owner's.
+# Without --network the configured ones are read from the bssh config dir.
+mkdir -p "$tmp/config/bssh"
+printf 'alpha local\n' > "$tmp/config/bssh/home.net"
+printf '{"ts":"%s","who":"unit","net":"two","cmd":"/tmp/two.net true","rc":1,"ms":0,"err":"bssh: fixture failure","members":[]}\n' "$now" > "$log"
+printf '{"ts":"%s","who":"unit","net":"home","cmd":"home ls","rc":1,"ms":5,"err":"bssh: real failure","members":[]}\n' "$now" >> "$log"
+expect 2 "a fixture's bare name beside a configured network" env XDG_CONFIG_HOME=$tmp/config python3 "$check"
+printf '%s\n' "$last" | grep -qF -- "1 runs in the last 1d" || { echo "row 11.4: the bare fixture name was counted: $last" >&2; exit 1; }
+printf '%s\n' "$last" | grep -qF -- "bssh: real failure" || { echo "row 11.4: the configured network's error was lost: $last" >&2; exit 1; }
+
 # A bssh line on a run that succeeded ("router is offline" while the command
 # still ran) is a warning, printed apart, never RED; the same line on a failed
 # run is a task.
