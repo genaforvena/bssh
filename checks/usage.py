@@ -28,8 +28,7 @@ def default_log() -> Path:
 
 
 def key(err: str) -> str:
-    """The stable id of one error class: the first 8 hex of its SHA-1, as
-    operator/stumbles.py keys the owner's failed commands."""
+    """The stable id of one error class: the first 8 hex of its SHA-1."""
     return hashlib.sha1(err.encode()).hexdigest()[:8]
 
 

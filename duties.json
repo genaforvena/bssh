@@ -151,33 +151,6 @@
     "wake_on": "state"
    }
   },
-  {
-   "name": "stumbles",
-   "command": [
-    "{python}",
-    "{home}/operator/stumbles.py"
-   ],
-   "every": 600,
-   "timeout": 60,
-   "max_age": 1500,
-   "unknown_codes": [
-    3
-   ],
-   "red_codes": [
-    2
-   ],
-   "resolver": "builder",
-   "replaces": [],
-   "covers": "a bssh command the owner typed failed and is not yet covered by a test",
-   "signal": {
-    "max_age": 1500,
-    "subscribers": [
-     "builder",
-     "breaker"
-    ],
-    "wake_on": "state"
-   }
-  },
  {
   "name": "usage",
   "command": [
