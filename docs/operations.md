@@ -163,8 +163,10 @@ and 1 CPU each, removed afterwards; the safety rules are in
   read-only log in one container. `tests/harness/row-11.4.sh` checks row 11.4:
   `checks/usage.py` reports a day of runs, the failure rate and each error not
   yet handled (keyed like the owner's stumbles), and is UNKNOWN without a
-  usable log; the `usage` duty runs it in the plant, and handled errors are
-  listed in the site's `usage-handled.txt`. Many rows have none yet: 6.1 and 8.8 (real
+  usable log. The `usage` duty in `duties.json` runs it in the plant once a
+  release carrying it is activated, and an error counts as handled once it is
+  listed in `.mishe-tauftauf/usage-handled.txt` with the test or commit that
+  covers it. Many rows have none yet: 6.1 and 8.8 (real
   macOS hardware), and the owner-only 9.8 and 10.6-10.7 (6.0b is checked by
   row-6.0a.sh).
 - `tests/corpus/run.sh` runs every `tests/corpus/cases/*.sh` under `sh` and under
