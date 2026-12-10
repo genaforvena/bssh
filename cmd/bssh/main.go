@@ -54,10 +54,19 @@ type run struct {
 	errOut  bytes.Buffer
 }
 
-// version is what `bssh --version` prints: the module version Go stamps into
-// the binary (v0.0.0-<date>-<sha> from a checkout, "(devel)" from a plain go
-// build), so a person can tell which build is running.
+// buildVersion is the commit the installed binary was built from, set by
+// tools/install.sh with -ldflags "-X main.buildVersion=<sha>". A plain go
+// build leaves it empty.
+var buildVersion string
+
+// version is what `bssh --version` prints: the commit the installed binary was
+// built from when tools/install.sh set it, else the module version Go stamps
+// into the binary (v0.0.0-<date>-<sha> from a checkout, "(devel)" from a plain
+// go build), so a person can tell which build is running.
 func version() string {
+	if buildVersion != "" {
+		return "bssh " + buildVersion
+	}
 	info, ok := debug.ReadBuildInfo()
 	if !ok || info.Main.Version == "" {
 		return "bssh (unknown version)"

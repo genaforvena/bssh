@@ -54,7 +54,7 @@ tmp=$(mktemp -d) || exit 3
 trap 'rm -rf "$tmp"' EXIT
 git -C "$repo" archive "$target" | tar -x -C "$tmp" || exit 3
 mkdir -p "$bin"
-(cd "$tmp" && GOTOOLCHAIN=auto CGO_ENABLED=0 go build -o "$bin/.bssh.new" ./cmd/bssh) || { echo "commit $target does not build"; exit 2; }
+(cd "$tmp" && GOTOOLCHAIN=auto CGO_ENABLED=0 go build -o "$bin/.bssh.new" -ldflags "-X main.buildVersion=$target" ./cmd/bssh) || { echo "commit $target does not build"; exit 2; }
 if [ -x "$bin/bssh" ]; then
 	mv -f "$bin/bssh" "$bin/bssh.prev"
 fi

@@ -96,5 +96,8 @@ else
 fi
 [ "$(cat "$bin/.bssh.commit")" = "$before" ] || fail "a non-building commit changed the installed commit"
 cmp -s "$bin/bssh.prev" "$work/prev-before" || fail "a non-building commit changed bssh.prev"
+# 7. The installed copy says which build it is: --version names the commit it
+#    was installed from, so a person can tell it from bssh.prev.
+"$bin/bssh" --version | grep -q "$prev" || fail "the installed binary does not name its commit: $("$bin/bssh" --version)"
 
 echo "row 9.7 PASS"
