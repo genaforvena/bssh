@@ -15,11 +15,14 @@ at all.
 $ bssh join home        # sets every machine up; asks for a password per machine
 ```
 
-`join` needs admin rights on each machine once. It is safe to run again after a
-join that stopped (for example at a password): it finishes the members that are
-missing and says which were already done. A member that cannot be reached is
-named and left out, the others are still joined, and `join` exits non-zero; run
-it again later and it finishes only the one left out (row 9.5, verified).
+`join` needs admin rights on each machine once, and a password, so it is the
+owner's act, run in their own shell: from a mind's wake (an automated session,
+`BSSH_NO_JOIN=1`) `join`, `new` and `add` refuse with one line and exit 2
+instead of touching a machine. It is safe to run again after a join that
+stopped (for example at a password): it finishes the members that are missing
+and says which were already done. A member that cannot be reached is named and
+left out, the others are still joined, and `join` exits non-zero; run it again
+later and it finishes only the one left out (row 9.5, verified).
 
 Check what you have:
 
@@ -171,6 +174,10 @@ keeps only the last day. An empty or missing log says so in one line.
 - `bssh: add: "bad/name" is not a machine name: use letters, digits, '.', '_' or '-'`
   - machine names cannot contain `/`.
 - `bssh: new: /home/me/.config/bssh/home.net already exists; pick another name or edit it with bssh show`.
+- `bssh: join changes a network or a machine and is not allowed from a mind's wake (BSSH_NO_JOIN=1); ask the owner to run bssh join`
+  (exit 2; `new` and `add` say the same with their own name) - this shell is an
+  automated wake, not the owner's: the command would need admin rights and a
+  password. Ask the owner to run it.
 - `cat: /alpha/nosuch: No such file or directory` - the shell's own line: the
   path does not exist. `ls /alpha/` shows what the machine has. A mistyped
   machine name (`/imac2`) gives the same line; `bssh show home` lists the real
