@@ -15,7 +15,9 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/genaforvena/bssh/internal/netfile"
 )
@@ -25,22 +27,36 @@ import (
 // same-machine and remote commands share one code path.
 type Runner func(ctx context.Context, in string, name string, args ...string) (stdout string, err error)
 
-// sshArgs are the options every non-interactive ssh bssh starts gets, so an
-// unreachable machine fails in bounded time instead of hanging the shell (design
-// rule 7, acceptance row 4.5): ConnectTimeout caps the TCP wait (75 s by default,
-// and a member that drops packets never refuses), and BatchMode makes a machine
-// that wants a password fail at once instead of asking, with no terminal to ask on.
-var sshArgs = []string{"-o", "ConnectTimeout=10", "-o", "BatchMode=yes"}
+// connectTimeout is how long every non-interactive ssh bssh starts may spend
+// reaching a machine before it gives up: an unreachable member must fail in
+// bounded time instead of hanging the shell (design rule 7, acceptance row
+// 4.5). It caps the TCP wait (75 s by default, and a member that drops packets
+// never refuses) and, by being passed as ssh's ConnectTimeout, also cuts a
+// member that accepts the connection and then never sends a banner.
+const connectTimeout = 10 * time.Second
+
+// sshArgs are the options every non-interactive ssh bssh starts gets:
+// connectTimeout, and BatchMode, which makes a machine that wants a password
+// fail at once instead of asking, with no terminal to ask on.
+var sshArgs = []string{"-o", "ConnectTimeout=" + strconv.Itoa(int(connectTimeout/time.Second)), "-o", "BatchMode=yes"}
 
 // SSHRunner runs commands on a machine over the system ssh, as the account in
 // the network file. Local runs them directly.
-func SSHRunner(m netfile.Machine) Runner {
+func SSHRunner(m netfile.Machine) Runner { return SSHWithin(m, connectTimeout) }
+
+// SSHWithin is SSHRunner with a shorter connection bound, for a check that
+// only asks whether a member answers (such as `bssh show`): a member that does
+// not answer must not cost the full wait. The bound is ssh's own
+// ConnectTimeout, so a member that accepts TCP and never sends a banner is cut
+// too, not only one whose packets are dropped.
+func SSHWithin(m netfile.Machine, wait time.Duration) Runner {
+	opts := []string{"-o", "ConnectTimeout=" + strconv.Itoa(int(wait/time.Second)), sshArgs[2], sshArgs[3]}
 	return func(ctx context.Context, in string, name string, args ...string) (string, error) {
 		var cmd *exec.Cmd
 		if m.Local() {
 			cmd = exec.CommandContext(ctx, name, args...)
 		} else {
-			cmd = exec.CommandContext(ctx, "ssh", append(append(sshArgs, m.Host), append([]string{name}, args...)...)...)
+			cmd = exec.CommandContext(ctx, "ssh", append(append(opts, m.Host), append([]string{name}, args...)...)...)
 		}
 		cmd.Stdin = strings.NewReader(in)
 		var out, errOut bytes.Buffer

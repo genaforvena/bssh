@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/genaforvena/bssh/internal/netfile"
 )
@@ -259,5 +260,36 @@ func TestJoinCreateFailureNamesWhatIsLeft(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "/alpha") {
 		t.Errorf("error %q names /alpha, which is already there", err)
+	}
+}
+
+// TestSSHWithinShortensOnlyTheConnectTimeout: SSHWithin is SSHRunner with a
+// shorter connection bound and nothing else changed, so a check that only asks
+// whether a member answers (`bssh show`) cannot wait the full join wait. It
+// must still be ssh's own ConnectTimeout, not only a context: that is what cuts
+// a member accepting TCP and never sending a banner.
+func TestSSHWithinShortensOnlyTheConnectTimeout(t *testing.T) {
+	dir := t.TempDir()
+	log := filepath.Join(dir, "ssh.log")
+	stub := "#!/bin/sh\nprintf '%s\\n' \"$*\" > " + log + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(stub), 0o700); err != nil { //nolint:gosec // a test stub
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	m := netfile.Machine{Name: "beta", Host: "user@host", Kind: netfile.SSH}
+	if _, err := SSHWithin(m, 2*time.Second)(context.Background(), "in", "sh", "-c", "true"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"ConnectTimeout=2", "BatchMode=yes", "user@host", "sh -c true"} {
+		if !strings.Contains(string(got), want) {
+			t.Errorf("ssh args %q do not contain %q", got, want)
+		}
+	}
+	if strings.Contains(string(got), "ConnectTimeout=10") {
+		t.Errorf("ssh args %q keep the full wait", got)
 	}
 }

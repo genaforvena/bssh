@@ -36,7 +36,9 @@ $ bssh home                              # you are in
 ```
 
 `bssh show home` tells you, for each machine, whether it answers right now and
-whether it is joined. A network is just a text file, `~/.config/bssh/home.net`,
+whether it is joined. Machines are checked at once and each gets two seconds,
+so one that does not answer is called `unreachable` without holding up the
+listing. A network is just a text file, `~/.config/bssh/home.net`,
 one machine per line in lookup order:
 
 ```

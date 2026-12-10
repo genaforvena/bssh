@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -373,26 +374,40 @@ func runShow(r *run, args []string) error {
 	for _, m := range n.Machines {
 		r.members = append(r.members, m.Name)
 	}
-	// "reachable" is only claimed when the joined check actually answered for
-	// every member: a refused or timed-out connection is unreachable, and the
-	// check's own error says why (row 7.1 asks for both facts per member).
-	// Only the member that failed is named as unreachable: the others were
-	// never asked, and the local machine is joined by being here.
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	// Every member is checked at once and each check is bounded by showWait:
+	// a member that does not answer costs that bound and no more, however
+	// many members there are (the owner saw `bssh show home` take 10 s with
+	// one member unreachable). The joined check and the light member's
+	// answer test run together, since both ask the same question of ssh.
+	ctx, cancel := context.WithTimeout(context.Background(), showWait)
 	defer cancel()
-	joined, failed := "joined", ""
-	err = session.CheckJoined(ctx, n, join.SSHRunner)
-	if err != nil {
-		failed = failedMember(err)
-		joined = "not joined"
-	}
+	njoined := len(n.Machines)
+	joinedErrs := make([]error, njoined)
+	answers := make([]string, njoined)
+	var wg sync.WaitGroup
 	for i, m := range n.Machines {
-		// Each member gets its own bound: a member that stalls must not
-		// starve the next one's answer, which a shared deadline would do.
-		mctx, mcancel := context.WithTimeout(context.Background(), 20*time.Second)
-		line := memberLine(mctx, m, joined, failed == m.Name)
-		mcancel()
-		fmt.Printf("  %d. %s (%s)\n", i+1, m.Name, line)
+		wg.Add(1)
+		go func(i int, m netfile.Machine) {
+			defer wg.Done()
+			if err := session.CheckJoined(ctx, &netfile.Network{Name: n.Name, Machines: []netfile.Machine{m}}, func(netfile.Machine) join.Runner { return join.SSHWithin(m, showWait) }); err != nil {
+				joinedErrs[i] = err
+			}
+			if m.Light() {
+				answers[i] = answerState(ctx, m, showWait)
+			}
+		}(i, m)
+	}
+	wg.Wait()
+	// "reachable" is only claimed when the joined check actually answered: a
+	// refused, timed-out or unreachable member is called unreachable, and
+	// the local machine is joined by being here (row 7.1 asks for both facts
+	// per member).
+	for i, m := range n.Machines {
+		joined := "joined"
+		if joinedErrs[i] != nil {
+			joined = "not joined"
+		}
+		fmt.Printf("  %d. %s (%s)\n", i+1, m.Name, memberLine(m, joined, joinedErrs[i] != nil, answers[i]))
 	}
 
 	if sessions := session.Sessions(n.Name); len(sessions) == 0 {
@@ -406,23 +421,18 @@ func runShow(r *run, args []string) error {
 	return nil
 }
 
-// failedMember is the member a joined-check error is about, or "".
-func failedMember(err error) string {
-	if i := strings.Index(err.Error(), "checking "); i >= 0 {
-		rest := err.Error()[i+len("checking "):]
-		if j := strings.Index(rest, ":"); j > 0 {
-			return rest[:j]
-		}
-	}
-	return ""
-}
+// showWait bounds each check `bssh show` makes of a member. It is short
+// because show only asks whether a member answers: the owner expected about
+// two seconds for the whole listing.
+const showWait = 2 * time.Second
 
 // memberLine is one member's state as `bssh show` prints it, inside its
 // parentheses: where it is, whether it answers, and whether it is joined.
-// failed is the member the joined check could not reach: only it is called
+// failed is the member whose check did not answer: only it is called
 // unreachable, and its raw ssh error is not repeated here (the check's own
 // words are long and name no fix; a joined member that answers is joined).
-func memberLine(ctx context.Context, m netfile.Machine, joined string, failed bool) string {
+// answer is what answerState found for a light member.
+func memberLine(m netfile.Machine, joined string, failed bool, answer string) string {
 	where := "ssh " + m.Host
 	state, joinedState := "reachable", joined
 	switch {
@@ -435,7 +445,7 @@ func memberLine(ctx context.Context, m netfile.Machine, joined string, failed bo
 			where = "light, adb " + m.ADB + ", read-only"
 		}
 		joinedState = "never joined"
-		state = answerState(ctx, m)
+		state = answer
 	case failed:
 		state = "unreachable (not checked)"
 		joinedState = "not joined"
@@ -444,10 +454,10 @@ func memberLine(ctx context.Context, m netfile.Machine, joined string, failed bo
 }
 
 // answerState says whether a light member answers now, in one word: for adb it
-// is the device's state as adb reports it, for ssh a bounded connection test.
-// A member that does not answer is not an error here: `bssh show` still lists
-// it, and the session leaves it out like an offline member.
-func answerState(ctx context.Context, m netfile.Machine) string {
+// is the device's state as adb reports it, for ssh a connection test bounded by
+// wait. A member that does not answer is not an error here: `bssh show` still
+// lists it, and the session leaves it out like an offline member.
+func answerState(ctx context.Context, m netfile.Machine, wait time.Duration) string {
 	if m.ADB != "" {
 		if _, err := exec.LookPath("adb"); err != nil {
 			return "unknown, adb is not installed"
@@ -460,10 +470,10 @@ func answerState(ctx context.Context, m netfile.Machine) string {
 		}
 		return "answers (" + state + ")"
 	}
-	if session.Reachable(m.Host) {
-		return "reachable"
+	if _, err := join.SSHWithin(m, wait)(ctx, "", "true"); err != nil {
+		return "unreachable"
 	}
-	return "unreachable"
+	return "reachable"
 }
 
 // noJoinFromWake refuses the commands that change a network or a member
