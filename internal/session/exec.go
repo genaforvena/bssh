@@ -206,8 +206,15 @@ func (s *session) elsewhereHint(name string) string {
 func (s *session) execOnLight(m member, path, name string) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), reachWait)
 	defer cancel()
+	// Each entry is quoted on its own: a quoted word is not split by IFS,
+	// so quoting the whole list would loop once over "a:b" and find a bare
+	// name only when PATH is exactly one directory.
+	dirs := make([]string, 0, len(filepath.SplitList(path)))
+	for _, dir := range filepath.SplitList(path) {
+		dirs = append(dirs, shellQuote(dir))
+	}
 	argv := lightArgv(netfile.Machine{Name: m.name, Host: m.host, ADB: m.adb}, []string{
-		"IFS=:; for d in " + shellQuote(path) + "; do [ -x \"$d\"/" + shellQuote(name) +
+		"IFS=:; for d in " + strings.Join(dirs, " ") + "; do [ -x \"$d\"/" + shellQuote(name) +
 			" ] && exit 0; done; exit 1",
 	})
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)

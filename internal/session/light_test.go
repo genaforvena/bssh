@@ -333,3 +333,33 @@ func TestBareNameOnLightNeedsNoMount(t *testing.T) {
 		t.Fatal("a local bare name in PATH was not found")
 	}
 }
+
+// Row 10.8: execOnLight asks the member's own shell about every PATH entry,
+// not just the first one: the lookup script splits PATH on : at a space each
+// entry is quoted, so a quoted list would be one word "/a:/b" and a name in
+// the second directory would never be found. A stand-in ssh there is a plain
+// sh, so this is the real script, run locally.
+func TestExecOnLightSplitsPath(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "bin")
+	if err := os.Mkdir(bin, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "hello"), []byte("#!/bin/sh\n"), 0o700); err != nil { //nolint:gosec // a stub program must be executable
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "empty") + string(os.PathListSeparator) + bin
+	ssh := "#!/bin/sh\nwhile [ $# -gt 0 ]; do case $1 in -o) shift 2 ;; *) shift; break ;; esac; done\nexec sh -c \"$*\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(ssh), 0o700); err != nil { //nolint:gosec // a stand-in ssh must be executable
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	m := member{name: "beta", point: "/beta", host: "beta", light: true}
+	s := &session{}
+	if !s.execOnLight(m, path, "hello") {
+		t.Fatalf("execOnLight did not find hello in the second PATH entry %s", path)
+	}
+	if s.execOnLight(m, path, "nope") {
+		t.Fatal("execOnLight found a name that is in no PATH entry")
+	}
+}
