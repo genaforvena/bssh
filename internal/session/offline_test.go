@@ -2,6 +2,9 @@ package session
 
 import (
 	"bytes"
+	"context"
+	"errors"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -210,5 +213,55 @@ func TestDevNullIsNotATerminal(t *testing.T) {
 		t.Fatalf("rawMode on /dev/null: %v", err)
 	} else {
 		restore()
+	}
+}
+
+// TestRunKeepsCommandStatus: a command that ends non-zero is the run's own
+// status, so bssh exits with it and prints no error line of its own. The
+// owner's usage log has interactive `bssh home` runs ending 129 (128+SIGHUP,
+// the window closing or a hangup) with an empty err: that is the session
+// ending, not a bssh failure. A command canceled from outside (a SIGTERM on
+// bssh) must not print its internal reason either -- "bssh: context canceled"
+// names a Go detail, and the exit status already says the signal.
+func TestRunKeepsCommandStatus(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		command string
+		cancel  bool
+		want    int // the run's exit code
+	}{
+		{name: "a command killed by HUP", command: "sh -c 'kill -HUP $$'", want: 129},
+		{name: "a command ended by a signal", command: "sh -c 'kill -TERM $$'", want: 143},
+		{name: "a canceled run", command: "sleep 5", cancel: true, want: 130},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if tc.cancel {
+				go func() { time.Sleep(200 * time.Millisecond); cancel() }()
+			}
+			errOut := &strings.Builder{}
+			err := Run(ctx, n, Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: io.Discard, Err: errOut, Log: io.Discard,
+			})
+			if tc.cancel {
+				if err != nil {
+					t.Fatalf("a canceled run returned %v, want nil", err)
+				}
+				if strings.Contains(errOut.String(), "context canceled") {
+					t.Fatalf("a canceled run printed %q: the internal reason is not the user's error", errOut.String())
+				}
+				return
+			}
+			var status ExitStatus
+			if !errors.As(err, &status) || status.ExitCode() != tc.want {
+				t.Fatalf("Run = %v (%T), want exit status %d", err, err, tc.want)
+			}
+			if errOut.String() != "" {
+				t.Fatalf("a command's own status printed %q, want no bssh error line", errOut.String())
+			}
+		})
 	}
 }

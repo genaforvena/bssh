@@ -18,6 +18,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/genaforvena/bssh/internal/join"
 	"github.com/genaforvena/bssh/internal/netfile"
@@ -566,18 +567,45 @@ func isScriptFile(path string) bool {
 	return isTextFile(path)
 }
 
-// isTextFile reports whether path holds no NUL byte in its first block, the
-// test grep and file use to tell text from a binary.
+// isTextFile reports whether path is text sh can read as a program: no NUL
+// byte (the test grep and file use) and valid UTF-8, which the shell parser
+// needs over the whole file. A NUL-free binary would otherwise be read as a
+// script and fail at its first non-UTF-8 byte, mid-file, instead of running as
+// a command word. The file is streamed in chunks, so a large one costs no more
+// memory than a small one, and the first bad byte ends the read.
 func isTextFile(path string) bool {
 	f, err := os.Open(path) //nolint:gosec // the path the user typed
 	if err != nil {
 		return false
 	}
 	defer func() { _ = f.Close() }()
-	buf := make([]byte, 512)
-	n, err := f.Read(buf)
-	if err != nil && n == 0 {
-		return false
+	buf := make([]byte, 32<<10)
+	// keep is the incomplete rune (or invalid bytes) at the end of the last
+	// chunk: a chunk may end inside a rune, and that is not invalid text.
+	var keep []byte
+	for {
+		n, err := f.Read(buf)
+		chunk := append(keep, buf[:n]...) //nolint:gocritic // a fresh slice per chunk
+		if bytes.IndexByte(chunk, 0) >= 0 {
+			return false
+		}
+		keep = nil
+		rest := chunk
+		for len(rest) > 0 {
+			r, size := utf8.DecodeRune(rest)
+			if r == utf8.RuneError && size == 1 {
+				// Either a bad byte or a rune cut by the chunk end: a
+				// tail shorter than a full rune may still complete.
+				if err == nil && len(rest) < utf8.UTFMax {
+					keep = append([]byte(nil), rest...)
+					break
+				}
+				return false
+			}
+			rest = rest[size:]
+		}
+		if err != nil {
+			return err == io.EOF && len(keep) == 0
+		}
 	}
-	return !bytes.ContainsRune(buf[:n], 0)
 }

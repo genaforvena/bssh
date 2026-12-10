@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -88,5 +89,35 @@ func TestTextFileIsAScript(t *testing.T) {
 	})
 	if !strings.Contains(out, "from-the-script") {
 		t.Errorf("a text file did not run as a script: %q", out)
+	}
+}
+
+// TestLateInvalidUTF8IsNotAScript: the text test reads the whole file, not
+// just its first block. A file that starts like a script but holds a byte
+// sh cannot read further in is a command word, like a binary: read as a
+// script it fails mid-file with "invalid UTF-8 encoding" instead of running.
+func TestLateInvalidUTF8IsNotAScript(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("BSSH_SKIP", "") // the machine running the tests may set one
+	t.Setenv("BSSH_CONFIG_DIR", dir)
+	state := t.TempDir()
+	t.Setenv("BSSH_STATE_DIR", state) // runMain records every run; never the real log
+	if err := os.WriteFile(filepath.Join(dir, "home.net"), []byte("alpha local\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// No NUL in the first block, so the old check called it text; the 0xff
+	// is 600 bytes in.
+	late := append([]byte("echo ok\n"), append(bytes.Repeat([]byte{'A'}, 600), 0xff, 0xfe)...)
+	file := filepath.Join(t.TempDir(), "late.bin")
+	if err := os.WriteFile(file, late, 0o644); err != nil { //nolint:gosec // a plain file
+		t.Fatal(err)
+	}
+	var code int
+	errOut := captureStderr(t, func() { code = runMain([]string{"home", file}) })
+	if strings.Contains(errOut, "invalid UTF-8 encoding") {
+		t.Errorf("bssh parsed a non-text file as a script: %q", errOut)
+	}
+	if code == 1 {
+		t.Errorf("bssh home %s exited 1, a script parse error; want the shell's own answer", file)
 	}
 }

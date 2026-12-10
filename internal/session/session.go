@@ -795,6 +795,14 @@ func (s *session) run(ctx context.Context, runner *interp.Runner, prog *syntax.F
 		}
 		return ExitStatus(status)
 	}
+	// A cancelled session (SIGTERM, a hangup) ends the command through its
+	// ctx, and the command's error is then the ctx's own reason: "context
+	// canceled" is a Go detail, and the caller already knows it ended the
+	// run. The exit status says what happened; it is not printed as a
+	// bssh error.
+	if ctx.Err() != nil {
+		return nil //nolint:nilerr // the cancel is not the user's error; the exit status carries it
+	}
 	fmt.Fprintf(s.opts.Err, "bssh: %v\n", runErr)
 	return nil
 }
