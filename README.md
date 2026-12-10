@@ -96,6 +96,9 @@ never holds file contents and never changes a run's output.
 - Full-screen programs (`vi`, `htop`, `tmux`) on any machine, with resizing and
   Ctrl-C reaching the right program, also when you log in to your host from
   another computer and run `bssh` inside `tmux`.
+- A run ended from outside (`kill`, a hangup, a service stop) exits with the
+  signal's status, as a shell reports it (128+n), and prints no internal reason:
+  the exit status says what happened. Its usage-log line is still written.
 - Many sessions at once; ending or killing one never takes another's files away.
 - A private usage log and `bssh usage` to read it: runs and failures per day,
   each error with an example command, the slowest commands and who ran them
