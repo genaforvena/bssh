@@ -510,8 +510,7 @@ func runSession(ctx context.Context, r *run, netPath string, args []string) erro
 	r.members = names
 	opts := session.Options{Log: r.stderr(), Skip: os.Getenv("BSSH_SKIP")}
 	if len(args) > 0 {
-		// A file is run as a script; anything else is a command line, as with ssh.
-		if info, err := os.Stat(args[0]); err == nil && info.Mode().IsRegular() { //nolint:gosec // the path the user typed, as sh opens it
+		if isScriptFile(args[0]) {
 			opts.Script = args[0]
 			opts.Args = args[1:]
 		} else {
@@ -519,4 +518,37 @@ func runSession(ctx context.Context, r *run, netPath string, args []string) erro
 		}
 	}
 	return session.Run(ctx, n, opts)
+}
+
+// isScriptFile reports whether path is a file sh would run as a script: a
+// regular file that is either executable (a shebang program, or a script
+// run with its own name) or plain text sh reads (a script without one, as
+// `sh FILE` runs). Anything else -- a program such as /bin/uptime, a
+// directory, a missing path -- is a command word, as with ssh: reading a
+// binary as a script fails on its first non-UTF-8 byte instead of running it.
+func isScriptFile(path string) bool {
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	if info.Mode()&0o111 != 0 {
+		return true
+	}
+	return isTextFile(path)
+}
+
+// isTextFile reports whether path holds no NUL byte in its first block, the
+// test grep and file use to tell text from a binary.
+func isTextFile(path string) bool {
+	f, err := os.Open(path) //nolint:gosec // the path the user typed
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }()
+	buf := make([]byte, 512)
+	n, err := f.Read(buf)
+	if err != nil && n == 0 {
+		return false
+	}
+	return !bytes.ContainsRune(buf[:n], 0)
 }
