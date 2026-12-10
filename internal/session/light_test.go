@@ -303,8 +303,8 @@ func TestLazyLightMountsOnFirstAccess(t *testing.T) {
 	}
 }
 
-// Row 10.8: a bare name on a light member is looked up on the member itself,
-// in one command, not through the mount.
+// Row 10.8: a bare name reaches a light member only through a PATH entry
+// under its mount (one ssh, no mount); a path without it is never dialed.
 func TestBareNameOnLightNeedsNoMount(t *testing.T) {
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "bin")
@@ -317,18 +317,19 @@ func TestBareNameOnLightNeedsNoMount(t *testing.T) {
 	if err := os.Chmod(filepath.Join(bin, "hello"), 0o700); err != nil { //nolint:gosec // a test binary must be executable to be found in PATH
 		t.Fatal(err)
 	}
-	env := expand.ListEnviron("PATH=" + bin)
 	m := member{name: "beta", point: "/beta", host: "beta", light: true}
-	// execOnLight runs the lookup on the member over ssh; with no member to
-	// reach, it is not found, and the mount is never tried.
 	s := &session{}
-	if s.hasExec(m, env, "hello") {
-		t.Fatal("a bare name was found on an unreachable member")
+	// PATH holds no entry under /beta: the light member is not asked, so a
+	// bare name costs no ssh (a dial to the unreachable host would be slow).
+	if s.hasExec(m, expand.ListEnviron("PATH="+bin), "hello") {
+		t.Fatal("a bare name was found on a light member outside its PATH")
 	}
-	m.host = ""
+	if !pathHas("/beta/bin:/usr/bin", "/beta") || pathHas("/usr/bin", "/beta") {
+		t.Fatal("pathHas does not follow a member's mount point")
+	}
 	m.light = false
 	m.point = ""
-	if !s.hasExec(m, env, "hello") {
+	if !s.hasExec(m, expand.ListEnviron("PATH="+bin), "hello") {
 		t.Fatal("a local bare name in PATH was not found")
 	}
 }

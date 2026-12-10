@@ -69,11 +69,15 @@ func (s *session) execHandler(next interp.ExecHandlerFunc) interp.ExecHandlerFun
 		}
 		// A light member's mount is taken on first access (row 10.8): a
 		// program named with a path under it is that access, since the
-		// program opens the path itself, not through the shell.
-		for _, a := range args {
-			if err := s.lazyAt(a); err != nil {
-				fmt.Fprintf(hc.Stderr, "bssh: %v\n", err)
-				return interp.ExitStatus(1)
+		// program opens the path itself, not through the shell. A builtin
+		// opens nothing, and a bare name is looked up on the member itself
+		// by commandMachine, so neither needs a mount.
+		if !isBuiltin(args[0]) {
+			for _, a := range args {
+				if err := s.lazyAt(a); err != nil {
+					fmt.Fprintf(hc.Stderr, "bssh: %v\n", err)
+					return interp.ExitStatus(1)
+				}
 			}
 		}
 		m, ok := s.commandMachine(hc.Dir, hc.Env, args[0])
@@ -149,6 +153,13 @@ func (s *session) hasExec(m member, env expand.Environ, name string) bool {
 		path = "/bin:/usr/bin"
 	}
 	if m.light {
+		// One ssh per bare name per light member is only worth it where
+		// the shell's PATH holds the member's mount: a bare name is then
+		// meant to run there (design: Light members). Elsewhere it would be
+		// a dial on every name for a member that cannot have it.
+		if !pathHas(path, m.point) {
+			return false
+		}
 		return s.execOnLight(m, path, name)
 	}
 	for _, dir := range filepath.SplitList(path) {
@@ -156,6 +167,17 @@ func (s *session) hasExec(m member, env expand.Environ, name string) bool {
 			continue
 		}
 		if hasExecFile(filepath.Join(m.point, dir, name)) {
+			return true
+		}
+	}
+	return false
+}
+
+// pathHas reports whether point, or a directory under it, is one of the
+// entries of a PATH list.
+func pathHas(path, point string) bool {
+	for _, dir := range filepath.SplitList(path) {
+		if dir == point || strings.HasPrefix(dir, point+"/") {
 			return true
 		}
 	}
