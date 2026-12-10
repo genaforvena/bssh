@@ -23,6 +23,7 @@ export BSSH_BIN
 
 image=${BSSH_IMAGE:-alpine:latest}
 node=bssh-10.10-$$-$(date +%s)
+trap 'docker rm -f "$node" >/dev/null 2>&1 || :' EXIT HUP INT TERM
 
 docker run -d --name "$node" --memory 512m --cpus 1 \
 	--device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor=unconfined \
