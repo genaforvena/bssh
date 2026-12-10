@@ -117,6 +117,7 @@ func TestShowUnreachableMember(t *testing.T) {
 func TestVersionFlag(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("BSSH_CONFIG_DIR", dir)
+	t.Setenv("BSSH_STATE_DIR", t.TempDir()) // runMain records every run; never the real log
 	if err := os.WriteFile(filepath.Join(dir, "home.net"), []byte("alpha local\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
