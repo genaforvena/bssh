@@ -96,11 +96,12 @@ func Path(dir string) string { return filepath.Join(dir, "usage.jsonl") }
 // progress line is not an error, so only the first line is kept as that last
 // resort.
 //
-// "bssh: <member> is offline" is a warning, not the reason a run failed: a
-// successful command may touch no member of a sleeping network, and a failed
-// one may have its real error after the warning. So a later bssh line wins over
-// it; it is kept only when nothing else was printed. "bssh: BSSH_SKIP: no
-// member <name>" is the same kind of notice -- the skip list was set by whoever
+// "bssh: <member> is offline" and "bssh: <cmd>: running on <member>" are
+// warnings, not the reason a run failed: a successful command may print one
+// and touch no member of a sleeping network, and a failed one may have its
+// real error after the warning. So a later bssh line wins over them; one is
+// kept only when nothing else was printed. "bssh: BSSH_SKIP: no member
+// <name>" is the same kind of notice -- the skip list was set by whoever
 // started the run, not by the command -- so it is dropped too.
 func FirstError(lines ...string) string {
 	first, warning, fallback, other := "", "", "", ""
@@ -111,7 +112,7 @@ func FirstError(lines ...string) string {
 				continue
 			}
 			if strings.HasPrefix(line, "bssh:") {
-				if isOfflineWarning(line) {
+				if isWarning(line) {
 					if warning == "" {
 						warning = line
 					}
@@ -150,6 +151,21 @@ func FirstError(lines ...string) string {
 // answer ("bssh: beta is offline"), as offline.go prints it.
 func isOfflineWarning(line string) bool {
 	return strings.HasPrefix(line, "bssh: ") && strings.HasSuffix(line, " is offline")
+}
+
+// isRunningNotice reports whether line is bssh's notice that a command ran on
+// another machine ("bssh: uptime: running on beta"), as exec.go prints it
+// (design rule 4): it says where, not that anything failed.
+func isRunningNotice(line string) bool {
+	return strings.HasPrefix(line, "bssh: ") && strings.Contains(line, ": running on ")
+}
+
+// isWarning reports whether line is bssh's notice of what it did -- a member
+// that did not answer, a command it ran elsewhere -- rather than why a run
+// failed. A successful run may print one, and a failed one may have its real
+// error after it, so FirstError keeps it only when nothing else was printed.
+func isWarning(line string) bool {
+	return isOfflineWarning(line) || isRunningNotice(line)
 }
 
 // isSkipNotice reports whether line is bssh's notice that BSSH_SKIP named a

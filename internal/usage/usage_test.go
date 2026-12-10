@@ -260,6 +260,15 @@ func TestFirstError(t *testing.T) {
 		},
 		// Alone, it is not an error at all: nothing failed.
 		{[]string{"bssh: BSSH_SKIP: no member note3"}, ""},
+		// "bssh: <cmd>: running on <member>" (design rule 4) says where a
+		// command ran, not that it failed: a later bssh error still wins.
+		{
+			[]string{"bssh: uptime: running on beta\n", "bssh: \"/beta/bin/tail\": no command\n"},
+			"bssh: \"/beta/bin/tail\": no command",
+		},
+		// On a successful run it is the only line; it is kept as a warning,
+		// and the check lists it apart rather than as a task.
+		{[]string{"bssh: uptime: running on beta"}, "bssh: uptime: running on beta"},
 	} {
 		if got := FirstError(tc.in...); got != tc.want {
 			t.Errorf("FirstError(%q) = %q, want %q", tc.in, got, tc.want)

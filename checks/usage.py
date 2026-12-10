@@ -91,9 +91,15 @@ def read_handled(path: Path) -> tuple[dict, float | None]:
     return handled, epoch
 
 
+def is_warning(err: str) -> bool:
+    """bssh's notice of what it did, not why a run failed: a member that did not
+    answer, or a command it ran elsewhere (design rule 4)."""
+    return err.endswith(" is offline") or ": running on " in err
+
+
 def counts_as_task(err: str, rc: int) -> bool:
     """A bssh error is a task unless it is a warning on a run that succeeded."""
-    return rc != 0 or not err.endswith(" is offline")
+    return rc != 0 or not is_warning(err)
 
 
 def configured_networks() -> list[str] | None:

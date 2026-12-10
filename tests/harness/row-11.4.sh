@@ -134,6 +134,15 @@ printf '%s\n' "$last" | grep -qF -- "warning" || { echo "row 11.4: the warning i
 printf '{"ts":"%s","who":"tty","net":"home","cmd":"home uptime","rc":1,"ms":5,"err":"bssh: router is offline","members":[]}\n' "$now" > "$log"
 expect 2 "the same line on a failed run" python3 "$check"
 
+# "running on <member>" (design rule 4) says where a command ran, not that it
+# failed: on a successful run it is a warning too, and on a failed one it does
+# not hide the real error.
+printf '{"ts":"%s","who":"unit","net":"home","cmd":"home /beta/bin/uptime","rc":0,"ms":2,"err":"bssh: /beta/bin/uptime: running on beta","members":[]}\n' "$now" > "$log"
+expect 0 "a running-on notice on a successful run" python3 "$check"
+printf '%s\n' "$last" | grep -qF -- "warning" || { echo "row 11.4: the running-on notice is not a warning: $last" >&2; exit 1; }
+printf '{"ts":"%s","who":"unit","net":"home","cmd":"home /no/such","rc":1,"ms":2,"err":"bssh: /no/such: running on beta","members":[]}\n' "$now" > "$log"
+expect 2 "the same notice on a failed run" python3 "$check"
+
 # A field of the wrong type is one damaged line (skipped), never a traceback:
 # the check must still answer for the whole lines around it.
 printf '{"ts":"%s","who":"tty","net":"home","cmd":"bssh home","rc":"0","ms":5,"err":"","members":[]}\n' "$now" > "$log"
