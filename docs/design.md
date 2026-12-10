@@ -109,8 +109,9 @@ nothing created on it.
   service if it has one, else plain shell commands over ssh or adb.
 - Writing to it is refused with a read-only error; there is no setting that allows it.
 - The mount behind `/<name>` is taken on first access, not at session start: a session that never
-  touches the member costs no mount on it, and a command touching it mounts it once. A member that
-  does not answer is dialed when first touched and left out like any other.
+  touches the member costs no mount on it, and a command touching it mounts it once. The dial by
+  itself is not a use: a member that does not answer is named once, when a touched path really is
+  under it, and left out like any other.
 - A program path under `/<name>/` runs there, and so does a bare name when the current directory is
   under it. Paths in arguments are not rewritten, and the machine cannot see the others: it says that
   when asked to run something that needs them.
@@ -147,8 +148,9 @@ task, and handling one needs a test that fails without the fix.
 The fields, read by both the plant and `bssh usage`: `ts` (RFC 3339, UTC), `who` (`tty` when stdin and
 stdout are a terminal, `unit` when `INVOCATION_ID` is set, else `other`), `net` (the network named,
 empty when none), `cmd` (the command words, cut at 200 characters), `rc` (exit code), `ms` (duration),
-`err` (the first line bssh printed that starts with `bssh:`, else the ssh/mount error, else the
-program's own first error line -- a prompt or a mount notice is not one -- empty on success),
+`err` (the first bssh error line -- "bssh: <member> is offline" is only a warning, so a later bssh
+error wins over it and it is kept when nothing else was printed -- else the ssh/mount error, else the
+program's own first error line; a prompt or a mount notice is not one -- empty on success),
 and `members` (the names touched, if cheap). A run that is killed or fails before it starts still
 leaves its line.
 
