@@ -83,12 +83,45 @@ old=$(date -u -d '20 hours ago' +%Y-%m-%dT%H:%M:%SZ)
 printf '{"ts":"%s","who":"tty","net":"home","cmd":"bssh home ls","rc":1,"ms":40,"err":"bssh: old failure","members":[]}\n' "$old" > "$log"
 TZ=UTC-9 expect 2 "a 20 h old failure on a UTC-9 host" python3 "$check"
 
-# A failed run with no error line (killed, or failed before it printed) is
-# still a failure in the rate. It must be listed as an unhandled class too, or
-# the check goes green while failures it never named remain.
+# A failed run with no error line (killed, or a command that failed by its own
+# exit code) is still a failure in the rate, but it is not a bssh error: it is
+# listed apart ("command exit") and never RED, or the check stays RED over the
+# owner's `exit 3` forever.
 printf '{"ts":"%s","who":"tty","net":"home","cmd":"bssh home","rc":137,"ms":5,"err":"","members":[]}\n' "$now" > "$log"
-expect 2 "a failed run with no error line" python3 "$check"
+expect 0 "a failed run with no error line" python3 "$check"
+printf '%s\n' "$last" | grep -qF -- "command exit" || { echo "row 11.4: the exit-status class is not listed apart: $last" >&2; exit 1; }
+printf '%s\n' "$last" | grep -qF -- "1 failed (100%)" || { echo "row 11.4: the exit-status run left the failure rate: $last" >&2; exit 1; }
 printf '%s\n' "$last" | grep -qF -- "e.g. bssh home" || { echo "row 11.4: the exit-status class does not name an example command: $last" >&2; exit 1; }
+
+# A run on a fixture network is a test, not the owner: it stays in the log but
+# is not reported, and with --network only the configured names count.
+printf '{"ts":"%s","who":"unit","net":"/tmp/one.net","cmd":"/tmp/one.net cat /nope/f","rc":1,"ms":5,"err":"","members":[]}\n' "$now" > "$log"
+printf '{"ts":"%s","who":"unit","net":"home","cmd":"home ls","rc":1,"ms":5,"err":"bssh: router: no answer","members":[]}\n' "$now" >> "$log"
+expect 2 "a fixture network beside a real one" python3 "$check" --network home
+printf '%s\n' "$last" | grep -qF -- "1 runs in the last 1d" || { echo "row 11.4: the fixture run was counted: $last" >&2; exit 1; }
+printf '%s\n' "$last" | grep -qF -- "bssh: router: no answer" || { echo "row 11.4: the real error was lost: $last" >&2; exit 1; }
+
+# An "epoch TS" line in the handled file ignores rows older than it (a settled
+# class cannot keep the check RED), while a class after it still turns RED.
+old=$(date -u -d '3 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+printf '{"ts":"%s","who":"tty","net":"home","cmd":"home old","rc":1,"ms":5,"err":"bssh: old class","members":[]}\n' "$old" > "$log"
+printf '{"ts":"%s","who":"tty","net":"home","cmd":"home new","rc":1,"ms":5,"err":"bssh: new class","members":[]}\n' "$now" >> "$log"
+printf 'epoch %s\n' "$(date -u -d '1 hour ago' +%Y-%m-%dT%H:%M:%SZ)" > "$tmp/epoch.txt"
+expect 2 "an epoch ignores the old class, keeps the new one" python3 "$check" --handled "$tmp/epoch.txt"
+printf '%s\n' "$last" | grep -qF -- "bssh: new class" || { echo "row 11.4: the new class after the epoch is not RED: $last" >&2; exit 1; }
+if printf '%s\n' "$last" | grep -qF -- "bssh: old class"; then echo "row 11.4: a class before the epoch is still reported: $last" >&2; exit 1; fi
+k=$(printf 'bssh: new class' | sha1sum | cut -c1-8)
+printf '%s commit xyz, TestNew\n' "$k" >> "$tmp/epoch.txt"
+expect 0 "the new class handled" python3 "$check" --handled "$tmp/epoch.txt"
+
+# A bssh line on a run that succeeded ("router is offline" while the command
+# still ran) is a warning, printed apart, never RED; the same line on a failed
+# run is a task.
+printf '{"ts":"%s","who":"tty","net":"home","cmd":"home uptime","rc":0,"ms":5,"err":"bssh: router is offline","members":[]}\n' "$now" > "$log"
+expect 0 "an offline warning on a successful run" python3 "$check"
+printf '%s\n' "$last" | grep -qF -- "warning" || { echo "row 11.4: the warning is not listed apart: $last" >&2; exit 1; }
+printf '{"ts":"%s","who":"tty","net":"home","cmd":"home uptime","rc":1,"ms":5,"err":"bssh: router is offline","members":[]}\n' "$now" > "$log"
+expect 2 "the same line on a failed run" python3 "$check"
 
 # A field of the wrong type is one damaged line (skipped), never a traceback:
 # the check must still answer for the whole lines around it.

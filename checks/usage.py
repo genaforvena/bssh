@@ -6,10 +6,22 @@ Exit 0 GREEN (nothing unhandled), 2 RED (errors not yet handled), 3 UNKNOWN (no
 usable log: missing, stale, or unreadable on a host where bssh is installed).
 
     usage.py [--log PATH] [--handled PATH] [--max-age 24h] [--since 24h]
+             [--network NAME ...]
 
 The log is bssh's own record of runs (docs/design.md, "Usage log"), one JSON
 line per run in the user's state directory. --handled is the plant's file of
 handled errors, one per line: an error key, a space, and what covers it.
+
+Only a bssh error is a task. A run on a fixture network ("/tmp/x.net", or a
+name --network does not list) or a test binary is not the owner using bssh:
+those rows stay in the log but are not reported. "exit status N, no error
+line" is the command's own exit code, not a bssh error: it is counted in the
+failure rate and listed apart ("command exit"), never RED. A bssh line on a
+run that still succeeded ("bssh: router is offline") is a warning, printed
+apart and never RED. A line whose first
+word is "epoch" in the handled file sets the log epoch: rows older than it are
+ignored (still in the log), so a long-settled class cannot keep the check RED
+for a day while a new class still turns it RED.
 """
 import argparse
 import hashlib
@@ -56,23 +68,46 @@ def bssh_installed() -> bool:
         return False
 
 
-def read_handled(path: Path) -> dict:
+def read_handled(path: Path) -> tuple[dict, float | None]:
+    """The handled errors, and the log epoch an "epoch TS" line sets (None: all)."""
     handled = {}
+    epoch = None
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except OSError:
-        return handled
+        return handled, epoch
     for line in lines:
         parts = line.split(None, 1)
-        if parts:
-            handled[parts[0]] = parts[1] if len(parts) > 1 else ""
-    return handled
+        if not parts:
+            continue
+        if parts[0] == "epoch":
+            try:
+                epoch = datetime.fromisoformat(parts[1].split()[0].replace("Z", "+00:00")).timestamp()
+            except (IndexError, ValueError):
+                continue
+            continue
+        handled[parts[0]] = parts[1] if len(parts) > 1 else ""
+    return handled, epoch
+
+
+def counts_as_task(err: str, rc: int) -> bool:
+    """A bssh error is a task unless it is a warning on a run that succeeded."""
+    return rc != 0 or not err.endswith(" is offline")
+
+
+def real_network(net: str, known: list[str] | None) -> bool:
+    """A network the owner configured, not a fixture ("/tmp/x.net") or a test name."""
+    if not net or net.startswith("/") or net.endswith(".net"):
+        return False
+    return known is None or net in known
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--log", type=Path, default=default_log())
-    parser.add_argument("--handled", type=Path, help="handled errors: KEY COVERED-BY, one per line")
+    parser.add_argument("--handled", type=Path, help="handled errors: KEY COVERED-BY, one per line; epoch TS ignores rows before TS")
+    parser.add_argument("--network", action="append", metavar="NAME",
+                        help="a configured network (repeatable): a run on another is a test, not reported")
     parser.add_argument("--max-age", type=parse_duration, default="24h", help="the log is stale past this age (default 24h)")
     parser.add_argument("--since", type=parse_duration, default="24h", help="the span reported (default 24h)")
     args = parser.parse_args()
@@ -90,9 +125,12 @@ def main() -> int:
         print(f"UNKNOWN: the usage log is stale: last written {age / 3600:.1f}h ago ({args.log})")
         return 3
 
+    handled, epoch = read_handled(args.handled) if args.handled else ({}, None)
     since = time.time() - args.since
-    runs = failed = bad = 0
+    runs = failed = bad = skipped = 0
     errors = {}
+    exits = {}
+    warnings = {}
     try:
         fh = args.log.open(encoding="utf-8", errors="replace")
     except OSError as exc:
@@ -106,7 +144,7 @@ def main() -> int:
             except (ValueError, KeyError, TypeError, AttributeError):
                 bad += 1
                 continue
-            if ts < since:
+            if ts < since or (epoch is not None and ts < epoch):
                 continue
             # A hand-written or foreign line may hold a field of the wrong
             # type ("rc": "0", "err": 5): one such line is damage, not a
@@ -115,25 +153,41 @@ def main() -> int:
             if not isinstance(rc, int) or not isinstance(err, str):
                 bad += 1
                 continue
+            cmd = str(rec.get("cmd") or "")
+            # The owner's own use of bssh, not a test: a fixture network or a
+            # test binary is not a bug report, and counting it kept this RED
+            # for a day over rows the owner never ran.
+            if not real_network(str(rec.get("net") or ""), args.network):
+                skipped += 1
+                continue
             runs += 1
             if rc != 0:
                 failed += 1
             err = err.strip()
             if not err and rc != 0:
-                # A killed run, or one that failed before it could print: the
-                # exit code is all bssh left, so it must still be listed, or
-                # the check goes green with failures it never names. The key
-                # stays the exit code alone: a command's own exit status is
-                # not a bssh error, and the proof below names the commands.
-                err = f"exit status {rc}, no error line"
+                # A killed run, or a command that failed by its own exit code:
+                # the exit code is all bssh left. It is not a bssh error (the
+                # key names the exit code alone), so it is counted and listed
+                # apart, never RED: only a bssh error is a task.
+                exits.setdefault(f"exit status {rc}, no error line", []).append(cmd)
+                continue
             if err:
-                errors.setdefault(err, []).append(str(rec.get("cmd") or ""))
+                bucket = errors if counts_as_task(err, rc) else warnings
+                bucket.setdefault(err, []).append(cmd)
 
     rate = (100.0 * failed / runs) if runs else 0.0
     print(f"{runs} runs in the last {span_text(args.since)}, {failed} failed ({rate:.0f}%)")
+    if skipped:
+        print(f"{skipped} runs on a test network or binary skipped (not the owner's use)")
     if bad:
         print(f"{bad} damaged lines skipped")
-    handled = read_handled(args.handled) if args.handled else {}
+    for err in sorted(exits):
+        print(f"  command exit {key(err)} x{len(exits[err])}: {err}")
+        if cmds := sorted({c for c in exits[err] if c}):
+            more = f" (+{len(cmds) - 1} more)" if len(cmds) > 1 else ""
+            print(f"      e.g. {cmds[0][:80]}{more}")
+    for err in sorted(warnings):
+        print(f"  warning {key(err)} x{len(warnings[err])}: {err[:160]} (the run succeeded; not a task)")
     for err in sorted(errors):
         mark = "handled" if key(err) in handled else "NOT HANDLED"
         print(f"  {mark} {key(err)} x{len(errors[err])}: {err[:160]}")

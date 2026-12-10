@@ -166,8 +166,14 @@ and 1 CPU each, removed afterwards; the safety rules are in
   checks row 11.5: the scraping duty is gone from `duties.json`, the `usage`
   duty is the only reader of failed commands, and the scraping script is
   retired. The `usage` duty runs in the plant once a release carrying it is
-  activated, and an error counts as handled once it is listed in
-  `.mishe-tauftauf/usage-handled.txt` with the test or commit that covers it.
+  activated. Only the owner's own use counts: rows on a fixture network
+  (`/tmp/x.net`) or a test binary are skipped, `--network home --network
+  router` names the configured networks, and "exit status N, no error line"
+  (a command's own exit code) and a bssh warning on a successful run are
+  listed apart, never RED. An error counts as handled once it is listed in
+  `.mishe-tauftauf/usage-handled.txt` with the test or commit that covers it;
+  an `epoch TS` line there ignores rows older than TS, so a settled class
+  cannot keep the check RED for a day, while a new class still turns it RED.
   Many rows have none yet: 6.1 and 8.8 (real
   macOS hardware), and the owner-only 9.8 and 10.6-10.7 (6.0b is checked by
   row-6.0a.sh).

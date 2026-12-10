@@ -157,7 +157,11 @@
    "{python}",
    "{home}/../checks/usage.py",
    "--handled",
-   "{home}/usage-handled.txt"
+   "{home}/usage-handled.txt",
+   "--network",
+   "home",
+   "--network",
+   "router"
   ],
   "every": 600,
   "timeout": 60,
