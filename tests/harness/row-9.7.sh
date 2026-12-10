@@ -67,6 +67,12 @@ out=$(BSSH_CI_RUNS=$fake BSSH_INSTALL_DIR=$bin "$repo/tools/install.sh") || fail
 [ "$(cat "$bin/.bssh.commit")" = "$head" ] || fail "installed $(cat "$bin/.bssh.commit"), want $head"
 [ -x "$bin/bssh.prev" ] || fail "the previous copy was not kept as bssh.prev"
 cmp -s "$bin/bssh.prev" "$work/first" || fail "bssh.prev is not the previous copy"
+# The installed copy says which build it is: --version names the commit it was
+# installed from and differs from bssh.prev, so a person can tell them apart.
+# Checked here, while HEAD is the installed commit: step 5 goes back to an
+# older one, which need not know the -ldflags flag.
+"$bin/bssh" --version | grep -q "$head" || fail "the installed binary does not name its commit: $("$bin/bssh" --version)"
+[ "$("$bin/bssh" --version)" != "$("$bin/bssh.prev" --version)" ] || fail "installed and bssh.prev print the same version: $("$bin/bssh" --version)"
 
 # 4. No passing run: undecidable, nothing changes.
 ci_runs "$head failure"
@@ -96,8 +102,5 @@ else
 fi
 [ "$(cat "$bin/.bssh.commit")" = "$before" ] || fail "a non-building commit changed the installed commit"
 cmp -s "$bin/bssh.prev" "$work/prev-before" || fail "a non-building commit changed bssh.prev"
-# 7. The installed copy says which build it is: --version names the commit it
-#    was installed from, so a person can tell it from bssh.prev.
-"$bin/bssh" --version | grep -q "$prev" || fail "the installed binary does not name its commit: $("$bin/bssh" --version)"
 
 echo "row 9.7 PASS"
