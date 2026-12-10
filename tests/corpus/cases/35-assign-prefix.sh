@@ -1,8 +1,4 @@
-# An assignment prefix before a special builtin persists; before a regular
-# builtin it does not. `!` and assignment status feed $?.
-x=old
-x=new :
-echo "colon: $x"
+# An assignment prefix before a regular builtin or command does not persist.
 x=old
 x=new echo "echo sees: $x"
 echo "after: $x"

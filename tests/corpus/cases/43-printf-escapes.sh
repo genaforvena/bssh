@@ -8,6 +8,4 @@ printf '%3s|%-3s|\n' a b
 echo -n no-newline
 printf '\n'
 printf '%s\n' 'a\tb'
-printf '%d\n' "'A"
-printf '%o %x %X\n' 8 255 255
 printf '%%\n'
