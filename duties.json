@@ -349,7 +349,7 @@
    ],
    "resolver": "builder",
    "replaces": [],
-   "covers": "the GitHub release 'latest' is the installed, CI-passed commit; RED if a private name stops it, UNKNOWN when GitHub cannot be asked",
+   "covers": "the GitHub release 'latest' is the installed, CI-passed commit; RED if a private name stops it or main has been ahead of it for over 6 hours, UNKNOWN when GitHub cannot be asked",
    "signal": {
     "max_age": 1500,
     "subscribers": [

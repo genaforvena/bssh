@@ -1,8 +1,9 @@
 #!/bin/sh
 # Publish the installed commit (the newest one whose CI passed, see install.sh) as the rolling GitHub
 # release "latest": Linux binaries, the launchers for other computers, checksums. Does nothing when the
-# release already is that commit. Exit 0 published or current, 2 refused (a private name in a binary),
-# 3 cannot decide (no installed commit, gh missing).
+# release already is that commit (its notes name it, written only after the uploads). Exit 0 published or
+# current, 2 refused (a private name in a binary) or main has been ahead of the release for more than
+# BSSH_RELEASE_MAX_LAG seconds (CI red, install failing), 3 cannot decide (no installed commit, gh missing).
 set -u
 repo=$(cd "$(dirname "$0")/.." && pwd)
 bin=${BSSH_INSTALL_DIR:-$HOME/.local/bin}
@@ -10,10 +11,20 @@ sha=$(cat "$bin/.bssh.commit" 2>/dev/null) || { echo "release UNKNOWN: nothing i
 command -v gh >/dev/null 2>&1 || { echo "release UNKNOWN: gh missing"; exit 3; }
 slug=$(git -C "$repo" remote get-url origin | sed 's#.*github.com[:/]##; s#\.git$##')
 have=$(git -C "$repo" ls-remote origin refs/tags/latest 2>/dev/null | cut -f1)
-# a rolling tag points at a commit: peel nothing, the tag is lightweight
-if [ "$have" = "$sha" ] && gh release view latest -R "$slug" >/dev/null 2>&1; then
+# the last line out: the release is at $sha; say whether main has left it behind
+done_at() {
+	head=$(git -C "$repo" ls-remote origin refs/heads/main | cut -f1)
+	oldest=$(git -C "$repo" log --format=%ct "$sha..${head:-$sha}" 2>/dev/null | tail -1)
+	if [ -n "$oldest" ] && [ $(($(date +%s) - oldest)) -gt "${BSSH_RELEASE_MAX_LAG:-21600}" ]; then
+		echo "release RED: latest is $sha, behind main for $((($(date +%s) - oldest) / 3600)) h"
+		exit 2
+	fi
 	echo "release latest is $sha"
 	exit 0
+}
+# a rolling tag points at a commit: peel nothing, the tag is lightweight
+if [ "$have" = "$sha" ] && gh release view latest -R "$slug" --json body -q .body 2>/dev/null | grep -q "$sha"; then
+	done_at
 fi
 tmp=$(mktemp -d) || exit 3
 trap 'rm -rf "$tmp"' EXIT
@@ -43,10 +54,9 @@ One line: \`curl -fsSL https://github.com/$slug/releases/latest/download/install
 Other computers (Mac, Windows): \`bssh-client.sh\` / \`bssh.ps1\` run bssh on the host that holds your networks over ssh, so they never go out of date.
 What is tested, row by row: docs/acceptance.md at this commit. Updated automatically; the tag \`latest\` moves with each CI-passed commit."
 git -C "$repo" tag -f latest "$sha" >/dev/null && git -C "$repo" push -q -f origin refs/tags/latest || { echo "release: cannot push the tag"; exit 3; }
-if gh release view latest -R "$slug" >/dev/null 2>&1; then
-	gh release edit latest -R "$slug" --notes "$notes" --title "bssh latest" >/dev/null || exit 3
-else
-	gh release create latest -R "$slug" --verify-tag --title "bssh latest" --notes "$notes" >/dev/null || exit 3
-fi
+# upload first, notes last: the commit in the notes is what says the release is complete
+gh release view latest -R "$slug" >/dev/null 2>&1 ||
+	gh release create latest -R "$slug" --verify-tag --title "bssh latest" --notes "Publishing." >/dev/null || exit 3
 gh release upload latest -R "$slug" --clobber "$out"/* >/dev/null || exit 3
-echo "release latest is $sha"
+gh release edit latest -R "$slug" --notes "$notes" --title "bssh latest" >/dev/null || exit 3
+done_at
