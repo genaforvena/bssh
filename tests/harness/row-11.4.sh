@@ -151,6 +151,17 @@ printf '{"ts":"%s","who":"tty","net":"home","cmd":"bssh home","rc":0,"ms":5,"err
 expect 0 "a wrong-typed field is a damaged line" python3 "$check"
 printf '%s\n' "$last" | grep -qF -- "2 damaged lines skipped" || { echo "row 11.4: wrong-typed fields are not counted as damage: $last" >&2; exit 1; }
 
+# JSON true is not an exit code: Python's bool is an int subclass, so `rc` typed
+# with isinstance alone listed the run as "exit status True" and counted it as
+# a failure, where "0" is damage. Non-zero JSON numbers are still exit codes.
+printf '{"ts":"%s","who":"tty","net":"home","cmd":"bssh home","rc":true,"ms":5,"err":"","members":[]}\n' "$now" > "$log"
+printf '{"ts":"%s","who":"tty","net":"home","cmd":"bssh home","rc":1.5,"ms":5,"err":"","members":[]}\n' "$now" >> "$log"
+expect 0 "JSON true and 1.5 as exit codes" python3 "$check"
+printf '%s\n' "$last" | grep -qF -- "2 damaged lines skipped" || { echo "row 11.4: a bool or float rc is not damage: $last" >&2; exit 1; }
+printf '{"ts":"%s","who":"tty","net":"home","cmd":"bssh home","rc":3,"ms":5,"err":"","members":[]}\n' "$now" >> "$log"
+expect 0 "a plain exit code beside them" python3 "$check"
+printf '%s\n' "$last" | grep -qF -- "exit status 3" || { echo "row 11.4: a real exit code was dropped: $last" >&2; exit 1; }
+
 rm -rf "$log"
 PATH=/usr/bin:/bin
 export PATH

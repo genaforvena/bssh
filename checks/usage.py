@@ -173,9 +173,11 @@ def main() -> int:
                 continue
             # A hand-written or foreign line may hold a field of the wrong
             # type ("rc": "0", "err": 5): one such line is damage, not a
-            # reason for a traceback.
+            # reason for a traceback. JSON true is a bool, and Python's bool
+            # is an int subclass, so it must be excluded by hand or it lists
+            # as "exit status True"; an exit code is an integer.
             rc, err = rec.get("rc"), rec.get("err")
-            if not isinstance(rc, int) or not isinstance(err, str):
+            if type(rc) is not int or not isinstance(err, str):
                 bad += 1
                 continue
             cmd = str(rec.get("cmd") or "")
