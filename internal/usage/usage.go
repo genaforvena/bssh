@@ -95,8 +95,13 @@ func Path(dir string) string { return filepath.Join(dir, "usage.jsonl") }
 // they are the reason a run failed. Empty when there is none. A prompt or a
 // progress line is not an error, so only the first line is kept as that last
 // resort.
+//
+// "bssh: <member> is offline" is a warning, not the reason a run failed: a
+// successful command may touch no member of a sleeping network, and a failed
+// one may have its real error after the warning. So a later bssh line wins over
+// it; it is kept only when nothing else was printed.
 func FirstError(lines ...string) string {
-	fallback, other := "", ""
+	first, warning, fallback, other := "", "", "", ""
 	for _, text := range lines {
 		for _, line := range strings.Split(text, "\n") {
 			line = strings.TrimSpace(line)
@@ -104,7 +109,16 @@ func FirstError(lines ...string) string {
 				continue
 			}
 			if strings.HasPrefix(line, "bssh:") {
-				return line
+				if isOfflineWarning(line) {
+					if warning == "" {
+						warning = line
+					}
+					continue
+				}
+				if first == "" {
+					first = line
+				}
+				continue
 			}
 			if fallback == "" && isToolError(line) {
 				fallback = line
@@ -115,10 +129,22 @@ func FirstError(lines ...string) string {
 			}
 		}
 	}
+	if first != "" {
+		return first
+	}
+	if warning != "" {
+		return warning
+	}
 	if fallback != "" {
 		return fallback
 	}
 	return other
+}
+
+// isOfflineWarning reports whether line is bssh's notice that a member did not
+// answer ("bssh: beta is offline"), as offline.go prints it.
+func isOfflineWarning(line string) bool {
+	return strings.HasPrefix(line, "bssh: ") && strings.HasSuffix(line, " is offline")
 }
 
 // isNoise reports whether line is bssh's own progress notice (a mount

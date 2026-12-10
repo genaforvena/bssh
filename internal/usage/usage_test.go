@@ -243,6 +243,14 @@ func TestFirstError(t *testing.T) {
 			[]string{"cat: /nope: No such file or directory", "ssh: connect to host beta port 22: refused"},
 			"ssh: connect to host beta port 22: refused",
 		},
+		// "bssh: <member> is offline" is a warning: the run's real bssh error
+		// comes after it, and the log must keep that one.
+		{
+			[]string{"bssh: beta is offline\n", "bssh: \"/beta/bin/tail\": no command\n"},
+			"bssh: \"/beta/bin/tail\": no command",
+		},
+		// With nothing else printed, the warning is all there is.
+		{[]string{"bssh: router is offline"}, "bssh: router is offline"},
 	} {
 		if got := FirstError(tc.in...); got != tc.want {
 			t.Errorf("FirstError(%q) = %q, want %q", tc.in, got, tc.want)
