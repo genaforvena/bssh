@@ -1741,7 +1741,7 @@ func (r *Runner) redir(ctx context.Context, rd *syntax.Redirect) (*stmtHold, err
 		}
 		return nil, nil
 	case syntax.RdrIn, syntax.RdrOut, syntax.AppOut,
-		syntax.RdrAll, syntax.AppAll:
+		syntax.RdrAll, syntax.AppAll, syntax.RdrClob, syntax.RdrAllClob:
 		// done further below
 	case syntax.DplIn:
 		if arg == "-" {
@@ -1760,11 +1760,17 @@ func (r *Runner) redir(ctx context.Context, rd *syntax.Redirect) (*stmtHold, err
 		return nil, fmt.Errorf("unhandled redirect op: %v", rd.Op)
 	}
 	mode := os.O_RDONLY
+	clobber := rd.Op == syntax.RdrClob || rd.Op == syntax.RdrAllClob
 	switch rd.Op {
 	case syntax.AppOut, syntax.AppAll:
 		mode = os.O_WRONLY | os.O_CREATE | os.O_APPEND
-	case syntax.RdrOut, syntax.RdrAll:
+	case syntax.RdrOut, syntax.RdrAll, syntax.RdrClob, syntax.RdrAllClob:
 		mode = os.O_WRONLY | os.O_CREATE | os.O_TRUNC
+	}
+	if !clobber && r.opts[optNoClobber] && (rd.Op == syntax.RdrOut || rd.Op == syntax.RdrAll) {
+		if err := r.checkNoClobber(ctx, arg); err != nil {
+			return nil, err
+		}
 	}
 	f, err := r.open(ctx, arg, mode, 0o666, false)
 	if err != nil {
@@ -1778,9 +1784,9 @@ func (r *Runner) redir(ctx context.Context, rd *syntax.Redirect) (*stmtHold, err
 		}
 		r.stdin = stdin
 		return r.hold(f, stdin), nil
-	case syntax.RdrOut, syntax.AppOut:
+	case syntax.RdrOut, syntax.AppOut, syntax.RdrClob:
 		*orig = f
-	case syntax.RdrAll, syntax.AppAll:
+	case syntax.RdrAll, syntax.AppAll, syntax.RdrAllClob:
 		r.stdout = f
 		r.stderr = f
 	default:
@@ -1810,7 +1816,7 @@ func (r *Runner) redirFd(ctx context.Context, rd *syntax.Redirect, n int) (*stmt
 		}
 		r.setFd(n, f)
 		return nil, nil
-	case syntax.RdrIn, syntax.RdrInOut, syntax.RdrOut, syntax.AppOut, syntax.RdrAll, syntax.AppAll:
+	case syntax.RdrIn, syntax.RdrInOut, syntax.RdrOut, syntax.AppOut, syntax.RdrAll, syntax.AppAll, syntax.RdrClob, syntax.RdrAllClob:
 	default:
 		return nil, fmt.Errorf("unhandled redirect op: %v", rd.Op)
 	}
@@ -1818,10 +1824,15 @@ func (r *Runner) redirFd(ctx context.Context, rd *syntax.Redirect, n int) (*stmt
 	switch rd.Op {
 	case syntax.AppOut, syntax.AppAll:
 		mode = os.O_WRONLY | os.O_CREATE | os.O_APPEND
-	case syntax.RdrOut, syntax.RdrAll:
+	case syntax.RdrOut, syntax.RdrAll, syntax.RdrClob, syntax.RdrAllClob:
 		mode = os.O_WRONLY | os.O_CREATE | os.O_TRUNC
 	case syntax.RdrInOut:
 		mode = os.O_RDWR | os.O_CREATE
+	}
+	if r.opts[optNoClobber] && (rd.Op == syntax.RdrOut || rd.Op == syntax.RdrAll) {
+		if err := r.checkNoClobber(ctx, arg); err != nil {
+			return nil, err
+		}
 	}
 	f, err := r.open(ctx, arg, mode, 0o666, false)
 	if err != nil {
@@ -1834,6 +1845,28 @@ func (r *Runner) redirFd(ctx context.Context, rd *syntax.Redirect, n int) (*stmt
 	}
 	r.setFd(n, file)
 	return r.hold(f, f), nil
+}
+
+// checkNoClobber implements set -C: a truncating redirection refuses an
+// existing regular file (and a dangling symlink, like sh and bash). Devices,
+// fifos and directories are left to open, which matches sh for /dev/null.
+func (r *Runner) checkNoClobber(ctx context.Context, path string) error {
+	if r.procSubsts.lookup(path) != nil {
+		return nil
+	}
+	if _, err := r.lstat(ctx, path); err == nil {
+		info, serr := r.stat(ctx, path)
+		if serr == nil && !info.Mode().IsRegular() {
+			return nil // device, fifo, directory: let open report or succeed
+		}
+		if serr != nil && !errors.Is(serr, fs.ErrNotExist) {
+			return serr // e.g. an offline member path
+		}
+		return &os.PathError{Op: "open", Path: path, Err: fs.ErrExist}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 func (r *Runner) loopStmtsBroken(ctx context.Context, stmts []*syntax.Stmt) bool {
