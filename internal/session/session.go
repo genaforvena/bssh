@@ -208,24 +208,22 @@ const (
 	offline                // it does not answer within reachWait
 )
 
-// reachStates dials every remote member at once. A machine that sleeps or
-// drops packets is left out of the session instead of holding it up (design:
-// Daily use). A member that answers but refuses the key is not offline: it is
-// tried, and its login failure says what to run (row 9.3). A member whose
-// address refuses the connection at once is likewise tried, and its own error
-// is reported as before.
-//
-// An offline member is named once: at the start of an interactive shell (no
-// command, no script), and otherwise when the first thing touches it (a path
-// under it, or a program on it). A COMMAND or SCRIPT run that never mentions
-// it must not be told about it (a `cat` of a mistyped path answered with
-// "beta is offline" blames the wrong thing). See noteOffline and nameOffline.
+// reachStates dials every remote member at once, light members included: a
+// light member that is asleep is left out like any other, instead of being
+// mounted and failing the whole session (a FUSE mount of a machine that does
+// not answer fails at start). A machine that sleeps or drops packets is left
+// out of the session instead of holding it up (design: Daily use). A member
+// that answers but refuses the key is not offline: it is tried, and its login
+// failure says what to run (row 9.3). A member whose address refuses the
+// connection at once is likewise tried, and its own error is reported as
+// before.
 func (s *session) reachStates() map[string]reach {
 	states := map[string]reach{}
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	for _, m := range s.net.Machines {
-		if m.Local() || m.Light() {
+		if m.Local() || m.ADB != "" {
+			// A phone's adb answers or says why; ssh is not its transport.
 			continue
 		}
 		wg.Add(1)

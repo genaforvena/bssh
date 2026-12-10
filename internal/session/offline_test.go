@@ -2,9 +2,12 @@ package session
 
 import (
 	"bytes"
+	"net"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/genaforvena/bssh/internal/netfile"
 )
@@ -107,6 +110,41 @@ func TestApplySkip(t *testing.T) {
 	want := "bssh: beta is offline\nbssh: router is offline\nbssh: BSSH_SKIP: no member gamma\n"
 	if errOut.String() != want {
 		t.Fatalf("printed %q, want %q", errOut.String(), want)
+	}
+}
+
+// TestReachStatesDialsLightMembers: a light member that does not answer is left
+// out like any other member, so the session is never made to mount a machine
+// that is asleep (a FUSE mount of it fails the whole session). A phone over adb
+// is not dialed with ssh, and the local machine never is.
+func TestReachStatesDialsLightMembers(t *testing.T) {
+	// A port nothing listens on: ssh is refused at once, the same answer as
+	// an unreachable machine, and the test does not wait for a timeout.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	_ = ln.Close()
+	dead := "127.0.0.1:" + strconv.Itoa(port)
+	s := &session{net: &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "alpha"},
+		{Name: "router", Host: dead, Kind: netfile.Light},
+		{Name: "phone", Host: "adb:SERIAL", Kind: netfile.Light, ADB: "SERIAL"},
+	}}}
+	start := time.Now()
+	states := s.reachStates()
+	if _, ok := states["alpha"]; ok {
+		t.Fatalf("the local machine was dialed: %v", states)
+	}
+	if _, ok := states["phone"]; ok {
+		t.Fatalf("the adb phone was dialed with ssh: %v", states)
+	}
+	if states["router"] != offline {
+		t.Fatalf("router at a closed port = %v, want offline", states["router"])
+	}
+	if elapsed := time.Since(start); elapsed > reachWait+2*time.Second {
+		t.Fatalf("the dials took %s", elapsed)
 	}
 }
 
