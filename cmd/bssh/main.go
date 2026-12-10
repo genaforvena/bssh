@@ -521,18 +521,15 @@ func runSession(ctx context.Context, r *run, netPath string, args []string) erro
 }
 
 // isScriptFile reports whether path is a file sh would run as a script: a
-// regular file that is either executable (a shebang program, or a script
-// run with its own name) or plain text sh reads (a script without one, as
-// `sh FILE` runs). Anything else -- a program such as /bin/uptime, a
-// directory, a missing path -- is a command word, as with ssh: reading a
-// binary as a script fails on its first non-UTF-8 byte instead of running it.
+// regular text file (no NUL in its first block -- a shebang program, or a
+// script without one, as `sh FILE` runs). Anything else -- a binary program
+// such as /bin/uptime, a directory, a missing path -- is a command word, as
+// with ssh: reading a binary as a script fails on its first non-UTF-8 byte
+// instead of running it. Being executable does not make a file a script.
 func isScriptFile(path string) bool {
 	info, err := os.Stat(path)
 	if err != nil || !info.Mode().IsRegular() {
 		return false
-	}
-	if info.Mode()&0o111 != 0 {
-		return true
 	}
 	return isTextFile(path)
 }

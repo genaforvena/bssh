@@ -31,36 +31,40 @@ func captureStderr(t *testing.T, fn func()) string {
 }
 
 // TestBinaryIsNotAScript: `bssh home FILE` runs FILE as a shell script only
-// when sh could: an executable or a text file. A program such as /bin/uptime
-// is a command word; reading it as a script fails on its first non-UTF-8 byte
-// instead of running it.
+// when sh could read it as one: a text file. A program such as /bin/uptime is
+// a command word, executable or not; reading it as a script fails on its
+// first non-UTF-8 byte instead of running it.
 func TestBinaryIsNotAScript(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("BSSH_CONFIG_DIR", dir)
-	state := t.TempDir()
-	t.Setenv("BSSH_STATE_DIR", state) // runMain records every run; never the real log
-	if err := os.WriteFile(filepath.Join(dir, "home.net"), []byte("alpha local\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	// An ELF header with a byte a shell cannot read, not executable.
-	bin := filepath.Join(t.TempDir(), "uptime")
-	if err := os.WriteFile(bin, []byte{0x7f, 'E', 'L', 'F', 0x02, 0x01, 0x01, 0x00, 0x00, 0x80}, 0o644); err != nil { //nolint:gosec // the point is that it is not executable
-		t.Fatal(err)
-	}
-	var code int
-	errOut := captureStderr(t, func() { code = runMain([]string{"home", bin}) })
-	if strings.Contains(errOut, "invalid UTF-8 encoding") {
-		t.Errorf("bssh parsed the binary as a script: %q", errOut)
-	}
-	if code == 1 {
-		t.Errorf("bssh home %s exited 1, a script parse error; want the shell's own answer", bin)
-	}
-	entries, _, err := usage.ReadLog(usage.Path(state))
-	if err != nil || len(entries) != 1 {
-		t.Fatalf("log: %d entries, err %v; want one", len(entries), err)
-	}
-	if strings.Contains(entries[0].Err, "invalid UTF-8 encoding") {
-		t.Errorf("the log recorded the binary as a script: %q", entries[0].Err)
+	for _, mode := range []os.FileMode{0o644, 0o755} {
+		t.Run(mode.String(), func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("BSSH_CONFIG_DIR", dir)
+			state := t.TempDir()
+			t.Setenv("BSSH_STATE_DIR", state) // runMain records every run; never the real log
+			if err := os.WriteFile(filepath.Join(dir, "home.net"), []byte("alpha local\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			// An ELF header with a byte a shell cannot read.
+			bin := filepath.Join(t.TempDir(), "uptime")
+			if err := os.WriteFile(bin, []byte{0x7f, 'E', 'L', 'F', 0x02, 0x01, 0x01, 0x00, 0x00, 0x80}, mode); err != nil {
+				t.Fatal(err)
+			}
+			var code int
+			errOut := captureStderr(t, func() { code = runMain([]string{"home", bin}) })
+			if strings.Contains(errOut, "invalid UTF-8 encoding") {
+				t.Errorf("bssh parsed the binary as a script: %q", errOut)
+			}
+			if code == 1 {
+				t.Errorf("bssh home %s exited 1, a script parse error; want the shell's own answer", bin)
+			}
+			entries, _, err := usage.ReadLog(usage.Path(state))
+			if err != nil || len(entries) != 1 {
+				t.Fatalf("log: %d entries, err %v; want one", len(entries), err)
+			}
+			if strings.Contains(entries[0].Err, "invalid UTF-8 encoding") {
+				t.Errorf("the log recorded the binary as a script: %q", entries[0].Err)
+			}
+		})
 	}
 }
 
