@@ -633,12 +633,14 @@ func (r *Runner) stmtSync(ctx context.Context, st *syntax.Stmt) {
 		// The exec builtin made this statement's redirections apply to the
 		// shell itself, so don't undo them, and give it a hold on their files.
 		r.keepRedirs = false
+		r.fdUndo = nil // the descriptor table changes stay
 		for _, h := range files {
 			h.acquire()
 		}
 		r.keptFiles = append(r.keptFiles, files...)
 	} else if len(st.Redirs) > 0 {
 		r.stdin, r.stdout, r.stderr = oldIn, oldOut, oldErr
+		r.undoFds()
 	}
 }
 
@@ -1609,6 +1611,55 @@ func hdocNeedsNewline(rd *syntax.Redirect) bool {
 	return !ok || !strings.HasSuffix(lit.Value, "\n")
 }
 
+// fdUndo records a descriptor table change, so a statement which does not
+// keep it (only "exec" does) can put the table back.
+type fdUndo struct {
+	fd  int
+	old *os.File
+	had bool
+}
+
+// fd returns the stream open on descriptor n: the shell's own standard
+// streams for 0, 1 and 2, else the table kept by "exec".
+func (r *Runner) fd(n int) any {
+	switch n {
+	case 0:
+		return r.stdin
+	case 1:
+		return r.stdout
+	case 2:
+		return r.stderr
+	}
+	return r.fdTable[n]
+}
+
+// setFd opens f on descriptor n, remembering the old file for undo.
+func (r *Runner) setFd(n int, f *os.File) {
+	if r.fdTable == nil {
+		r.fdTable = make(map[int]*os.File)
+	}
+	old, had := r.fdTable[n]
+	r.fdUndo = append(r.fdUndo, fdUndo{fd: n, old: old, had: had})
+	if f == nil {
+		delete(r.fdTable, n)
+	} else {
+		r.fdTable[n] = f
+	}
+}
+
+// undoFds puts the descriptor table back as it was before the last statement.
+func (r *Runner) undoFds() {
+	for i := len(r.fdUndo) - 1; i >= 0; i-- {
+		u := r.fdUndo[i]
+		if u.had {
+			r.fdTable[u.fd] = u.old
+		} else {
+			delete(r.fdTable, u.fd)
+		}
+	}
+	r.fdUndo = nil
+}
+
 // redir applies a redirection, returning a hold on the file it opened, if any.
 func (r *Runner) redir(ctx context.Context, rd *syntax.Redirect) (*stmtHold, error) {
 	// Note that Hdoc is nil for an empty here-document.
@@ -1632,7 +1683,11 @@ func (r *Runner) redir(ctx context.Context, rd *syntax.Redirect) (*stmtHold, err
 		case "2":
 			orig = &r.stderr
 		default:
-			return nil, fmt.Errorf("unsupported redirect fd: %v", rd.N.Value)
+			n, err := strconv.Atoi(rd.N.Value)
+			if err != nil || n < 3 {
+				return nil, fmt.Errorf("unsupported redirect fd: %v", rd.N.Value)
+			}
+			return r.redirFd(ctx, rd, n)
 		}
 	}
 	arg := r.literal(rd.Word)
@@ -1660,6 +1715,12 @@ func (r *Runner) redir(ctx context.Context, rd *syntax.Redirect) (*stmtHold, err
 		case "-":
 			*orig = io.Discard // closing the output writer
 		default:
+			if n, err := strconv.Atoi(arg); err == nil && n > 2 {
+				if f, ok := r.fdTable[n]; ok {
+					*orig = f
+					return nil, nil
+				}
+			}
 			return nil, fmt.Errorf("unhandled %v arg: %q", rd.Op, arg)
 		}
 		return nil, nil
@@ -1667,10 +1728,15 @@ func (r *Runner) redir(ctx context.Context, rd *syntax.Redirect) (*stmtHold, err
 		syntax.RdrAll, syntax.AppAll:
 		// done further below
 	case syntax.DplIn:
-		switch arg {
-		case "-":
+		if arg == "-" {
 			r.stdin = nil // closing the input file
-		default:
+		} else if n, err := strconv.Atoi(arg); err == nil && n > 2 {
+			f, ok := r.fdTable[n]
+			if !ok {
+				return nil, fmt.Errorf("unhandled %v arg: %q", rd.Op, arg)
+			}
+			r.stdin = f
+		} else {
 			return nil, fmt.Errorf("unhandled %v arg: %q", rd.Op, arg)
 		}
 		return nil, nil
@@ -1704,6 +1770,53 @@ func (r *Runner) redir(ctx context.Context, rd *syntax.Redirect) (*stmtHold, err
 	default:
 		return nil, fmt.Errorf("unhandled redirect op: %v", rd.Op)
 	}
+	return r.hold(f, f), nil
+}
+
+// redirFd applies a redirection on descriptor n, above 2: it opens the file
+// in the shell's descriptor table, or copies a descriptor there. Only "exec"
+// keeps the change; for any other command it is undone afterwards.
+func (r *Runner) redirFd(ctx context.Context, rd *syntax.Redirect, n int) (*stmtHold, error) {
+	arg := r.literal(rd.Word)
+	switch rd.Op {
+	case syntax.DplOut, syntax.DplIn:
+		if arg == "-" {
+			r.setFd(n, nil) // closing the descriptor
+			return nil, nil
+		}
+		src, err := strconv.Atoi(arg)
+		if err != nil || src < 0 {
+			return nil, fmt.Errorf("unhandled %v arg: %q", rd.Op, arg)
+		}
+		f, ok := r.fd(src).(*os.File)
+		if !ok {
+			return nil, fmt.Errorf("unhandled %v arg: %q", rd.Op, arg)
+		}
+		r.setFd(n, f)
+		return nil, nil
+	case syntax.RdrIn, syntax.RdrInOut, syntax.RdrOut, syntax.AppOut, syntax.RdrAll, syntax.AppAll:
+	default:
+		return nil, fmt.Errorf("unhandled redirect op: %v", rd.Op)
+	}
+	mode := os.O_RDONLY
+	switch rd.Op {
+	case syntax.AppOut, syntax.AppAll:
+		mode = os.O_WRONLY | os.O_CREATE | os.O_APPEND
+	case syntax.RdrOut, syntax.RdrAll:
+		mode = os.O_WRONLY | os.O_CREATE | os.O_TRUNC
+	case syntax.RdrInOut:
+		mode = os.O_RDWR | os.O_CREATE
+	}
+	f, err := r.open(ctx, arg, mode, 0o666, false)
+	if err != nil {
+		return nil, err
+	}
+	file, ok := f.(*os.File)
+	if !ok {
+		f.Close()
+		return nil, fmt.Errorf("unsupported redirect fd: %v", rd.N.Value)
+	}
+	r.setFd(n, file)
 	return r.hold(f, f), nil
 }
 

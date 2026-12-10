@@ -1,6 +1,5 @@
 # Redirections: order matters, and a redirect to /dev/null affects only what
-# comes after it. (exec 3> and N>&N are not supported under bssh today; see
-# ../known-divergence/exec-fd.sh.)
+# comes after it. (exec 3> and N>&N are in 47-exec-fd.sh.)
 echo out-a > f
 echo out-b >> f
 { echo out-c; echo err-c >&2; } >> f 2>&1

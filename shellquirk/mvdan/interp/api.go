@@ -247,6 +247,13 @@ type Runner struct {
 	// execHolds are only used by the current simple command;
 	// see [Runner.execStarted].
 	execHolds []*stmtHold
+	// fdTable holds the files open on descriptors above 2, set by
+	// "exec N>file" and copied by "N>&M" or "N<&M". The shell closes
+	// them when it exits; a subshell gets its own copy.
+	fdTable map[int]*os.File
+	// fdUndo records this statement's fdTable changes, undone after it
+	// unless "exec" keeps them.
+	fdUndo []fdUndo
 
 	// cmdSubst is the innermost command substitution this runner is within,
 	// if any, which stops the runner once it fails; see [Runner.stop].
@@ -1475,6 +1482,7 @@ func (r *Runner) subshell(background bool) *Runner {
 		inSource:             r.inSource,
 		opts:                 r.opts,
 		noErrExit:            r.noErrExit,
+		fdTable:              maps.Clone(r.fdTable),
 		usedNew:              r.usedNew,
 		exit:                 r.exit,
 		lastExit:             r.lastExit,
