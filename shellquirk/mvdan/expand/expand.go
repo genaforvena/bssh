@@ -477,18 +477,52 @@ func printfCharArg(arg string) (int64, bool) {
 	return 0, false
 }
 
-// parsePrintfNum reads a printf numeric argument. A partly numeric argument
-// keeps its parsed prefix and reports badPrintfArg, as sh does.
+// printfBlank is the set of characters strtoimax and strtod skip before a
+// printf numeric argument.
+const printfBlank = " \t\n\v\f\r"
+
+// printfNoZeroFlag drops the '0' flag, which sh ignores for %s and %c (they
+// pad with spaces), keeping the width.
+func printfNoZeroFlag(fmts []byte) []byte {
+	for i := 1; i < len(fmts); i++ {
+		switch c := fmts[i]; {
+		case c == '0':
+			fmts = append(fmts[:i], fmts[i+1:]...)
+			i--
+		case c >= '1' && c <= '9', c == '.':
+			return fmts
+		}
+	}
+	return fmts
+}
+
+// printfEmptyArg reports an argument that is empty or blanks only, which has
+// nothing to convert: an empty argument is 0, as sh does.
+func printfEmptyArg(arg string) error {
+	if arg == "" {
+		return nil
+	}
+	return badPrintfArg{arg: arg, why: "expected numeric value"}
+}
+
+// parsePrintfNum reads a printf numeric argument. Leading blanks are skipped,
+// and a partly numeric argument keeps its parsed prefix and reports
+// badPrintfArg, as sh does.
 func parsePrintfNum(arg string) (int64, error) {
 	if n, ok := printfCharArg(arg); ok {
 		return n, nil
 	}
-	n, err := strconv.ParseInt(arg, 0, 0)
+	s := strings.TrimLeft(arg, printfBlank)
+	if s == "" {
+		// An empty argument is 0; blanks alone convert nothing.
+		return 0, printfEmptyArg(arg)
+	}
+	n, err := strconv.ParseInt(s, 0, 0)
 	if err != nil {
 		if numErr, ok := errors.AsType[*strconv.NumError](err); ok && numErr.Err == strconv.ErrRange {
 			return n, badPrintfArg{arg: arg, why: "Numerical result out of range"}
 		}
-		if prefix, ok := numericPrefix(arg); ok {
+		if prefix, ok := numericPrefix(s); ok {
 			return prefix, badPrintfArg{arg: arg, why: "not completely converted"}
 		}
 		return 0, badPrintfArg{arg: arg, why: "expected numeric value"}
@@ -524,12 +558,16 @@ func parsePrintfFloat(arg string) (float64, error) {
 	if n, ok := printfCharArg(arg); ok {
 		return float64(n), nil
 	}
-	f, err := strconv.ParseFloat(arg, 64)
+	s := strings.TrimLeft(arg, printfBlank)
+	if s == "" {
+		return 0, printfEmptyArg(arg)
+	}
+	f, err := strconv.ParseFloat(s, 64)
 	if err != nil {
 		if numErr, ok := errors.AsType[*strconv.NumError](err); ok && numErr.Err == strconv.ErrRange {
 			return f, nil
 		}
-		if prefix, ok := floatPrefix(arg); ok {
+		if prefix, ok := floatPrefix(s); ok {
 			return prefix, badPrintfArg{arg: arg, why: "not completely converted"}
 		}
 		return 0, badPrintfArg{arg: arg, why: "expected numeric value"}
@@ -668,7 +706,7 @@ func formatInto(sb *strings.Builder, format string, args []string, ansiC bool) (
 					}
 				}
 				// Unlike %s, %c takes a field width.
-				fmts = append(fmts, 'c')
+				fmts = printfNoZeroFlag(append(fmts, 'c'))
 				fmt.Fprintf(sb, string(fmts), b)
 				fmts = nil
 			case '+', '-', ' ', '#', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.':
@@ -753,6 +791,9 @@ func formatInto(sb *strings.Builder, format string, args []string, ansiC bool) (
 						return 0, false, errTooLarge
 					}
 					fmts = append(fmts, c)
+					if c == 's' {
+						fmts = printfNoZeroFlag(fmts)
+					}
 					fmt.Fprintf(sb, string(fmts), farg)
 				}
 				fmts = nil
