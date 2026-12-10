@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"iter"
+	"math"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -585,10 +586,28 @@ func parsePrintfFloat(arg string) (float64, error) {
 	if s == "" {
 		return 0, printfEmptyArg(arg)
 	}
+	// C's strtod (and sh) accept an optional sign before inf/nan, and
+	// "infinity" as well as "inf", case-insensitively; Go's ParseFloat
+	// takes no sign before nan. Normalise signed nan to a negative NaN,
+	// which the formatter below spells "-nan" as sh does.
+	if neg, rest, ok := signedSpecial(s); ok {
+		_ = rest
+		if neg {
+			return math.Float64frombits(math.Float64bits(math.NaN()) | 1<<63), nil
+		}
+		return math.NaN(), nil
+	}
+	if neg, ok := signedInf(s); ok {
+		if neg {
+			return math.Inf(-1), nil
+		}
+		return math.Inf(1), nil
+	}
 	f, err := strconv.ParseFloat(s, 64)
 	if err != nil {
 		if numErr, ok := errors.AsType[*strconv.NumError](err); ok && numErr.Err == strconv.ErrRange {
-			return f, nil
+			// Overflow or underflow: sh prints the value and warns.
+			return f, badPrintfArg{arg: arg, why: "Numerical result out of range"}
 		}
 		if prefix, ok := floatPrefix(s); ok {
 			return prefix, badPrintfArg{arg: arg, why: "not completely converted"}
@@ -596,6 +615,35 @@ func parsePrintfFloat(arg string) (float64, error) {
 		return 0, badPrintfArg{arg: arg, why: "expected numeric value"}
 	}
 	return f, nil
+}
+
+// signedSpecial reports whether s is an optionally signed "nan", returning
+// its sign. Go's ParseFloat rejects "-nan"; sh accepts it.
+func signedSpecial(s string) (neg bool, rest string, ok bool) {
+	rest = s
+	if strings.HasPrefix(rest, "-") {
+		neg, rest = true, rest[1:]
+	} else if strings.HasPrefix(rest, "+") {
+		rest = rest[1:]
+	}
+	if strings.EqualFold(rest, "nan") {
+		return neg, rest, true
+	}
+	return false, s, false
+}
+
+// signedInf reports whether s is an optionally signed "inf" or "infinity".
+func signedInf(s string) (neg, ok bool) {
+	rest := s
+	if strings.HasPrefix(rest, "-") {
+		neg, rest = true, rest[1:]
+	} else if strings.HasPrefix(rest, "+") {
+		rest = rest[1:]
+	}
+	if strings.EqualFold(rest, "inf") || strings.EqualFold(rest, "infinity") {
+		return neg, true
+	}
+	return false, false
 }
 
 // floatPrefix parses the longest number prefix of arg.
@@ -608,6 +656,47 @@ func floatPrefix(arg string) (float64, bool) {
 		end--
 	}
 	return 0, false
+}
+
+// formatNonFinite spells an infinite or NaN float as C printf (and sh) does:
+// "inf"/"nan" (upper case for %F/%E/%G), a sign from the value or the
+// +/space flags, and space padding to the width; the 0 flag pads with
+// spaces, not zeros, and precision is ignored. Go's fmt spells these
+// +Inf/NaN, so they cannot go through it.
+func formatNonFinite(fmts []byte, c byte, f float64) string {
+	word := "nan"
+	neg := math.Signbit(f)
+	if math.IsInf(f, 0) {
+		word = "inf"
+	}
+	if c == 'F' || c == 'E' || c == 'G' {
+		word = strings.ToUpper(word)
+	}
+	sign := ""
+	switch {
+	case neg:
+		sign = "-"
+	case strings.ContainsRune(string(fmts), '+'):
+		sign = "+"
+	case strings.ContainsRune(string(fmts), ' '):
+		sign = " "
+	}
+	body := sign + word
+	rest := string(fmts[1 : len(fmts)-1])
+	left := strings.ContainsRune(rest, '-')
+	rest = strings.TrimLeft(rest, "+- 0#")
+	width, _ := strconv.Atoi(rest)
+	if end := strings.IndexFunc(rest, func(r rune) bool { return r < '0' || r > '9' }); end >= 0 {
+		width, _ = strconv.Atoi(rest[:end])
+	}
+	if pad := width - len(body); pad > 0 {
+		if left {
+			body += strings.Repeat(" ", pad)
+		} else {
+			body = strings.Repeat(" ", pad) + body
+		}
+	}
+	return body
 }
 
 // formatInto implements [Format], also reporting whether a `\c` escape
@@ -798,6 +887,12 @@ func formatInto(sb *strings.Builder, format string, args []string, ansiC, bEscap
 						f, err := parsePrintfFloat(arg)
 						if err != nil {
 							badErr = err
+						}
+						if math.IsInf(f, 0) || math.IsNaN(f) {
+							fmts = append(fmts, c)
+							sb.WriteString(formatNonFinite(fmts, c, f))
+							fmts = nil
+							break
 						}
 						farg = f
 						// Go's %g keeps every significant digit; C's (and
