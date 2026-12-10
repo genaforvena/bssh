@@ -466,6 +466,16 @@ func parsePrintfNum(arg string) int64 {
 	return n
 }
 
+// parsePrintfFloat is parsePrintfNum for the floating conversions.
+func parsePrintfFloat(arg string) float64 {
+	if len(arg) > 1 && arg[0] == '\'' {
+		r, _ := utf8.DecodeRuneInString(arg[1:])
+		return float64(r)
+	}
+	f, _ := strconv.ParseFloat(arg, 64)
+	return f
+}
+
 // formatInto implements [Format], also reporting whether a `\c` escape
 // stopped all output. With ansiC, it decodes an ANSI-C quoted string instead,
 // where `\cX` is a control character.
@@ -585,14 +595,14 @@ func formatInto(sb *strings.Builder, format string, args []string, ansiC bool) (
 				}
 				sb.WriteByte(b)
 				fmts = nil
-			case '+', '-', ' ':
+			case '+', '-', ' ', '#':
 				if len(fmts) > 1 {
 					return 0, false, fmt.Errorf("invalid format char: %c", c)
 				}
 				fmts = append(fmts, c)
-			case '0', '1', '2', '3', '4', '5', '6', '7', '8', '9':
+			case '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.':
 				fmts = append(fmts, c)
-			case 's', 'b', 'd', 'i', 'u', 'o', 'x', 'X':
+			case 's', 'b', 'd', 'i', 'u', 'o', 'x', 'X', 'f', 'F', 'e', 'E', 'g', 'G':
 				arg := ""
 				if len(args) > 0 {
 					arg, args = args[0], args[1:]
@@ -609,23 +619,37 @@ func formatInto(sb *strings.Builder, format string, args []string, ansiC bool) (
 					if stop {
 						return initialArgs, true, nil
 					}
-				} else if c != 's' {
-					n := parsePrintfNum(arg)
-					if c == 'i' || c == 'd' {
-						farg = int(n)
-					} else {
-						farg = uint(n)
-					}
-					if c == 'i' || c == 'u' {
-						c = 'd'
-					}
-				} else {
+				} else if c == 's' {
 					farg = arg
+				} else {
+					switch c {
+					case 'f', 'F', 'e', 'E', 'g', 'G':
+						farg = parsePrintfFloat(arg)
+						// Go's %g keeps every significant digit; C's (and
+						// sh's) keeps six unless a precision is given.
+						if (c == 'g' || c == 'G') && !strings.ContainsRune(string(fmts), '.') {
+							fmts = append(fmts, '.', '6')
+						}
+					default:
+						n := parsePrintfNum(arg)
+						if c == 'i' || c == 'd' {
+							farg = int(n)
+						} else {
+							farg = uint(n)
+						}
+						if c == 'i' || c == 'u' {
+							c = 'd'
+						}
+					}
 				}
 				if farg != nil {
 					// Go's fmt prints an error for widths over about ten million;
 					// fail properly on those over the limit.
-					width, _ := strconv.Atoi(strings.TrimLeft(string(fmts[1:]), "+- "))
+					widthStr := strings.TrimLeft(string(fmts[1:]), "+- ")
+					if idx := strings.IndexFunc(widthStr, func(r rune) bool { return r < '0' || r > '9' }); idx >= 0 {
+						widthStr = widthStr[:idx]
+					}
+					width, _ := strconv.Atoi(widthStr)
 					if width > internal.MaxExpandSize {
 						return 0, false, errTooLarge
 					}
