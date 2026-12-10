@@ -174,6 +174,9 @@ keeps only the last day. An empty or missing log says so in one line.
   names a member this network does not have, so it is skipped on every run.
   Check the name against `bssh show home`; the command's own error, if any,
   is the one worth reading.
+- `bssh: <command>: running on <name>` - a notice, not an error: the command
+  ran on a machine other than the one holding your directory (rules 2-4).
+  A successful run may end with it; a failed one has its real error after it.
 
 ## In progress
 
