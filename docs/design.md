@@ -14,8 +14,10 @@ feel like one. Inspired by Plan 9, constrained by the simplicity of SSH.
    directory. If it is not there, it is looked up on the others in network-file order. If nobody
    has it: `bssh: "tool": no command`.
 4. **bssh says where a command ran** whenever that was not the current machine.
-5. **One machine behaves like `sh`.** With a one-machine network, the same script gives the same
-   output as in a plain shell, apart from the `/<machine>` prefix being available.
+5. **One machine behaves like `sh`, as far as the corpus reaches.** With a one-machine network,
+   the scripts in `tests/corpus/cases/` give the same output as in a plain shell, apart from the
+   `/<machine>` prefix being available. Scripts bssh does not yet match are kept in
+   `tests/corpus/known-divergence/` as reproducing commands, not silently dropped.
 6. **Access is like SSH.** Machines reach each other only while your session is open. When it
    closes, every mount and every listening socket is gone.
 7. **Machines may vanish.** An unreachable machine fails with an error in bounded time. It never

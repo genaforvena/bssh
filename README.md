@@ -80,9 +80,11 @@ never holds file contents and never changes a run's output.
    your current directory, else on the first machine in the file that has it,
    else `bssh: "tool": no command`.
 4. **bssh says where a command ran** whenever that was not where you stand.
-5. **One machine behaves like plain `sh`.** The same script gives the same output.
-   A FILE you name runs as a script when it is text (a shebang program, or a
-   script without one); an executable binary like `/bin/uptime` is a command
+5. **One machine behaves like plain `sh`, as far as the corpus reaches.** The scripts in
+   `tests/corpus/cases/` are checked for the same output in `sh` and in bssh, apart from the
+   `/<machine>` prefix being available. Scripts bssh does not yet match are kept as reproducing
+   commands in `tests/corpus/known-divergence/`. A FILE you name runs as a script when it is text (a
+   shebang program, or a script without one); an executable binary like `/bin/uptime` is a command
    word, as with `ssh`.
 6. **Machines come and go.** One that is off is left out. A bare shell names it
    at the start (`bssh: alpha is offline`); a command or script names it when it
