@@ -303,6 +303,31 @@ func TestLazyLightMountsOnFirstAccess(t *testing.T) {
 	}
 }
 
+// Row 9.1 and 10.8: a command that succeeds says nothing about a member it
+// never used. A light member is dialed on first touch, but the dial alone is
+// not a use: `home mkdir -p ~/x` ran fine while the real router was asleep and
+// still logged "bssh: router is offline" (rc 0), which the usage check read as
+// a failure of the owner's own command.
+func TestUntouchedLazyMemberIsNotNamed(t *testing.T) {
+	var errOut bytes.Buffer
+	s := &session{opts: Options{Err: &errOut, Log: io.Discard}, offline: map[string]bool{}}
+	beta := &lazyMember{m: netfile.Machine{Name: "beta", Host: "192.0.2.1", Kind: netfile.Light}, point: filepath.Join(t.TempDir(), "beta")}
+	beta.reachOnce.Do(func() { beta.reach = offline }) // the member does not answer
+	s.lazy = map[string]*lazyMember{"beta": beta}
+	if err := s.lazyAt(filepath.Join(t.TempDir(), "unrelated")); err != nil {
+		t.Fatalf("a path outside the member: %v", err)
+	}
+	if errOut.Len() != 0 {
+		t.Fatalf("an untouched member was named: %q", errOut.String())
+	}
+	if err := s.lazyAt(beta.point + "/etc"); err == nil || err.Error() != "beta is offline" {
+		t.Fatalf("a path under the sleeping member = %v, want beta is offline", err)
+	}
+	if errOut.String() != "bssh: beta is offline\n" {
+		t.Fatalf("the first touch printed %q", errOut.String())
+	}
+}
+
 // Row 10.8: a bare name reaches a light member only through a PATH entry
 // under its mount (one ssh, no mount); a path without it is never dialed.
 func TestBareNameOnLightNeedsNoMount(t *testing.T) {

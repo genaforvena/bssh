@@ -183,6 +183,10 @@ func (l *lazyMember) acquire(logf func(string, ...any)) (*sharedMount, error) {
 // reason is in the holder's log, as the session's start would have said.
 func (s *session) mountLazy(l *lazyMember, path string) error {
 	if l.reachState() == offline {
+		// The dial is not a use by itself: a command that never touches the
+		// member must stay quiet (rows 9.1, 10.8), so it is named here, where
+		// the touched path really is under it, and once per session.
+		s.noteOffline(l.m.Name)
 		return offlineError{name: l.m.Name}
 	}
 	if err := os.MkdirAll(l.point, 0o755); err != nil { //nolint:gosec // a mount point in /, like any other
