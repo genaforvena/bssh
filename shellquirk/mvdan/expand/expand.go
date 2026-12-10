@@ -439,8 +439,11 @@ func (e *expander) format(format string, args []string) (string, int, error) {
 	sb := e.strBuilder()
 
 	consumed, _, err := formatInto(sb, format, args, false)
+	// A bad argument still returns what sh would print before failing.
 	if err != nil {
-		return "", 0, err
+		if _, ok := errors.AsType[badPrintfArg](err); !ok {
+			return "", 0, err
+		}
 	}
 
 	return sb.String(), consumed, err
@@ -455,32 +458,103 @@ func (e *expander) ansiCQuoted(s string) string {
 	return s
 }
 
-// parsePrintfNum reads a printf numeric argument: a leading quote makes the
-// next character its numeric value, as in printf %d "'A" giving 65.
-func parsePrintfNum(arg string) int64 {
+// badPrintfArg reports a printf argument that is not a complete number, as
+// sh does: the part that parsed is still used, and printf exits 1.
+type badPrintfArg struct {
+	arg string
+	why string
+}
+
+func (b badPrintfArg) Error() string { return b.arg + ": " + b.why }
+
+// printfCharArg returns the numeric value of a leading-quote argument, as in
+// printf %d "'A" giving 65.
+func printfCharArg(arg string) (int64, bool) {
 	if len(arg) > 1 && arg[0] == '\'' {
 		r, _ := utf8.DecodeRuneInString(arg[1:])
-		return int64(r)
+		return int64(r), true
 	}
-	n, _ := strconv.ParseInt(arg, 0, 0)
-	return n
+	return 0, false
+}
+
+// parsePrintfNum reads a printf numeric argument. A partly numeric argument
+// keeps its parsed prefix and reports badPrintfArg, as sh does.
+func parsePrintfNum(arg string) (int64, error) {
+	if n, ok := printfCharArg(arg); ok {
+		return n, nil
+	}
+	n, err := strconv.ParseInt(arg, 0, 0)
+	if err != nil {
+		if numErr, ok := errors.AsType[*strconv.NumError](err); ok && numErr.Err == strconv.ErrRange {
+			return n, badPrintfArg{arg: arg, why: "Numerical result out of range"}
+		}
+		if prefix, ok := numericPrefix(arg); ok {
+			return prefix, badPrintfArg{arg: arg, why: "not completely converted"}
+		}
+		return 0, badPrintfArg{arg: arg, why: "expected numeric value"}
+	}
+	return n, nil
+}
+
+// numericPrefix parses the longest numeric prefix of arg, as sh's strtoimax
+// does for a partly numeric printf argument.
+func numericPrefix(arg string) (int64, bool) {
+	end := 0
+	for end < len(arg) {
+		c := arg[end]
+		if (c >= '0' && c <= '9') || (end == 0 && (c == '-' || c == '+')) ||
+			(end > 1 && end <= 2 && (arg[1] == 'x' || arg[1] == 'X') && ((c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) {
+			end++
+			continue
+		}
+		break
+	}
+	if end == 0 {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(arg[:end], 0, 0)
+	if err != nil {
+		return 0, false
+	}
+	return n, true
 }
 
 // parsePrintfFloat is parsePrintfNum for the floating conversions.
-func parsePrintfFloat(arg string) float64 {
-	if len(arg) > 1 && arg[0] == '\'' {
-		r, _ := utf8.DecodeRuneInString(arg[1:])
-		return float64(r)
+func parsePrintfFloat(arg string) (float64, error) {
+	if n, ok := printfCharArg(arg); ok {
+		return float64(n), nil
 	}
-	f, _ := strconv.ParseFloat(arg, 64)
-	return f
+	f, err := strconv.ParseFloat(arg, 64)
+	if err != nil {
+		if numErr, ok := errors.AsType[*strconv.NumError](err); ok && numErr.Err == strconv.ErrRange {
+			return f, nil
+		}
+		if prefix, ok := floatPrefix(arg); ok {
+			return prefix, badPrintfArg{arg: arg, why: "not completely converted"}
+		}
+		return 0, badPrintfArg{arg: arg, why: "expected numeric value"}
+	}
+	return f, nil
+}
+
+// floatPrefix parses the longest number prefix of arg.
+func floatPrefix(arg string) (float64, bool) {
+	end := len(arg)
+	for end > 0 {
+		if f, err := strconv.ParseFloat(arg[:end], 64); err == nil {
+			return f, true
+		}
+		end--
+	}
+	return 0, false
 }
 
 // formatInto implements [Format], also reporting whether a `\c` escape
 // stopped all output. With ansiC, it decodes an ANSI-C quoted string instead,
 // where `\cX` is a control character.
-func formatInto(sb *strings.Builder, format string, args []string, ansiC bool) (consumed int, stop bool, _ error) {
+func formatInto(sb *strings.Builder, format string, args []string, ansiC bool) (consumed int, stop bool, err error) {
 	var fmts []byte
+	var badErr error
 	initialArgs := len(args)
 
 	for i := 0; i < len(format); i++ {
@@ -593,14 +667,20 @@ func formatInto(sb *strings.Builder, format string, args []string, ansiC bool) (
 						b = arg[0]
 					}
 				}
-				sb.WriteByte(b)
+				// Unlike %s, %c takes a field width.
+				fmts = append(fmts, 'c')
+				fmt.Fprintf(sb, string(fmts), b)
 				fmts = nil
 			case '+', '-', ' ', '#', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.':
 				fmts = append(fmts, c)
 			case '*':
 				// A '*' width or precision is the next argument.
 				if len(args) > 0 {
-					n := int(parsePrintfNum(args[0]))
+					n64, err := parsePrintfNum(args[0])
+					if err != nil {
+						badErr = err
+					}
+					n := int(n64)
 					args = args[1:]
 					if n < 0 && len(fmts) > 0 && fmts[len(fmts)-1] == '.' {
 						// A negative precision is as if omitted.
@@ -636,14 +716,21 @@ func formatInto(sb *strings.Builder, format string, args []string, ansiC bool) (
 				} else {
 					switch c {
 					case 'f', 'F', 'e', 'E', 'g', 'G':
-						farg = parsePrintfFloat(arg)
+						f, err := parsePrintfFloat(arg)
+						if err != nil {
+							badErr = err
+						}
+						farg = f
 						// Go's %g keeps every significant digit; C's (and
 						// sh's) keeps six unless a precision is given.
 						if (c == 'g' || c == 'G') && !strings.ContainsRune(string(fmts), '.') {
 							fmts = append(fmts, '.', '6')
 						}
 					default:
-						n := parsePrintfNum(arg)
+						n, err := parsePrintfNum(arg)
+						if err != nil {
+							badErr = err
+						}
 						if c == 'i' || c == 'd' {
 							farg = int(n)
 						} else {
@@ -687,7 +774,7 @@ func formatInto(sb *strings.Builder, format string, args []string, ansiC bool) (
 	if len(fmts) > 0 {
 		return 0, false, fmt.Errorf("missing format char")
 	}
-	return initialArgs - len(args), false, nil
+	return initialArgs - len(args), false, badErr
 }
 
 // fieldJoin joins the parts of a field, failing if the result would exceed

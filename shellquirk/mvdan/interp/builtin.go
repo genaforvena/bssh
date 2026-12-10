@@ -381,18 +381,24 @@ dispatch:
 			return failf(2, "usage: printf format [arguments]\n")
 		}
 		format, args := args[0], args[1:]
+		var bad error
 		for {
 			s, n, err := expand.Format(r.ecfg, format, args)
 			if _, ok := errors.AsType[internal.FatalError](err); ok {
 				return fatal(err)
-			} else if err != nil {
-				return failf(1, "%v\n", err)
 			}
 			r.out(s)
 			args = args[n:]
+			// sh prints every pass and exits 1 at the end on a bad argument.
+			if err != nil && bad == nil {
+				bad = err
+			}
 			if n == 0 || len(args) == 0 {
 				break
 			}
+		}
+		if bad != nil {
+			return failf(1, "%v\n", bad)
 		}
 	case "break", "continue":
 		if !r.inLoop {
