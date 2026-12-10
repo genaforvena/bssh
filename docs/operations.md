@@ -166,9 +166,10 @@ and 1 CPU each, removed afterwards; the safety rules are in
   checks row 11.5: the scraping duty is gone from `duties.json`, the `usage`
   duty is the only reader of failed commands, and the scraping script is
   retired. The `usage` duty runs in the plant once a release carrying it is
-  activated. Only the owner's own use counts: rows on a fixture network
-  (`/tmp/x.net`) or a test binary are skipped, `--network home --network
-  router` names the configured networks, and "exit status N, no error line"
+  activated. Only the owner's own use counts: rows on a fixture network (a
+  path, or a bare name that is not configured in the bssh config dir) or a
+  test binary are skipped, `--network home --network router` names the
+  configured networks, and "exit status N, no error line"
   (a command's own exit code) and a bssh warning on a successful run are
   listed apart, never RED. An error counts as handled once it is listed in
   `.mishe-tauftauf/usage-handled.txt` with the test or commit that covers it;
