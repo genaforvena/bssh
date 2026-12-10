@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/hanwen/go-fuse/v2/fuse"
+	"mvdan.cc/sh/v3/expand"
 
 	"github.com/genaforvena/bssh/internal/netfile"
 )
@@ -260,5 +261,74 @@ func TestFuseErrnoNamesTheMember(t *testing.T) {
 	out, _ = io.ReadAll(r)
 	if len(out) != 0 {
 		t.Errorf("stderr = %q for a missing path, want nothing", out)
+	}
+}
+
+// Row 10.8: a session that never touches a light member takes no mount for
+// it, and a path under it mounts it once. acquireMount is replaced, so no
+// FUSE mount or holder process runs here.
+func TestLazyLightMountsOnFirstAccess(t *testing.T) {
+	var acquired []string
+	orig := mountForTest
+	mountForTest = func(point string, args []string) (*sharedMount, error) {
+		acquired = append(acquired, point+" "+strings.Join(args, " "))
+		return &sharedMount{point: point}, nil
+	}
+	defer func() { mountForTest = orig }()
+
+	dir := t.TempDir()
+	s := &session{opts: Options{Log: io.Discard}}
+	point := filepath.Join(dir, "beta")
+	beta := &lazyMember{m: netfile.Machine{Name: "beta", Host: "beta", Kind: netfile.Light}, point: point}
+	beta.reachOnce.Do(func() { beta.reach = reachable }) // the member answers
+	s.lazy = map[string]*lazyMember{"beta": beta}
+	// An untouched session, and a path outside the member, take nothing.
+	if err := s.lazyAt(filepath.Join(dir, "unrelated")); err != nil {
+		t.Fatal(err)
+	}
+	if len(acquired) != 0 {
+		t.Fatalf("acquired %v before any access to /beta", acquired)
+	}
+	// The first access mounts it; a second path under it reuses the mount.
+	for _, p := range []string{point + "/etc/hostname", point + "/tmp"} {
+		if err := s.lazyAt(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(acquired) != 1 || acquired[0] != point+" light beta SSH beta" {
+		t.Fatalf("acquired %v, want exactly one light SSH mount of beta at %s", acquired, point)
+	}
+	if fi, err := os.Stat(point); err != nil || !fi.IsDir() {
+		t.Fatalf("mount point %s: %v, %v", point, fi, err)
+	}
+}
+
+// Row 10.8: a bare name on a light member is looked up on the member itself,
+// in one command, not through the mount.
+func TestBareNameOnLightNeedsNoMount(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "bin")
+	if err := os.Mkdir(bin, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "hello"), []byte("#!/bin/sh\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Join(bin, "hello"), 0o700); err != nil { //nolint:gosec // a test binary must be executable to be found in PATH
+		t.Fatal(err)
+	}
+	env := expand.ListEnviron("PATH=" + bin)
+	m := member{name: "beta", point: "/beta", host: "beta", light: true}
+	// execOnLight runs the lookup on the member over ssh; with no member to
+	// reach, it is not found, and the mount is never tried.
+	s := &session{}
+	if s.hasExec(m, env, "hello") {
+		t.Fatal("a bare name was found on an unreachable member")
+	}
+	m.host = ""
+	m.light = false
+	m.point = ""
+	if !s.hasExec(m, env, "hello") {
+		t.Fatal("a local bare name in PATH was not found")
 	}
 }

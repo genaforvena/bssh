@@ -113,11 +113,12 @@ func TestApplySkip(t *testing.T) {
 	}
 }
 
-// TestReachStatesDialsLightMembers: a light member that does not answer is left
-// out like any other member, so the session is never made to mount a machine
-// that is asleep (a FUSE mount of it fails the whole session). A phone over adb
-// is not dialed with ssh, and the local machine never is.
-func TestReachStatesDialsLightMembers(t *testing.T) {
+// TestReachStatesSkipsLightMembers: a light member is not dialed at session
+// start (row 10.8: an untouched member costs nothing, not even a dial). It is
+// dialed when first touched, and then a member that does not answer is left out
+// like any other (row 10.10), so it is never mounted while asleep. A phone over
+// adb is not dialed with ssh, and the local machine never is.
+func TestReachStatesSkipsLightMembers(t *testing.T) {
 	// A port nothing listens on: ssh is refused at once, the same answer as
 	// an unreachable machine, and the test does not wait for a timeout.
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -140,11 +141,14 @@ func TestReachStatesDialsLightMembers(t *testing.T) {
 	if _, ok := states["phone"]; ok {
 		t.Fatalf("the adb phone was dialed with ssh: %v", states)
 	}
-	if states["router"] != offline {
-		t.Fatalf("router at a closed port = %v, want offline", states["router"])
+	if _, ok := states["router"]; ok {
+		t.Fatalf("the light router was dialed at session start: %v", states)
 	}
 	if elapsed := time.Since(start); elapsed > reachWait+2*time.Second {
 		t.Fatalf("the dials took %s", elapsed)
+	}
+	if r := (&lazyMember{m: netfile.Machine{Name: "router", Host: dead}}).reachState(); r != offline {
+		t.Fatalf("router at a closed port = %v, want offline on first touch", r)
 	}
 }
 

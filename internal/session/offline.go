@@ -109,10 +109,16 @@ func (s *session) offlineHandlers() []interp.RunnerOption {
 			if err := s.offlineMember(path); err != nil {
 				return nil, &os.PathError{Op: "open", Path: path, Err: err}
 			}
+			if err := s.lazyAt(path); err != nil {
+				return nil, &os.PathError{Op: "open", Path: path, Err: err}
+			}
 			return nextOpen(ctx, path, flag, perm)
 		}),
 		interp.ReadDirHandler2(func(ctx context.Context, path string) ([]fs.DirEntry, error) {
 			if err := s.offlineMember(path); err != nil {
+				return nil, err
+			}
+			if err := s.lazyAt(path); err != nil {
 				return nil, err
 			}
 			return nextReadDir(ctx, path)
@@ -121,10 +127,16 @@ func (s *session) offlineHandlers() []interp.RunnerOption {
 			if err := s.offlineMember(name); err != nil {
 				return nil, err
 			}
+			if err := s.lazyAt(name); err != nil {
+				return nil, err
+			}
 			return nextStat(ctx, name, followSymlinks)
 		}),
 		interp.AccessHandler(func(ctx context.Context, path string, mode interp.AccessMode) error {
 			if err := s.offlineMember(path); err != nil {
+				return err
+			}
+			if err := s.lazyAt(path); err != nil {
 				return err
 			}
 			return nextAccess(ctx, path, mode)

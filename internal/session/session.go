@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -110,12 +111,100 @@ func Run(ctx context.Context, n *netfile.Network, opts Options) error {
 type session struct {
 	net     *netfile.Network
 	opts    Options
-	shared  []*sharedMount   // mounts this session uses (sshfs and NFS), in mount order
-	back    []*backMount     // reverse mounts: remote members see this machine
-	offline map[string]bool  // members left out because they could not be reached
-	notedMu sync.Mutex       // guards noted: background jobs touch members at once
-	noted   map[string]bool  // offline members already named in one line
-	reaches map[string]reach // what the dial found on each remote member
+	lazyMu  sync.Mutex             // guards lazy: paths touch a member from several goroutines
+	shared  []*sharedMount         // mounts this session uses (sshfs and NFS), in mount order
+	lazy    map[string]*lazyMember // light members mounted on first access (row 10.8)
+	back    []*backMount           // reverse mounts: remote members see this machine
+	offline map[string]bool        // members left out because they could not be reached
+	notedMu sync.Mutex             // guards noted: background jobs touch members at once
+	noted   map[string]bool        // offline members already named in one line
+	reaches map[string]reach       // what the dial found on each remote member
+}
+
+// mountForTest is acquireMount, replaced in tests so a lazy mount is checked
+// without a FUSE mount or a holder process.
+var mountForTest = acquireMount
+
+// lazyMember is a light member whose mount is taken only when something
+// touches /<name> (row 10.8): a session that never touches it costs no mount,
+// and one that does mounts it once, however many paths under it are used.
+type lazyMember struct {
+	m     netfile.Machine
+	point string
+	once  sync.Once
+	sm    *sharedMount
+	err   error
+
+	// The member is dialed once, when it is first touched, not at session
+	// start: an untouched member costs nothing (row 10.8), and one that does
+	// not answer is reported as offline like any other (row 10.10).
+	reachOnce sync.Once
+	reach     reach
+}
+
+// reachState is what dialing the member found out, cached for the session.
+// A phone's adb answers or says why at use, so it is not dialed.
+func (l *lazyMember) reachState() reach {
+	l.reachOnce.Do(func() {
+		if l.m.ADB != "" {
+			l.reach = reachable
+			return
+		}
+		l.reach = dial(l.m.Host)
+	})
+	return l.reach
+}
+
+// acquire takes the member's mount reference, starting the FUSE holder the
+// first time; later calls share it.
+func (l *lazyMember) acquire(logf func(string, ...any)) (*sharedMount, error) {
+	l.once.Do(func() {
+		kind, dest := "SSH", l.m.Host
+		if l.m.ADB != "" {
+			kind, dest = "ADB", l.m.ADB
+		}
+		logf("mounting %s at %s (light, read-only)", l.m.Name, l.point)
+		l.sm, l.err = mountForTest(l.point, []string{"light", l.m.Name, kind, dest})
+	})
+	return l.sm, l.err
+}
+
+// mountLazy mounts the light member at /<name> if something under it is
+// touched, and reports the path's error when the mount fails: the mount's own
+// reason is in the holder's log, as the session's start would have said.
+func (s *session) mountLazy(l *lazyMember, path string) error {
+	if l.reachState() == offline {
+		return offlineError{name: l.m.Name}
+	}
+	if err := os.MkdirAll(l.point, 0o755); err != nil { //nolint:gosec // a mount point in /, like any other
+		return fmt.Errorf("%s: %w", l.point, err)
+	}
+	if _, err := l.acquire(s.logf); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	return nil
+}
+
+// lazyAt mounts the light member holding p, if any: every path handler calls
+// it before the path is used, so a mount exists exactly when it is needed.
+func (s *session) lazyAt(p string) error {
+	if s.lazy == nil {
+		return nil
+	}
+	if !filepath.IsAbs(p) {
+		dir, err := os.Getwd()
+		if err != nil {
+			return err
+		}
+		p = filepath.Join(dir, p)
+	}
+	p = filepath.Clean(p)
+	for _, l := range s.lazy {
+		if p == l.point || strings.HasPrefix(p, l.point+"/") {
+			return s.mountLazy(l, p)
+		}
+	}
+	return nil
 }
 
 // reachWait is how long one member gets to answer before it is left out.
@@ -148,25 +237,23 @@ func (s *session) mountAll() error {
 			continue
 		}
 		point := "/" + m.Name
-		if err := os.MkdirAll(point, 0o755); err != nil { //nolint:gosec // a mount point in /, like any other
-			return fmt.Errorf("%s: %w", point, err)
-		}
 		if m.Light() {
 			// A light member has nothing installed and is never joined: its
 			// tree is read over ssh shell commands or adb and served here
-			// read-only by a FUSE mount (rows 10.2, 10.3).
-			s.logf("mounting %s at %s (light, read-only)", m.Name, point)
-			kind := "SSH"
-			dest := m.Host
-			if m.ADB != "" {
-				kind, dest = "ADB", m.ADB
+			// read-only by a FUSE mount (rows 10.2, 10.3). The mount is
+			// taken only when something touches /<name> (row 10.8): a
+			// session that never touches it costs no mount, and on a router
+			// one mount is seconds.
+			// Its mount point is made when the mount is taken, so an
+			// untouched member also leaves nothing behind.
+			if s.lazy == nil {
+				s.lazy = map[string]*lazyMember{}
 			}
-			sm, err := acquireMount(point, []string{"light", m.Name, kind, dest})
-			if err != nil {
-				return fmt.Errorf("%s: %w", m.Name, err)
-			}
-			s.shared = append(s.shared, sm)
+			s.lazy[m.Name] = &lazyMember{m: m, point: point}
 			continue
+		}
+		if err := os.MkdirAll(point, 0o755); err != nil { //nolint:gosec // a mount point in /, like any other
+			return fmt.Errorf("%s: %w", point, err)
 		}
 		s.logf("mounting %s:/ at %s", m.Host, point)
 		// -f keeps sshfs in the foreground: by default it forks away from
@@ -208,21 +295,24 @@ const (
 	offline                // it does not answer within reachWait
 )
 
-// reachStates dials every remote member at once, light members included: a
-// light member that is asleep is left out like any other, instead of being
-// mounted and failing the whole session (a FUSE mount of a machine that does
-// not answer fails at start). A machine that sleeps or drops packets is left
-// out of the session instead of holding it up (design: Daily use). A member
-// that answers but refuses the key is not offline: it is tried, and its login
-// failure says what to run (row 9.3). A member whose address refuses the
+// reachStates dials every remote member at once: a member that is asleep is
+// left out of the session instead of holding it up (design: Daily use). A
+// member that answers but refuses the key is not offline: it is tried, and its
+// login failure says what to run (row 9.3). A member whose address refuses the
 // connection at once is likewise tried, and its own error is reported as
 // before.
+//
+// A light member is not dialed here: its mount is taken on first access (row
+// 10.8), so a session that never touches it runs nothing on it, not even this
+// dial. When it is touched, a member that does not answer is left out like any
+// other, instead of failing the whole session (a FUSE mount of a machine that
+// does not answer fails at start, row 10.10).
 func (s *session) reachStates() map[string]reach {
 	states := map[string]reach{}
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	for _, m := range s.net.Machines {
-		if m.Local() || m.ADB != "" {
+		if m.Local() || m.ADB != "" || m.Light() {
 			// A phone's adb answers or says why; ssh is not its transport.
 			continue
 		}
@@ -412,6 +502,19 @@ func (s *session) unmountAll() {
 	}
 	wg.Wait()
 	s.back = nil
+	// A light member's mount was taken on first access (row 10.8) and is
+	// closed with the rest: its holder unmounts when this reference drops.
+	s.lazyMu.Lock()
+	lazy := s.lazy
+	s.lazy = nil
+	s.lazyMu.Unlock()
+	for _, l := range lazy {
+		if l.sm != nil {
+			if err := l.sm.close(); err != nil {
+				fmt.Fprintf(s.opts.Err, "bssh: %v\n", err)
+			}
+		}
+	}
 	for i := len(s.shared) - 1; i >= 0; i-- {
 		if err := s.shared[i].close(); err != nil {
 			fmt.Fprintf(s.opts.Err, "bssh: %v\n", err)

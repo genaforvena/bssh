@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/genaforvena/bssh/internal/netfile"
 	"mvdan.cc/sh/v3/expand"
 	"mvdan.cc/sh/v3/interp"
 )
@@ -66,6 +67,15 @@ func (s *session) execHandler(next interp.ExecHandlerFunc) interp.ExecHandlerFun
 			fmt.Fprintf(hc.Stderr, "bssh: %s: %s\n", args[0], hint)
 			return interp.ExitStatus(1)
 		}
+		// A light member's mount is taken on first access (row 10.8): a
+		// program named with a path under it is that access, since the
+		// program opens the path itself, not through the shell.
+		for _, a := range args {
+			if err := s.lazyAt(a); err != nil {
+				fmt.Fprintf(hc.Stderr, "bssh: %v\n", err)
+				return interp.ExitStatus(1)
+			}
+		}
 		m, ok := s.commandMachine(hc.Dir, hc.Env, args[0])
 		if ok {
 			if here := s.currentMachine(hc.Dir); here.name != m.name {
@@ -104,11 +114,11 @@ func (s *session) commandMachine(dir string, env expand.Environ, name string) (m
 		}
 		return s.memberAt(filepath.Clean(path))
 	}
-	if m, ok := s.memberAt(filepath.Clean(dir)); ok && hasExec(m, env, name) {
+	if m, ok := s.memberAt(filepath.Clean(dir)); ok && s.hasExec(m, env, name) {
 		return m, true
 	}
 	for _, m := range s.members() {
-		if hasExec(m, env, name) {
+		if s.hasExec(m, env, name) {
 			return m, true
 		}
 	}
@@ -130,11 +140,16 @@ func (s *session) currentMachine(dir string) member {
 	return member{}
 }
 
-// hasExec reports whether name is an executable file in m's PATH.
-func hasExec(m member, env expand.Environ, name string) bool {
+// hasExec reports whether name is an executable file in m's PATH. A light
+// member's tree is not mounted until it is touched (row 10.8), so its PATH is
+// asked on the member itself in one command, which also needs no mount.
+func (s *session) hasExec(m member, env expand.Environ, name string) bool {
 	path := env.Get("PATH").String()
 	if path == "" {
 		path = "/bin:/usr/bin"
+	}
+	if m.light {
+		return s.execOnLight(m, path, name)
 	}
 	for _, dir := range filepath.SplitList(path) {
 		if !filepath.IsAbs(dir) {
@@ -161,6 +176,21 @@ func (s *session) elsewhereHint(name string) string {
 		}
 	}
 	return ""
+}
+
+// execOnLight asks the light member itself whether name runs from its PATH:
+// one command, no mount (row 10.8). A member that does not answer is no
+// reason to fail the command here; the run itself then reports it.
+func (s *session) execOnLight(m member, path, name string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), reachWait)
+	defer cancel()
+	argv := lightArgv(netfile.Machine{Name: m.name, Host: m.host, ADB: m.adb}, []string{
+		"IFS=:; for d in " + shellQuote(path) + "; do [ -x \"$d\"/" + shellQuote(name) +
+			" ] && exit 0; done; exit 1",
+	})
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd.SysProcAttr = childAttr()
+	return cmd.Run() == nil
 }
 
 // hasExecFile reports whether path is an executable file, not a directory.
