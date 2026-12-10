@@ -27,7 +27,7 @@ You need a Go toolchain to build it, and `ssh` access to your other machines.
 
 ```console
 $ git clone https://github.com/genaforvena/bssh && cd bssh
-$ tools/install.sh                       # builds the newest CI-passing commit into ~/.local/bin (needs the GitHub CLI logged in)
+$ tools/install.sh                       # builds the newest CI-passing commit into ~/.local/bin (BSSH_INSTALL_DIR moves it; needs the GitHub CLI logged in)
 $ bssh new home                          # an empty network called "home"
 $ bssh add home laptop local             # this machine
 $ bssh add home alpha me@alpha.lan       # another machine, reached over ssh

@@ -23,7 +23,7 @@ Replace `YOURHOST` with the ssh name of the Linux host that holds your networks.
 | Windows 10/11, PowerShell | `$env:BSSH_HOST='YOURHOST'; irm https://github.com/genaforvena/bssh/releases/latest/download/install.ps1 \| iex` |
 
 Each checks its download against the release's `SHA256SUMS` and stops if it does not match. Linux and
-Mac install into `~/.local/bin` (the script tells you if it is not on your PATH); Windows installs
+Mac install into `~/.local/bin` (`BSSH_INSTALL_DIR` moves it; the script tells you if it is not on your PATH); Windows installs
 `bssh.cmd` and `bssh.ps1` into `~\bin` and adds it to your PATH, so `bssh` works in a new PowerShell,
 Windows Terminal or `cmd` window without changing the script policy. Run the same line again to update.
 The Windows installer has so far only been read, not run, so tell me if it stumbles.
@@ -36,6 +36,8 @@ The Windows installer has so far only been read, not run, so tell me if it stumb
   nothing installed on it; Windows machines cannot be members yet). The launcher only gives you the
   network's tree from where you sit.
 - Inside `tmux` on the host, run `bssh` as usual: the launcher is for the computer you sit at.
+- The launcher reads the host from `BSSH_HOST` or the first line of `~/.config/bssh/host`,
+  and runs `~/.local/bin/bssh` on it unless `BSSH_REMOTE_BIN` names another path.
 - Release files: Linux binaries (amd64, arm64), the two launchers and `SHA256SUMS`, all from the same
   commit; the release notes name it, and are written only after the files upload, so a commit in the
   notes means the release is complete. If `main` stays more than 6 hours ahead of `latest` (a failing

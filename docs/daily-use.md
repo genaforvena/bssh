@@ -60,8 +60,8 @@ $ bssh home 'exit 3'; echo $? # 3
 ```
 
 These examples assume `bssh` is on your `PATH`. `tools/install.sh` puts it in
-`~/.local/bin`, which most systems add to `PATH`; if `bssh` is "not found",
-that directory is missing from `PATH` (or use its full path).
+`~/.local/bin` (or `BSSH_INSTALL_DIR`), which most systems add to `PATH`; if
+`bssh` is "not found", that directory is missing from `PATH` (or use its full path).
 
 `bssh home COMMAND...` returns the command's exit status like `ssh`. Pipes,
 redirects and quotes inside the quoted line are understood by bssh's shell.
