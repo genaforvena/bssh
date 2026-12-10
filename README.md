@@ -61,7 +61,8 @@ full walk-through, case by case, is [docs/daily-use.md](docs/daily-use.md).
 
 Every run also appends one line to a private usage log (`bssh usage` reads
 it): time, who ran it, network, command words, exit code, duration and the
-first error. It never holds file contents and never changes a run's output.
+first error (the run's own, not bssh's notices). It never holds file contents
+and never changes a run's output.
 
 ## The rules
 

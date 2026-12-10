@@ -170,6 +170,10 @@ keeps only the last day. An empty or missing log says so in one line.
   path does not exist. `ls /alpha/` shows what the machine has. A mistyped
   machine name (`/imac2`) gives the same line; `bssh show home` lists the real
   names.
+- `bssh: BSSH_SKIP: no member note3` - a notice, not an error: `BSSH_SKIP`
+  names a member this network does not have, so it is skipped on every run.
+  Check the name against `bssh show home`; the command's own error, if any,
+  is the one worth reading.
 
 ## In progress
 

@@ -150,7 +150,8 @@ stdout are a terminal, `unit` when `INVOCATION_ID` is set, else `other`), `net` 
 empty when none), `cmd` (the command words, cut at 200 characters), `rc` (exit code), `ms` (duration),
 `err` (the first bssh error line -- "bssh: <member> is offline" is only a warning, so a later bssh
 error wins over it and it is kept when nothing else was printed -- else the ssh/mount error, else the
-program's own first error line; a prompt or a mount notice is not one -- empty on success),
+program's own first error line; a prompt, a mount notice or "bssh: BSSH_SKIP: no member <name>" is not
+one -- empty on success),
 and `members` (the names touched, if cheap). A run that is killed or fails before it starts still
 leaves its line.
 
