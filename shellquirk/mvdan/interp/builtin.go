@@ -377,6 +377,11 @@ dispatch:
 			r.out("\n")
 		}
 	case "printf":
+		// -- ends the options: the next word is the format, even when it
+		// starts with a dash.
+		if len(args) > 0 && args[0] == "--" {
+			args = args[1:]
+		}
 		if len(args) == 0 {
 			return failf(2, "usage: printf format [arguments]\n")
 		}

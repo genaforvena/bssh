@@ -438,7 +438,7 @@ func Format(cfg *Config, format string, args []string) (string, int, error) {
 func (e *expander) format(format string, args []string) (string, int, error) {
 	sb := e.strBuilder()
 
-	consumed, _, err := formatInto(sb, format, args, false)
+	consumed, _, err := formatInto(sb, format, args, false, false)
 	// A bad argument still returns what sh would print before failing.
 	if err != nil {
 		if _, ok := errors.AsType[badPrintfArg](err); !ok {
@@ -453,7 +453,7 @@ func (e *expander) format(format string, args []string) (string, int, error) {
 // which ends at the first null byte.
 func (e *expander) ansiCQuoted(s string) string {
 	sb := e.strBuilder()
-	formatInto(sb, s, nil, true) // cannot error or stop
+	formatInto(sb, s, nil, true, false) // cannot error or stop
 	s, _, _ = strings.Cut(sb.String(), "\x00")
 	return s
 }
@@ -468,13 +468,17 @@ type badPrintfArg struct {
 func (b badPrintfArg) Error() string { return b.arg + ": " + b.why }
 
 // printfCharArg returns the numeric value of a leading-quote argument, as in
-// printf %d "'A" giving 65.
+// printf %d "'A" giving 65: `'` or `"` is the character constant marker, a
+// lone quote is 0, and a quote with nothing after it is 0 too.
 func printfCharArg(arg string) (int64, bool) {
-	if len(arg) > 1 && arg[0] == '\'' {
-		r, _ := utf8.DecodeRuneInString(arg[1:])
-		return int64(r), true
+	if arg == "" || (arg[0] != '\'' && arg[0] != '"') {
+		return 0, false
 	}
-	return 0, false
+	if len(arg) == 1 {
+		return 0, true
+	}
+	r, _ := utf8.DecodeRuneInString(arg[1:])
+	return int64(r), true
 }
 
 // printfBlank is the set of characters strtoimax and strtod skip before a
@@ -589,8 +593,9 @@ func floatPrefix(arg string) (float64, bool) {
 
 // formatInto implements [Format], also reporting whether a `\c` escape
 // stopped all output. With ansiC, it decodes an ANSI-C quoted string instead,
-// where `\cX` is a control character.
-func formatInto(sb *strings.Builder, format string, args []string, ansiC bool) (consumed int, stop bool, err error) {
+// where `\cX` is a control character. With bEscapes, it decodes a %b argument,
+// where an octal escape is `\0dd`.
+func formatInto(sb *strings.Builder, format string, args []string, ansiC, bEscapes bool) (consumed int, stop bool, err error) {
 	var fmts []byte
 	var badErr error
 	initialArgs := len(args)
@@ -642,6 +647,18 @@ func formatInto(sb *strings.Builder, format string, args []string, ansiC bool) (
 			case '\\', '\'', '"', '?': // just the character
 				sb.WriteByte(c)
 			case '0', '1', '2', '3', '4', '5', '6', '7':
+				if bEscapes && c == '0' {
+					// %b takes \0ddd: the leading 0 then up to three octal
+					// digits, so \0101 is 'A' and \08 is NUL then '8'.
+					j := i + 1
+					for k := 0; k < 3 && j < len(format) && format[j] >= '0' && format[j] <= '7'; k++ {
+						j++
+					}
+					n, _ := strconv.ParseUint(format[i:j], 8, 8)
+					sb.WriteByte(byte(n))
+					i = j - 1
+					break
+				}
 				digits := readDigits(3, false)
 				// if digits don't fit in 8 bits, 0xff via strconv
 				n, _ := strconv.ParseUint(digits, 8, 8)
@@ -742,7 +759,7 @@ func formatInto(sb *strings.Builder, format string, args []string, ansiC bool) (
 					// Passing in nil for args ensures that % format
 					// strings aren't processed; only escape sequences
 					// will be handled.
-					_, stop, err := formatInto(sb, arg, nil, false)
+					_, stop, err := formatInto(sb, arg, nil, false, true)
 					if err != nil {
 						return 0, false, err
 					}
