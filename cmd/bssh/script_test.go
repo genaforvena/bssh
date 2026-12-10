@@ -121,3 +121,47 @@ func TestLateInvalidUTF8IsNotAScript(t *testing.T) {
 		t.Errorf("bssh home %s exited 1, a script parse error; want the shell's own answer", file)
 	}
 }
+
+// TestRuneAtChunkBoundaryIsText: isTextFile reads 32 KiB at a time, so a
+// multi-byte rune can be cut in two by a chunk end. That is not invalid text:
+// a 4-byte rune starting on the last byte of the first chunk still runs as a
+// script. The same rune cut by the end of the file is incomplete, and the
+// file is a command word, not a broken script.
+func TestRuneAtChunkBoundaryIsText(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("BSSH_SKIP", "") // the machine running the tests may set one
+	t.Setenv("BSSH_CONFIG_DIR", dir)
+	t.Setenv("BSSH_STATE_DIR", t.TempDir()) // runMain records every run; never the real log
+	if err := os.WriteFile(filepath.Join(dir, "home.net"), []byte("alpha local\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const chunk = 32 << 10
+	lead := "# " + strings.Repeat("A", chunk-3) // the rune starts at byte chunk-1
+	// 4 bytes: 1 in the first chunk, 3 in the next
+	emoji := []byte("😀")
+	straddle := filepath.Join(t.TempDir(), "straddle.sh")
+	if err := os.WriteFile(straddle, append(append([]byte(lead), emoji...), []byte("\necho from-the-script\n")...), 0o644); err != nil { //nolint:gosec // a plain text file
+		t.Fatal(err)
+	}
+	out := captureStdout(t, func() {
+		if code := runMain([]string{"home", straddle}); code != 0 {
+			t.Errorf("bssh home %s exited %d, want 0", straddle, code)
+		}
+	})
+	if !strings.Contains(out, "from-the-script") {
+		t.Errorf("a rune cut by the chunk end was not read as text: %q", out)
+	}
+
+	cut := filepath.Join(t.TempDir(), "cut.sh")
+	if err := os.WriteFile(cut, append([]byte(lead), emoji[:2]...), 0o644); err != nil { //nolint:gosec // a plain text file
+		t.Fatal(err)
+	}
+	var code int
+	errOut := captureStderr(t, func() { code = runMain([]string{"home", cut}) })
+	if strings.Contains(errOut, "invalid UTF-8 encoding") {
+		t.Errorf("bssh parsed an incomplete rune as a script: %q", errOut)
+	}
+	if code == 1 {
+		t.Errorf("bssh home %s exited 1, a script parse error; want the shell's own answer", cut)
+	}
+}
