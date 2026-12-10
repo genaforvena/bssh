@@ -59,6 +59,10 @@ alpha me@alpha.lan
 works in scripts, cron jobs and systemd units: no terminal, no prompts. The
 full walk-through, case by case, is [docs/daily-use.md](docs/daily-use.md).
 
+Every run also appends one line to a private usage log (`bssh usage` reads
+it): time, who ran it, network, command words, exit code, duration and the
+first error. It never holds file contents and never changes a run's output.
+
 ## The rules
 
 1. **One tree.** Every machine's whole filesystem is at `/<name>`, with the
