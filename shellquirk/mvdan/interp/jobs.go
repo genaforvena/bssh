@@ -6,6 +6,7 @@ package interp
 import (
 	"context"
 	"fmt"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -261,7 +262,20 @@ func (r *Runner) killBuiltin(args []string) exitStatus {
 		r.errf("kill: usage: kill [-s sigspec | -n signum | -sigspec] pid | jobspec ... or kill -l [sigspec]\n")
 		return exitStatus{code: 2}
 	}
-	jobs, exit := r.findJobs("kill", args)
+	self := strconv.Itoa(os.Getpid())
+	var exit exitStatus
+	var specs []string
+	for _, spec := range args {
+		if spec == self {
+			r.killSelf(sig)
+		} else {
+			specs = append(specs, spec)
+		}
+	}
+	jobs, jobExit := r.findJobs("kill", specs)
+	if jobExit.code != 0 {
+		exit.code = jobExit.code
+	}
 	for _, bg := range jobs {
 		switch {
 		case !isDone(bg.done):

@@ -289,9 +289,18 @@ type Runner struct {
 	// then looked up as external commands like bash does.
 	disabledBuiltins map[string]bool
 
-	// Fake signal callbacks
+	// Signal callbacks: the EXIT and ERR traps,
+	// and the ones on signals, keyed by signal number.
 	callbackErr  string
 	callbackExit string
+	sigTrap      map[uint8]string
+
+	// stmtPending is a trapped signal which arrived while a statement ran;
+	// its trap runs at the next statement boundary, as sh does, rather than
+	// in the middle of the statement. trapTmp holds the signal itself
+	// while its trap runs.
+	stmtPending uint8
+	trapTmp     uint8
 }
 
 // exitStatus holds the state of the shell after running one command.

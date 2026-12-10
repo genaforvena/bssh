@@ -1139,12 +1139,17 @@ dispatch:
 		args := fp.args()
 		switch len(args) {
 		case 0:
-			// Print non-default signals
+			// Print non-default signals, in signal order
 			if r.callbackExit != "" {
 				r.outf("trap -- %q EXIT\n", r.callbackExit)
 			}
 			if r.callbackErr != "" {
 				r.outf("trap -- %q ERR\n", r.callbackErr)
+			}
+			for n, name := range signalNames {
+				if cb := r.sigTrap[uint8(n)]; name != "" && cb != "" {
+					r.outf("trap -- %q %s\n", cb, name)
+				}
 			}
 		case 1:
 			// assume it's a signal, the default will be restored
@@ -1152,8 +1157,8 @@ dispatch:
 			callback = args[0]
 			args = args[1:]
 		}
-		// For now, treat both empty and - the same since ERR and EXIT have no
-		// default callback.
+		// ERR and EXIT have no default callback, so an empty callback and
+		// - both restore the default.
 		if callback == "-" {
 			callback = ""
 		}
@@ -1164,7 +1169,18 @@ dispatch:
 			case "EXIT":
 				r.callbackExit = callback
 			default:
-				return failf(2, "trap: %s: invalid signal specification\n", arg)
+				sig, ok := parseSignal(arg)
+				if !ok || sig == 0 {
+					return failf(2, "trap: %s: invalid signal specification\n", arg)
+				}
+				if r.sigTrap == nil {
+					r.sigTrap = make(map[uint8]string)
+				}
+				if callback == "" {
+					delete(r.sigTrap, sig)
+				} else {
+					r.sigTrap[sig] = callback
+				}
 			}
 		}
 

@@ -392,6 +392,13 @@ func (r *Runner) stmt(ctx context.Context, st *syntax.Stmt) {
 	}
 	r.stmtDepth++
 	defer func() { r.stmtDepth-- }()
+	if r.stmtPending != 0 {
+		// A trapped signal arrived, so run its trap now that the previous
+		// statement is done, as sh does, and carry on afterwards.
+		sig := r.stmtPending
+		r.stmtPending = 0
+		r.trapCallback(ctx, r.sigTrap[sig], signalNames[sig]+" trap")
+	}
 	r.exit = exitStatus{}
 	if st.Disown || st.Coprocess { // zsh's &| or &!, or mksh's |&
 		r.unsupported()
@@ -1960,4 +1967,32 @@ func (r *Runner) lstat(ctx context.Context, name string) (fs.FileInfo, error) {
 func (r *Runner) access(ctx context.Context, name string, mode AccessMode) error {
 	path := absPath(r.Dir, name)
 	return r.accessHandler(r.handlerCtx(ctx, handlerKindAccess, todoPos), path, mode)
+}
+
+// trapSignal runs when a signal with a trap is sent to the shell itself.
+// Like sh, the trap runs once the current statement is done, carrying on
+// afterwards, and a trap on a signal which would not end the shell has
+// nothing else to do; the other signals end it with the usual status.
+func (r *Runner) trapSignal(sig uint8) {
+	if _, ok := r.sigTrap[sig]; !ok {
+		return
+	}
+	if r.stmtPending != 0 {
+		return // an earlier one still waits for the boundary; like sh, drop this one
+	}
+	r.stmtPending = sig
+}
+
+// killSelf sends sig to the shell itself, as `kill -TERM $$` does. A signal
+// with a trap sets it aside for the trap; a zero signal only checks that the
+// process exists, which it does; anything else ends the shell like sh does,
+// with 128+n.
+func (r *Runner) killSelf(sig uint8) {
+	switch {
+	case sig == 0:
+	case r.sigTrap[sig] != "":
+		r.trapSignal(sig)
+	default:
+		r.exit = exitStatus{code: 128 + sig, exiting: true}
+	}
 }
