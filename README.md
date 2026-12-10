@@ -99,6 +99,9 @@ never holds file contents and never changes a run's output.
   each error with an example command, the slowest commands and who ran them
   (`--since 24h` keeps the last day).
 - A machine that is offline or asks for a password gives a clear message, not a hang.
+- A mount a crashed session left behind is named, not hung on: the next
+  command says which `/<name>` is dead and how to unmount it, and the session
+  that ends it detaches it lazily instead of waiting on a gone machine.
 
 What is tested, and what is not there yet, is listed in
 [docs/acceptance.md](docs/acceptance.md): every row is one behaviour with an

@@ -160,6 +160,11 @@ keeps only the last day. An empty or missing log says so in one line.
 - `bssh: no network nosuch; known networks: home` - the name is not in the
   config directory; `bssh networks` lists the known ones.
 - `<name> is not joined yet (... missing); run bssh join <name>` - run that.
+- `/<name> is mounted on this machine (...); unmount it first, then run bssh join again`
+  or `/<name> is mounted but not answering (a dead mount); ...` - a session
+  that crashed or lost its machine left its mount behind. Unmount it as the
+  line says (`fusermount -uz /<name>`), then run the command again; a join
+  cannot help while the path is taken.
 - `sshfs is not installed; install it (Debian/Ubuntu: sudo apt install sshfs,
   macOS: brew install macfuse sshfs)` - install it on the machine you type on.
 - `bssh: "nope": no command` (exit 127) - the bare name is on none of the machines.
