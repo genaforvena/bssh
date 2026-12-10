@@ -181,12 +181,21 @@ func dispatch(ctx context.Context, r *run, cmd string, args []string) error {
 		fmt.Println(version())
 		return nil
 	case "join":
+		if err := noJoinFromWake(r, "join"); err != nil {
+			return err
+		}
 		return runJoin(r, args)
 	case "networks":
 		return runNetworks()
 	case "new":
+		if err := noJoinFromWake(r, "new"); err != nil {
+			return err
+		}
 		return runNew(args)
 	case "add":
+		if err := noJoinFromWake(r, "add"); err != nil {
+			return err
+		}
 		return runAdd(args)
 	case "show":
 		return runShow(r, args)
@@ -455,6 +464,19 @@ func answerState(ctx context.Context, m netfile.Machine) string {
 		return "reachable"
 	}
 	return "unreachable"
+}
+
+// noJoinFromWake refuses the commands that change a network or a member
+// when bssh runs from a mind's wake, where a small model could otherwise run
+// join on the owner's real machines: join needs admin rights and a password,
+// and is the owner's act. The wake units set BSSH_NO_JOIN=1. It is a refusal
+// of the command itself: one plain line, and exit 2 like a usage error.
+func noJoinFromWake(r *run, cmd string) error {
+	if os.Getenv("BSSH_NO_JOIN") == "" {
+		return nil
+	}
+	fmt.Fprintf(r.stderr(), "bssh: %s changes a network or a machine and is not allowed from a mind's wake (BSSH_NO_JOIN=1); ask the owner to run bssh %s\n", cmd, cmd)
+	return session.ExitStatus(2)
 }
 
 func runJoin(r *run, args []string) error {

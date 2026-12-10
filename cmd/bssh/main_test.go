@@ -216,3 +216,35 @@ func TestMissingFileIsLogged(t *testing.T) {
 		t.Errorf("recorded rc %d, err %q; want 1 and the missing-file line", e.RC, e.Err)
 	}
 }
+
+// TestNoJoinFromWake: when BSSH_NO_JOIN=1 is set (the bssh-wake@ units set
+// it), the commands that change a network or a member refuse at once with one
+// plain line and exit 2, and nothing is created or joined. Without it, `new`
+// works as usual, so the check is the variable, not a broken command.
+func TestNoJoinFromWake(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("BSSH_CONFIG_DIR", dir)
+	t.Setenv("BSSH_STATE_DIR", t.TempDir()) // runMain records every run; never the real log
+	t.Setenv("BSSH_NO_JOIN", "1")
+	for _, args := range [][]string{
+		{"join", "home"},
+		{"new", "other"},
+		{"add", "home", "beta", "user@192.0.2.1"},
+	} {
+		errOut := captureStderr(t, func() {
+			if code := runMain(args); code != 2 {
+				t.Errorf("bssh %v exited %d, want 2", args, code)
+			}
+		})
+		if !strings.Contains(errOut, "BSSH_NO_JOIN=1") || !strings.Contains(errOut, "ask the owner") {
+			t.Errorf("bssh %v said %q; want one line naming BSSH_NO_JOIN and the owner", args, errOut)
+		}
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Errorf("refused commands left %v in the config dir (err %v); want nothing", entries, err)
+	}
+	t.Setenv("BSSH_NO_JOIN", "")
+	if code := runMain([]string{"new", "other"}); code != 0 {
+		t.Fatalf("without BSSH_NO_JOIN, bssh new exited %d, want 0", code)
+	}
+}
