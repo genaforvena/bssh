@@ -394,7 +394,12 @@ dispatch:
 			}
 			r.out(s)
 			args = args[n:]
-			// sh prints every pass and exits 1 at the end on a bad argument.
+			// A bad format ends printf at once, with exit 2: sh does not
+			// run it again. A bad argument keeps going: sh prints every
+			// pass and exits 1 at the end.
+			if expand.IsBadFormat(err) {
+				return failf(2, "%v\n", err)
+			}
 			if err != nil && bad == nil {
 				bad = err
 			}

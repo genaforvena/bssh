@@ -439,9 +439,12 @@ func (e *expander) format(format string, args []string) (string, int, error) {
 	sb := e.strBuilder()
 
 	consumed, _, err := formatInto(sb, format, args, false, false)
-	// A bad argument still returns what sh would print before failing.
+	// A bad argument or a bad format still returns what sh would print
+	// before failing: it prints the text produced so far.
 	if err != nil {
-		if _, ok := errors.AsType[badPrintfArg](err); !ok {
+		switch {
+		case errors.As(err, new(badPrintfArg)), errors.As(err, new(badPrintfFormat)):
+		default:
 			return "", 0, err
 		}
 	}
@@ -466,6 +469,22 @@ type badPrintfArg struct {
 }
 
 func (b badPrintfArg) Error() string { return b.arg + ": " + b.why }
+
+// badPrintfFormat reports a printf format the shell rejects (%q, %z, %5%, a
+// trailing %): sh prints the output made so far and exits 2 without running
+// the format again.
+type badPrintfFormat struct {
+	format string
+}
+
+func (b badPrintfFormat) Error() string { return b.format + ": invalid directive" }
+
+// IsBadFormat reports whether err is a printf format the shell rejects, which
+// ends printf with exit 2 instead of running the format again.
+func IsBadFormat(err error) bool {
+	_, ok := errors.AsType[badPrintfFormat](err)
+	return ok
+}
 
 // printfCharArg returns the numeric value of a leading-quote argument, as in
 // printf %d "'A" giving 65: `'` or `"` is the character constant marker, a
@@ -711,6 +730,11 @@ func formatInto(sb *strings.Builder, format string, args []string, ansiC, bEscap
 		case len(fmts) > 0:
 			switch c {
 			case '%':
+				// sh takes a lone %% only: with a flag, width or precision
+				// (%5%, %-%) it is an invalid directive.
+				if len(fmts) > 1 {
+					return 0, false, badPrintfFormat{format: string(fmts) + "%"}
+				}
 				sb.WriteByte('%')
 				fmts = nil
 			case 'c':
@@ -819,7 +843,7 @@ func formatInto(sb *strings.Builder, format string, args []string, ansiC, bEscap
 					return 0, false, errTooLarge
 				}
 			default:
-				return 0, false, fmt.Errorf("invalid format char: %c", c)
+				return 0, false, badPrintfFormat{format: string(fmts) + string(c)}
 			}
 		case args != nil && c == '%':
 			// if args == nil, we are not doing format
@@ -830,7 +854,7 @@ func formatInto(sb *strings.Builder, format string, args []string, ansiC, bEscap
 		}
 	}
 	if len(fmts) > 0 {
-		return 0, false, fmt.Errorf("missing format char")
+		return 0, false, badPrintfFormat{format: string(fmts)}
 	}
 	return initialArgs - len(args), false, badErr
 }
