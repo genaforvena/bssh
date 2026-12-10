@@ -11,5 +11,7 @@ p=$!
 kill -0 "$p"
 echo "child rc=$?"
 kill "$p"
-wait "$p"
-echo "wait rc=$?"
+wait "$p" 2>/dev/null
+# The status of wait on a killed child differs between shells (dash says 0
+# after a TERM trap, bash 143), so only that the child is gone is compared.
+kill -0 "$p" 2>/dev/null && echo "child alive" || echo "child gone"
