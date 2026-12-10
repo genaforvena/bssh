@@ -290,9 +290,13 @@ type Runner struct {
 	disabledBuiltins map[string]bool
 
 	// Signal callbacks: the EXIT and ERR traps,
-	// and the ones on signals, keyed by signal number.
+	// and the ones on signals, keyed by signal number. An ignored signal
+	// (trap '') has an empty callback and is still listed, unlike a
+	// signal restored to its default, which is absent.
 	callbackErr  string
 	callbackExit string
+	errIgnored   bool
+	exitIgnored  bool
 	sigTrap      map[uint8]string
 
 	// stmtPending is a trapped signal which arrived while a statement ran;

@@ -1984,14 +1984,16 @@ func (r *Runner) trapSignal(sig uint8) {
 }
 
 // killSelf sends sig to the shell itself, as `kill -TERM $$` does. A signal
-// with a trap sets it aside for the trap; a zero signal only checks that the
-// process exists, which it does; anything else ends the shell like sh does,
-// with 128+n.
+// with a trap sets it aside for the trap, and an ignored one does nothing; a
+// zero signal only checks that the process exists, which it does; anything
+// else ends the shell like sh does, with 128+n.
 func (r *Runner) killSelf(sig uint8) {
-	switch {
+	switch cb, ok := r.sigTrap[sig]; {
 	case sig == 0:
-	case r.sigTrap[sig] != "":
+	case ok && cb != "":
 		r.trapSignal(sig)
+	case ok:
+		// ignored: trap ''
 	default:
 		r.exit = exitStatus{code: 128 + sig, exiting: true}
 	}

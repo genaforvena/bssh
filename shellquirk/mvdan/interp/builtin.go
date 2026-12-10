@@ -1144,16 +1144,18 @@ dispatch:
 		args := fp.args()
 		switch len(args) {
 		case 0:
-			// Print non-default signals, in signal order
-			if r.callbackExit != "" {
-				r.outf("trap -- %q EXIT\n", r.callbackExit)
+			// Print non-default signals, in signal order; like sh, an
+			// ignored signal (an empty callback) is listed too, as ''.
+			if r.callbackExit != "" || r.exitIgnored {
+				r.outf("trap -- %s EXIT\n", trapQuote(r.callbackExit))
 			}
-			if r.callbackErr != "" {
-				r.outf("trap -- %q ERR\n", r.callbackErr)
+			if r.callbackErr != "" || r.errIgnored {
+				r.outf("trap -- %s ERR\n", trapQuote(r.callbackErr))
 			}
 			for n, name := range signalNames {
-				if cb := r.sigTrap[uint8(n)]; name != "" && cb != "" {
-					r.outf("trap -- %q %s\n", cb, name)
+				cb, ok := r.sigTrap[uint8(n)]
+				if name != "" && ok {
+					r.outf("trap -- %s %s\n", trapQuote(cb), name)
 				}
 			}
 		case 1:
@@ -1163,16 +1165,18 @@ dispatch:
 			args = args[1:]
 		}
 		// ERR and EXIT have no default callback, so an empty callback and
-		// - both restore the default.
+		// - both restore the default; like sh, an ignored one (trap '')
+		// stays listed as ''.
+		ignored := callback == ""
 		if callback == "-" {
-			callback = ""
+			callback, ignored = "", false
 		}
 		for _, arg := range args {
 			switch arg {
 			case "ERR":
-				r.callbackErr = callback
+				r.callbackErr, r.errIgnored = callback, ignored
 			case "EXIT":
-				r.callbackExit = callback
+				r.callbackExit, r.exitIgnored = callback, ignored
 			default:
 				sig, ok := parseSignal(arg)
 				if !ok || sig == 0 {
@@ -1181,7 +1185,9 @@ dispatch:
 				if r.sigTrap == nil {
 					r.sigTrap = make(map[uint8]string)
 				}
-				if callback == "" {
+				if ignored {
+					r.sigTrap[sig] = ""
+				} else if callback == "" {
 					delete(r.sigTrap, sig)
 				} else {
 					r.sigTrap[sig] = callback

@@ -43,6 +43,37 @@ func validSignal(n int) bool {
 	return n > 0 && n < len(signalNames) && signalNames[n] != ""
 }
 
+// trapQuote quotes a trap callback for `trap`'s listing the way sh does: a
+// single-quoted string, where each run of embedded single quotes is closed,
+// emitted in double quotes, and followed by a reopened single quote
+// ('it'"'"'s'), so the line reads back without expanding anything.
+func trapQuote(s string) string {
+	var b strings.Builder
+	b.WriteByte('\'')
+	for i := 0; i < len(s); {
+		if s[i] != '\'' {
+			b.WriteByte(s[i])
+			i++
+			continue
+		}
+		j := i
+		for j < len(s) && s[j] == '\'' {
+			j++
+		}
+		b.WriteString(`'"`)
+		b.WriteString(s[i:j])
+		b.WriteByte('"')
+		if j < len(s) {
+			b.WriteByte('\'')
+		}
+		i = j
+	}
+	if s == "" || s[len(s)-1] != '\'' {
+		b.WriteByte('\'')
+	}
+	return b.String()
+}
+
 func isDone(done chan struct{}) bool {
 	select {
 	case <-done:
