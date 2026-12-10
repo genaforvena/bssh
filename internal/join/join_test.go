@@ -192,3 +192,35 @@ func TestJoinSkipsBSSHSkip(t *testing.T) {
 		t.Errorf("ssh was run for the skipped member: %s", data)
 	}
 }
+
+// TestCheckMounts: a /<name> left mounted on this machine (a session that
+// crashed or lost its peer) is named with how to clear it, instead of every
+// later path under it hanging. A name of the network that is not mounted, and
+// a machine with no mount table at all, pass.
+func TestCheckMounts(t *testing.T) {
+	table := filepath.Join(t.TempDir(), "mounts")
+	rows := "proc /proc proc rw 0 0\n" +
+		"user@beta:/ /beta fuse.sshfs rw 0 0\n" +
+		"/dev/sda1 /mnt/data\\040disk ext4 rw 0 0\n"
+	if err := os.WriteFile(table, []byte(rows), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := checkMounts(table, []string{"alpha", "beta", "phone"})
+	if err == nil {
+		t.Fatal("a mounted /beta passed")
+	}
+	for _, want := range []string{"/beta is mounted", "unmount it first", "bssh join again"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not contain %q", err, want)
+		}
+	}
+	if strings.Contains(err.Error(), "/alpha") {
+		t.Errorf("error %q named a member that is not mounted", err)
+	}
+	if err := checkMounts(table, []string{"alpha", "phone"}); err != nil {
+		t.Fatalf("no mounted member: %v", err)
+	}
+	if err := checkMounts(filepath.Join(t.TempDir(), "absent"), []string{"beta"}); err != nil {
+		t.Fatalf("no mount table: %v", err)
+	}
+}

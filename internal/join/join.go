@@ -8,6 +8,7 @@
 package join
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"fmt"
@@ -223,6 +224,14 @@ func preflight(ctx context.Context, n *netfile.Network, runners []Runner, skip m
 		if skip[m.Name] {
 			continue // named above
 		}
+		if m.Local() {
+			// A mount left behind by an earlier session (sshfs over /<name>) makes
+			// every check on this machine hang when its peer is gone, and no join can
+			// fix it: name it here instead of waiting forever on a dead mount.
+			if err := checkLocalMounts(names(n)); err != nil {
+				return nil, nil, err
+			}
+		}
 		// The check goes on stdin: sshd rejoins the remote argv with spaces, so `sh -c`
 		// arguments would be mangled. Names are validated, so interpolating is safe.
 		out, err := runners[i](ctx, stateScript("", m.Name, names(n)), "sh")
@@ -248,4 +257,38 @@ func preflight(ctx context.Context, n *netfile.Network, runners []Runner, skip m
 		}
 	}
 	return missing, unreached, nil
+}
+
+// checkLocalMounts fails when a /<name> of this network is a mount point on
+// this machine. A session mounts its members there and normally unmounts them
+// when it ends; one left behind (a crashed bssh, a lost network) either hides
+// the real directory or, with its peer gone, makes every path under it hang.
+// Joining cannot repair that, so the error says how the user clears it.
+func checkLocalMounts(names []string) error {
+	return checkMounts("/proc/self/mounts", names)
+}
+
+// checkMounts is checkLocalMounts on an explicit mount table, so a test can
+// hand it one.
+func checkMounts(table string, names []string) error {
+	f, err := os.Open(table)
+	if err != nil {
+		return nil // another OS: no cheap mount table, nothing to check
+	}
+	defer func() { _ = f.Close() }()
+	mounted := map[string]bool{}
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		fields := strings.Fields(sc.Text())
+		if len(fields) > 1 {
+			// The kernel escapes a space in a path as \040.
+			mounted[strings.ReplaceAll(fields[1], `\040`, " ")] = true
+		}
+	}
+	for _, name := range names {
+		if mounted["/"+name] {
+			return fmt.Errorf("/%s is mounted on this machine (a session left it behind); unmount it first, then run bssh join again (fusermount -uz /%s, or sudo umount -l /%s)", name, name, name)
+		}
+	}
+	return nil
 }
