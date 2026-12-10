@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestMountRefsCountsUnderFlock(t *testing.T) {
@@ -117,5 +118,33 @@ func TestSharedMountClose(t *testing.T) {
 			t.Fatal("close kept the connection")
 		}
 		_ = ln.Close()
+	}
+}
+
+// TestUnmountLazyWithin: the holder's own unmount is lazy (-z) and bounded.
+// A mount whose machine went away keeps a plain fusermount waiting for the
+// server forever; the usage log's "bssh show home" hung on exactly that.
+func TestUnmountLazyWithin(t *testing.T) {
+	dir := t.TempDir()
+	log := filepath.Join(dir, "calls")
+	stub := "#!/bin/sh\necho \"$@\" >> " + log + "\nexec sleep 30\n"
+	if err := os.WriteFile(filepath.Join(dir, "fusermount3"), []byte(stub), 0o755); err != nil { //nolint:gosec // a test stub
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	start := time.Now()
+	err := unmountLazyWithin("/beta", 100*time.Millisecond)
+	if err == nil || !strings.Contains(err.Error(), "no answer") {
+		t.Fatalf("a hung unmount: %v, want it given up on", err)
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Fatalf("unmountLazyWithin took %s, want it bounded", elapsed)
+	}
+	calls, readErr := os.ReadFile(log)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if got := strings.TrimSpace(string(calls)); got != "-uz /beta" {
+		t.Fatalf("fusermount was asked %q, want %q", got, "-uz /beta")
 	}
 }

@@ -32,6 +32,12 @@ import (
 // network name in practice, and it is not listed in the usage.
 const HolderCommand = "__mount-holder"
 
+// holderDialWait bounds a session's dial of a running holder: a holder that is
+// unmounting a mount which stopped answering serves nothing for minutes, and a
+// start must not wait that long (row 9.1's 20 s). A dial that gives up starts
+// a new holder instead.
+const holderDialWait = 3 * time.Second
+
 // mountStateDir is where mount references live: under the user's temporary
 // directory, one directory per user, so two users never share references and
 // a stale one after a crash is only that user's.
@@ -162,7 +168,11 @@ func acquireMount(point string, args []string) (*sharedMount, error) {
 			return nil, err
 		}
 		_ = refs.unlockFile()
-		conn, err := waitDial(p.sock, mountWait)
+		// Bounded, not mountWait: a holder busy unmounting a mount that stopped
+		// answering serves nothing for minutes, and a session start must not
+		// wait on it (row 9.1's 20 s). A dial that times out means no usable
+		// holder, and one below is started instead.
+		conn, err := waitDial(p.sock, holderDialWait)
 		if err == nil {
 			return &sharedMount{point: point, conn: conn}, nil
 		}
@@ -456,7 +466,12 @@ func (h *holder) drop() (last bool, finish func()) {
 		// A light member's stop is the FUSE server, which unmounts
 		// itself: an extra fusermount here would only race it.
 		if h.needsUnmount() {
-			if err := unmount(h.point); err != nil {
+			// Lazy: unmounting a mount whose machine went away waits for the
+			// server forever with a plain unmount, and this holder is the last
+			// one: nobody is served by the mount any more, and the session
+			// that found it dead already named it. The bound is for a kernel
+			// that will not let go at all: the holder is unblocked either way.
+			if err := unmountLazyWithin(h.point, unmountWait); err != nil {
 				fmt.Fprintf(os.Stderr, "bssh: unmounting %s: %v\n", h.point, err)
 			}
 		}

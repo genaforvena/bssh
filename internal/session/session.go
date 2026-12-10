@@ -586,6 +586,40 @@ func unmount(point string) error {
 	return errors.Join(errs...)
 }
 
+// unmountWait bounds the holder's own unmount: a mount whose machine is gone
+// can keep a plain unmount waiting forever, and the holder must not stay stuck
+// on a mount nobody is served by.
+const unmountWait = 10 * time.Second
+
+// unmountLazyWithin force-unmounts point, waiting at most d. It is lazy (-z):
+// a mount whose machine went away is detached at once instead of waiting for
+// the server, which may never answer. -z needs fusermount, which owns FUSE
+// mounts; umount has no lazy mode, so a mount left in place is reported with
+// what is still there and the holder goes on (its stop waits for the mount's
+// process, which a detached mount ends).
+func unmountLazyWithin(point string, d time.Duration) error {
+	bin := ""
+	for _, name := range []string{"fusermount3", "fusermount"} {
+		if _, err := exec.LookPath(name); err == nil {
+			bin = name
+			break
+		}
+	}
+	if bin == "" {
+		return unmount(point)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), d)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, bin, "-uz", point).CombinedOutput()
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return fmt.Errorf("%s -uz %s: no answer after %s", bin, point, d)
+	}
+	if err != nil {
+		return fmt.Errorf("%s -uz %s: %w: %s", bin, point, err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
 // childAttr is the process attribute of every helper bssh starts: it dies
 // with bssh, so a killed session leaves no ssh or sshfs behind.
 func childAttr() *syscall.SysProcAttr {
