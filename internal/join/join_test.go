@@ -224,3 +224,40 @@ func TestCheckMounts(t *testing.T) {
 		t.Fatalf("no mount table: %v", err)
 	}
 }
+
+// TestJoinCreateFailureNamesWhatIsLeft: when creating /<name> fails (a sudo
+// prompt that cannot be answered, a link that drops), the error names the
+// names still missing, not the whole list: the usage log had only "creating
+// directories on NAME (run bssh join again to finish): exit status 2", which
+// sent a retry over names that were already there. The member's stub
+// says /alpha exists, so the error must leave it out and name /beta.
+func TestJoinCreateFailureNamesWhatIsLeft(t *testing.T) {
+	dir := t.TempDir()
+	stub := "#!/bin/sh\n" +
+		"in=$(cat)\n" +
+		"case \"$*\" in\n" +
+		"*-s*) printf '1\\n2\\n3\\n'; exit 1;;\n" + // the create script, on stdin, fails
+		"esac\n" +
+		"case \"$in\" in\n" +
+		"*\"for f in\"*) echo '/beta'; exit 0;;\n" + // the listing after the failure
+		"esac\n" +
+		"echo done free\n"
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(stub), 0o700); err != nil { //nolint:gosec // a test stub
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "alpha", Host: "user@alpha", Kind: netfile.SSH},
+		{Name: "beta", Host: "user@beta", Kind: netfile.SSH},
+	}}
+	err := Join(context.Background(), n, Options{})
+	if err == nil {
+		t.Fatal("Join with a failing create passed")
+	}
+	if !strings.Contains(err.Error(), "creating /beta on alpha") {
+		t.Errorf("error %q does not name what is left", err)
+	}
+	if strings.Contains(err.Error(), "/alpha") {
+		t.Errorf("error %q names /alpha, which is already there", err)
+	}
+}

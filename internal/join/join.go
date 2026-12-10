@@ -143,7 +143,18 @@ func Join(ctx context.Context, n *netfile.Network, opts Options) error {
 			_, err = runners[i](ctx, in, "sh", "-s")
 		}
 		if err != nil {
-			return fmt.Errorf("creating directories on %s (run bssh join again to finish): %w", m.Name, err)
+			// The script creates each name on its own, so what an earlier join
+			// made stays: list what is there now and name only the rest, so a
+			// retry after a failure (a sudo prompt, a dropped link) is not a
+			// blind repeat. The listing cannot hang: a stuck mount was named
+			// before this, on the local machine.
+			left := created
+			if out, lerr := runners[i](ctx, "for f in "+strings.Join(created, " ")+"; do [ -e \"$f\" ] || [ -L \"$f\" ] || echo \"$f\"; done", "sh"); lerr == nil {
+				if fields := strings.Fields(out); len(fields) > 0 {
+					left = fields
+				}
+			}
+			return fmt.Errorf("creating %s on %s (run bssh join again to finish): %w", strings.Join(left, " "), m.Name, err)
 		}
 	}
 	// A member left out is the join's failure: the others are joined, and running it
