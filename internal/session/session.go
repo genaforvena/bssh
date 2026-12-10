@@ -674,6 +674,10 @@ func (s *session) shell(ctx context.Context) error {
 		interp.Dir(dir),
 		interp.Params(params...),
 		interp.ExecHandlers(s.execHandler),
+		// sh expands an alias defined earlier in a script for the commands
+		// after it; only bash's non-POSIX mode gates that on interactivity.
+		// bssh is a POSIX shell whether or not a terminal is attached.
+		interp.Interactive(true),
 	}
 	runnerOpts = append(runnerOpts, s.offlineHandlers()...)
 	runner, err := interp.New(runnerOpts...)

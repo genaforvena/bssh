@@ -165,3 +165,31 @@ func TestRuneAtChunkBoundaryIsText(t *testing.T) {
 		t.Errorf("bssh home %s exited 1, a script parse error; want the shell's own answer", cut)
 	}
 }
+
+// TestAliasInScriptExpands: sh and bash --posix expand an alias defined earlier
+// in a script for the commands after it (POSIX 2.3.1: aliases are substituted
+// in every command, not only on a terminal). bssh only expanded them when the
+// interpreter was configured interactive, so `alias hi='echo hello'; hi`
+// printed `bssh: "hi": no command` and exited 127.
+func TestAliasInScriptExpands(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("BSSH_SKIP", "") // the machine running the tests may set one
+	t.Setenv("BSSH_CONFIG_DIR", dir)
+	t.Setenv("BSSH_STATE_DIR", t.TempDir()) // runMain records every run; never the real log
+	if err := os.WriteFile(filepath.Join(dir, "home.net"), []byte("alpha local\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := filepath.Join(t.TempDir(), "alias.sh")
+	const src = "alias hi='echo hello'\nhi\nalias bye='echo bye'\nbye one\n"
+	if err := os.WriteFile(script, []byte(src), 0o644); err != nil { //nolint:gosec // a plain text file
+		t.Fatal(err)
+	}
+	var code int
+	out := captureStdout(t, func() { code = runMain([]string{"home", script}) })
+	if code != 0 {
+		t.Errorf("bssh home %s exited %d, want 0", script, code)
+	}
+	if want := "hello\nbye one\n"; out != want {
+		t.Errorf("alias output %q, want %q", out, want)
+	}
+}
