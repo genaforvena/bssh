@@ -60,10 +60,10 @@ func TestLightStallGivesUp(t *testing.T) {
 func TestReaddirOneRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	stub := filepath.Join(dir, "ssh")
-	// The member's listing: TYPE SIZE MTIME NAMELEN NAME, a directory, a
-	// file, a link, and a name with a space.
+	// The member's listing: TYPE SIZE MTIME X NAMELEN NAME, a directory, a
+	// file, a link, an executable, and a name with a space.
 	script := "#!/bin/sh\necho run >> " + filepath.Join(dir, "calls") +
-		"\nprintf 'd 4096 100 3 sub\\nf 12 101 4 file\\nl 7 102 4 link\\nf 3 103 3 a b\\n'\n"
+		"\nprintf 'd 4096 100 - 3 sub\\nf 12 101 - 4 file\\nl 7 102 - 4 link\\nf 9 104 x 3 bin\\nf 3 103 - 3 a b\\n'\n"
 	if err := os.WriteFile(stub, []byte(script), 0o755); err != nil { //nolint:gosec // a test stub
 		t.Fatal(err)
 	}
@@ -85,6 +85,7 @@ func TestReaddirOneRoundTrip(t *testing.T) {
 		{Name: "sub", Mode: fuse.S_IFDIR},
 		{Name: "file", Mode: fuse.S_IFREG},
 		{Name: "link", Mode: fuse.S_IFLNK},
+		{Name: "bin", Mode: fuse.S_IFREG},
 		{Name: "a b", Mode: fuse.S_IFREG},
 	}
 	for i, w := range want {
@@ -121,6 +122,9 @@ func TestReaddirOneRoundTrip(t *testing.T) {
 	}{
 		{"/etc/sub", syscall.S_IFDIR | 0o555, 4096},
 		{"/etc/file", syscall.S_IFREG | 0o444, 12},
+		// An executable keeps its execute bit: ls -l and PATH lookup
+		// must see it as runnable, not as a plain read-only file.
+		{"/etc/bin", syscall.S_IFREG | 0o555, 9},
 	} {
 		a, err := l.attr(tt.path)
 		if err != nil {
@@ -132,6 +136,62 @@ func TestReaddirOneRoundTrip(t *testing.T) {
 	}
 	if calls, _ := os.ReadFile(filepath.Join(dir, "calls")); strings.Count(string(calls), "run") != 1 {
 		t.Errorf("lookups after the listing ran %d commands, want 1 in all", strings.Count(string(calls), "run"))
+	}
+}
+
+// localRunner runs a member command in this test's own shell, so the
+// listing command can be exercised against a real directory.
+func localRunner(ctx context.Context, argv []string, _ []byte) ([]byte, int, error) {
+	cmd := exec.CommandContext(ctx, "sh", "-c", argv[0])
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	err := cmd.Run()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return out.Bytes(), exit.ExitCode(), nil
+	}
+	if err != nil {
+		return out.Bytes(), -1, err
+	}
+	return out.Bytes(), 0, nil
+}
+
+// A directory holding a fifo must not poison the member (row 10.9): the
+// listing and stat learn each name's kind, size and time without opening a
+// name, so a fifo with no writer cannot block for the whole stallLimit.
+func TestListingNeverOpensAName(t *testing.T) {
+	dir := t.TempDir()
+	pipe := filepath.Join(dir, "pipe")
+	if err := syscall.Mkfifo(pipe, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "other"), []byte("hello"), 0o644); err != nil { //nolint:gosec // a test fixture, not a secret
+		t.Fatal(err)
+	}
+	l := &lightFS{name: "beta", run: localRunner}
+	start := time.Now()
+	entries, err := l.readdir(dir)
+	if err != nil {
+		t.Fatalf("readdir = %v", err)
+	}
+	if took := time.Since(start); took > 5*time.Second {
+		t.Errorf("listing a directory with a fifo took %s: a name was opened", took)
+	}
+	names := map[string]bool{}
+	for _, e := range entries {
+		names[e.name] = true
+	}
+	for _, want := range []string{"pipe", "other"} {
+		if !names[want] {
+			t.Errorf("listing misses %q: %+v", want, entries)
+		}
+	}
+	start = time.Now()
+	if _, err := l.stat(pipe); err != nil {
+		t.Fatalf("stat(fifo) = %v", err)
+	}
+	if took := time.Since(start); took > 5*time.Second {
+		t.Errorf("stat of a fifo took %s: the name was opened", took)
 	}
 }
 

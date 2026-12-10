@@ -103,12 +103,17 @@ func (l *lightFS) stat(p string) (attr, error) {
 	ctx, cancel := l.ctx()
 	defer cancel()
 	out, status, err := l.exec(ctx, []string{
+		// The type tests are stat(2) on the member, which never opens
+		// the name; wc -c does open it, so it runs only for a regular
+		// file. Reading the size of a fifo would block until a writer
+		// came, the whole stallLimit (row 10.9).
 		"if [ -L " + q + " ]; then echo link; " +
 			"elif [ -d " + q + " ]; then echo dir; " +
 			"elif [ -f " + q + " ]; then echo file; " +
 			"elif [ -e " + q + " ]; then echo other; " +
 			"else exit 3; fi; " +
-			"wc -c < " + q + " 2>/dev/null || echo 0; " +
+			"if [ -f " + q + " ]; then wc -c < " + q + " 2>/dev/null || echo 0; else echo 0; fi; " +
+			"if [ -x " + q + " ]; then echo x; else echo -; fi; " +
 			"stat -c %Y " + q + " 2>/dev/null || echo 0",
 	})
 	if err != nil {
@@ -121,7 +126,7 @@ func (l *lightFS) stat(p string) (attr, error) {
 	if status != 0 || len(lines) < 1 {
 		return attr{}, fmt.Errorf("%s: %s", p, strings.TrimSpace(string(out)))
 	}
-	a := attr{mode: syscall.S_IFREG | 0o444}
+	a := attr{mode: dirMode('f', len(lines) > 2 && lines[2] == "x")}
 	switch lines[0] {
 	case "dir":
 		a.mode = syscall.S_IFDIR | 0o555
@@ -131,8 +136,8 @@ func (l *lightFS) stat(p string) (attr, error) {
 	if len(lines) > 1 {
 		a.size, _ = strconv.ParseUint(lines[1], 10, 64)
 	}
-	if len(lines) > 2 {
-		a.mtime, _ = strconv.ParseInt(lines[2], 10, 64)
+	if len(lines) > 3 {
+		a.mtime, _ = strconv.ParseInt(lines[3], 10, 64)
 	}
 	return a, nil
 }
@@ -187,14 +192,19 @@ func (l *lightFS) readdir(p string) ([]dirEntry, error) {
 	q := shellQuote(p)
 	// -L before -d: a link to a directory is still a link, as stat of a
 	// name says. The three globs are every name, dotfiles included; a glob
-	// with no match is skipped by the existence test. wc and stat on each
-	// name run on the member, inside this one command, so a file's size
-	// and time come with the listing and a lookup after it needs nothing.
+	// with no match is skipped by the existence test. The type tests, the
+	// mode and the time are stat(2) on the member, inside this one command,
+	// so a file's size and time come with the listing and a lookup after it
+	// needs nothing. The size is read only for a regular file: wc -c opens
+	// the name, and opening a fifo blocks until a writer comes, for the
+	// whole stallLimit, and then poisons the member (row 10.9).
 	cmd := "cd " + q + " || exit 1; for n in * .[!.]* ..?*; do " +
 		"if [ -L \"$n\" ]; then t=l; elif [ -d \"$n\" ]; then t=d; elif [ -f \"$n\" ]; then t=f; " +
 		"elif [ -e \"$n\" ]; then t=o; else continue; fi; " +
-		"printf '%s %s %s %s %s\\n' \"$t\" \"$(wc -c < \"$n\" 2>/dev/null || echo 0)\" " +
-		"\"$(stat -c %Y \"$n\" 2>/dev/null || echo 0)\" \"${#n}\" \"$n\"; done"
+		"if [ -f \"$n\" ]; then z=$(wc -c < \"$n\" 2>/dev/null || echo 0); else z=0; fi; " +
+		"if [ -x \"$n\" ]; then x=x; else x=-; fi; " +
+		"printf '%s %s %s %s %s %s\\n' \"$t\" \"$z\" " +
+		"\"$(stat -c %Y \"$n\" 2>/dev/null || echo 0)\" \"$x\" \"${#n}\" \"$n\"; done"
 	ctx, cancel := l.ctx()
 	defer cancel()
 	out, status, err := l.exec(ctx, []string{cmd})
@@ -206,20 +216,20 @@ func (l *lightFS) readdir(p string) ([]dirEntry, error) {
 	}
 	var entries []dirEntry
 	for _, line := range strings.Split(strings.TrimRight(string(out), "\n"), "\n") {
-		// TYPE SIZE MTIME NAMELEN NAME: the name's length lets a name with
-		// spaces come back whole.
-		f := strings.SplitN(line, " ", 5)
-		if len(f) != 5 || len(f[0]) != 1 || f[4] == "" {
+		// TYPE SIZE MTIME X NAMELEN NAME: the name's length lets a name
+		// with spaces come back whole.
+		f := strings.SplitN(line, " ", 6)
+		if len(f) != 6 || len(f[0]) != 1 || f[5] == "" {
 			continue
 		}
 		var nameLen int
-		if nameLen, err = strconv.Atoi(f[3]); err != nil || nameLen > len(f[4]) {
+		if nameLen, err = strconv.Atoi(f[4]); err != nil || nameLen > len(f[5]) {
 			continue
 		}
 		size, _ := strconv.ParseUint(f[1], 10, 64)
 		mtime, _ := strconv.ParseInt(f[2], 10, 64)
 		entries = append(entries, dirEntry{
-			name: f[4][:nameLen], mode: dirMode(f[0][0]), size: size, mtime: mtime,
+			name: f[5][:nameLen], mode: dirMode(f[0][0], f[3] == "x"), size: size, mtime: mtime,
 		})
 	}
 	l.listedMu.Lock()
@@ -233,15 +243,21 @@ func (l *lightFS) readdir(p string) ([]dirEntry, error) {
 
 // dirMode is the mode a listing's type letter stands for, with the same
 // permission bits stat gives: the kernel decides read, link or list by the
-// type, and a read-only member grants nothing more.
-func dirMode(t byte) uint32 {
+// type, and a read-only member grants nothing more. A name the member marks
+// executable keeps its execute bit, so ls -l shows it and PATH lookup runs
+// it; nothing is writable.
+func dirMode(t byte, exec bool) uint32 {
 	switch t {
 	case 'd':
 		return syscall.S_IFDIR | 0o555
 	case 'l':
 		return syscall.S_IFLNK | 0o777
 	default:
-		return syscall.S_IFREG | 0o444
+		mode := uint32(syscall.S_IFREG | 0o444)
+		if exec {
+			mode |= 0o111
+		}
+		return mode
 	}
 }
 
