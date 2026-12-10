@@ -738,9 +738,18 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 
 		origEnv := r.writeEnv
 		if len(cm.Assigns) > 0 {
-			r.writeEnv = r.prefixAssigns(cm.Assigns)
+			temp := r.prefixAssigns(cm.Assigns)
+			if len(fields) > 0 && slices.Contains(posixSpecialBuiltins, fields[0]) && r.Funcs[fields[0]] == nil {
+				// POSIX: an assignment prefix before a special builtin
+				// stays set, as a plain assignment would, and the
+				// builtin then works on the real environment.
+				for _, nv := range temp.values {
+					r.varErr(origEnv.Set(nv.Name, nv.Variable))
+				}
+			} else {
+				r.writeEnv = temp
+			}
 		}
-
 		trace.call(fields)
 		trace.newLineFlush()
 

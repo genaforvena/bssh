@@ -455,6 +455,17 @@ func (e *expander) ansiCQuoted(s string) string {
 	return s
 }
 
+// parsePrintfNum reads a printf numeric argument: a leading quote makes the
+// next character its numeric value, as in printf %d "'A" giving 65.
+func parsePrintfNum(arg string) int64 {
+	if len(arg) > 1 && arg[0] == '\'' {
+		r, _ := utf8.DecodeRuneInString(arg[1:])
+		return int64(r)
+	}
+	n, _ := strconv.ParseInt(arg, 0, 0)
+	return n
+}
+
 // formatInto implements [Format], also reporting whether a `\c` escape
 // stopped all output. With ansiC, it decodes an ANSI-C quoted string instead,
 // where `\cX` is a control character.
@@ -581,7 +592,7 @@ func formatInto(sb *strings.Builder, format string, args []string, ansiC bool) (
 				fmts = append(fmts, c)
 			case '0', '1', '2', '3', '4', '5', '6', '7', '8', '9':
 				fmts = append(fmts, c)
-			case 's', 'b', 'd', 'i', 'u', 'o', 'x':
+			case 's', 'b', 'd', 'i', 'u', 'o', 'x', 'X':
 				arg := ""
 				if len(args) > 0 {
 					arg, args = args[0], args[1:]
@@ -599,7 +610,7 @@ func formatInto(sb *strings.Builder, format string, args []string, ansiC bool) (
 						return initialArgs, true, nil
 					}
 				} else if c != 's' {
-					n, _ := strconv.ParseInt(arg, 0, 0)
+					n := parsePrintfNum(arg)
 					if c == 'i' || c == 'd' {
 						farg = int(n)
 					} else {
