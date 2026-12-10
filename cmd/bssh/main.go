@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -34,6 +35,7 @@ const usageText = `usage:
                                     local, host light, or adb:SERIAL)
   bssh show [NETWORK]                  show a network's file, machines and lookup order
   bssh usage [--since 24h]             summarise the usage log: runs, failures, errors, slowest, who
+  bssh --version                       print the version of the running bssh
 
 A NETWORK is a name like home (looked up in the config directory) or a path to a network file.
 The config directory is $BSSH_CONFIG_DIR, else bssh under the user config directory.
@@ -48,6 +50,17 @@ type run struct {
 	net     string
 	members []string
 	errOut  bytes.Buffer
+}
+
+// version is what `bssh --version` prints: the module version Go stamps into
+// the binary (v0.0.0-<date>-<sha> from a checkout, "(devel)" from a plain go
+// build), so a person can tell which build is running.
+func version() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok || info.Main.Version == "" {
+		return "bssh (unknown version)"
+	}
+	return "bssh " + info.Main.Version
 }
 
 func main() {
@@ -101,10 +114,10 @@ var terminating = []os.Signal{syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT}
 
 // do runs what was asked and returns its error.
 func (r *run) do(ctx context.Context) error {
-	if len(os.Args) < 2 {
+	if len(r.cmd) == 0 {
 		return runOverview()
 	}
-	return dispatch(ctx, r, os.Args[1], os.Args[2:])
+	return dispatch(ctx, r, r.cmd[0], r.cmd[1:])
 }
 
 // record appends this run to the usage log. It never changes the run's
@@ -164,6 +177,9 @@ func runOverview() error {
 // session on a network when it is a network.
 func dispatch(ctx context.Context, r *run, cmd string, args []string) error {
 	switch cmd {
+	case "-v", "--version", "version":
+		fmt.Println(version())
+		return nil
 	case "join":
 		return runJoin(r, args)
 	case "networks":

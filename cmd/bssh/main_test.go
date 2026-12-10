@@ -110,3 +110,24 @@ func TestShowUnreachableMember(t *testing.T) {
 		t.Errorf("show repeats a raw error or calls the local machine not joined:\n%s", out)
 	}
 }
+
+// TestVersionFlag: `bssh --version` (and -v, version) prints which build is
+// running and exits 0, instead of opening a network named "--version". The
+// owner typed exactly that and got "no network --version".
+func TestVersionFlag(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("BSSH_CONFIG_DIR", dir)
+	if err := os.WriteFile(filepath.Join(dir, "home.net"), []byte("alpha local\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, arg := range []string{"--version", "-v", "version"} {
+		out := captureStdout(t, func() {
+			if code := runMain([]string{arg}); code != 0 {
+				t.Errorf("bssh %s exited %d, want 0", arg, code)
+			}
+		})
+		if !strings.HasPrefix(out, "bssh ") || strings.Contains(out, "no network") {
+			t.Errorf("bssh %s printed %q; want a version line", arg, out)
+		}
+	}
+}

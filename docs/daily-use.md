@@ -140,6 +140,7 @@ usable.
 
 ```console
 $ bssh show home       # per machine: reachable or not, joined or not
+$ bssh --version       # which build is running (the commit it was made from)
 ```
 
 Listing the open sessions on a network (pid, since when, terminal) is part of
