@@ -109,17 +109,26 @@ def main() -> int:
                 continue
             if ts < since:
                 continue
+            # A hand-written or foreign line may hold a field of the wrong
+            # type ("rc": "0", "err": 5): one such line is damage, not a
+            # reason for a traceback.
+            rc, err = rec.get("rc"), rec.get("err")
+            if not isinstance(rc, int) or not isinstance(err, str):
+                bad += 1
+                continue
             runs += 1
-            if rec.get("rc", 0) != 0:
+            if rc != 0:
                 failed += 1
-            err = (rec.get("err") or "").strip()
-            if not err and rec.get("rc", 0) != 0:
+            err = err.strip()
+            if not err and rc != 0:
                 # A killed run, or one that failed before it could print: the
                 # exit code is all bssh left, so it must still be listed, or
-                # the check goes green with failures it never names.
-                err = f"exit status {rec['rc']}, no error line"
+                # the check goes green with failures it never names. The key
+                # stays the exit code alone: a command's own exit status is
+                # not a bssh error, and the proof below names the commands.
+                err = f"exit status {rc}, no error line"
             if err:
-                errors.setdefault(err, []).append(rec.get("cmd", ""))
+                errors.setdefault(err, []).append(str(rec.get("cmd") or ""))
 
     rate = (100.0 * failed / runs) if runs else 0.0
     print(f"{runs} runs in the last {span_text(args.since)}, {failed} failed ({rate:.0f}%)")
@@ -131,6 +140,13 @@ def main() -> int:
         print(f"  {mark} {key(err)} x{len(errors[err])}: {err[:160]}")
         if key(err) in handled:
             print(f"      covered by {handled[key(err)]}")
+            continue
+        # The key is the error alone, so one class gathers several commands;
+        # naming one is what lets a person tell a bssh bug from a command
+        # that exits non-zero by its own choice.
+        if cmds := sorted({c for c in errors[err] if c}):
+            more = f" (+{len(cmds) - 1} more)" if len(cmds) > 1 else ""
+            print(f"      e.g. {cmds[0][:80]}{more}")
     unhandled = [e for e in errors if key(e) not in handled]
     if unhandled:
         print(f"{len(unhandled)} error classes not handled: fix one, add a test that fails without the fix, "

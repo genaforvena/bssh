@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/genaforvena/bssh/internal/usage"
 )
 
 func TestLoadNetworkByNameFileNameAndPath(t *testing.T) {
@@ -130,5 +132,29 @@ func TestVersionFlag(t *testing.T) {
 		if !strings.HasPrefix(out, "bssh ") || strings.Contains(out, "no network") {
 			t.Errorf("bssh %s printed %q; want a version line", arg, out)
 		}
+	}
+}
+
+// TestExitStatusRecorded: a command that exits non-zero by its own choice is
+// recorded with its exit code and no error line (the plant keys those as
+// "exit status N, no error line"). bssh must not print an error for it, since
+// the command's status is not a bssh failure.
+func TestExitStatusRecorded(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("BSSH_CONFIG_DIR", dir)
+	state := t.TempDir()
+	t.Setenv("BSSH_STATE_DIR", state) // runMain records every run; never the real log
+	if err := os.WriteFile(filepath.Join(dir, "home.net"), []byte("alpha local\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code := runMain([]string{"home", "exit 4"}); code != 4 {
+		t.Fatalf("bssh home 'exit 4' exited %d, want 4", code)
+	}
+	entries, _, err := usage.ReadLog(usage.Path(state))
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("log: %d entries, err %v; want one", len(entries), err)
+	}
+	if e := entries[0]; e.RC != 4 || e.Err != "" {
+		t.Errorf("recorded rc %d, err %q; want 4 and no error line", e.RC, e.Err)
 	}
 }

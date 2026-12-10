@@ -88,7 +88,15 @@ TZ=UTC-9 expect 2 "a 20 h old failure on a UTC-9 host" python3 "$check"
 # the check goes green while failures it never named remain.
 printf '{"ts":"%s","who":"tty","net":"home","cmd":"bssh home","rc":137,"ms":5,"err":"","members":[]}\n' "$now" > "$log"
 expect 2 "a failed run with no error line" python3 "$check"
-printf '%s\n' "$last" | grep -qF -- "exit status 137, no error line" || { echo "row 11.4: a failed run with no error line is not listed: $last" >&2; exit 1; }
+printf '%s\n' "$last" | grep -qF -- "e.g. bssh home" || { echo "row 11.4: the exit-status class does not name an example command: $last" >&2; exit 1; }
+
+# A field of the wrong type is one damaged line (skipped), never a traceback:
+# the check must still answer for the whole lines around it.
+printf '{"ts":"%s","who":"tty","net":"home","cmd":"bssh home","rc":"0","ms":5,"err":"","members":[]}\n' "$now" > "$log"
+printf '{"ts":"%s","who":"tty","net":"home","cmd":"bssh home","rc":1,"ms":5,"err":5,"members":[]}\n' "$now" >> "$log"
+printf '{"ts":"%s","who":"tty","net":"home","cmd":"bssh home","rc":0,"ms":5,"err":"","members":[]}\n' "$now" >> "$log"
+expect 0 "a wrong-typed field is a damaged line" python3 "$check"
+printf '%s\n' "$last" | grep -qF -- "2 damaged lines skipped" || { echo "row 11.4: wrong-typed fields are not counted as damage: $last" >&2; exit 1; }
 
 rm -rf "$log"
 PATH=/usr/bin:/bin
