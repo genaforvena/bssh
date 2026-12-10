@@ -113,6 +113,11 @@ def main() -> int:
             if rec.get("rc", 0) != 0:
                 failed += 1
             err = (rec.get("err") or "").strip()
+            if not err and rec.get("rc", 0) != 0:
+                # A killed run, or one that failed before it could print: the
+                # exit code is all bssh left, so it must still be listed, or
+                # the check goes green with failures it never names.
+                err = f"exit status {rec['rc']}, no error line"
             if err:
                 errors.setdefault(err, []).append(rec.get("cmd", ""))
 

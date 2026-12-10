@@ -83,9 +83,17 @@ old=$(date -u -d '20 hours ago' +%Y-%m-%dT%H:%M:%SZ)
 printf '{"ts":"%s","who":"tty","net":"home","cmd":"bssh home ls","rc":1,"ms":40,"err":"bssh: old failure","members":[]}\n' "$old" > "$log"
 TZ=UTC-9 expect 2 "a 20 h old failure on a UTC-9 host" python3 "$check"
 
+# A failed run with no error line (killed, or failed before it printed) is
+# still a failure in the rate. It must be listed as an unhandled class too, or
+# the check goes green while failures it never named remain.
+printf '{"ts":"%s","who":"tty","net":"home","cmd":"bssh home","rc":137,"ms":5,"err":"","members":[]}\n' "$now" > "$log"
+expect 2 "a failed run with no error line" python3 "$check"
+printf '%s\n' "$last" | grep -qF -- "exit status 137, no error line" || { echo "row 11.4: a failed run with no error line is not listed: $last" >&2; exit 1; }
+
 rm -rf "$log"
 PATH=/usr/bin:/bin
 export PATH
 expect 3 "no log and bssh not installed" python3 "$check"
 
 echo "PASS row 11.4: the usage check reports a day of runs and each unhandled error, and is UNKNOWN without a usable log"
+
