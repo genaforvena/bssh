@@ -96,8 +96,8 @@ What is tested, and what is not there yet, is listed in
 automated test on throwaway Docker machines, and only `verified` rows are
 claimed. Read-only **light members** (a router, an Android phone over `adb`)
 work for the tested cases: a light ssh member without `sftp` or `stat`, a phone
-over `adb:`, and `BSSH_SKIP` to leave members out. Still in progress: giving up
-on a stalled light member within 30 s.
+over `adb:`, `BSSH_SKIP` to leave members out, and giving up on a stalled one
+within 30 s.
 
 Not in the first version: Windows machines as members (a Windows terminal is a
 fine *client* to log in from), peer discovery, using a machine as an internet exit.
