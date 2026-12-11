@@ -856,6 +856,10 @@ func TestSetTrapErrorsMatchDash(t *testing.T) {
 			"1\ntrap -- 'echo hi' INT\n",
 			"trap: BADU: bad trap\n",
 		},
+		// A number dash knows no handler for is the same "bad trap":
+		// dash keeps signals 1..64 (the real-time ones are unknown to it).
+		{"trap 99; echo $?", "1\n", "trap: 99: bad trap\n"},
+		{"trap 65; echo $?", "1\n", "trap: 65: bad trap\n"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer
