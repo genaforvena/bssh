@@ -1,8 +1,13 @@
 #!/bin/sh
-# ${x:?} and ${x:?msg} on an unset or null x: dash exits 2 and says
-# "x: parameter not set or null" (or the custom msg); bssh exits 1 and,
-# without a msg, prints only "x: " with no explanation.
-# Found by breaker 2026-12-11 at cc20b94.
+# ${x:?} and ${x:?msg} on a null x: the error is fatal and says why. Run in
+# a subshell so the script still finishes with 0, and drop stderr, since
+# the wording differs (dash "x: parameter not set or null", bssh and ash
+# the same, bash --posix "x: parameter null or not set"). The wording and
+# the exit 2 are pinned in TestParamErrorSaysWhy and TestFatalErrorsExit
+# (internal/session/fatal_test.go).
 x=
-echo "${x:?}"
-echo after
+( echo "${x:?}"; echo after ) 2>/dev/null
+echo "null done"
+x=
+( echo "${x:?custom msg}"; echo after ) 2>/dev/null
+echo "custom done"
