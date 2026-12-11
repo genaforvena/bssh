@@ -9,6 +9,11 @@ failure: `shift-out-of-range.sh` matches dash, and for
 `kill-job-status.sh` is the one where `bash --posix` agrees with bssh and `sh`
 does not.
 
+The reference matters: on alpine (busybox ash, the row 2.1 shell) several of
+these scripts actually match bssh (`ansi-quote.sh`, `arith-bash-extensions.sh`,
+`echo-flags.sh`, `param-substring.sh`); they diverge from dash, the shell on
+the development host. Compare against the shell you mean before moving one.
+
 Run one against a one-machine network:
 
     tests/corpus/run.sh --only 23-redirect-fd   # after copying it into cases/
