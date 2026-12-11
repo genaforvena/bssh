@@ -194,6 +194,13 @@ type Runner struct {
 	scriptMode   bool
 	handlingTrap bool // whether we're currently in a trap callback
 
+	// curLine is the line of the statement being run, and curStmt its
+	// first token, so that a builtin's error can be prefixed with where it
+	// happened ("bssh: 3:"), as sh does. curLine is 0 when the program is
+	// not a parsed file, such as one line typed at a prompt.
+	curLine uint
+	curStmt syntax.Pos
+
 	// callDepth counts the nested function calls and sourced files,
 	// and evalDepth the nested eval calls,
 	// to stop infinite recursion before it overflows the Go stack.

@@ -795,7 +795,7 @@ dispatch:
 			}
 			path, err := LookPathDir(r.Dir, r.writeEnv, arg)
 			if err != nil {
-				r.errf("%s: not found\n", arg)
+				r.outf("%s: not found\n", arg)
 				exit.code = 127
 				return exit
 			}

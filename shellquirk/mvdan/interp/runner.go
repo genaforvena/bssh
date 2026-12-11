@@ -348,8 +348,23 @@ func (r *Runner) outf(format string, a ...any) {
 	fmt.Fprintf(r.stdout, format, a...)
 }
 
+// errf reports a builtin's error. When the shell runs a parsed program it
+// names where, as sh does ("bssh: 3: shift: can't shift that many"); a
+// program typed line by line has no stable line, so the message stands alone.
 func (r *Runner) errf(format string, a ...any) {
+	if r.curLine > 0 {
+		fmt.Fprintf(r.stderr, "%s: %d: ", r.shellName(), r.curLine)
+	}
 	fmt.Fprintf(r.stderr, format, a...)
+}
+
+// shellName is $0 as sh prints it in an error prefix: the script's name, or
+// the shell's own when the program did not come from a file.
+func (r *Runner) shellName() string {
+	if r.filename != "" {
+		return r.filename
+	}
+	return "bssh"
 }
 
 // specialErr reports an error of the POSIX special builtin name. In script
@@ -599,6 +614,13 @@ func (r *Runner) stmtSync(ctx context.Context, st *syntax.Stmt) {
 	oldIn, oldOut, oldErr := r.stdin, r.stdout, r.stderr
 	n := len(r.holds)
 	defer func() { r.releaseHolds(n) }()
+	// The position of this statement for errf, restored for the enclosing
+	// one when it is done: a function's body reports its own lines.
+	oldLine, oldStmt := r.curLine, r.curStmt
+	if pos := st.Pos(); pos.IsValid() {
+		r.curLine, r.curStmt = pos.Line(), pos
+	}
+	defer func() { r.curLine, r.curStmt = oldLine, oldStmt }()
 	var files []*stmtHold // excluding process substitutions, for exec
 	if len(st.Redirs) > 0 {
 		r.reportBgStart(0) // opening a file may block

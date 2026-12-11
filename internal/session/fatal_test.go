@@ -128,6 +128,48 @@ func TestScriptParseErrorExits2(t *testing.T) {
 	}
 }
 
+// TestBuiltinErrorPrefix: a builtin's error names the script and the line of
+// the statement that failed, as sh does ("FILE: 2: shift: ..."), not the line
+// of a function's caller: a function body and a sourced file report their own
+// line. A program typed line by line (-c) has the shell's name instead of a
+// file's.
+func TestBuiltinErrorPrefix(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	dir := t.TempDir()
+	write := func(name, body string) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	script := write("pref.sh", "echo one\n\nset a\nshift 5\n")
+	fn := write("fn.sh", "f() {\n\tshift 5\n}\nf\n")
+	inc := write("inc.sh", "shift 5\n")
+	main := write("main.sh", ". "+inc+"\n")
+	for _, tc := range []struct {
+		name, script, command string
+		want                  string
+	}{
+		{"script", script, "", script + ": 4: shift: can't shift that many\n"},
+		{"function body", fn, "", fn + ": 2: shift: can't shift that many\n"},
+		{"sourced file", main, "", main + ": 1: shift: can't shift that many\n"},
+		{"command text", "", "set a\n\nshift 5", "bssh: 3: shift: can't shift that many\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Script: tc.script, Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			_ = s.shell(context.Background())
+			if got := errOut.String(); got != tc.want {
+				t.Errorf("stderr = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // TestParamErrorSaysWhy: ${x?} names the parameter and says whether it was
 // unset or null, as sh does, and a message after the operator replaces that
 // text. Without the fix the shell printed only "x: ".
@@ -162,17 +204,17 @@ func TestNumericTestOperand(t *testing.T) {
 		command, out, errOut string
 		code                 int
 	}{
-		{"[ 1 -eq x ]; echo after", "after\n", "Illegal number: x\n", 0},
-		{"[ 1 -eq x ] && echo and", "", "Illegal number: x\n", 2},
-		{"[ 1 -eq x ] || echo or", "or\n", "Illegal number: x\n", 0},
-		{"if [ 1 -eq x ]; then :; fi; echo rc=$?", "rc=0\n", "Illegal number: x\n", 0},
-		{"f() { [ 1 -eq x ]; }; f; echo rc=$?", "rc=2\n", "Illegal number: x\n", 0},
-		{"( [ 1 -eq x ]; echo in-sub )", "in-sub\n", "Illegal number: x\n", 0},
-		{"[ 1 -eq x -a 1 -eq y ]; echo rc=$?", "rc=2\n", "Illegal number: x\n", 0},
-		{"[ 1 -eq 1 -o 1 -eq x ]; echo rc=$?", "rc=2\n", "Illegal number: x\n", 0},
+		{"[ 1 -eq x ]; echo after", "after\n", "bssh: 1: Illegal number: x\n", 0},
+		{"[ 1 -eq x ] && echo and", "", "bssh: 1: Illegal number: x\n", 2},
+		{"[ 1 -eq x ] || echo or", "or\n", "bssh: 1: Illegal number: x\n", 0},
+		{"if [ 1 -eq x ]; then :; fi; echo rc=$?", "rc=0\n", "bssh: 1: Illegal number: x\n", 0},
+		{"f() { [ 1 -eq x ]; }; f; echo rc=$?", "rc=2\n", "bssh: 1: Illegal number: x\n", 0},
+		{"( [ 1 -eq x ]; echo in-sub )", "in-sub\n", "bssh: 1: Illegal number: x\n", 0},
+		{"[ 1 -eq x -a 1 -eq y ]; echo rc=$?", "rc=2\n", "bssh: 1: Illegal number: x\n", 0},
+		{"[ 1 -eq 1 -o 1 -eq x ]; echo rc=$?", "rc=2\n", "bssh: 1: Illegal number: x\n", 0},
 		{"[ 1 -eq \" 2\" ]; echo rc=$?", "rc=1\n", "", 0},
 		{"[ 1 -eq +2 ]; echo rc=$?", "rc=1\n", "", 0},
-		{"[ 99999999999999999999 -eq 1 ]; echo rc=$?", "rc=2\n", "Illegal number: 99999999999999999999\n", 0},
+		{"[ 99999999999999999999 -eq 1 ]; echo rc=$?", "rc=2\n", "bssh: 1: Illegal number: 99999999999999999999\n", 0},
 		{"[[ 1 -eq x ]]; echo rc=$?", "rc=1\n", "", 0},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
@@ -216,11 +258,11 @@ func TestKillList(t *testing.T) {
 		{"kill -l 34; kill -l 40; kill -l 49; kill -l 50; kill -l 63; kill -l 64", "RTMIN\nRTMIN+6\nRTMIN+15\nRTMAX-14\nRTMAX-1\nRTMAX\n", "", 0},
 		// An invalid number fails the list with 2 but is not fatal: the line
 		// after it runs, and the script's status is the last command's.
-		{"kill -l 0; echo after", "after\n", "kill: invalid signal number or exit status: 0\n", 0},
-		{"kill -l 128; echo after", "after\n", "kill: invalid signal number or exit status: 128\n", 0},
-		{"kill -l 193; echo after", "after\n", "kill: invalid signal number or exit status: 193\n", 0},
-		{"kill -l TERM; echo after", "after\n", "kill: invalid signal number or exit status: TERM\n", 0},
-		{"kill -l 193", "", "kill: invalid signal number or exit status: 193\n", 2},
+		{"kill -l 0; echo after", "after\n", "bssh: 1: kill: invalid signal number or exit status: 0\n", 0},
+		{"kill -l 128; echo after", "after\n", "bssh: 1: kill: invalid signal number or exit status: 128\n", 0},
+		{"kill -l 193; echo after", "after\n", "bssh: 1: kill: invalid signal number or exit status: 193\n", 0},
+		{"kill -l TERM; echo after", "after\n", "bssh: 1: kill: invalid signal number or exit status: TERM\n", 0},
+		{"kill -l 193", "", "bssh: 1: kill: invalid signal number or exit status: 193\n", 2},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer
@@ -265,7 +307,7 @@ func TestCommandV(t *testing.T) {
 		{"command -V trap", "trap is a special shell builtin\n", "", 0},
 		{"command -V cd", "cd is a shell builtin\n", "", 0},
 		{"command -v set", "set\n", "", 0},
-		{"command -V nosuch_xyz", "", "nosuch_xyz: not found\n", 127},
+		{"command -V nosuch_xyz", "nosuch_xyz: not found\n", "", 127},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer
@@ -302,9 +344,9 @@ func TestKillNoSuchJob(t *testing.T) {
 		command, out, errOut string
 		code                 int
 	}{
-		{"kill %99", "", "kill: No such job: %99\n", 2},
-		{"kill %99; echo rc=$?", "rc=2\n", "kill: No such job: %99\n", 0},
-		{"kill 999999; echo rc=$?", "rc=1\n", "kill: 999999: no such job\n", 0},
+		{"kill %99", "", "bssh: 1: kill: No such job: %99\n", 2},
+		{"kill %99; echo rc=$?", "rc=2\n", "bssh: 1: kill: No such job: %99\n", 0},
+		{"kill 999999; echo rc=$?", "rc=1\n", "bssh: 1: kill: 999999: no such job\n", 0},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer
