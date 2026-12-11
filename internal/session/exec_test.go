@@ -484,10 +484,12 @@ func TestTestFourArgs(t *testing.T) {
 	}
 }
 
-// Two-argument [ and test: a unary operator and a word, or "!" and an
-// expression. Anything else is sh's "[: WORD: unexpected operator", naming
-// the first word, not "unary operator expected". dash has no unary -a, -o,
-// -v, -R or -N, so [ a -a ] tests a with the -a operator on a word.
+// Two-argument [ and test, as dash 0.5.12 reads them: [ ! W ] is W empty,
+// [ OP W ] with a unary OP is that test of W, and [ A B ] with anything else
+// names A in "[: A: unexpected operator" unless B is a binary operator (but
+// -a/-o), where it is "[: B: argument expected". -a and -o are operators,
+// never unary tests: [ a -a ] is a AND (missing), rc 1; [ a -o ] is a OR
+// (missing), rc 0. dash has no unary -v, -R or -N.
 func TestTestTwoArgs(t *testing.T) {
 	for _, tc := range []struct {
 		command, wantErr, want string
@@ -500,10 +502,22 @@ func TestTestTwoArgs(t *testing.T) {
 		{`[ -R x ]; echo rc=$?`, ": -R: unexpected operator", "rc=2\n"},
 		{`[ -N x ]; echo rc=$?`, ": -N: unexpected operator", "rc=2\n"},
 		{`[ = x ]; echo rc=$?`, ": =: unexpected operator", "rc=2\n"},
+		// A missing right operand of a binary operator names the operator.
+		{`[ a = ]; echo rc=$?`, ": =: argument expected", "rc=2\n"},
+		{`[ a -eq ]; echo rc=$?`, ": -eq: argument expected", "rc=2\n"},
+		{`[ a -nt ]; echo rc=$?`, ": -nt: argument expected", "rc=2\n"},
+		{`[ -a = ]; echo rc=$?`, ": =: argument expected", "rc=2\n"},
+		// -a and -o with no operands are a AND/OR of nothing.
+		{`[ a -a ]; echo rc=$?`, "", "rc=1\n"},
+		{`[ a -o ]; echo rc=$?`, "", "rc=0\n"},
+		{`[ "" -o ]; echo rc=$?`, "", "rc=1\n"},
+		{`[ -a -o ]; echo rc=$?`, "", "rc=0\n"},
+		{`[ -o -a ]; echo rc=$?`, "", "rc=1\n"},
 		// Ordinary two-argument tests keep working (status is the test's own).
 		{`[ -e / ]; echo rc=$?`, "", "rc=0\n"},
 		{`[ -n x ]; echo rc=$?`, "", "rc=0\n"},
 		{`[ ! x ]; echo rc=$?`, "", "rc=1\n"},
+		{`[ ! "" ]; echo rc=$?`, "", "rc=0\n"},
 	} {
 		var out, errOut bytes.Buffer
 		s := &session{net: &netfile.Network{Name: "home"}, opts: Options{

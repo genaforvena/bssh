@@ -707,14 +707,37 @@ dispatch:
 		args = args[:len(args)-1]
 		fallthrough
 	case "test":
-		// Like sh, two arguments are a unary operator and a word, or "!" and
-		// an expression; anything else is sh's "[: WORD: unexpected
-		// operator". -a and -o are not unary here: [ a -a ] tests a.
-		if len(args) == 2 && args[0] != "!" {
-			op := testUnaryOp(args[0])
-			if op == illegalTok || op == syntax.TsParen || args[0] == "-a" || args[0] == "-o" {
-				return failf(2, "%v: %s: unexpected operator\n", pos, args[0])
+		// Two arguments, as dash 0.5.12 reads them (its testcmd falls through
+		// to t_lex/primary): [ ! W ] is W empty; [ OP W ] with a unary OP is
+		// that test of W; with a word left over, the first word is named in
+		// "unexpected operator", and a second word that is a binary operator
+		// (but not -a/-o) is "OP: argument expected". -a/-o are operators
+		// here, never unary tests, so [ a -a ] is a AND (missing), rc 1, and
+		// [ a -o ] is a OR (missing), rc 0.
+		if len(args) == 2 {
+			a, b := args[0], args[1]
+			if a == "!" {
+				exit.oneIf(b != "")
+				return exit
 			}
+			if a != "(" && a != "-a" && a != "-o" {
+				if op := testUnaryOp(a); op != illegalTok {
+					exit.oneIf(!r.unTest(ctx, op, b))
+					return exit
+				}
+			}
+			if b != "-a" && b != "-o" && testBinaryOp(b) != illegalTok {
+				return failf(2, "%v: %s: argument expected\n", pos, b)
+			}
+			switch b {
+			case "-a":
+				exit.oneIf(true)
+				return exit
+			case "-o":
+				exit.oneIf(a == "")
+				return exit
+			}
+			return failf(2, "%v: %s: unexpected operator\n", pos, a)
 		}
 		parseErr := false
 		p := testParser{

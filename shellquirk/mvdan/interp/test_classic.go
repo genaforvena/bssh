@@ -48,9 +48,14 @@ func (p *testParser) next() {
 	p.rem = p.rem[1:]
 }
 
+// followWord reads the right operand of a binary operator. A missing one
+// is sh's "[: OP: argument expected" (dash: "[ a = ]" names "="), not
+// "must be followed by a word".
 func (p *testParser) followWord(fval string) *syntax.Word {
 	if p.eof {
-		p.errf("%s must be followed by a word", fval)
+		p.errf("%s: argument expected", fval)
+		p.stopped()
+		return expandedWord("")
 	}
 	p.last = p.val
 	w := expandedWord(p.val)
