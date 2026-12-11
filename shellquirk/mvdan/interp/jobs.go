@@ -547,22 +547,16 @@ options:
 		// number is read whole, but a word which is not a number is
 		// reported without its leading -.
 		n, err := strconv.Atoi(spec)
-		switch {
-		case err != nil && strings.HasPrefix(spec, "%"):
-			// Like dash: a %job naming no job is a usage
-			// error, and the rest are not sent.
-			r.errf("kill: No such job: %s\n", spec)
-			return exitStatus{code: 2}
-		case err != nil:
-			r.errf("kill: Illegal number: %s\n", strings.TrimPrefix(spec, "-"))
-			return exitStatus{code: 2}
-		case n == self:
+		if err == nil && n == self {
 			r.killSelf(sig)
-		default:
+			continue
+		}
+		if !strings.HasPrefix(spec, "%") {
 			if bg, _ := r.lookupBgProc(spec); bg != nil && !bg.procSubst {
 				// A background job of the shell is a
 				// goroutine, not a process: cancel it
-				// with the signal.
+				// with the signal. $! names one by its
+				// fake id, such as g1, which is no number.
 				switch {
 				case !isDone(bg.done):
 					// CHLD's default action is to
@@ -574,7 +568,20 @@ options:
 					r.errf("kill: (%s) - No such process\n\n", r.bgProcID(bg))
 					exit.code = 1
 				}
-			} else if err := r.signalProcess(n, sig); err != nil {
+				continue
+			}
+		}
+		switch {
+		case err != nil && strings.HasPrefix(spec, "%"):
+			// Like dash: a %job naming no job is a usage
+			// error, and the rest are not sent.
+			r.errf("kill: No such job: %s\n", spec)
+			return exitStatus{code: 2}
+		case err != nil:
+			r.errf("kill: Illegal number: %s\n", strings.TrimPrefix(spec, "-"))
+			return exitStatus{code: 2}
+		default:
+			if err := r.signalProcess(n, sig); err != nil {
 				r.errf("kill: %s\n\n", processErrText(err))
 				exit.code = 1
 			}

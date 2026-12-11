@@ -439,6 +439,10 @@ func TestKillOptions(t *testing.T) {
 		{"kill -l 1 15", "HUP\n", "", 0},
 		{"kill -l abc", "", "bssh: 1: kill: Illegal number: abc\n", 2},
 		{"kill", "", usage, 2},
+		// $! of a background job is a job id like g1, not a number:
+		// kill resolves it as a job, as it did before kill read
+		// options, and dash kills the real pid.
+		{"sleep 5 & p=$!; kill -0 $p; echo zero=$?; kill $p; echo term=$?; wait $p; echo gone=$?", "zero=0\nterm=0\ngone=143\n", "", 0},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer
