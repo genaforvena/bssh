@@ -552,3 +552,29 @@ func TestOutsideSignalReachesShell(t *testing.T) {
 		})
 	}
 }
+
+// TestTrapZeroIsExit: `trap ... 0` is `trap ... EXIT`, since 0 is the null
+// signal and sh reads it as EXIT here. bssh used to reject it with
+// "invalid signal specification", which broke the usual cleanup trap.
+func TestTrapZeroIsExit(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct{ command, out string }{
+		{`trap 'echo bye' 0; echo body`, "body\nbye\n"},
+		{`trap 'echo bye' 0; trap`, "trap -- 'echo bye' EXIT\nbye\n"},
+		{`trap 'echo bye' 0; trap - 0; echo body`, "body\n"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: io.Discard, Log: io.Discard,
+			}}
+			if err := s.shell(context.Background()); err != nil {
+				t.Fatalf("shell = %v, want nil", err)
+			}
+			if out.String() != tc.out {
+				t.Errorf("stdout = %q, want %q", out.String(), tc.out)
+			}
+		})
+	}
+}

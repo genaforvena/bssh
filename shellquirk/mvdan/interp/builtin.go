@@ -1284,11 +1284,12 @@ dispatch:
 			switch arg {
 			case "ERR":
 				r.callbackErr, r.errIgnored = callback, ignored
-			case "EXIT":
+			case "EXIT", "0":
+				// 0 is the null signal, which sh reads as EXIT here.
 				r.callbackExit, r.exitIgnored = callback, ignored
 			default:
 				sig, ok := parseSignal(arg)
-				if !ok || sig == 0 {
+				if !ok {
 					return failf(2, "trap: %s: invalid signal specification\n", arg)
 				}
 				if r.sigTrap == nil {
