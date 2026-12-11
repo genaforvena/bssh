@@ -514,7 +514,11 @@ dispatch:
 			if strings.HasPrefix(arg, "%") {
 				var err error
 				if bg, err = r.findJob(arg); err != nil {
-					return failf(127, "wait: %v\n", err)
+					// Like sh: a %job that names no job is a usage error, and
+					// the other arguments are still waited for.
+					r.errf("wait: %v\n", err)
+					exit.code = 2
+					continue
 				}
 			} else if bg, _ = r.lookupBgProc(arg); bg == nil {
 				// sh and bash say so and return 127, carrying on.

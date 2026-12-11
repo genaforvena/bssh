@@ -396,6 +396,39 @@ func TestKillNoSuchJob(t *testing.T) {
 	}
 }
 
+// TestWaitNoSuchJob: `wait %job` on a job that is not there follows sh: it
+// says "No such job" and is a usage error, status 2, carrying on. Before, it
+// returned 127 as if the job were a pid that had exited.
+func TestWaitNoSuchJob(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		command, out, errOut string
+	}{
+		{"wait %99; echo rc=$?", "rc=2\n", "bssh: 1: wait: No such job: %99\n"},
+		{
+			"wait %99; wait 999999; echo rc=$?", "rc=127\n",
+			"bssh: 1: wait: No such job: %99\nbssh: 1: wait: pid 999999 is not a child of this shell\n",
+		},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			if err := s.shell(context.Background()); err != nil {
+				t.Fatalf("shell = %v, want nil", err)
+			}
+			if out.String() != tc.out {
+				t.Errorf("stdout = %q, want %q", out.String(), tc.out)
+			}
+			if errOut.String() != tc.errOut {
+				t.Errorf("stderr = %q, want %q", errOut.String(), tc.errOut)
+			}
+		})
+	}
+}
+
 // TestSignalFromSubshellReachesShell: a signal sent to the shell's own $$ from
 // a subshell or background job reaches the shell, which is one process: its
 // trap runs at the statement boundary, and an untrapped TERM ends it with
