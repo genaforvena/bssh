@@ -207,8 +207,7 @@ provenance (9.7), `bssh usage` (11.3) and the plant reading the usage log
 (11.4) are `verified`. Light members work for the cases that are tested - a
 light ssh member without sftp or `stat` (10.2), an `adb:` phone (10.3),
 `BSSH_SKIP` (10.4) and giving up on a stalled one within 30 s (10.5) work for
-the tested cases; 10.5 is `verified`, and 10.4 is `landed` (its skipped-member
-naming changed, re-verification pending — see below). The owner's week of
+the tested cases; both are `verified`. The owner's week of
 real use (9.8) is `owner`. A real macOS member (6.1), editing there (8.8)
 and the owner's real router and phones (10.6, 10.7) wait on the owner's
 hardware.
@@ -227,6 +226,6 @@ light ssh member without sftp or `stat` (10.2, verified) and for a phone over
 `adb:` (10.3) - and `BSSH_SKIP=name,name` leaves members out of a session and
 out of join, naming a skipped member only when a session touches it (or at
 the start of a bare shell), like an offline member, and reporting a name that
-is not in the network (10.4, landed; re-verification pending). A member that stalls gives up within 30 s with a
+is not in the network (10.4, verified). A member that stalls gives up within 30 s with a
 clear error, without hanging the session or the other members (10.5, verified).
 The owner's real router and phones (10.6, 10.7) wait on the owner's hardware.
