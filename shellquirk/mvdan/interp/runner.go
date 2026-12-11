@@ -1979,7 +1979,12 @@ func (r *Runner) call(ctx context.Context, pos syntax.Pos, args []string) {
 			return
 		}
 		r.exit = exit
-		r.specialErr(name, exit.code)
+		// A dot or eval whose sourced commands merely failed propagates
+		// their status; only its own errors are fatal, and it marks those
+		// where they happen.
+		if name != "." && name != "eval" && name != "source" {
+			r.specialErr(name, exit.code)
+		}
 		return
 	}
 	r.exec(ctx, pos, args)

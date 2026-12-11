@@ -69,6 +69,7 @@ func TestFatalErrorsExit(t *testing.T) {
 		"echo before; false; echo after",
 		"f() { return 3; }; f; echo rc=$? after",
 		". " + inc + "; echo after svar=$svar",
+		"eval false; echo after",
 	} {
 		var out bytes.Buffer
 		s := &session{net: n, opts: Options{
