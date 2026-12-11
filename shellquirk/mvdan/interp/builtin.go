@@ -722,6 +722,14 @@ dispatch:
 			}
 			args = args[:len(args)-1]
 		}
+		// One argument is a plain test of it, not an expression: dash
+		// never looks for a unary operator here, so [ \( ] and [ \) ] are
+		// true (a non-empty word), and [ "" ] is false. Going through
+		// the expression parser made ( and ) errors.
+		if len(args) == 1 {
+			exit.oneIf(args[0] == "")
+			return exit
+		}
 		// Two arguments, as dash 0.5.12 reads them (its testcmd falls through
 		// to t_lex/primary): [ ! W ] is W empty; [ OP W ] with a unary OP is
 		// that test of W; with a word left over, the first word is named in

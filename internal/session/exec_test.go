@@ -673,6 +673,35 @@ func TestTestTwoArgs(t *testing.T) {
 	}
 }
 
+// One argument to [ or test is a plain test of that word, as dash reads it:
+// a non-empty word is true, even "(" or ")", which made the expression
+// parser error before; an empty one is false.
+func TestTestOneArg(t *testing.T) {
+	for _, tc := range []struct{ command, want string }{
+		{`[ x ]; echo rc=$?`, "rc=0\n"},
+		{`[ "" ]; echo rc=$?`, "rc=1\n"},
+		{`[ \( ]; echo rc=$?`, "rc=0\n"},
+		{`[ \) ]; echo rc=$?`, "rc=0\n"},
+		{`test x; echo rc=$?`, "rc=0\n"},
+		{`test ""; echo rc=$?`, "rc=1\n"},
+	} {
+		var out, errOut bytes.Buffer
+		s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
+			In: strings.NewReader(""), Command: tc.command,
+			Out: &out, Err: &errOut, Log: io.Discard,
+		}}
+		if err := s.shell(context.Background()); err != nil {
+			t.Fatalf("%q: shell = %v", tc.command, err)
+		}
+		if got := out.String(); got != tc.want {
+			t.Errorf("%q: stdout = %q, want %q (stderr %q)", tc.command, got, tc.want, errOut.String())
+		}
+		if errOut.Len() != 0 {
+			t.Errorf("%q: stderr = %q, want none", tc.command, errOut.String())
+		}
+	}
+}
+
 // [ with no closing ] is dash's "[: missing ]" with status 2, also when the
 // expression is otherwise malformed: the message names the builtin, not the
 // statement position, and the status is the same for every arity. It used to
