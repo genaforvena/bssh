@@ -86,18 +86,13 @@ never holds file contents and never changes a run's output.
 4. **bssh says where a command ran** whenever that was not where you stand.
 5. **One machine behaves like plain `sh`, as far as the corpus reaches.** The scripts in
    `tests/corpus/cases/` are checked for the same output in `sh` and in bssh, apart from the
-   `/<machine>` prefix being available; they now cover, among much else, `set -C` noclobber
-   with the `>|` override, a `CHLD` trap firing when a background job ends (and a trap set in
-   a function), `printf` spelling `inf`/`nan` as `sh` does, and a fatal error in a script
-   ending it as POSIX requires (a special builtin's error, a failed expansion or assignment,
-   `shift` past the last parameter). Scripts bssh does not yet match are kept as reproducing
-   commands in `tests/corpus/known-divergence/`, one per behaviour, each with what `sh` and
-   bssh do: today a `CHLD` trap's status,
-   `time` described as a keyword, `echo` treating `-e`/`-n`/`-E` as flags (bash does,
-   `sh` prints them as words), `kill %job` and `set -u` where bssh follows bash's status and
-   `sh` (dash) differs, and two where bssh matches dash and it is the alpine container's
-   busybox ash that differs (`shift` past the last parameter, `set -o badname`); a `USR1`/
-   `PIPE`/`WINCH` trap now matches both references and is only waiting to move into `cases/`.
+   `/<machine>` prefix being available; a case states the behaviour in its first comment lines.
+   Scripts bssh does not yet match are kept in `tests/corpus/known-divergence/`, one per
+   behaviour, each with what `sh` and bssh do: mostly bash extensions bssh still accepts (brace
+   expansion, `$'...'`, `$[...]`, `${x:2}`, `**` arithmetic, `echo -e`/`-n`), plus status or
+   wording differences such as `set -u`, `kill %job` and a builtin's error prefix. Some of them
+   match the alpine container's busybox ash but not dash, and others match dash and differ only
+   from bash: the directory's README says which before you compare.
    A FILE you name runs as a script when it is text (a shebang program, or a script without
    one); an executable binary like `/bin/uptime` is a command word, as with `ssh`.
 6. **Machines come and go.** One that is off is left out. A bare shell names it
