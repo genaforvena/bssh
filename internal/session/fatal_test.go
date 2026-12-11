@@ -882,3 +882,49 @@ func TestSetTrapErrorsMatchDash(t *testing.T) {
 		})
 	}
 }
+
+// TestExitReturnNumber: exit and return take a decimal status only, as sh
+// (dash, ash) does: a sign is "Illegal number" and fatal (2), and so is a
+// value past the int32 range. It used to take any strconv.Atoi form, so
+// `exit -1` was 255 where dash stops with 2. 300 still wraps to 44, and
+// surrounding blanks are allowed.
+func TestExitReturnNumber(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		command string
+		want    string
+		code    int
+	}{
+		{"exit -1; echo after", "exit: Illegal number: -1\n", 2},
+		{"exit +1; echo after", "exit: Illegal number: +1\n", 2},
+		{"exit 1x; echo after", "exit: Illegal number: 1x\n", 2},
+		{"exit 1 2; echo after", "exit cannot take multiple arguments\n", 1},
+		{"exit 2147483648; echo after", "exit: Illegal number: 2147483648\n", 2},
+		{"exit 300", "", 44},
+		{"exit ' 7 '", "", 7},
+		{"f() { return -1; }; f; echo after", "return: Illegal number: -1\n", 2},
+		{"f() { return 1x; }; f; echo after", "return: Illegal number: 1x\n", 2},
+		{"f() { return 2147483648; }; f; echo after", "return: Illegal number: 2147483648\n", 2},
+		{"f() { return 300; }; f", "", 44},
+	} {
+		var out, errOut bytes.Buffer
+		s := &session{net: n, opts: Options{
+			In: strings.NewReader(""), Command: tc.command,
+			Out: &out, Err: &errOut, Log: io.Discard,
+		}}
+		var status ExitStatus
+		err := s.shell(context.Background())
+		if !errors.As(err, &status) {
+			t.Fatalf("%q: shell = %v, want exit status %d", tc.command, err, tc.code)
+		}
+		if status.ExitCode() != tc.code {
+			t.Errorf("%q: exit status = %d, want %d", tc.command, status.ExitCode(), tc.code)
+		}
+		if got := out.String(); got != "" {
+			t.Errorf("%q: stdout = %q, want nothing after the error", tc.command, got)
+		}
+		if !strings.Contains(errOut.String(), tc.want) {
+			t.Errorf("%q: stderr = %q, want %q", tc.command, errOut.String(), tc.want)
+		}
+	}
+}

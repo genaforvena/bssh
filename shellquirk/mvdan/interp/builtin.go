@@ -153,6 +153,28 @@ func atoi(s string) int64 {
 	return n
 }
 
+// statusNumber parses the operand of exit or return, as sh (dash) does:
+// decimal digits only, up to the int32 range. A sign, a blank inside, or a
+// value past 2147483647 is an "Illegal number"; the result wraps modulo
+// 256, so exit 300 is 44. It used to take any strconv.Atoi form, so
+// `exit -1` was 255 where dash is fatal.
+func statusNumber(s string) (uint8, bool) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return 0, false
+	}
+	for i := range len(s) {
+		if s[i] < '0' || s[i] > '9' {
+			return 0, false
+		}
+	}
+	n, err := strconv.ParseUint(s, 10, 64)
+	if err != nil || n > 2147483647 {
+		return 0, false
+	}
+	return uint8(n), true
+}
+
 type errBuiltinExitStatus exitStatus
 
 func (e errBuiltinExitStatus) Error() string {
@@ -265,11 +287,11 @@ dispatch:
 		case 0:
 			exit = r.lastExit
 		case 1:
-			n, err := strconv.Atoi(args[0])
-			if err != nil {
-				return failf(2, "invalid exit status code: %q\n", args[0])
+			n, ok := statusNumber(args[0])
+			if !ok {
+				return failf(2, "exit: Illegal number: %s\n", args[0])
 			}
-			exit.code = uint8(n)
+			exit.code = n
 		default:
 			return failf(1, "exit cannot take multiple arguments\n")
 		}
@@ -944,11 +966,11 @@ dispatch:
 			// sh (dash, bash --posix, ash); it used to return 0.
 			exit = r.lastExit
 		case 1:
-			n, err := strconv.Atoi(args[0])
-			if err != nil {
-				return failf(2, "invalid return status code: %q\n", args[0])
+			n, ok := statusNumber(args[0])
+			if !ok {
+				return failf(2, "return: Illegal number: %s\n", args[0])
 			}
-			exit.code = uint8(n)
+			exit.code = n
 		default:
 			return failf(2, "return: too many arguments\n")
 		}
