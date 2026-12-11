@@ -510,6 +510,51 @@ func TestReadOnlyAndLocalMessages(t *testing.T) {
 	}
 }
 
+// unset reads one option string as dash does: -v and -f are flags and the
+// last wins, so `unset -v -f f` unsets the function f, not both; -n does not
+// exist, and a bad option is "Illegal option -Z", fatal with status 2. It
+// used to keep bash's separate -v/-f (-v -f was "cannot simultaneously
+// unset a function and a variable"), take -n, and say `invalid option "-Z"`.
+func TestUnsetOptionsMatchDash(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		name, command, wantErr, wantOut string
+		code                            int
+	}{
+		{"bad option", "unset -Z\necho after", "bssh: 1: unset: Illegal option -Z\n", "", 2},
+		{"no minus n", "unset -n x\necho after", "bssh: 1: unset: Illegal option -n\n", "", 2},
+		{
+			"last flag wins",
+			"x=1\nf() { :; }\nunset -v -f f\necho \"x=${x-unset}\"\ntype f\necho after",
+			"bssh: 5: type: f: not found\n", "x=1\nafter\n", 0,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			err := s.shell(context.Background())
+			var status ExitStatus
+			switch {
+			case tc.code == 0:
+				if err != nil {
+					t.Fatalf("shell = %v, want nil", err)
+				}
+			case !errors.As(err, &status) || status.ExitCode() != tc.code:
+				t.Fatalf("shell = %v, want exit status %d", err, tc.code)
+			}
+			if got := errOut.String(); got != tc.wantErr {
+				t.Errorf("stderr = %q, want %q", got, tc.wantErr)
+			}
+			if got := out.String(); got != tc.wantOut {
+				t.Errorf("stdout = %q, want %q", got, tc.wantOut)
+			}
+		})
+	}
+}
+
 // A bare `return` keeps the status of the last command, as in sh (dash,
 // bash --posix, ash); it used to return 0. An explicit status still wins.
 func TestReturnBareStatus(t *testing.T) {

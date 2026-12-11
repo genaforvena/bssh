@@ -322,25 +322,26 @@ dispatch:
 		}
 		r.Params = r.Params[n:]
 	case "unset":
+		// dash reads a single option string: -v unsets variables, -f
+		// functions, and the last one given wins (`unset -v -f x` unsets
+		// the function x). It has no -n, and a name without a variable or
+		// function is no error.
 		vars := true
-		funcs := true
-		nameref := false
 		fp := flagParser{remaining: args}
 		for fp.more() {
 			switch flag := fp.flag(); flag {
 			case "-v":
-				funcs = false
+				vars = true
 			case "-f":
 				vars = false
-			case "-n":
-				nameref = true
 			default:
-				return failf(2, "unset: invalid option %q\n", flag)
+				// Fatal, as a special builtin's option error is.
+				r.errf("unset: Illegal option %s\n", flag)
+				return exitStatus{code: 2}
 			}
 		}
-		if !vars && !funcs {
-			return failf(1, "unset: cannot simultaneously unset a function and a variable\n")
-		}
+		funcs := !vars
+		nameref := false
 
 		for _, arg := range fp.args() {
 			if vars && nameref {
