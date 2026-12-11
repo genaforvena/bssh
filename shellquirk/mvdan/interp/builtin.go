@@ -280,26 +280,22 @@ dispatch:
 		}
 		r.updateExpandOpts()
 	case "shift":
-		n := 1
-		switch len(args) {
-		case 0:
-		case 1:
-			if n2, err := strconv.Atoi(args[0]); err == nil {
-				n = n2
-				break
+		// Like dash, the reference sh: only the first operand is the
+		// count (the rest are ignored, so `shift 1 2` shifts by 1), it
+		// may have spaces around a decimal number, and a value outside
+		// int32 is an illegal number. A negative count is illegal too,
+		// and one past the last parameter is "can't shift that many":
+		// both are fatal, status 2, leaving the parameters alone. The
+		// operand is echoed as typed, spaces included.
+		n := int64(1)
+		if len(args) > 0 {
+			n2, err := strconv.ParseInt(strings.TrimSpace(args[0]), 10, 32)
+			if err != nil || n2 < 0 {
+				return failf(2, "shift: Illegal number: %s\n", args[0])
 			}
-			fallthrough
-		default:
-			return failf(2, "usage: shift [n]\n")
+			n = n2
 		}
-		// Like dash, the reference sh: a negative count is an illegal
-		// number and a count past the last parameter is "can't shift
-		// that many", both a fatal error with status 2 which leaves the
-		// parameters alone.
-		if n < 0 {
-			return failf(2, "shift: Illegal number: %d\n", n)
-		}
-		if n > len(r.Params) {
+		if n > int64(len(r.Params)) {
 			return failf(2, "shift: can't shift that many\n")
 		}
 		r.Params = r.Params[n:]

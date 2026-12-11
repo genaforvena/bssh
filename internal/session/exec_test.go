@@ -344,11 +344,17 @@ func TestWaitNotChild(t *testing.T) {
 
 // shift past the last parameter is fatal with status 2, like dash, and does
 // not touch the parameters; it used to exit 1 silently. A negative count is
-// an illegal number, also status 2.
+// an illegal number, also status 2, as is anything dash's decimal parse of an
+// int32 rejects: a word, a huge number, an empty one. The operand is echoed
+// as typed, so `shift x` and `shift -- 5` used to say "usage: shift [n]".
 func TestShiftOutOfRange(t *testing.T) {
 	for _, tc := range []struct{ command, wantErr string }{
 		{"set a b; shift 5; echo after", "can't shift that many"},
 		{"set a b; shift -1; echo after", "Illegal number: -1"},
+		{"set a b; shift x; echo after", "Illegal number: x"},
+		{"set a b; shift -- 5; echo after", "Illegal number: --"},
+		{"set a b; shift 2147483648; echo after", "Illegal number: 2147483648"},
+		{"set a b; shift ''; echo after", "Illegal number: "},
 	} {
 		var out, errOut bytes.Buffer
 		s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
@@ -370,6 +376,29 @@ func TestShiftOutOfRange(t *testing.T) {
 		}
 		if !strings.Contains(errOut.String(), tc.wantErr) {
 			t.Errorf("%q: stderr = %q, want %q", tc.command, errOut.String(), tc.wantErr)
+		}
+	}
+}
+
+// shift reads its count as dash does: only the first operand counts (the rest
+// are ignored, so `shift 1 2` shifts by 1) and spaces around it are allowed.
+// It used to say "usage: shift [n]" for both.
+func TestShiftCount(t *testing.T) {
+	for _, tc := range []struct{ command, out string }{
+		{"set a b c; shift 1 2; echo $# $1", "2 b\n"},
+		{"set a b c; shift ' 2 '; echo $# $1", "1 c\n"},
+		{"set a b c; shift +1; echo $# $1", "2 b\n"},
+	} {
+		var out, errOut bytes.Buffer
+		s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
+			In: strings.NewReader(""), Command: tc.command,
+			Out: &out, Err: &errOut, Log: io.Discard,
+		}}
+		if err := s.shell(context.Background()); err != nil {
+			t.Fatalf("%q: shell = %v, want nil", tc.command, err)
+		}
+		if out.String() != tc.out {
+			t.Errorf("%q: stdout = %q, want %q", tc.command, out.String(), tc.out)
 		}
 	}
 }
