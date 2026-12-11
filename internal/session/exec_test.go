@@ -418,6 +418,52 @@ func TestShiftCount(t *testing.T) {
 	}
 }
 
+// break and continue read their count like dash, inside a loop or out:
+// only the first operand counts, an illegal count is fatal with 2, and a
+// valid count outside a loop is a silent no-op. Outside a loop bssh used
+// to warn "is only useful in a loop" and never validate the count, so
+// `break 0` carried on with status 0.
+func TestBreakCount(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		name, command, out, wantErr string
+		code                        int
+	}{
+		{"two operands", "for a in 1 2; do break 1 2; echo never; done\necho $?", "0\n", "", 0},
+		{"zero in loop", "for a in 1 2; do break 0; echo never; done", "", "break: Illegal number: 0\n", 2},
+		{"negative continue", "for a in 1 2; do continue -1; done", "", "continue: Illegal number: -1\n", 2},
+		{"word in loop", "for a in 1 2; do break x; done", "", "break: Illegal number: x\n", 2},
+		{"zero outside loop", "break 0\necho after", "", "break: Illegal number: 0\n", 2},
+		{"word in function", "f() { break x; echo in; }; f\necho end", "", "break: Illegal number: x\n", 2},
+		{"bare outside loop", "echo before\nbreak\necho after", "before\nafter\n", "", 0},
+		{"count outside loop", "break 3\necho after", "after\n", "", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			var status ExitStatus
+			err := s.shell(context.Background())
+			switch {
+			case tc.code == 0:
+				if err != nil {
+					t.Fatalf("shell = %v, want nil", err)
+				}
+			case !errors.As(err, &status) || status.ExitCode() != tc.code:
+				t.Fatalf("shell = %v, want exit status %d", err, tc.code)
+			}
+			if got := out.String(); got != tc.out {
+				t.Errorf("stdout = %q, want %q", got, tc.out)
+			}
+			if got := errOut.String(); !strings.HasSuffix(got, tc.wantErr) {
+				t.Errorf("stderr = %q, want it to end with %q", got, tc.wantErr)
+			}
+		})
+	}
+}
+
 // A read-only variable and `local` outside a function say what dash says
 // ("x: is read only", "local: not in a function"), and, as in a script,
 // the error is fatal with status 2: the rest of the program does not run.

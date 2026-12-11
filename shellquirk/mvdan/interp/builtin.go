@@ -424,17 +424,16 @@ dispatch:
 			return failf(1, "%v\n", bad)
 		}
 	case "break", "continue":
-		if !r.inLoop {
-			return failf(0, "%s is only useful in a loop\n", name)
-		}
 		enclosing := &r.breakEnclosing
 		if name == "continue" {
 			enclosing = &r.contnEnclosing
 		}
 		// Like dash, only the first operand is the count (break 1 2
 		// breaks once), a count below 1 is an Illegal number, and the
-		// operand is echoed as typed. A count past the loops enclosing
-		// it just leaves them all.
+		// operand is echoed as typed. An Illegal number is fatal (2)
+		// even outside a loop; a valid count outside a loop does
+		// nothing, silently. A count past the loops enclosing it just
+		// leaves them all.
 		n := int64(1)
 		if len(args) > 0 {
 			n2, err := strconv.ParseInt(strings.TrimSpace(args[0]), 10, 32)
@@ -443,7 +442,9 @@ dispatch:
 			}
 			n = n2
 		}
-		*enclosing = int(n)
+		if r.inLoop {
+			*enclosing = int(n)
+		}
 	case "pwd":
 		evalSymlinks := false
 		for len(args) > 0 {
