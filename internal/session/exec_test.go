@@ -477,6 +477,34 @@ func TestTestFourArgs(t *testing.T) {
 	}
 }
 
+// [ with no closing ] is dash's "[: missing ]" with status 2, also when the
+// expression is otherwise malformed: the message names the builtin, not the
+// statement position, and the status is the same for every arity. It used to
+// say "[: missing matching ]" and succeed.
+func TestTestMissingBracket(t *testing.T) {
+	// dash prefixes it with $0 and the statement's line like any builtin error.
+	for _, tc := range []struct{ command, wantErr string }{
+		{`[ a; echo rc=$?`, "bssh: 1: [: missing ]\n"},
+		{`[ a b; echo rc=$?`, "bssh: 1: [: missing ]\n"},
+		{`[; echo rc=$?`, "bssh: 1: [: missing ]\n"},
+	} {
+		var out, errOut bytes.Buffer
+		s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
+			In: strings.NewReader(""), Command: tc.command,
+			Out: &out, Err: &errOut, Log: io.Discard,
+		}}
+		if err := s.shell(context.Background()); err != nil {
+			t.Fatalf("%q: shell = %v", tc.command, err)
+		}
+		if got, want := out.String(), "rc=2\n"; got != want {
+			t.Errorf("%q: stdout = %q, want %q", tc.command, got, want)
+		}
+		if got := errOut.String(); got != tc.wantErr {
+			t.Errorf("%q: stderr = %q, want %q", tc.command, got, tc.wantErr)
+		}
+	}
+}
+
 // syncBuffer is a bytes.Buffer safe for a pipeline's concurrent writers,
 // which os/exec feeds from a goroutine per command.
 type syncBuffer struct {
