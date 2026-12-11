@@ -39,6 +39,10 @@ func TestFatalErrorsExit(t *testing.T) {
 		{"export -Z", "echo before; export -Z; echo after", 2},
 		{"trap -Z", "echo before; trap -Z; echo after", 2},
 		{"eval parse error", `echo before; eval "("; echo after`, 2},
+		// A prefix assignment error is fatal for any command, not only
+		// a special builtin (POSIX): sh aborts on `x=2 echo`.
+		{"prefix assign plain", "echo before; readonly x=1; x=2 echo hi; echo after", 1},
+		{"prefix assign special", "echo before; readonly x=1; x=2 :; echo after", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out, errOut bytes.Buffer

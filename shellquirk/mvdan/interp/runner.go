@@ -781,6 +781,15 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 				}
 			} else {
 				r.writeEnv = temp
+				// POSIX: an assignment error in a command's prefix is
+				// fatal for any command in a non-interactive shell,
+				// not only for a special builtin.
+				if err != nil && r.scriptMode && !r.exit.exiting &&
+					!r.exit.returning && !r.exit.sourced {
+					r.exit.code = 1
+					r.exit.discarding = true
+					r.exit.exiting = true
+				}
 			}
 		}
 		if !fatalAssign && !r.stop(ctx) {

@@ -19,6 +19,8 @@ echo "dot done"
 echo "return done"
 ( readonly x=1; x=2; echo after ) 2>/dev/null
 echo "readonly done"
+( readonly x=1; x=2 echo hi; echo after ) 2>/dev/null
+echo "readonly-prefix done"
 ( echo $((1/0)); echo after ) 2>/dev/null
 echo "divzero done"
 ( export -Z; echo after ) 2>/dev/null
