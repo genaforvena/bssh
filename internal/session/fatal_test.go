@@ -396,9 +396,11 @@ func TestKillNoSuchJob(t *testing.T) {
 	}
 }
 
-// TestWaitNoSuchJob: `wait %job` on a job that is not there follows sh: it
-// says "No such job" and is a usage error, status 2, carrying on. Before, it
-// returned 127 as if the job were a pid that had exited.
+// TestWaitNoSuchJob: `wait %job` follows sh. A %job that names no job says
+// "No such job" and is a usage error, status 2, and the remaining arguments
+// are not waited for, as dash stops there. A waited job stays waitable by
+// name. Before, the bad job returned 127 as if it were a pid, the other
+// arguments were still waited for, and a second wait %1 said "No such job".
 func TestWaitNoSuchJob(t *testing.T) {
 	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
 	for _, tc := range []struct {
@@ -409,6 +411,13 @@ func TestWaitNoSuchJob(t *testing.T) {
 			"wait %99; wait 999999; echo rc=$?", "rc=127\n",
 			"bssh: 1: wait: No such job: %99\nbssh: 1: wait: pid 999999 is not a child of this shell\n",
 		},
+		// dash stops at the bad job: the good one is not waited for here.
+		{"(exit 3) & wait %99 %1; echo rc=$?", "rc=2\n", "bssh: 1: wait: No such job: %99\n"},
+		// The last good job's status wins, in operand order, as in dash.
+		{"(exit 3) & (exit 4) & wait %1 %2; echo rc=$?", "rc=4\n", ""},
+		{"(exit 3) & (exit 4) & wait %2 %1; echo rc=$?", "rc=3\n", ""},
+		// A waited job is still there for the next wait.
+		{"(exit 3) & wait %1; wait %1; echo rc=$?", "rc=3\n", ""},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer

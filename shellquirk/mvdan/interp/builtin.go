@@ -515,10 +515,11 @@ dispatch:
 				var err error
 				if bg, err = r.findJob(arg); err != nil {
 					// Like sh: a %job that names no job is a usage error, and
-					// the other arguments are still waited for.
+					// the remaining arguments are not waited for, as dash
+					// stops at the bad job.
 					r.errf("wait: %v\n", err)
 					exit.code = 2
-					continue
+					break
 				}
 			} else if bg, _ = r.lookupBgProc(arg); bg == nil {
 				// sh and bash say so and return 127, carrying on.
@@ -530,7 +531,8 @@ dispatch:
 				return exit
 			}
 			exit = *bg.exit
-			bg.hidden = true
+			// Like sh, a waited job stays waitable by name: dash forgets it
+			// only once another child is reaped, not on the wait itself.
 			r.pollChld(ctx)
 		}
 	case "builtin":
