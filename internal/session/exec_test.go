@@ -95,6 +95,21 @@ func TestRemoteDir(t *testing.T) {
 			t.Errorf("remoteDir(%q, light beta) = %q, want unchanged", dir, got)
 		}
 	}
+	// Two members whose mount points nest: /alpha is a directory inside
+	// /beta as beta sees this machine (/beta/alpha -> /alpha). A cwd under
+	// /alpha is under /beta by prefix too, but the shell is in /alpha's
+	// tree: it is on the driver, and saying it is on beta would name the
+	// wrong machine. The most specific mount point wins (#525).
+	nested := &session{net: &netfile.Network{Machines: []netfile.Machine{
+		{Name: "alpha", Host: ""},
+		{Name: "beta", Host: "me@beta", Kind: netfile.SSH},
+	}}}
+	if m, ok := nested.memberAt("/alpha/home/x"); !ok || m.name != "alpha" {
+		t.Errorf("memberAt(/alpha/home/x) = %q, %v; want alpha, true: /alpha is nested inside /beta", m.name, ok)
+	}
+	if m := nested.currentMachine("/alpha/home/x"); m.name != "alpha" {
+		t.Errorf("currentMachine(/alpha/home/x) = %q, want alpha", m.name)
+	}
 }
 
 // A member written `local` is this machine, whatever the code path: it is

@@ -44,13 +44,22 @@ func (s *session) members() []member {
 }
 
 // memberAt returns the machine whose mount point is a prefix of path, if any.
+// Mount points can nest: this machine's own name (/alpha) is a directory
+// inside another member's tree, since the driver serves / there, so
+// /alpha/x is under both /beta and /alpha by prefix. The longest point
+// wins: the path is under the inner mount, and a cd there on the outer
+// member fails (#525).
 func (s *session) memberAt(path string) (member, bool) {
+	var best member
 	for _, m := range s.members() {
-		if path == m.point || strings.HasPrefix(path, m.point+"/") {
-			return m, true
+		if path != m.point && !strings.HasPrefix(path, m.point+"/") {
+			continue
+		}
+		if best.name == "" || len(m.point) > len(best.point) {
+			best = m
 		}
 	}
-	return member{}, false
+	return best, best.name != ""
 }
 
 // execHandler runs a simple command on the machine it belongs to: a program
