@@ -64,6 +64,10 @@ alpha me@alpha.lan
 works in scripts, cron jobs and systemd units: no terminal, no prompts. The
 full walk-through, case by case, is [docs/daily-use.md](docs/daily-use.md).
 
+`bssh` takes no flags after the network (no `-c` like ssh: quote the whole
+line instead, and the error says so). A `--` after the network is fine and is
+dropped, as ssh does: `bssh home -- uname -s`.
+
 Every run also appends one line to a private usage log (`bssh usage` reads
 it): time, who ran it, network, command words, exit code, duration and the
 first error (the run's own, not bssh's notices: an offline member or a
