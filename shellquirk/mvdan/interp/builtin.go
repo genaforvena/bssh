@@ -727,12 +727,17 @@ dispatch:
 		r.exec(ctx, pos, args)
 		exit = r.exit
 	case "command":
-		show := false
+		// -v and -V describe each argument; -V says what it is, -v only
+		// where it is. Like sh, the first argument which is not found ends
+		// the loop with its status.
+		show, verbose := false, false
 		fp := flagParser{remaining: args}
 		for fp.more() {
 			switch flag := fp.flag(); flag {
 			case "-v":
 				show = true
+			case "-V":
+				show, verbose = true, true
 			default:
 				return failf(2, "command: invalid option %q\n", flag)
 			}
@@ -750,18 +755,35 @@ dispatch:
 			exit = r.exit
 			return exit
 		}
-		last := uint8(0)
 		for _, arg := range args {
-			last = 0
-			if r.Funcs[arg] != nil || r.isBuiltin(arg) {
-				r.outf("%s\n", arg)
-			} else if path, err := LookPathDir(r.Dir, r.writeEnv, arg); err == nil {
-				r.outf("%s\n", path)
+			if r.Funcs[arg] != nil {
+				if verbose {
+					r.outf("%s is a shell function\n", arg)
+				} else {
+					r.outf("%s\n", arg)
+				}
+				continue
+			}
+			if r.isBuiltin(arg) {
+				if verbose {
+					r.outf("%s is a shell builtin\n", arg)
+				} else {
+					r.outf("%s\n", arg)
+				}
+				continue
+			}
+			path, err := LookPathDir(r.Dir, r.writeEnv, arg)
+			if err != nil {
+				r.errf("%s: not found\n", arg)
+				exit.code = 127
+				return exit
+			}
+			if verbose {
+				r.outf("%s is %s\n", arg, path)
 			} else {
-				last = 1
+				r.outf("%s\n", path)
 			}
 		}
-		exit.code = last
 	case "dirs":
 		r.printDirs()
 	case "pushd":
