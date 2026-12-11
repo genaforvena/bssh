@@ -1200,10 +1200,12 @@ dispatch:
 			if r.callbackErr != "" || r.errIgnored {
 				r.outf("trap -- %s ERR\n", trapQuote(r.callbackErr))
 			}
-			for n, name := range signalNames {
+			// Listed in number order, named as kill -l names them, so the
+			// real-time signals read RTMIN+n and an unnamed one as its number.
+			for n := range rtMax + 1 {
 				cb, ok := r.sigTrap[uint8(n)]
-				if name != "" && ok {
-					r.outf("trap -- %s %s\n", trapQuote(cb), name)
+				if ok {
+					r.outf("trap -- %s %s\n", trapQuote(cb), signalName(n))
 				}
 			}
 		case 1:

@@ -164,3 +164,50 @@ func TestNumericTestOperand(t *testing.T) {
 		})
 	}
 }
+
+// TestKillList: kill -l names every signal Linux has, not only the ones with
+// a trap: RTMIN+n and RTMAX-n in the real-time range, the 128+n form of a
+// signal death, and the number itself for 16, 32 and 33, which have no name.
+// An invalid number fails the list with 2, as sh does.
+func TestKillList(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		command, out, errOut string
+		code                 int
+	}{
+		{"kill -l 143", "TERM\n", "", 0},
+		{"kill -l 1 15", "HUP\nTERM\n", "", 0},
+		{"kill -l 16; kill -l 32; kill -l 33", "16\n32\n33\n", "", 0},
+		{"kill -l 34; kill -l 40; kill -l 49; kill -l 50; kill -l 63; kill -l 64", "RTMIN\nRTMIN+6\nRTMIN+15\nRTMAX-14\nRTMAX-1\nRTMAX\n", "", 0},
+		// An invalid number fails the list with 2 but is not fatal: the line
+		// after it runs, and the script's status is the last command's.
+		{"kill -l 0; echo after", "after\n", "kill: invalid signal number or exit status: 0\n", 0},
+		{"kill -l 128; echo after", "after\n", "kill: invalid signal number or exit status: 128\n", 0},
+		{"kill -l 193; echo after", "after\n", "kill: invalid signal number or exit status: 193\n", 0},
+		{"kill -l TERM; echo after", "after\n", "kill: invalid signal number or exit status: TERM\n", 0},
+		{"kill -l 193", "", "kill: invalid signal number or exit status: 193\n", 2},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			var status ExitStatus
+			err := s.shell(context.Background())
+			if tc.code != 0 {
+				if !errors.As(err, &status) || status.ExitCode() != tc.code {
+					t.Fatalf("shell = %v, want exit status %d", err, tc.code)
+				}
+			} else if err != nil {
+				t.Fatalf("shell = %v, want nil", err)
+			}
+			if out.String() != tc.out {
+				t.Errorf("stdout = %q, want %q", out.String(), tc.out)
+			}
+			if errOut.String() != tc.errOut {
+				t.Errorf("stderr = %q, want %q", errOut.String(), tc.errOut)
+			}
+		})
+	}
+}

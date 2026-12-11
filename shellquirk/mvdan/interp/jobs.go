@@ -18,29 +18,115 @@ import (
 // so the kill builtin cancels it with any signal which terminates a process.
 // Nothing is ever stopped, so like a non-interactive Bash, fg and bg fail.
 
-// signalNames are the signals accepted by the kill builtin,
-// whose numbers are fixed by POSIX and the same on every platform.
-var signalNames = [...]string{1: "HUP", 2: "INT", 3: "QUIT", 6: "ABRT", 9: "KILL", 14: "ALRM", 15: "TERM", 17: "CHLD"}
+// signalNames are the signal numbers Linux gives a name to, indexed by
+// number, as dash and bash list them. A zero name is a number with none:
+// signal 16 has no portable name, and 32 and 33 are Linux's real-time
+// signal range reserved for the kernel. Above 64 the real-time signals are
+// named RTMIN+n up to RTMAX-n around them, see signalName.
+var signalNames = [...]string{
+	1: "HUP", 2: "INT", 3: "QUIT", 4: "ILL", 5: "TRAP", 6: "ABRT", 7: "BUS", 8: "FPE",
+	9: "KILL", 10: "USR1", 11: "SEGV", 12: "USR2", 13: "PIPE", 14: "ALRM", 15: "TERM",
+	17: "CHLD", 18: "CONT", 19: "STOP", 20: "TSTP", 21: "TTIN", 22: "TTOU", 23: "URG",
+	24: "XCPU", 25: "XFSZ", 26: "VTALRM", 27: "PROF", 28: "WINCH", 29: "IO", 30: "PWR", 31: "SYS",
+}
+
+// The real-time signal range on Linux, x86_64.
+const (
+	rtMin = 34
+	rtMax = 64
+)
+
+// signalName is the name kill -l prints for a signal number: the table's
+// name, RTMIN+n or RTMAX-n inside the real-time range, or the number itself
+// when it has no name.
+func signalName(n int) string {
+	switch {
+	case n >= rtMin && n <= rtMax:
+		switch {
+		case n == rtMin:
+			return "RTMIN"
+		case n == rtMax:
+			return "RTMAX"
+		case n-rtMin <= rtMax-n:
+			return "RTMIN+" + strconv.Itoa(n-rtMin)
+		}
+		return "RTMAX-" + strconv.Itoa(rtMax-n)
+	case n > 0 && n < len(signalNames) && signalNames[n] != "":
+		return signalNames[n]
+	}
+	return strconv.Itoa(n)
+}
+
+// listSignal is the sigspec kill -l takes: a signal number, or the 128+n
+// form of a signal death, as sh accepts it. A name is not accepted, as in sh.
+func listSignal(s string) (string, bool) {
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return "", false
+	}
+	switch {
+	case n > 128 && n <= 128+rtMax:
+		n -= 128
+	case n <= 0 || n > rtMax:
+		return "", false
+	}
+	return signalName(n), true
+}
 
 // killSignal is the cause with which the kill builtin cancels a job.
 type killSignal uint8
 
-func (s killSignal) Error() string { return "SIG" + signalNames[s] }
-
-func parseSignal(s string) (uint8, bool) {
-	n, err := strconv.Atoi(s)
-	if err != nil {
-		n = slices.Index(signalNames[:], strings.TrimPrefix(strings.ToUpper(s), "SIG"))
+func (s killSignal) Error() string {
+	if name := signalName(int(s)); name != strconv.Itoa(int(s)) {
+		return "SIG" + name
 	}
-	if n == 0 { // only "0" itself, as a bare "SIG" matches the empty name
-		return 0, err == nil
-	}
-	return uint8(n), validSignal(n)
+	return "signal " + strconv.Itoa(int(s))
 }
 
-// validSignal reports whether n is one of [signalNames].
+func parseSignal(s string) (uint8, bool) {
+	if n, err := strconv.Atoi(s); err == nil {
+		// 0 is the null signal, which only checks that a process exists.
+		return uint8(n), n >= 0 && n <= rtMax
+	}
+	up := strings.TrimPrefix(strings.ToUpper(s), "SIG")
+	if n := slices.Index(signalNames[:], up); n > 0 {
+		return uint8(n), true
+	}
+	// The real-time signals are named around RTMIN and RTMAX, as kill -l
+	// names them: RTMIN or RTMAX alone, else RTMIN+n or RTMAX-n.
+	if rest, ok := strings.CutPrefix(up, "RTMIN"); ok {
+		return rtSpec(rtMin, rest)
+	}
+	if rest, ok := strings.CutPrefix(up, "RTMAX"); ok {
+		n, ok := rtOffset(rest)
+		return uint8(rtMax - n), ok && n >= 0 && n <= rtMax-rtMin
+	}
+	return 0, false
+}
+
+// rtSpec parses the n of RTMIN+n, or RTMIN itself.
+func rtSpec(base int, rest string) (uint8, bool) {
+	n, ok := rtOffset(rest)
+	return uint8(base + n), ok && base+n <= rtMax
+}
+
+// rtOffset parses "" as 0 and "+n" as n.
+func rtOffset(rest string) (int, bool) {
+	if rest == "" {
+		return 0, true
+	}
+	digits, ok := strings.CutPrefix(rest, "+")
+	if !ok {
+		return 0, false
+	}
+	n, err := strconv.Atoi(digits)
+	return n, err == nil
+}
+
+// validSignal reports whether n names a real signal: a positive number up
+// to the real-time maximum.
 func validSignal(n int) bool {
-	return n > 0 && n < len(signalNames) && signalNames[n] != ""
+	return n > 0 && n <= rtMax
 }
 
 // trapQuote quotes a trap callback for `trap`'s listing the way sh does: a
@@ -290,23 +376,20 @@ func (r *Runner) killBuiltin(args []string) exitStatus {
 			opt = "TERM"
 		case "l", "L":
 			if len(args) == 0 {
-				for n, name := range signalNames {
-					if name != "" {
-						r.outf("%d) SIG%s\n", n, name)
-					}
+				// Like sh: the numbers in order, named as signalName names
+				// them, so an unnamed number prints as itself.
+				for n := 0; n <= rtMax; n++ {
+					r.outf("%s\n", signalName(n))
 				}
+				return exitStatus{}
 			}
 			for _, arg := range args {
-				n, ok := parseSignal(arg)
-				if !ok || n == 0 {
-					r.errf("kill: %s: invalid signal specification\n", arg)
-					return exitStatus{code: 1}
+				name, ok := listSignal(arg)
+				if !ok {
+					r.errf("kill: invalid signal number or exit status: %s\n", arg)
+					return exitStatus{code: 2}
 				}
-				if arg == strconv.Itoa(int(n)) {
-					r.outf("%s\n", signalNames[n])
-				} else {
-					r.outf("%d\n", n)
-				}
+				r.outf("%s\n", name)
 			}
 			return exitStatus{}
 		case "s", "n":
