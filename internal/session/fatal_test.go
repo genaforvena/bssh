@@ -597,6 +597,49 @@ func TestUntrappedTermEndsRunningCommand(t *testing.T) {
 	}
 }
 
+// TestOutsideInterruptKeepsShell: Ctrl-C belongs to the command running, not
+// to the shell (design: Terminals; row 3.5). An untrapped SIGINT delivered to
+// bssh from outside must not end the session: an interactive shell keeps
+// reading commands, as sh does. Before the fix the pending INT ended the shell
+// at the next boundary with 130. A trap the script set for INT still runs.
+func TestOutsideInterruptKeepsShell(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		name, command string
+		want          string
+	}{
+		{
+			name:    "untrapped INT does not end the shell",
+			command: `sleep 0.2; echo after`,
+			want:    "after\n",
+		},
+		{
+			name:    "a trapped INT runs its trap",
+			command: `trap "echo t" INT; sleep 0.2; echo after`,
+			want:    "t\nafter\n",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			signals := make(chan os.Signal, 1)
+			var out bytes.Buffer
+			s := &session{net: n, signals: signals, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: io.Discard, Log: io.Discard,
+			}}
+			go func() {
+				time.Sleep(50 * time.Millisecond)
+				signals <- syscall.SIGINT
+			}()
+			if err := s.shell(context.Background()); err != nil {
+				t.Fatalf("shell = %v, want nil", err)
+			}
+			if out.String() != tc.want {
+				t.Errorf("stdout = %q, want %q", out.String(), tc.want)
+			}
+		})
+	}
+}
+
 // TestTrapZeroIsExit: `trap ... 0` is `trap ... EXIT`, since 0 is the null
 // signal and sh reads it as EXIT here. bssh used to reject it with
 // "invalid signal specification", which broke the usual cleanup trap.

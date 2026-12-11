@@ -27,6 +27,9 @@ var ProcessSignals = []os.Signal{
 // An untrapped fatal signal also cancels the run's context, so the command
 // it interrupts (a foreground sleep, say) is ended now, as sh ends it; a
 // trapped or ignored one leaves the command alone, so its trap runs after it.
+// SIGINT is the exception: it belongs to the command running, so an untrapped
+// one is dropped and neither ends the shell nor fires a trap; a trapped one
+// is still delivered, so its trap runs at the boundary.
 func PendingSignals(ch <-chan os.Signal) func(*Runner) error {
 	return func(r *Runner) error {
 		// The handler reads the shell's signal state, never the Runner
@@ -39,6 +42,20 @@ func PendingSignals(ch <-chan os.Signal) func(*Runner) error {
 			for s := range ch {
 				sig, ok := s.(syscall.Signal)
 				if !ok || sig <= 0 || sig > 64 {
+					continue
+				}
+				// Ctrl-C belongs to the command running, not to the shell
+				// (design: Terminals; row 3.5): sh and bash ignore it in
+				// an interactive shell, and the command it interrupts
+				// dies from the kernel's own delivery, not from here.
+				// The session registers it only so its default end does
+				// not kill bssh. An untrapped INT is dropped, so it can
+				// neither end the session at a boundary nor cancel the
+				// command; a trap the script set for it still runs.
+				ss.mu.Lock()
+				_, intTrapped := ss.traps[uint8(syscall.SIGINT)]
+				ss.mu.Unlock()
+				if sig == syscall.SIGINT && !intTrapped {
 					continue
 				}
 				mu.Lock()
