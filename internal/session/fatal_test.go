@@ -291,3 +291,42 @@ func TestCommandV(t *testing.T) {
 		})
 	}
 }
+
+// TestKillNoSuchJob: a job spec that names no job follows dash, the reference
+// sh: a %job is a usage error with status 2 ("No such job"), a bare pid is a
+// plain failure (1), and either way the next line runs. Before, a %job was
+// the plain failure too, and the message dropped the %.
+func TestKillNoSuchJob(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		command, out, errOut string
+		code                 int
+	}{
+		{"kill %99", "", "kill: No such job: %99\n", 2},
+		{"kill %99; echo rc=$?", "rc=2\n", "kill: No such job: %99\n", 0},
+		{"kill 999999; echo rc=$?", "rc=1\n", "kill: 999999: no such job\n", 0},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			var status ExitStatus
+			err := s.shell(context.Background())
+			if tc.code != 0 {
+				if !errors.As(err, &status) || status.ExitCode() != tc.code {
+					t.Fatalf("shell = %v, want exit status %d", err, tc.code)
+				}
+			} else if err != nil {
+				t.Fatalf("shell = %v, want nil", err)
+			}
+			if out.String() != tc.out {
+				t.Errorf("stdout = %q, want %q", out.String(), tc.out)
+			}
+			if errOut.String() != tc.errOut {
+				t.Errorf("stderr = %q, want %q", errOut.String(), tc.errOut)
+			}
+		})
+	}
+}

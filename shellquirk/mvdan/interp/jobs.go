@@ -269,18 +269,23 @@ func (r *Runner) findJob(spec string) (*bgProc, error) {
 		}
 	}
 	if match == nil {
-		return nil, fmt.Errorf("%s: no such job", spec)
+		return nil, fmt.Errorf("No such job: %s", spec)
 	}
 	return match, nil
 }
 
-// findJobs is like [Runner.findJob] for many specs,
-// reporting the ones not found as errors of the named builtin.
+// findJobs is like [Runner.findJob] for many specs, reporting the ones not
+// found as errors of the named builtin. Like dash, a %job that names no job
+// is a usage error (2) and a bare pid that names no job is a plain failure
+// (1); the last failure's status is the builtin's.
 func (r *Runner) findJobs(name string, specs []string) (jobs []*bgProc, exit exitStatus) {
 	for _, spec := range specs {
 		if bg, err := r.findJob(spec); err != nil {
 			r.errf("%s: %v\n", name, err)
 			exit.code = 1
+			if strings.HasPrefix(spec, "%") {
+				exit.code = 2
+			}
 		} else {
 			jobs = append(jobs, bg)
 		}
@@ -419,6 +424,9 @@ func (r *Runner) killBuiltin(args []string) exitStatus {
 			specs = append(specs, spec)
 		}
 	}
+	// Like dash, the reference sh: a job spec that names no job is reported
+	// by name, and a %job one is a usage error with status 2, while a bare
+	// pid is a plain failure with 1. Either way the command carries on.
 	jobs, jobExit := r.findJobs("kill", specs)
 	if jobExit.code != 0 {
 		exit.code = jobExit.code
