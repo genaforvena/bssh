@@ -79,6 +79,27 @@ func (p *testParser) classicTest(fval string, pastAndOr bool) syntax.TestExpr {
 	if op == illegalTok {
 		p.errf("not a valid test operator: %#q", p.val)
 	}
+	// With four arguments or more, sh only accepts -a and -o after an
+	// operand which is a single word: [ -e a = b ] is "[: a: unexpected
+	// operator", status 2, not a test of -e a. On anything else the word
+	// after the left operand is the one sh complains about.
+	if op != syntax.AndTest && op != syntax.OrTest {
+		switch left := left.(type) {
+		case *syntax.Word:
+		case *syntax.UnaryTest:
+			if word, ok := left.X.(*syntax.Word); ok {
+				p.errf("%s: unexpected operator", word.Parts[0].(*syntax.SglQuoted).Value)
+			}
+			p.eof, p.val, p.rem = true, "", nil
+			return nil
+		default:
+			// p.val is the operator word, followed by its right operand.
+			p.next()
+			p.errf("%s: unexpected operator", p.val)
+			p.eof, p.val, p.rem = true, "", nil
+			return nil
+		}
+	}
 	b := &syntax.BinaryTest{
 		Op: op,
 		X:  left,

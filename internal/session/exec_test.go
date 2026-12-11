@@ -439,6 +439,44 @@ func TestTestAngleCompare(t *testing.T) {
 	}
 }
 
+// A four-argument [ or test whose operator is not -a, -o, ! or ( is an
+// error in sh: "[: ARG: unexpected operator", status 2, where ARG is the
+// word after the left operand. It used to panic on a chained comparison
+// ([ a = b = c ]) and to give a different message for [ a = b x ].
+// bssh prefixes its messages with the position, as for other builtin errors.
+func TestTestFourArgs(t *testing.T) {
+	for _, tc := range []struct{ command, wantErr string }{
+		{`[ a = b = c ]; echo rc=$?`, ": c: unexpected operator"},
+		{`[ ! a = b = c ]; echo rc=$?`, ": c: unexpected operator"},
+		{`[ -e a = b ]; echo rc=$?`, ": a: unexpected operator"},
+		{`[ a \< b = c ]; echo rc=$?`, ": c: unexpected operator"},
+		{`test a = b = c; echo rc=$?`, ": c: unexpected operator"},
+		// A three-argument test is not an error: it compares the words.
+		{`[ a = b ]; echo rc=$?`, ""},
+		// -a and -o keep their operands, so these are ordinary tests.
+		{`[ a -a b = c ]; echo rc=$?`, ""},
+	} {
+		var out, errOut bytes.Buffer
+		s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
+			In: strings.NewReader(""), Command: tc.command,
+			Out: &out, Err: &errOut, Log: io.Discard,
+		}}
+		if err := s.shell(context.Background()); err != nil {
+			t.Fatalf("%q: shell = %v, want nil", tc.command, err)
+		}
+		want := "rc=1\n"
+		if tc.wantErr != "" {
+			want = "rc=2\n"
+		}
+		if got := out.String(); got != want {
+			t.Errorf("%q: stdout = %q, want %q (stderr %q)", tc.command, got, want, errOut.String())
+		}
+		if !strings.Contains(errOut.String(), tc.wantErr) {
+			t.Errorf("%q: stderr = %q, want %q", tc.command, errOut.String(), tc.wantErr)
+		}
+	}
+}
+
 // syncBuffer is a bytes.Buffer safe for a pipeline's concurrent writers,
 // which os/exec feeds from a goroutine per command.
 type syncBuffer struct {

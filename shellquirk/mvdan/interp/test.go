@@ -33,6 +33,9 @@ func (r *Runner) bashTest(ctx context.Context, expr syntax.TestExpr, classic boo
 	case *syntax.BinaryTest:
 		switch x.Op {
 		case syntax.TsMatchShort, syntax.TsMatch, syntax.TsNoMatch:
+			// The classic parser only builds these from a word on the left;
+			// [[ ]] parses its expressions itself and never reaches here
+			// with anything else (see test_classic.go).
 			str := r.literal(x.X.(*syntax.Word))
 			yw := x.Y.(*syntax.Word)
 			if classic { // test, [
