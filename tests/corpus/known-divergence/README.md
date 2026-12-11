@@ -4,24 +4,30 @@ Scripts here are **not** run by `run.sh`: each one behaves differently under
 bssh than under at least one of the reference shells, and is a reproducing
 command for a shell bug, kept so the evidence stays in the repository until it
 is fixed. Move one into `cases/` once bssh matches the reference. Not every one
-is a bssh failure: `shift-out-of-range.sh` matches dash, and for
-`set-bad-option-name.sh` it is the alpine container's busybox ash that differs.
-`kill-job-status.sh` and `wait-job-status.sh` are where dash agrees with bssh
-(status 2) and `bash --posix` does not (`kill %job` 1, `wait %job` 127).
-`interleaved-stdout-stderr.sh` only diverges
+is a bssh failure: see the measurement below for the ones where a reference
+shell is the one that differs. `interleaved-stdout-stderr.sh` only diverges
 when a program bssh starts writes to stderr and the interpreter writes to
 stdout, and the two share one descriptor (`>&1`); bssh's own builtin writes
 keep their order.
 
 
-The reference matters: on alpine (busybox ash, the row 2.1 shell) some scripts
-here match bssh while diverging from dash, the shell on the development host.
-Measured 2026-12-11 with bssh `2d957bb`, dash and `alpine:latest` ash:
-`ansi-quote.sh`, `arith-bash-extensions.sh`, `echo-flags.sh`,
-`interleaved-stdout-stderr.sh` and `param-substring.sh` match ash but not dash;
-`kill-job-status.sh` and `wait-job-status.sh` match both, and `bash --posix`
-is the odd one there. Every other script differs from both. Compare against
-the shell you mean, and re-check it, before moving one:
+The reference matters: bssh aims at plain `sh` (design rule 5), and the
+reference shells disagree with each other. Measured 2026-12-11 with bssh
+`bb08e0c`, dash and alpine's busybox ash, each script run by all three -- the
+host's dash 0.5.12 differs from the container's 0.5.13.5 on `ansi-quote.sh`
+and `ulimit-args.sh`, so say which dash when comparing:
+- match dash and ash: `ansi-quote.sh`, `break-count.sh`, `kill-job-status.sh`,
+  `wait-job-status.sh` (`bash --posix` is the odd one for the last two, and for
+  `break-count.sh`);
+- match ash but not dash: `arith-bash-extensions.sh`, `dot-exec-fallback.sh`,
+  `echo-flags.sh`, `param-substring.sh`;
+- match dash but not ash: `builtin-error-prefix-context.sh`,
+  `kill-args-status.sh`, `kill-job-finished-status.sh`,
+  `kill-option-status.sh`, `set-bad-option-name.sh`, `shift-out-of-range.sh`,
+  `ulimit-args.sh`;
+- every other script differs from both.
+
+Compare against the shell you mean, and re-check it, before moving one:
 `sh-c-positional-params.sh` matched both references and is now the case
 `sh-c-positional-params`.
 
