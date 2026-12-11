@@ -21,7 +21,8 @@ import (
 // Corpus case 110-fatal-errors pins the same fatality against sh; here
 // the exit status itself is pinned: exit abc, set -Z, set -o badname,
 // export -Z and trap -Z are 2; dot, top-level return, readonly assign
-// and division by zero are 1 (sh gives 2, or 3 for return).
+// and division by zero are 1 (sh gives 2, or 3 for return). A failed dot
+// is 2 like sh: dash, bash --posix and busybox ash all exit 2 there.
 func TestFatalErrorsExit(t *testing.T) {
 	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
 	for _, tc := range []struct {
@@ -32,7 +33,7 @@ func TestFatalErrorsExit(t *testing.T) {
 		{"exit abc", "echo before; exit abc; echo after", 2},
 		{"set -Z", "echo before; set -Z; echo after", 2},
 		{"set -o badname", "echo before; set -o badname; echo after", 2},
-		{"dot missing", "echo before; . /nonexist_xyz.sh; echo after", 1},
+		{"dot missing", "echo before; . /nonexist_xyz.sh; echo after", 2},
 		{"return top level", "echo before; return 3; echo after", 1},
 		{"readonly assign", "echo before; readonly x=1; x=2; echo after", 1},
 		{"division by zero", "echo before; echo $((1/0)); echo after", 1},

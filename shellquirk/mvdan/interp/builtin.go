@@ -639,7 +639,8 @@ dispatch:
 		}
 		f, err := r.open(ctx, path, os.O_RDONLY, 0, false)
 		if err != nil {
-			exit = failf(1, "source: %v\n", err)
+			// Like sh, a dot that cannot open its file is status 2.
+			exit = failf(2, "source: %v\n", err)
 			r.specialErr(name, exit.code)
 			return exit
 		}
