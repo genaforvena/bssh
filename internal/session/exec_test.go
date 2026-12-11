@@ -1,7 +1,10 @@
 package session
 
 import (
+	"bytes"
+	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -315,5 +318,24 @@ func TestElsewhereHint(t *testing.T) {
 	// A bare name is found through PATH already; there is no path to name.
 	if got := s.elsewhereHint("tool"); got != "" {
 		t.Errorf("elsewhereHint for a bare name = %q, want none", got)
+	}
+}
+
+// wait on a pid which is not a child prints a message and returns 127,
+// carrying on as sh and bash do; it used to return 1.
+func TestWaitNotChild(t *testing.T) {
+	var out, errOut bytes.Buffer
+	s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
+		In: strings.NewReader(""), Command: "wait 999999; echo after rc=$?",
+		Out: &out, Err: &errOut, Log: io.Discard,
+	}}
+	if err := s.shell(context.Background()); err != nil {
+		t.Fatalf("shell = %v, want nil", err)
+	}
+	if got, want := out.String(), "after rc=127\n"; got != want {
+		t.Errorf("stdout = %q, want %q", got, want)
+	}
+	if !strings.Contains(errOut.String(), "not a child of this shell") {
+		t.Errorf("stderr = %q, want it to name the pid", errOut.String())
 	}
 }

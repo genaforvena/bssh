@@ -508,7 +508,10 @@ dispatch:
 					return failf(127, "wait: %v\n", err)
 				}
 			} else if bg, _ = r.lookupBgProc(arg); bg == nil {
-				return failf(1, "wait: pid %s is not a child of this shell\n", arg)
+				// sh and bash say so and return 127, carrying on.
+				r.errf("wait: pid %s is not a child of this shell\n", arg)
+				exit.code = 127
+				continue
 			}
 			if !waitDone(ctx, bg.done, &exit) {
 				return exit
