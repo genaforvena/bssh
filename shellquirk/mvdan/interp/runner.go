@@ -231,8 +231,9 @@ func (r *Runner) expandErr(err error) {
 	_, fatal := errors.AsType[internal.FatalError](err)
 	switch {
 	case unsetParam:
-		// Like in Bash, ${x?} and nounset exit a non-interactive shell.
-		r.exit.code = 1
+		// Like dash, ${x?} and nounset exit a non-interactive shell
+		// with status 2.
+		r.exit.code = 2
 		r.exit.exiting = true
 	case fatal, errors.Is(err, errReadOnly):
 		// Others abandon the current commands, including an expansion

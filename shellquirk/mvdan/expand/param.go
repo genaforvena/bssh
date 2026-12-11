@@ -270,7 +270,20 @@ type UnsetParameterError struct {
 }
 
 func (u UnsetParameterError) Error() string {
-	return fmt.Sprintf("%s: %s", u.Node.Param.Value, u.Message)
+	return fmt.Sprintf("%s: %s", u.Node.Param.Value, u.ErrorMessage())
+}
+
+// ErrorMessage is what sh prints after the parameter name: dash names the
+// parameter and says whether it was unset or null, unless the expansion gave
+// its own message.
+func (u UnsetParameterError) ErrorMessage() string {
+	if u.Message != "" {
+		return u.Message
+	}
+	if u.Node.Exp != nil && u.Node.Exp.Op == syntax.ErrorUnsetOrNull {
+		return "parameter not set or null"
+	}
+	return "parameter not set"
 }
 
 func overridingUnset(pe *syntax.ParamExp) bool {

@@ -20,9 +20,10 @@ import (
 // run, and the shell's exit status is the error's, not the last line's.
 // Corpus case 110-fatal-errors pins the same fatality against sh; here
 // the exit status itself is pinned: exit abc, set -Z, set -o badname,
-// export -Z and trap -Z are 2; dot, top-level return, readonly assign
-// and division by zero are 1 (sh gives 2, or 3 for return). A failed dot
-// is 2 like sh: dash, bash --posix and busybox ash all exit 2 there.
+// export -Z, trap -Z and ${x:?} are 2; dot, top-level return, readonly
+// assign and division by zero are 1 (sh gives 2, or 3 for return).
+// ${x:?} says why: "x: parameter not set or null" (sh, dash and ash all
+// exit 2 there). A failed dot is 2 like sh.
 func TestFatalErrorsExit(t *testing.T) {
 	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
 	for _, tc := range []struct {
@@ -44,6 +45,8 @@ func TestFatalErrorsExit(t *testing.T) {
 		// a special builtin (POSIX): sh aborts on `x=2 echo`.
 		{"prefix assign plain", "echo before; readonly x=1; x=2 echo hi; echo after", 1},
 		{"prefix assign special", "echo before; readonly x=1; x=2 :; echo after", 1},
+		{"param error unset", `echo before; unset x; echo "${x:?}"; echo after`, 2},
+		{"param error null", `echo before; x=; echo "${x:?}"; echo after`, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out, errOut bytes.Buffer
@@ -86,6 +89,30 @@ func TestFatalErrorsExit(t *testing.T) {
 		}
 		if !strings.Contains(out.String(), "after") {
 			t.Errorf("%q: stdout = %q, want it to reach after", command, out.String())
+		}
+	}
+}
+
+// TestParamErrorSaysWhy: ${x?} names the parameter and says whether it was
+// unset or null, as sh does, and a message after the operator replaces that
+// text. Without the fix the shell printed only "x: ".
+func TestParamErrorSaysWhy(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct{ command, want string }{
+		{`unset x; echo "${x:?}"`, "x: parameter not set or null\n"},
+		{`x=; echo "${x:?}"`, "x: parameter not set or null\n"},
+		{`unset x; echo "${x?}"`, "x: parameter not set\n"},
+		{`x=; echo "${x?}"`, ""}, // a null parameter satisfies ${x?}
+		{`unset x; echo "${x:?custom}"`, "x: custom\n"},
+	} {
+		var out, errOut bytes.Buffer
+		s := &session{net: n, opts: Options{
+			In: strings.NewReader(""), Command: tc.command,
+			Out: &out, Err: &errOut, Log: io.Discard,
+		}}
+		_ = s.shell(context.Background())
+		if got := errOut.String(); got != tc.want {
+			t.Errorf("%q: stderr = %q, want %q", tc.command, got, tc.want)
 		}
 	}
 }
