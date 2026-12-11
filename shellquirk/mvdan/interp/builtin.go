@@ -431,18 +431,19 @@ dispatch:
 		if name == "continue" {
 			enclosing = &r.contnEnclosing
 		}
-		switch len(args) {
-		case 0:
-			*enclosing = 1
-		case 1:
-			if n, err := strconv.Atoi(args[0]); err == nil {
-				*enclosing = n
-				break
+		// Like dash, only the first operand is the count (break 1 2
+		// breaks once), a count below 1 is an Illegal number, and the
+		// operand is echoed as typed. A count past the loops enclosing
+		// it just leaves them all.
+		n := int64(1)
+		if len(args) > 0 {
+			n2, err := strconv.ParseInt(strings.TrimSpace(args[0]), 10, 32)
+			if err != nil || n2 < 1 {
+				return failf(2, "%s: Illegal number: %s\n", name, args[0])
 			}
-			fallthrough
-		default:
-			return failf(2, "usage: %s [n]\n", name)
+			n = n2
 		}
+		*enclosing = int(n)
 	case "pwd":
 		evalSymlinks := false
 		for len(args) > 0 {
