@@ -114,8 +114,10 @@ never holds file contents and never changes a run's output.
   own: a `trap` on it runs and the script carries on, an untrapped one ends
   the running command at once and exits with the signal's status, as a shell
   reports it (128+n), and prints no internal reason: the exit status says what
-  happened. Its usage-log line is still written. A resize signal is ignored
-  unless trapped, as in `sh`.
+  happened. Its usage-log line is still written. Ctrl-C (`INT`) is the
+  exception, as in an interactive shell: it belongs to the command running, so
+  an untrapped one ends that command but not the session, and a `trap` on it
+  still runs. A resize signal is ignored unless trapped, as in `sh`.
 - Many sessions at once; ending or killing one never takes another's files away.
 - A private usage log and `bssh usage` to read it: runs and failures per day,
   each error with an example command, the slowest commands and who ran them
