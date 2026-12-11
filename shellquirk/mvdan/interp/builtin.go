@@ -333,7 +333,14 @@ dispatch:
 					break // an error in the subscript
 				}
 			} else if vars && r.lookupVar(arg).Declared() {
-				checkVar(r.delVar(arg))
+				name, _ := r.resolveName(arg)
+				if err := r.writeEnv.unset(name); err != nil && errors.Is(err, errReadOnly) {
+					// Like dash, unset names itself.
+					r.errf("unset: %v\n", err)
+					exit.code = 1
+				} else {
+					checkVar(err)
+				}
 			} else if _, ok := r.Funcs[arg]; ok && funcs {
 				r.unshareFuncs()
 				delete(r.Funcs, arg)
@@ -1060,13 +1067,19 @@ dispatch:
 				if i < len(values) {
 					val = values[i]
 				}
-				checkVar(r.setVarString(name, val))
+				if err := r.assignString(name, val); err != nil {
+					// Like dash, read names itself and keeps 2 for a
+					// read-only variable; the other names are still read.
+					r.errf("read: %v\n", err)
+					exit.code = 2
+				}
 			}
 		}
 
 		// We can get data back from readLine and an error at the same time, so
-		// check err after we process the data.
-		if err != nil {
+		// check err after we process the data. Like dash, a read-only
+		// variable's error (status 2) wins over the end of input.
+		if err != nil && exit.code == 0 {
 			exit.code = 1
 			return exit
 		}
@@ -1650,6 +1663,16 @@ func (r *Runner) changeDir(ctx context.Context, cmd, path string) uint8 {
 	if err != nil {
 		r.errf("%s: %v\n", cmd, err)
 		return 1
+	}
+	// Like dash, a read-only PWD or OLDPWD fails the cd with status 2 but
+	// does not end it: the directory still changes.
+	for _, name := range [...]string{"PWD", "OLDPWD"} {
+		if _, vr := r.resolveName(name); vr.ReadOnly {
+			r.errf("%s: %s: %v\n", cmd, name, errReadOnly)
+			r.Dir = apath
+			r.dirStack[len(r.dirStack)-1] = apath
+			return 2
+		}
 	}
 	r.setDir(apath)
 	return 0

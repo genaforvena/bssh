@@ -443,6 +443,12 @@ func (r *Runner) resolveName(name string) (string, expand.Variable) {
 // setVarString sets a variable's value to a string, keeping its attributes
 // such as whether it is exported. Errors are handled like in [Runner.varErr].
 func (r *Runner) setVarString(name, value string) error {
+	return r.varErr(r.assignString(name, value))
+}
+
+// assignString sets a variable's value to a string like [Runner.setVarString],
+// but returns the error unreported, for a builtin which names itself in it.
+func (r *Runner) assignString(name, value string) error {
 	vr := r.lookupVar(name)
 	if vr.Kind == expand.NameRef && vr.Str == "" {
 		// Like an assignment, this sets the target of a nameref without one.
@@ -451,7 +457,7 @@ func (r *Runner) setVarString(name, value string) error {
 	if n, v := vr.Resolve(r.writeEnv); n != "" {
 		name, vr = n, v
 	}
-	return r.setVar(name, expand.Variable{Set: true, Exported: vr.Exported, Kind: expand.String, Str: value})
+	return r.setVarIn(name, expand.Variable{Set: true, Exported: vr.Exported, Kind: expand.String, Str: value}, declPlain)
 }
 
 // setNameRef sets the target of the nameref vr, keeping its attributes.
@@ -504,8 +510,9 @@ const (
 	declGlobal                  // the global scope, like `declare -g`
 )
 
-// errReadOnly is returned when trying to modify a read-only variable.
-var errReadOnly = errors.New("readonly variable")
+// errReadOnly is returned when trying to modify a read-only variable. Its
+// wording is dash's: "x: is read only".
+var errReadOnly = errors.New("is read only")
 
 // errAbandoned is returned by [Runner.assignVal] when an expansion error
 // abandoned the current commands, which it has already reported.

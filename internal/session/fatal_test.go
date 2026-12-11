@@ -22,8 +22,8 @@ import (
 // run, and the shell's exit status is the error's, not the last line's.
 // Corpus case 110-fatal-errors pins the same fatality against sh; here
 // the exit status itself is pinned: exit abc, set -Z, set -o badname,
-// export -Z, trap -Z and ${x:?} are 2; dot, top-level return, readonly
-// assign and division by zero are 1 (sh gives 2, or 3 for return).
+// export -Z, trap -Z and ${x:?} are 2; dot, readonly assign and division
+// by zero are 2 as in dash, and top-level return is 1 (sh gives 3).
 // ${x:?} says why: "x: parameter not set or null" (sh, dash and ash all
 // exit 2 there). A failed dot is 2 like sh.
 func TestFatalErrorsExit(t *testing.T) {
@@ -38,7 +38,7 @@ func TestFatalErrorsExit(t *testing.T) {
 		{"set -o badname", "echo before; set -o badname; echo after", 2},
 		{"dot missing", "echo before; . /nonexist_xyz.sh; echo after", 2},
 		{"return top level", "echo before; return 3; echo after", 1},
-		{"readonly assign", "echo before; readonly x=1; x=2; echo after", 1},
+		{"readonly assign", "echo before; readonly x=1; x=2; echo after", 2},
 		{"division by zero", "echo before; echo $((1/0)); echo after", 1},
 		{"export -Z", "echo before; export -Z; echo after", 2},
 		{"trap -Z", "echo before; trap -Z; echo after", 2},

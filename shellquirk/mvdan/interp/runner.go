@@ -238,7 +238,11 @@ func (r *Runner) expandErr(err error) {
 	case fatal, errors.Is(err, errReadOnly):
 		// Others abandon the current commands, including an expansion
 		// which assigns to a read-only variable, like ${i=3} or $((i=3)).
+		// A read-only variable is dash's fatal error in a script: status 2.
 		r.exit.discard()
+		if errors.Is(err, errReadOnly) {
+			r.exit.code = 2
+		}
 	}
 }
 
@@ -763,7 +767,14 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 				if err != nil {
 					// Like Bash, an assignment error such as writing to a
 					// read-only variable abandons the current commands.
+					// Like dash, a read-only variable is a fatal error in
+					// a script: status 2.
 					r.exit.discard()
+					if errors.Is(err, errReadOnly) {
+						if r.scriptMode {
+							r.exit.code = 2
+						}
+					}
 					break
 				}
 
@@ -1132,8 +1143,12 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 			}
 		case "local":
 			if !r.inFunc {
-				r.errf("local: can only be used in a function\n")
+				// Like dash: the error is 1, but a special builtin's
+				// error is fatal in a non-interactive shell, with
+				// status 2.
+				r.errf("local: not in a function\n")
 				r.exit.code = 1
+				r.specialErr("local", 2)
 				return
 			}
 			scope = declLocal

@@ -403,6 +403,51 @@ func TestShiftCount(t *testing.T) {
 	}
 }
 
+// A read-only variable and `local` outside a function say what dash says
+// ("x: is read only", "local: not in a function"), and, as in a script,
+// the error is fatal with status 2: the rest of the program does not run.
+// A read-only variable still fails the read builtin without ending the
+// shell, as dash carries on there.
+func TestReadOnlyAndLocalMessages(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		name, command, wantErr, wantOut string
+		code                            int
+	}{
+		{"readonly assign", "readonly x=1\nx=2\necho after", "bssh: 2: x: is read only\n", "", 2},
+		{"readonly unset", "readonly x=1\nunset x\necho after", "bssh: 2: unset: x: is read only\n", "", 1},
+		{"readonly export", "readonly x=1\nexport x=2\necho after", "bssh: 2: export: x: is read only\n", "", 1},
+		{"readonly read", "readonly x=1\nread x\necho st=$?", "bssh: 2: read: x: is read only\n", "st=2\n", 0},
+		{"readonly read from stdin", "readonly x=1\nread x y\necho st=$?", "bssh: 2: read: x: is read only\n", "st=2\n", 0},
+		{"readonly cd", "readonly PWD\ncd /tmp\necho st=$?", "bssh: 2: cd: PWD: is read only\n", "st=2\n", 0},
+		{"local outside a function", "local x=1\necho after", "bssh: 1: local: not in a function\n", "after\n", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			err := s.shell(context.Background())
+			var status ExitStatus
+			switch {
+			case tc.code == 0:
+				if err != nil {
+					t.Fatalf("shell = %v, want nil", err)
+				}
+			case !errors.As(err, &status) || status.ExitCode() != tc.code:
+				t.Fatalf("shell = %v, want exit status %d", err, tc.code)
+			}
+			if got := errOut.String(); got != tc.wantErr {
+				t.Errorf("stderr = %q, want %q", got, tc.wantErr)
+			}
+			if got := out.String(); got != tc.wantOut {
+				t.Errorf("stdout = %q, want %q", got, tc.wantOut)
+			}
+		})
+	}
+}
+
 // A bare `return` keeps the status of the last command, as in sh (dash,
 // bash --posix, ash); it used to return 0. An explicit status still wins.
 func TestReturnBareStatus(t *testing.T) {
