@@ -1243,15 +1243,10 @@ dispatch:
 		fp := flagParser{remaining: args}
 		callback := "-"
 		for fp.more() {
-			switch flag := fp.flag(); flag {
-			case "-l", "-p":
-				return failf(2, "trap: %q: NOT IMPLEMENTED flag\n", flag)
-			default:
-				r.errf("trap: %q: invalid option\n", flag)
-				r.errf("trap: usage: trap [-lp] [[arg] signal_spec ...]\n")
-				exit.code = 2
-				return exit
-			}
+			// dash knows no options here: -l and -p are illegal too.
+			r.errf("trap: Illegal option %s\n", fp.flag())
+			exit.code = 2
+			return exit
 		}
 		args := fp.args()
 		switch len(args) {
@@ -1295,7 +1290,12 @@ dispatch:
 			default:
 				sig, ok := parseSignal(arg)
 				if !ok {
-					return failf(2, "trap: %s: invalid signal specification\n", arg)
+					// dash names no shell or line here, fails the
+					// builtin with status 1 without ending the script,
+					// and keeps the traps set before the bad one.
+					fmt.Fprintf(r.stderr, "trap: %s: bad trap\n", arg)
+					exit.code = 1
+					return exit
 				}
 				// The process signal handler reads the traps beside
 				// the shell's own work, under shellSignal.mu: it

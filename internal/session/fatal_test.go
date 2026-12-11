@@ -813,3 +813,57 @@ func TestChldTrapForeground(t *testing.T) {
 		})
 	}
 }
+
+// TestSetTrapErrorsMatchDash: set and trap report bad options and signals
+// as dash does. set: "Illegal option -Z", and "Illegal option -o name" for a
+// bad -o name, both status 2 and fatal in a script. trap: "Illegal option -X"
+// for any flag (dash has no -l or -p), status 2 and fatal; a bad signal is
+// "trap: NAME: bad trap" with no shell prefix, status 1 and not fatal, so
+// the script carries on and the valid signals before it stay trapped. bssh
+// used to say `set: invalid option: "-Z"`, `trap: ...: invalid signal
+// specification` (fatal), and rejected -l with a usage line.
+func TestSetTrapErrorsMatchDash(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		command, out, errOut string
+	}{
+		{"set -Z; echo after", "", "bssh: 1: set: Illegal option -Z\n"},
+		{"set +Z; echo after", "", "bssh: 1: set: Illegal option -Z\n"},
+		{"set -o badname; echo after", "", "bssh: 1: set: Illegal option -o badname\n"},
+		{"set +o badname; echo after", "", "bssh: 1: set: Illegal option -o badname\n"},
+		{"trap -Z; echo after", "", "bssh: 1: trap: Illegal option -Z\n"},
+		{"trap -l; echo after", "", "bssh: 1: trap: Illegal option -l\n"},
+		{"trap BADUXYZ; echo after", "after\n", "trap: BADUXYZ: bad trap\n"},
+		{"trap x sigint; echo $?", "1\n", "trap: sigint: bad trap\n"},
+		{
+			"trap 'echo hi' INT BADU; echo $?; trap",
+			"1\ntrap -- 'echo hi' INT\n",
+			"trap: BADU: bad trap\n",
+		},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			err := s.shell(context.Background())
+			fatal := strings.HasPrefix(tc.command, "set ") || strings.Contains(tc.command, "trap -")
+			var status ExitStatus
+			switch {
+			case fatal:
+				if !errors.As(err, &status) || status.ExitCode() != 2 {
+					t.Fatalf("shell = %v, want exit status 2", err)
+				}
+			case err != nil:
+				t.Fatalf("shell = %v, want nil", err)
+			}
+			if out.String() != tc.out {
+				t.Errorf("stdout = %q, want %q", out.String(), tc.out)
+			}
+			if errOut.String() != tc.errOut {
+				t.Errorf("stderr = %q, want %q", errOut.String(), tc.errOut)
+			}
+		})
+	}
+}

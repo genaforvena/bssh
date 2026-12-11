@@ -127,22 +127,21 @@ func rtOffset(rest string) (int, bool) {
 }
 
 // parseSignal is the sigspec trap takes: a number up to the real-time
-// maximum, or a name, upper case and with or without the SIG prefix
-// (SIGTERM and TERM are the same), as dash's trap is lenient where kill is
-// not.
+// maximum, or a signal name in any case but without a SIG prefix (dash
+// rejects "SIGTERM" and "sigterm"), or the real-time signals as any case
+// of RTMIN+n or RTMAX-n. dash's trap is lenient where kill is not.
 func parseSignal(s string) (uint8, bool) {
 	if n, err := strconv.Atoi(s); err == nil {
 		// 0 is the null signal, which trap reads as EXIT.
 		return uint8(n), n >= 0 && n <= rtMax
 	}
-	up := strings.TrimPrefix(strings.ToUpper(s), "SIG")
-	if n := slices.Index(signalNames[:], up); n > 0 {
+	if n := slices.Index(signalNames[:], strings.ToUpper(s)); n > 0 {
 		return uint8(n), true
 	}
-	if rest, ok := strings.CutPrefix(up, "RTMIN"); ok {
+	if rest, ok := strings.CutPrefix(strings.ToUpper(s), "RTMIN"); ok {
 		return rtSpec(rtMin, rest)
 	}
-	if rest, ok := strings.CutPrefix(up, "RTMAX"); ok {
+	if rest, ok := strings.CutPrefix(strings.ToUpper(s), "RTMAX"); ok {
 		n, ok := rtOffset(rest)
 		return uint8(rtMax - n), ok && n >= 0 && n <= rtMax-rtMin
 	}

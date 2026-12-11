@@ -727,7 +727,7 @@ func Params(args ...string) RunnerOption {
 			if flag[1] != 'o' {
 				opt := r.posixOptByFlag(flag[1])
 				if opt == nil {
-					return fmt.Errorf("invalid option: %q", flag)
+					return fmt.Errorf("Illegal option -%c", flag[1])
 				}
 				*opt = enable
 				continue
@@ -751,7 +751,7 @@ func Params(args ...string) RunnerOption {
 			}
 			opt := r.posixOptByName(value)
 			if opt == nil {
-				return fmt.Errorf("invalid option: %q", value)
+				return fmt.Errorf("Illegal option -o %s", value)
 			}
 			*opt = enable
 		}

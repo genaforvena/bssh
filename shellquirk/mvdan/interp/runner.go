@@ -378,6 +378,12 @@ func (r *Runner) specialErr(name string, code uint8) {
 		r.exit.sourced || !slices.Contains(posixSpecialBuiltins, name) {
 		return
 	}
+	// dash does not end the script on a bad signal to trap ("bad trap",
+	// status 1), unlike its other special builtin errors: the script
+	// carries on. Status 1 is only that error; a bad option is 2.
+	if name == "trap" && code == 1 {
+		return
+	}
 	r.exit.code = code
 	r.exit.discarding = true
 	r.exit.exiting = true
