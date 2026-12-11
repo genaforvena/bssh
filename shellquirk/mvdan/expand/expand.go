@@ -469,7 +469,7 @@ type badPrintfArg struct {
 	why string
 }
 
-func (b badPrintfArg) Error() string { return b.arg + ": " + b.why }
+func (b badPrintfArg) Error() string { return "printf: " + b.arg + ": " + b.why }
 
 // badPrintfFormat reports a printf format the shell rejects (%q, %z, %5%, a
 // trailing %): sh prints the output made so far and exits 2 without running
@@ -478,7 +478,7 @@ type badPrintfFormat struct {
 	format string
 }
 
-func (b badPrintfFormat) Error() string { return b.format + ": invalid directive" }
+func (b badPrintfFormat) Error() string { return "printf: " + b.format }
 
 // IsBadFormat reports whether err is a printf format the shell rejects, which
 // ends printf with exit 2 instead of running the format again.
@@ -822,7 +822,7 @@ func formatInto(sb *strings.Builder, format string, args []string, ansiC, bEscap
 				// sh takes a lone %% only: with a flag, width or precision
 				// (%5%, %-%) it is an invalid directive.
 				if len(fmts) > 1 {
-					return 0, false, badPrintfFormat{format: string(fmts) + "%"}
+					return 0, false, badPrintfFormat{format: string(fmts) + "%: invalid directive"}
 				}
 				sb.WriteByte('%')
 				fmts = nil
@@ -938,7 +938,7 @@ func formatInto(sb *strings.Builder, format string, args []string, ansiC, bEscap
 					return 0, false, errTooLarge
 				}
 			default:
-				return 0, false, badPrintfFormat{format: string(fmts) + string(c)}
+				return 0, false, badPrintfFormat{format: string(fmts) + string(c) + ": invalid directive"}
 			}
 		case args != nil && c == '%':
 			// if args == nil, we are not doing format
@@ -949,7 +949,7 @@ func formatInto(sb *strings.Builder, format string, args []string, ansiC, bEscap
 		}
 	}
 	if len(fmts) > 0 {
-		return 0, false, badPrintfFormat{format: string(fmts)}
+		return 0, false, badPrintfFormat{format: "missing format character"}
 	}
 	return initialArgs - len(args), false, badErr
 }

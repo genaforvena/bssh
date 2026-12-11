@@ -392,7 +392,7 @@ dispatch:
 			args = args[1:]
 		}
 		if len(args) == 0 {
-			return failf(2, "usage: printf format [arguments]\n")
+			return failf(2, "printf: usage: printf format [arg ...]\n")
 		}
 		format, args := args[0], args[1:]
 		var bad error
