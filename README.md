@@ -88,10 +88,12 @@ never holds file contents and never changes a run's output.
    `tests/corpus/cases/` are checked for the same output in `sh` and in bssh, apart from the
    `/<machine>` prefix being available; they now cover, among much else, `set -C` noclobber
    with the `>|` override, a `CHLD` trap firing when a background job ends (and a trap set in
-   a function), and `printf` spelling `inf`/`nan` as `sh` does. Scripts bssh does not yet
-   match — a parse error's exit status, and errors in special builtins such as `set -Z`
-   or `exit abc`, which should end the script but currently do not — are kept as reproducing
-   commands in `tests/corpus/known-divergence/`. A FILE you name runs as a script when it is text (a
+   a function), `printf` spelling `inf`/`nan` as `sh` does, and a fatal error in a script
+   ending it as POSIX requires (a special builtin's error, a failed expansion or assignment).
+   Scripts bssh does not yet match are kept as reproducing commands in
+   `tests/corpus/known-divergence/`: today a parse error's exit status (bssh exits 1 where
+   `sh` exits 2), a bad trap signal's status, and `kill %job`/`set -u` where bssh follows
+   bash's status and `sh` (dash) differs. A FILE you name runs as a script when it is text (a
    shebang program, or a script without one); an executable binary like `/bin/uptime` is a command
    word, as with `ssh`.
 6. **Machines come and go.** One that is off is left out. A bare shell names it
