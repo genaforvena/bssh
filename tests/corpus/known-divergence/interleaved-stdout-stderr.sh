@@ -1,14 +1,13 @@
 # Interleaving of stdout and stderr when both go to one descriptor.
-# bssh's stdout write can reach the file after a stderr write that came
-# later in the script; each stream keeps its own order. strace of bssh
-# shows write(1, "A2\n") issued before the stderr write(2, "B1\n") the
-# script made first.
-#   bssh home sh FILE > out 2>&1
-#   sh FILE > out 2>&1
-# FILE: echo e >&2; echo o
+# The swap is a child's stderr against the interpreter's stdout, not the
+# interpreter's own writes: bssh's echo e >&2; echo o keeps its order
+# (0 of 30 runs swapped), while sh -c "echo e >&2; echo o" is swapped in
+# 30 of 30, as is sh FILE with the file below. Each stream keeps its own
+# order.
+#   bssh home sh -c 'echo e >&2; echo o' > out 2>&1
+#   sh -c 'echo e >&2; echo o' > out 2>&1
 #   sh:   e
 #         o
 #   bssh: o
 #         e
-echo e >&2
-echo o
+sh -c 'echo e >&2; echo o'

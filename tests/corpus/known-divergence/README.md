@@ -7,8 +7,9 @@ is fixed. Move one into `cases/` once bssh matches the reference. Not every one
 is a bssh failure: `shift-out-of-range.sh` matches dash, and for
 `set-bad-option-name.sh` it is the alpine container's busybox ash that differs.
 `kill-job-status.sh` is the one where `bash --posix` agrees with bssh and `sh`
-does not. `interleaved-stdout-stderr.sh` only diverges when stdout and stderr
-share one descriptor (`>&1`).
+does not. `interleaved-stdout-stderr.sh` only diverges when a program bssh
+starts writes to stderr and the interpreter writes to stdout, and the two
+share one descriptor (`>&1`); bssh's own builtin writes keep their order.
 
 The reference matters: on alpine (busybox ash, the row 2.1 shell) ten of these
 scripts actually match bssh: `ansi-quote.sh`, `arith-bash-extensions.sh`,
