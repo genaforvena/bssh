@@ -425,13 +425,6 @@ func (r *Runner) stmt(ctx context.Context, st *syntax.Stmt) {
 	r.stmtDepth++
 	defer func() { r.stmtDepth-- }()
 	r.pollChld(ctx)
-	if r.stmtPending != 0 {
-		// A trapped signal arrived, so run its trap now that the previous
-		// statement is done, as sh does, and carry on afterwards.
-		sig := r.stmtPending
-		r.stmtPending = 0
-		r.trapCallback(ctx, r.sigTrap[sig], signalNames[sig]+" trap")
-	}
 	r.exit = exitStatus{}
 	if st.Disown || st.Coprocess { // zsh's &| or &!, or mksh's |&
 		r.unsupported()
@@ -492,6 +485,9 @@ func (r *Runner) stmt(ctx context.Context, st *syntax.Stmt) {
 	} else {
 		r.stmtSync(ctx, st)
 	}
+	// A signal sent to the shell itself runs its trap now that the statement
+	// is done, or ends the shell, overriding the statement's own status.
+	r.takeShellSignal(ctx)
 	r.lastExit = r.exit
 }
 
@@ -2092,10 +2088,37 @@ func (r *Runner) access(ctx context.Context, name string, mode AccessMode) error
 	return r.accessHandler(r.handlerCtx(ctx, handlerKindAccess, todoPos), path, mode)
 }
 
-// trapSignal runs when a signal with a trap is sent to the shell itself.
-// Like sh, the trap runs once the current statement is done, carrying on
-// afterwards, and a trap on a signal which would not end the shell has
-// nothing else to do; the other signals end it with the usual status.
+// shellSignal is the one shell these runners make up: a subshell is a copy of
+// the Runner, run as a goroutine, so a signal sent to $$ reaches the shell
+// whichever copy sent it, as it does in sh where $$ names one process.
+// The signal is recorded here and the shell runs its trap or ends at the next
+// statement boundary.
+type shellSignal struct {
+	mu      sync.Mutex
+	owner   *Runner // the shell which runs the traps; nil in a subshell
+	pending uint8   // the signal waiting for the boundary, else zero
+}
+
+// bindShellSignal makes r the shell which runs the traps recorded by itself
+// and its subshells. Only the top-level runner binds it, once in Run.
+func (r *Runner) bindShellSignal() {
+	r.shellSignal.mu.Lock()
+	if r.shellSignal.owner == nil {
+		r.shellSignal.owner = r
+	}
+	r.shellSignal.mu.Unlock()
+}
+
+// ownTrap reports whether r is the shell which runs traps: the top-level
+// runner, or a standalone subshell made by [Runner.Subshell].
+func (r *Runner) ownTrap() bool {
+	r.shellSignal.mu.Lock()
+	defer r.shellSignal.mu.Unlock()
+	return r.shellSignal.owner == nil || r.shellSignal.owner == r
+}
+
+// trapSignal records a signal sent to the shell itself. Like sh, the trap
+// runs once the current statement is done, carrying on afterwards.
 func (r *Runner) trapSignal(sig uint8) {
 	if _, ok := r.sigTrap[sig]; !ok {
 		return
@@ -2106,11 +2129,26 @@ func (r *Runner) trapSignal(sig uint8) {
 	r.stmtPending = sig
 }
 
-// killSelf sends sig to the shell itself, as `kill -TERM $$` does. A signal
+// killSelf sends sig to the shell itself, as `kill -TERM $$` does. The shell
+// is one process however many subshells it runs, so the signal is decided by
+// the runner which owns the traps: a subshell passes it on.
+func (r *Runner) killSelf(sig uint8) {
+	if !r.ownTrap() {
+		r.shellSignal.mu.Lock()
+		if r.shellSignal.pending == 0 {
+			r.shellSignal.pending = sig
+		}
+		r.shellSignal.mu.Unlock()
+		return
+	}
+	r.killOwn(sig)
+}
+
+// killOwn is [Runner.killSelf] for the runner which owns the traps. A signal
 // with a trap sets it aside for the trap, and an ignored one does nothing; a
 // zero signal only checks that the process exists, which it does; anything
 // else ends the shell like sh does, with 128+n.
-func (r *Runner) killSelf(sig uint8) {
+func (r *Runner) killOwn(sig uint8) {
 	switch cb, ok := r.sigTrap[sig]; {
 	case ok && cb != "":
 		r.trapSignal(sig)
@@ -2122,4 +2160,31 @@ func (r *Runner) killSelf(sig uint8) {
 	default:
 		r.exit = exitStatus{code: 128 + sig, exiting: true}
 	}
+}
+
+// takeShellSignal runs the trap of a signal sent to the shell itself, or ends
+// the shell for an untrapped fatal one, now that the previous statement is
+// done: sh runs a trap at the statement boundary, not in the middle of it.
+func (r *Runner) takeShellSignal(ctx context.Context) {
+	if !r.ownTrap() {
+		return
+	}
+	if r.stmtPending == 0 {
+		r.shellSignal.mu.Lock()
+		if r.shellSignal.owner == r {
+			r.stmtPending = r.shellSignal.pending
+			r.shellSignal.pending = 0
+		}
+		r.shellSignal.mu.Unlock()
+	}
+	if r.stmtPending == 0 {
+		return
+	}
+	sig := r.stmtPending
+	r.stmtPending = 0
+	if cb, ok := r.sigTrap[sig]; ok {
+		r.trapCallback(ctx, cb, signalNames[sig]+" trap")
+		return
+	}
+	r.exit = exitStatus{code: 128 + sig, exiting: true}
 }

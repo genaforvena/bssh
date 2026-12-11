@@ -11,8 +11,7 @@ is a bssh failure: `shift-out-of-range.sh` matches dash, and for
 when a program bssh starts writes to stderr and the interpreter writes to
 stdout, and the two share one descriptor (`>&1`); bssh's own builtin writes
 keep their order.
-`signal-own-pid.sh` is about a signal sent to the shell's own `$$`: sh runs a
-trap or dies with 128+n, bssh ignores it while a foreground command runs.
+
 
 The reference matters: on alpine (busybox ash, the row 2.1 shell) eight of these
 scripts actually match bssh: `ansi-quote.sh`, `arith-bash-extensions.sh`,

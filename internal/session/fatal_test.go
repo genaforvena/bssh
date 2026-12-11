@@ -395,3 +395,49 @@ func TestKillNoSuchJob(t *testing.T) {
 		})
 	}
 }
+
+// TestSignalFromSubshellReachesShell: a signal sent to the shell's own $$ from
+// a subshell or background job reaches the shell, which is one process: its
+// trap runs at the statement boundary, and an untrapped TERM ends it with
+// 143. Before the fix the subshell's runner had no trap of its own and the
+// signal was lost, so the shell printed only "r" and "a" and exited 0.
+func TestSignalFromSubshellReachesShell(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		name, command string
+		want          string
+		code          int
+	}{
+		{
+			name:    "trapped",
+			command: `trap "echo t" TERM; echo r; ( sleep 0.3; kill -TERM $$ ) & wait; echo a`,
+			want:    "r\nt\na\n",
+		},
+		{
+			name:    "untrapped",
+			command: `echo r; ( sleep 0.3; kill -TERM $$ ) & wait; echo a`,
+			want:    "r\n",
+			code:    143,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: io.Discard, Log: io.Discard,
+			}}
+			err := s.shell(context.Background())
+			if tc.code != 0 {
+				var status ExitStatus
+				if !errors.As(err, &status) || status.ExitCode() != tc.code {
+					t.Fatalf("shell = %v, want exit status %d", err, tc.code)
+				}
+			} else if err != nil {
+				t.Fatalf("shell = %v, want nil", err)
+			}
+			if out.String() != tc.want {
+				t.Errorf("stdout = %q, want %q", out.String(), tc.want)
+			}
+		})
+	}
+}

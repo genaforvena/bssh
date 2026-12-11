@@ -330,6 +330,11 @@ type Runner struct {
 	// while its trap runs.
 	stmtPending uint8
 	trapTmp     uint8
+
+	// shellSignal is shared by the shell and every subshell it starts: they
+	// are goroutines of one process, so a signal sent to $$ reaches the
+	// shell whichever runner sent it, as it does in sh. See [shellSignal].
+	shellSignal *shellSignal
 }
 
 // exitStatus holds the state of the shell after running one command.
@@ -526,6 +531,7 @@ func New(opts ...RunnerOption) (*Runner, error) {
 		procSubstHandler:     DefaultProcSubstHandler(),
 		procSubsts:           &procSubstRegistry{},
 		bgJobs:               new(sync.WaitGroup),
+		shellSignal:          new(shellSignal),
 		umaskOnce:            new(sync.Mutex),
 
 		// Options like Params("-o") may print before StdIO is applied.
@@ -1231,6 +1237,7 @@ func (r *Runner) Reset() {
 		procSubstHandler:     r.procSubstHandler,
 		procSubsts:           r.procSubsts,
 		bgJobs:               r.bgJobs,
+		shellSignal:          r.shellSignal,
 		jobsCtx:              r.jobsCtx,
 		holds:                r.holds, // only set mid-statement, for a nested shell
 
@@ -1410,10 +1417,12 @@ func (r *Runner) Run(ctx context.Context, node syntax.Node) error {
 	r.fillExpandConfig(ctx)
 	r.exit = exitStatus{}
 	r.filename = ""
+	r.bindShellSignal()
 	switch node := node.(type) {
 	case *syntax.File:
 		r.filename = node.Name
 		r.scriptStmts(ctx, node.Stmts)
+		r.takeShellSignal(ctx)
 	case *syntax.Stmt:
 		r.stmt(ctx, node)
 		r.endDiscard()
@@ -1539,6 +1548,7 @@ func (r *Runner) subshell(background bool) *Runner {
 		procSubstHandler:     r.procSubstHandler,
 		procSubsts:           r.procSubsts,
 		bgJobs:               r.bgJobs,
+		shellSignal:          r.shellSignal,
 		jobsCtx:              r.jobsCtx,
 		stdin:                r.stdin,
 		stdout:               r.stdout,
