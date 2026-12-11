@@ -82,7 +82,11 @@ never holds file contents and never changes a run's output.
 4. **bssh says where a command ran** whenever that was not where you stand.
 5. **One machine behaves like plain `sh`, as far as the corpus reaches.** The scripts in
    `tests/corpus/cases/` are checked for the same output in `sh` and in bssh, apart from the
-   `/<machine>` prefix being available. Scripts bssh does not yet match are kept as reproducing
+   `/<machine>` prefix being available; they now cover, among much else, `set -C` noclobber
+   with the `>|` override, a `CHLD` trap firing when a background job ends (and a trap set in
+   a function), and `printf` spelling `inf`/`nan` as `sh` does. Scripts bssh does not yet
+   match — a parse error's exit status, and errors in special builtins such as `set -Z`
+   or `exit abc`, which should end the script but currently do not — are kept as reproducing
    commands in `tests/corpus/known-divergence/`. A FILE you name runs as a script when it is text (a
    shebang program, or a script without one); an executable binary like `/bin/uptime` is a command
    word, as with `ssh`.
