@@ -9,6 +9,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"io/fs"
 	"fmt"
 	"maps"
 	"os"
@@ -645,8 +646,14 @@ dispatch:
 		}
 		f, err := r.open(ctx, path, os.O_RDONLY, 0, false)
 		if err != nil {
-			// Like sh, a dot that cannot open its file is status 2.
-			exit = failf(2, "source: %v\n", err)
+			// Like sh, a dot that cannot open its file is status 2, and
+			// names the file with the builtin the user typed: dash says
+			// ".: cannot open FILE: No such file", and so does this.
+			if errors.Is(err, fs.ErrNotExist) {
+				exit = failf(2, "%s: cannot open %s: No such file\n", name, path)
+			} else {
+				exit = failf(2, "%s: %v\n", name, err)
+			}
 			r.specialErr(name, exit.code)
 			return exit
 		}

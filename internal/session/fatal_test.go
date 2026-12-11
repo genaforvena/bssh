@@ -93,6 +93,29 @@ func TestFatalErrorsExit(t *testing.T) {
 	}
 }
 
+// TestDotMissingFileMessage: `.` on a file that does not exist names the
+// builtin and the file as sh does (": .: cannot open FILE: No such file"),
+// not the Go open error, and is fatal with status 2.
+func TestDotMissingFileMessage(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	var out, errOut bytes.Buffer
+	s := &session{net: n, opts: Options{
+		In: strings.NewReader(""), Command: ". /nonexist_xyz.sh; echo after",
+		Out: &out, Err: &errOut, Log: io.Discard,
+	}}
+	var status ExitStatus
+	err := s.shell(context.Background())
+	if !errors.As(err, &status) || status.ExitCode() != 2 {
+		t.Fatalf("shell = %v, want exit status 2", err)
+	}
+	if want := "bssh: 1: .: cannot open /nonexist_xyz.sh: No such file\n"; errOut.String() != want {
+		t.Errorf("stderr = %q, want %q", errOut.String(), want)
+	}
+	if out.Len() != 0 {
+		t.Errorf("stdout = %q, want nothing after a fatal dot", out.String())
+	}
+}
+
 // TestScriptParseErrorExits2: a script that does not parse exits 2 with the
 // message on stderr, as sh and bash --posix do (dash: 2, "Syntax error"). The
 // script is not run at all: nothing before the error is printed.
