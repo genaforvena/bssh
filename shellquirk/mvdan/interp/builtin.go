@@ -285,13 +285,15 @@ dispatch:
 		default:
 			return failf(2, "usage: shift [n]\n")
 		}
+		// Like dash, the reference sh: a negative count is an illegal
+		// number and a count past the last parameter is "can't shift
+		// that many", both a fatal error with status 2 which leaves the
+		// parameters alone.
 		if n < 0 {
-			return failf(1, "shift: %d: shift count out of range\n", n)
+			return failf(2, "shift: Illegal number: %d\n", n)
 		}
 		if n > len(r.Params) {
-			// Like Bash, fail silently and leave the parameters alone.
-			exit.code = 1
-			break
+			return failf(2, "shift: can't shift that many\n")
 		}
 		r.Params = r.Params[n:]
 	case "unset":

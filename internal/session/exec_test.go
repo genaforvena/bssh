@@ -339,3 +339,35 @@ func TestWaitNotChild(t *testing.T) {
 		t.Errorf("stderr = %q, want it to name the pid", errOut.String())
 	}
 }
+
+// shift past the last parameter is fatal with status 2, like dash, and does
+// not touch the parameters; it used to exit 1 silently. A negative count is
+// an illegal number, also status 2.
+func TestShiftOutOfRange(t *testing.T) {
+	for _, tc := range []struct{ command, wantErr string }{
+		{"set a b; shift 5; echo after", "can't shift that many"},
+		{"set a b; shift -1; echo after", "Illegal number: -1"},
+	} {
+		var out, errOut bytes.Buffer
+		s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
+			In: strings.NewReader(""), Command: tc.command,
+			Out: &out, Err: &errOut, Log: io.Discard,
+		}}
+		err := s.shell(context.Background())
+		var want int
+		if ss, ok := err.(interface{ ExitCode() int }); ok {
+			want = ss.ExitCode()
+		} else if err != nil {
+			t.Fatalf("%q: shell = %v, want an exit status", tc.command, err)
+		}
+		if want != 2 {
+			t.Errorf("%q: exit = %d, want 2", tc.command, want)
+		}
+		if out.Len() != 0 {
+			t.Errorf("%q: stdout = %q, want nothing after a fatal shift", tc.command, out.String())
+		}
+		if !strings.Contains(errOut.String(), tc.wantErr) {
+			t.Errorf("%q: stderr = %q, want %q", tc.command, errOut.String(), tc.wantErr)
+		}
+	}
+}
