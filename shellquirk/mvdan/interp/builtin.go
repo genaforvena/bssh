@@ -754,7 +754,7 @@ dispatch:
 			},
 		}
 		p.next()
-		expr := p.classicTest("[", false)
+		expr := p.classicTest("[")
 		if parseErr {
 			exit.code = 2
 			return exit

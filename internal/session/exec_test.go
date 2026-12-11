@@ -744,3 +744,32 @@ func TestPrintfErrorMessages(t *testing.T) {
 		}
 	}
 }
+
+// TestTestAndOrLikeSh: [ evaluates -a and -o left to right with equal
+// precedence, and ! negates one primary, as dash and bash --posix do. bssh
+// used to give -a higher precedence and let ! extend over a following -a/-o
+// expression, so [ ! a = b -o c = c ] was 1 where sh is 0.
+func TestTestAndOrLikeSh(t *testing.T) {
+	for _, tc := range []struct{ command, want string }{
+		{`[ ! a = b -o c = c ]; echo rc=$?`, "rc=0\n"},
+		{`[ ! a = a -o c = d ]; echo rc=$?`, "rc=1\n"},
+		{`[ ! a = b -a c = c ]; echo rc=$?`, "rc=0\n"},
+		{`[ ! a = a -a c = c ]; echo rc=$?`, "rc=1\n"},
+		{`[ ! ! a = b ]; echo rc=$?`, "rc=1\n"},
+		{`[ x -o y -a "" ]; echo rc=$?`, "rc=0\n"},
+		{`[ "" -a x -o y ]; echo rc=$?`, "rc=0\n"},
+		{`[ ! a = b -o c = c -a 0 = 1 ]; echo rc=$?`, "rc=0\n"},
+	} {
+		var out, errOut bytes.Buffer
+		s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
+			In: strings.NewReader(""), Command: tc.command,
+			Out: &out, Err: &errOut, Log: io.Discard,
+		}}
+		if err := s.shell(context.Background()); err != nil {
+			t.Fatalf("%q: shell = %v, want nil", tc.command, err)
+		}
+		if got := out.String(); got != tc.want {
+			t.Errorf("%q: stdout = %q, want %q (stderr %q)", tc.command, got, tc.want, errOut.String())
+		}
+	}
+}

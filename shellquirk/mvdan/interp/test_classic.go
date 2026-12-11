@@ -79,7 +79,20 @@ func expandedWord(s string) *syntax.Word {
 	return &syntax.Word{Parts: []syntax.WordPart{&syntax.SglQuoted{Value: s}}}
 }
 
-func (p *testParser) classicTest(fval string, pastAndOr bool) syntax.TestExpr {
+// classicTest parses a whole [ expression and reports any word left over,
+// as sh evaluates one: ! applies to a single primary, and -a and -o have
+// equal precedence, grouping left to right. bssh used to let ! extend over
+// a following -a/-o expression and made -a swallow a later -o, so
+// [ ! a = b -o c = c ] was 1 instead of sh's 0.
+func (p *testParser) classicTest(fval string) syntax.TestExpr {
+	expr := p.testExpr(fval, 0)
+	p.leftover()
+	return expr
+}
+
+// testExpr parses primaries joined by -a or -o, -a binding tighter as in
+// sh's grammar: [ x -o y -a "" ] is x -o (y -a "").
+func (p *testParser) testExpr(fval string, minPrec int) syntax.TestExpr {
 	p.depth++
 	defer func() { p.depth-- }()
 	if p.depth > maxTestNesting {
@@ -89,88 +102,83 @@ func (p *testParser) classicTest(fval string, pastAndOr bool) syntax.TestExpr {
 		p.err = func(error) {}
 		return nil
 	}
-	var left syntax.TestExpr
-	if pastAndOr {
-		left = p.testExprBase(fval)
-	} else {
-		left = p.classicTest(fval, true)
-	}
-	if left == nil || p.eof || p.val == ")" {
-		return left
-	}
-	opStr := p.val
-	op := testBinaryOp(p.val)
-	if op == illegalTok {
-		// sh names the left operand it already read, not this word:
-		// [ a b c ] is "[: a: unexpected operator".
-		if p.last != "" {
-			p.errf("%s: unexpected operator", p.last)
-		} else {
-			p.errf("%s: unexpected operator", p.val)
+	left := p.testNot(fval)
+	for left != nil && !p.eof {
+		op := testBinaryOp(p.val)
+		prec := 0
+		switch op {
+		case syntax.AndTest:
+			prec = 2
+		case syntax.OrTest:
+			prec = 1
 		}
-		p.eof, p.val, p.rem = true, "", nil
-		return nil
-	}
-	// With four arguments or more, sh only accepts -a and -o after an
-	// operand which is a single word: [ -e a = b ] is "[: a: unexpected
-	// operator", status 2, not a test of -e a. On anything else the word
-	// after the left operand is the one sh complains about.
-	if op != syntax.AndTest && op != syntax.OrTest {
-		switch left := left.(type) {
-		case *syntax.Word:
-		case *syntax.UnaryTest:
-			if word, ok := left.X.(*syntax.Word); ok {
-				p.errf("%s: unexpected operator", word.Parts[0].(*syntax.SglQuoted).Value)
-			}
-			p.eof, p.val, p.rem = true, "", nil
-			return nil
-		default:
-			// The left operand is a comparison; sh stops at it and names
-			// the last word it read.
-			p.leftover()
-			return nil
+		if prec == 0 || prec < minPrec {
+			break
 		}
-	}
-	b := &syntax.BinaryTest{
-		Op: op,
-		X:  left,
-	}
-	p.next()
-	switch b.Op {
-	case syntax.AndTest, syntax.OrTest:
+		opStr := p.val
+		p.next()
 		// A missing right operand is already an error: sh reports one
 		// message, not that and "-a must be followed by an expression".
-		if b.Y = p.classicTest(opStr, false); b.Y == nil && !p.eof {
+		right := p.testExpr(opStr, prec+1)
+		if right == nil && !p.eof {
 			p.errf("%s must be followed by an expression", opStr)
 		}
-	default:
-		b.Y = p.followWord(opStr)
+		left = &syntax.BinaryTest{Op: op, X: left, Y: right}
 	}
-	return b
+	return left
 }
 
-func (p *testParser) testExprBase(fval string) syntax.TestExpr {
+// testNot parses ! and the primary it negates, as sh does: a chain of !
+// applies to one primary, never to a following -a/-o expression.
+func (p *testParser) testNot(fval string) syntax.TestExpr {
+	p.depth++
+	defer func() { p.depth-- }()
+	if p.depth > maxTestNesting {
+		p.errf("nesting is deeper than %d levels", maxTestNesting)
+		p.eof, p.val, p.rem = true, "", nil
+		p.err = func(error) {}
+		return nil
+	}
+	if p.eof || p.val == ")" {
+		return nil
+	}
+	if p.val == "!" {
+		p.next()
+		return &syntax.UnaryTest{Op: syntax.TsNot, X: p.testNot("!")}
+	}
+	return p.testPrimary(fval)
+}
+
+// testPrimary parses one operand, or a word compared with a binary
+// operator: [ a = b ] is one primary, so ! negates the whole comparison.
+func (p *testParser) testPrimary(fval string) syntax.TestExpr {
 	if p.eof || p.val == ")" {
 		return nil
 	}
 	op := testUnaryOp(p.val)
 	switch op {
-	case syntax.TsNot:
-		u := &syntax.UnaryTest{Op: op}
-		p.next()
-		u.X = p.classicTest(op.String(), false)
-		return u
 	case syntax.TsParen:
 		pe := &syntax.ParenTest{}
 		p.next()
-		pe.X = p.classicTest(op.String(), false)
+		pe.X = p.testExpr(op.String(), 0)
 		if p.val != ")" {
 			p.errf("reached %s without matching '(' with ')'", p.val)
 		}
 		p.next()
 		return pe
 	case illegalTok:
-		return p.followWord(fval)
+		left := p.followWord(fval)
+		if p.eof || p.val == ")" || p.val == "-a" || p.val == "-o" {
+			return left
+		}
+		// A word followed by a binary operator compares the two.
+		opStr := p.val
+		op := testBinaryOp(opStr)
+		if op == illegalTok {
+			return left
+		}
+		p.next()
+		return &syntax.BinaryTest{Op: op, X: left, Y: p.followWord(opStr)}
 	default:
 		u := &syntax.UnaryTest{Op: op}
 		p.next()
