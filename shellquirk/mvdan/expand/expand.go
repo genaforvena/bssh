@@ -1752,6 +1752,13 @@ var (
 	rxGlobStarDotGlob = regexp.MustCompile(`^[^/]*$`)
 )
 
+// firstIsDot reports whether pat starts with a literal dot, as "." or "\.", the
+// only way a pattern matches a name starting with one (and, in [globDir], the
+// "." and ".." entries).
+func firstIsDot(pat string) bool {
+	return strings.HasPrefix(pat, ".") || strings.HasPrefix(pat, `\.`)
+}
+
 // pathJoin2 is a simpler version of [filepath.Join] without cleaning the result,
 // since that's needed for globbing.
 func pathJoin2(sep, elem1, elem2 string) string {
@@ -1904,7 +1911,7 @@ func (e *expander) glob(base, pat string) ([]string, error) {
 					rx = rxGlobStarDotGlob.MatchString
 				}
 				n := len(stack)
-				e.globDir(ps, base, dir.path, rx, wantDir, last, func(path string, link bool) {
+				e.globDir(ps, base, dir.path, "", rx, wantDir, last, func(path string, link bool) {
 					stack = append(stack, walkDir{path: path, link: link})
 				})
 				slices.Reverse(stack[n:])
@@ -1931,7 +1938,7 @@ func (e *expander) glob(base, pat string) ([]string, error) {
 		}
 		var newMatches []string
 		for _, dir := range matches {
-			if err := e.globDir(ps, base, dir, matcher, wantDir, true, func(path string, _ bool) {
+			if err := e.globDir(ps, base, dir, part, matcher, wantDir, true, func(path string, _ bool) {
 				newMatches = append(newMatches, path)
 			}); err != nil {
 				return nil, err
@@ -1952,7 +1959,11 @@ func (e *expander) glob(base, pat string) ([]string, error) {
 // globDir calls match with the path of each entry in dir accepted by matcher,
 // only including directories if wantDir is set and symbolic links if links is set,
 // and whether the entry is a symbolic link.
-func (e *expander) globDir(ps internal.Paths, base, dir string, matcher func(string) bool, wantDir, links bool, match func(path string, link bool)) error {
+//
+// Like sh, "." and ".." are entries as well, but only a pattern starting with a
+// literal dot matches them: there a wildcard may match a leading dot, which
+// anyway is what lets ".*" match ".hidden".
+func (e *expander) globDir(ps internal.Paths, base, dir, part string, matcher func(string) bool, wantDir, links bool, match func(path string, link bool)) error {
 	fullDir := dir
 	if !ps.IsAbs(dir) {
 		fullDir = ps.Join(base, dir)
@@ -1960,6 +1971,15 @@ func (e *expander) globDir(ps internal.Paths, base, dir string, matcher func(str
 	infos, err := e.readDir2(fullDir)
 	if err != nil {
 		return err
+	}
+	if firstIsDot(part) {
+		// sh's rule: only there may a wildcard match a leading dot, so the
+		// "." and ".." entries are candidates only for such a pattern.
+		for _, name := range [...]string{".", ".."} {
+			if matcher(name) {
+				match(pathJoin2(ps.Separator(), dir, name), false)
+			}
+		}
 	}
 	for _, info := range infos {
 		name := info.Name()
@@ -1981,6 +2001,9 @@ func (e *expander) globDir(ps internal.Paths, base, dir string, matcher func(str
 			}
 		} else if !mode.IsDir() {
 			// Not a symlink nor a directory.
+			continue
+		}
+		if !firstIsDot(part) && strings.HasPrefix(name, ".") {
 			continue
 		}
 		if matcher(name) {

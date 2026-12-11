@@ -509,3 +509,37 @@ func TestUmaskSubshellIsolated(t *testing.T) {
 		t.Errorf("stdout = %q, want %q (stderr %q)", got, want, errOut.String())
 	}
 }
+
+// A leading literal dot is what lets a wildcard match a leading dot, and the
+// "." and ".." entries, as under sh: `.*` lists all three, while `*`, `?*` and
+// `[.]*` still skip hidden names. bssh used to list neither "." nor ".." and
+// let `[.]*` and `?hidden` match hidden files.
+func TestDotGlob(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, name := range []string{".hidden", "visible"} {
+		if err := os.WriteFile(name, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out, errOut bytes.Buffer
+	s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
+		In: strings.NewReader(""),
+		Command: `for p in .* .?* ..* * [.]* ?hidden .[x]* .*x; do ` +
+			`printf '%s\n' "$p"; done`,
+		Out: &out, Err: &errOut, Log: io.Discard,
+	}}
+	if err := s.shell(context.Background()); err != nil {
+		t.Fatalf("shell = %v (stderr %q)", err, errOut.String())
+	}
+	want := ".\n..\n.hidden\n" + // .*
+		"..\n.hidden\n" + // .?*
+		"..\n" + // ..*
+		"visible\n" + // *
+		"[.]*\n" + // [.]*
+		"?hidden\n" + // ?hidden
+		".[x]*\n" + // .[x]*
+		".*x\n" // .*x
+	if got := out.String(); got != want {
+		t.Errorf("stdout = %q, want %q (stderr %q)", got, want, errOut.String())
+	}
+}
