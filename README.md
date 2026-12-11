@@ -90,8 +90,8 @@ never holds file contents and never changes a run's output.
    Scripts bssh does not yet match are kept in `tests/corpus/known-divergence/`, one per
    behaviour, each with what `sh` and bssh do: mostly bash extensions bssh still accepts (brace
    expansion, `$'...'`, `$[...]`, `${x:2}`, `**` arithmetic, `echo -e`/`-n`), plus status or
-   wording differences such as `set -u`, `kill %job` and a builtin's error prefix. Some of them
-   match the alpine container's busybox ash but not dash, and others match dash and differ only
+   wording differences such as `set -u`, a `kill` of a live `%job` and a `time` keyword. Some
+   match the alpine container's busybox ash but not dash, and some match dash and differ only
    from bash: the directory's README says which before you compare.
    A FILE you name runs as a script when it is text (a shebang program, or a script without
    one); an executable binary like `/bin/uptime` is a command word, as with `ssh`.
