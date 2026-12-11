@@ -93,6 +93,41 @@ func TestFatalErrorsExit(t *testing.T) {
 	}
 }
 
+// TestScriptParseErrorExits2: a script that does not parse exits 2 with the
+// message on stderr, as sh and bash --posix do (dash: 2, "Syntax error"). The
+// script is not run at all: nothing before the error is printed.
+func TestScriptParseErrorExits2(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct{ name, script string }{
+		{"missing fi", "echo before\nif true; then\n"},
+		{"stray brace", "}\n"},
+		{"unterminated quote", "echo \"unterminated\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "bad.sh")
+			if err := os.WriteFile(path, []byte(tc.script), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Script: path,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			var status ExitStatus
+			err := s.shell(context.Background())
+			if !errors.As(err, &status) || status.ExitCode() != 2 {
+				t.Fatalf("shell = %v, want exit status 2", err)
+			}
+			if out.Len() != 0 {
+				t.Errorf("stdout = %q, want nothing: a parse error runs no part of the script", out.String())
+			}
+			if !strings.Contains(errOut.String(), "bssh: ") || !strings.Contains(errOut.String(), "bad.sh") {
+				t.Errorf("stderr = %q, want bssh's message naming the script", errOut.String())
+			}
+		})
+	}
+}
+
 // TestParamErrorSaysWhy: ${x?} names the parameter and says whether it was
 // unset or null, as sh does, and a message after the operator replaces that
 // text. Without the fix the shell printed only "x: ".

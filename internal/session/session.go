@@ -696,7 +696,10 @@ func (s *session) shell(ctx context.Context) error {
 	if !terminal {
 		prog, err := parser.Parse(src, name)
 		if err != nil {
-			return s.commandParseError(err)
+			// sh and bash --posix both exit 2 on a script parse error;
+			// the message says the line and column.
+			fmt.Fprintf(s.opts.Err, "bssh: %v\n", s.commandParseError(err))
+			return ExitStatus(2)
 		}
 		return s.run(ctx, runner, prog, false)
 	}
