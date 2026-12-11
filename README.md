@@ -92,10 +92,10 @@ never holds file contents and never changes a run's output.
    ending it as POSIX requires (a special builtin's error, a failed expansion or assignment,
    `shift` past the last parameter). Scripts bssh does not yet match are kept as reproducing
    commands in `tests/corpus/known-divergence/`, one per behaviour, each with what `sh` and
-   bssh do: today a parse error's exit status (bssh exits 1 where `sh` exits 2), a trap on a
-   signal bssh rejects, `[` with a non-numeric operand, `ulimit`, `command -V` on keywords and
-   special builtins, `.*` globbing, a `CHLD` trap's status, the umask external commands inherit,
-   and `kill %job`/`kill -l`/`set -u` where bssh follows bash's status and `sh` (dash) differs.
+   bssh do: today `ulimit`, `.*` globbing, a `CHLD` trap's status, the umask external commands
+   inherit, `time` described as a keyword, `kill %job` and `set -u` where bssh follows bash's
+   status and `sh` (dash) differs, and two where bssh matches dash and it is the alpine
+   container's busybox ash that differs (`shift` past the last parameter, `set -o badname`).
    A FILE you name runs as a script when it is text (a shebang program, or a script without
    one); an executable binary like `/bin/uptime` is a command word, as with `ssh`.
 6. **Machines come and go.** One that is off is left out. A bare shell names it
