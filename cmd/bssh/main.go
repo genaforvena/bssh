@@ -87,20 +87,27 @@ func runMain(args []string) int {
 	// records and exits with the signal's status, as a shell reports it
 	// (128+n). SIGINT belongs to the command running (see session.Run),
 	// so it keeps its default end here.
+	//
+	// A session run (bssh NAME ...) is the exception: there bssh is a shell,
+	// and the signal is the shell's own, so the session registers it and the
+	// shell's trap or default end decides (see session.Run). Only the other
+	// commands cancel here.
 	end := make(chan os.Signal, 1)
-	signal.Notify(end, terminating...)
-	defer signal.Stop(end)
+	var got atomic.Int32
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
-	var got atomic.Int32
-	go func() {
-		s, ok := <-end
-		if !ok {
-			return
-		}
-		got.Store(int32(s.(syscall.Signal))) //nolint:gosec // a signal number is 1..64
-		stop()
-	}()
+	if !sessionRun(r.cmd) {
+		signal.Notify(end, terminating...)
+		defer signal.Stop(end)
+		go func() {
+			s, ok := <-end
+			if !ok {
+				return
+			}
+			got.Store(int32(s.(syscall.Signal))) //nolint:gosec // a signal number is 1..64
+			stop()
+		}()
+	}
 	err := r.do(ctx)
 	code := 0
 	var status session.ExitStatus
@@ -117,6 +124,21 @@ func runMain(args []string) int {
 	}
 	r.record(code)
 	return code
+}
+
+// sessionRun reports whether the command line opens a session, the shell on a
+// network (`bssh NAME ...`), by what dispatch does with it: every word that is
+// not one of its own commands names a network, as ssh's host does.
+func sessionRun(cmd []string) bool {
+	if len(cmd) == 0 {
+		return false
+	}
+	switch cmd[0] {
+	case "-v", "--version", "version", "join", "networks", "new", "add", "show",
+		"usage", "-h", "--help", "help", session.HolderCommand:
+		return false
+	}
+	return true
 }
 
 // terminating are the signals that end a run from outside: a service stop, a

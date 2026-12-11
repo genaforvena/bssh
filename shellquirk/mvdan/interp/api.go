@@ -331,6 +331,13 @@ type Runner struct {
 	stmtPending uint8
 	trapTmp     uint8
 
+	// pendingSignal, when set, is how a signal delivered to the whole
+	// process reaches the shell: the process signal handler records it
+	// there, and the runner takes it at a statement boundary as if
+	// `kill -sig $$` had been sent. It reads pending and clears what it
+	// takes, and returns 0 when nothing waits. See [shellSignal].
+	pendingSignal func() uint8
+
 	// shellSignal is shared by the shell and every subshell it starts: they
 	// are goroutines of one process, so a signal sent to $$ reaches the
 	// shell whichever runner sent it, as it does in sh. See [shellSignal].
@@ -1238,6 +1245,7 @@ func (r *Runner) Reset() {
 		procSubsts:           r.procSubsts,
 		bgJobs:               r.bgJobs,
 		shellSignal:          r.shellSignal,
+		pendingSignal:        r.pendingSignal,
 		jobsCtx:              r.jobsCtx,
 		holds:                r.holds, // only set mid-statement, for a nested shell
 

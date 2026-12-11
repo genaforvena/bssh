@@ -2177,6 +2177,21 @@ func (r *Runner) takeShellSignal(ctx context.Context) {
 		}
 		r.shellSignal.mu.Unlock()
 	}
+	// A signal delivered to the whole process (an outside kill, a service
+	// stop) is the shell's own, like one sent to $$: take it here, in the
+	// order it arrived, after the ones a subshell sent.
+	if r.stmtPending == 0 && r.pendingSignal != nil {
+		if sig := r.pendingSignal(); sig != 0 {
+			// Recorded for the boundary like one sent to $$, but a
+			// trapped one does not override a command's own status:
+			// sh runs the trap and the script's exit still counts.
+			if _, trapped := r.sigTrap[sig]; trapped {
+				r.trapSignal(sig)
+			} else {
+				r.killOwn(sig)
+			}
+		}
+	}
 	if r.stmtPending == 0 {
 		return
 	}

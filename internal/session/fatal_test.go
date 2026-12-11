@@ -8,7 +8,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/genaforvena/bssh/internal/netfile"
 )
@@ -468,6 +470,73 @@ func TestSignalFromSubshellReachesShell(t *testing.T) {
 				In: strings.NewReader(""), Command: tc.command,
 				Out: &out, Err: io.Discard, Log: io.Discard,
 			}}
+			err := s.shell(context.Background())
+			if tc.code != 0 {
+				var status ExitStatus
+				if !errors.As(err, &status) || status.ExitCode() != tc.code {
+					t.Fatalf("shell = %v, want exit status %d", err, tc.code)
+				}
+			} else if err != nil {
+				t.Fatalf("shell = %v, want nil", err)
+			}
+			if out.String() != tc.want {
+				t.Errorf("stdout = %q, want %q", out.String(), tc.want)
+			}
+		})
+	}
+}
+
+// TestOutsideSignalReachesShell: a TERM, HUP or QUIT delivered to bssh from
+// outside is the shell's own signal, as it is in sh: a trap runs at the
+// statement boundary and the script carries on, and an untrapped one ends the
+// shell with 128+n. Before the fix cmd/bssh cancelled the run first, so a
+// trapped signal printed nothing and exited 143. The signal arrives on the
+// channel Run registers, as os/signal delivers it.
+func TestOutsideSignalReachesShell(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		name, command string
+		sig           syscall.Signal
+		want          string
+		code          int
+	}{
+		{
+			name:    "trapped TERM runs the trap and carries on",
+			command: `trap "echo t" TERM; sleep 0.2; echo after`,
+			sig:     syscall.SIGTERM,
+			want:    "t\nafter\n",
+		},
+		{
+			name:    "trapped TERM keeps the script's exit status",
+			command: `trap "echo t" TERM; sleep 0.2; echo after; exit 7`,
+			sig:     syscall.SIGTERM,
+			want:    "t\nafter\n",
+			code:    7,
+		},
+		{
+			name:    "untrapped TERM ends the shell with 143",
+			command: `sleep 0.2; echo after`,
+			sig:     syscall.SIGTERM,
+			code:    143,
+		},
+		{
+			name:    "untrapped HUP ends the shell with 129",
+			command: `sleep 0.2; echo after`,
+			sig:     syscall.SIGHUP,
+			code:    129,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			signals := make(chan os.Signal, 1)
+			var out bytes.Buffer
+			s := &session{net: n, signals: signals, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: io.Discard, Log: io.Discard,
+			}}
+			go func() {
+				time.Sleep(50 * time.Millisecond)
+				signals <- tc.sig
+			}()
 			err := s.shell(context.Background())
 			if tc.code != 0 {
 				var status ExitStatus

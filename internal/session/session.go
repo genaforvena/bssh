@@ -85,9 +85,12 @@ func Run(ctx context.Context, n *netfile.Network, opts Options) error {
 	// Ctrl-C belongs to the command running, not to bssh: the shell ignores
 	// it and keeps going, as an interactive sh does. Otherwise a signal to
 	// the whole process group would end the session and orphan the command.
-	// SIGTERM still ends bssh.
-	signals := make(chan os.Signal, 1)
+	// The other terminating signals (a service stop, a hangup) are the
+	// shell's own: it takes them at a statement boundary, so a trap runs and
+	// an untrapped one still ends bssh with 128+n (see interp.PendingSignals).
+	signals := make(chan os.Signal, 8)
 	signal.Notify(signals, os.Interrupt)
+	signal.Notify(signals, interp.ProcessSignals...)
 	defer signal.Stop(signals)
 	unregister := RegisterSession(n.Name)
 	defer unregister()
@@ -118,6 +121,7 @@ func Run(ctx context.Context, n *netfile.Network, opts Options) error {
 	if s.opts.Command == "" && s.opts.Script == "" {
 		s.nameOffline()
 	}
+	s.signals = signals
 	return s.shell(ctx)
 }
 
@@ -132,6 +136,7 @@ type session struct {
 	notedMu sync.Mutex             // guards noted: background jobs touch members at once
 	noted   map[string]bool        // offline members already named in one line
 	reaches map[string]reach       // what the dial found on each remote member
+	signals <-chan os.Signal       // the process signals the shell takes as its own; nil in tests
 }
 
 // mountForTest is acquireMount, replaced in tests so a lazy mount is checked
@@ -686,6 +691,13 @@ func (s *session) shell(ctx context.Context) error {
 	terminal := isTerminal(src)
 	if !terminal {
 		runnerOpts = append(runnerOpts, interp.Script(true))
+	}
+	if s.signals != nil {
+		// A signal delivered to bssh from outside is the shell's own, as
+		// it is in sh: the one registered channel feeds the shell's
+		// statement boundary, so a trap runs and an untrapped one ends
+		// the shell.
+		runnerOpts = append(runnerOpts, interp.PendingSignals(s.signals))
 	}
 	runnerOpts = append(runnerOpts, s.offlineHandlers()...)
 	runner, err := interp.New(runnerOpts...)
