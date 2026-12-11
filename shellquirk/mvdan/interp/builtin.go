@@ -1361,12 +1361,13 @@ var ulimitResources = []ulimitResource{
 
 // ulimitBuiltin implements ulimit as dash does: -a lists every limit, -H
 // and -S choose the hard or soft limit to show or set (both when setting),
-// and one letter picks the resource, -f the file size by default. Values are
-// shown in each resource's unit, "unlimited" for an infinite one.
+// and -f picks the file size. With several resource letters the last one
+// wins, and at most one operand may follow the options. Values are shown in
+// each resource's unit, "unlimited" for an infinite one; a number too large
+// for the limit wraps like dash's unchecked strtoull rather than failing.
 func (r *Runner) ulimitBuiltin(args []string) exitStatus {
 	all, hard, soft := false, false, false
 	letter := byte('f')
-	letters := 0
 	fp := flagParser{remaining: args}
 	for fp.more() {
 		for _, flag := range []byte(fp.flag()[1:]) {
@@ -1386,12 +1387,12 @@ func (r *Runner) ulimitBuiltin(args []string) exitStatus {
 					return exitStatus{code: 2}
 				}
 				letter = flag
-				letters++
 			}
 		}
 	}
 	rest := fp.args()
-	if letters > 1 {
+	if len(rest) > 1 || (all && len(rest) == 1) {
+		r.errf("ulimit: too many arguments\n")
 		return exitStatus{code: 2}
 	}
 	if all {
@@ -1430,13 +1431,10 @@ func (r *Runner) ulimitBuiltin(args []string) exitStatus {
 		r.out(ulimitValue(value, u.scale) + "\n")
 		return exitStatus{}
 	}
-	if len(rest) > 1 {
-		return exitStatus{code: 2}
-	}
 	var value uint64
 	if rest[0] != "unlimited" {
-		n, err := strconv.ParseUint(rest[0], 10, 64)
-		if err != nil {
+		n, ok := ulimitNumber(rest[0])
+		if !ok {
 			r.errf("ulimit: bad number\n")
 			return exitStatus{code: 2}
 		}
@@ -1455,6 +1453,24 @@ func (r *Runner) ulimitBuiltin(args []string) exitStatus {
 		return exitStatus{code: 2}
 	}
 	return exitStatus{}
+}
+
+// ulimitNumber parses s as dash's unchecked strtoull does: a run of decimal
+// digits (at least one, no sign) whose value wraps modulo 2^64 instead of
+// overflowing to an error. ok is false for anything else, which dash reports
+// as a "bad number".
+func ulimitNumber(s string) (n uint64, ok bool) {
+	if s == "" {
+		return 0, false
+	}
+	for i := range s {
+		c := s[i]
+		if c < '0' || c > '9' {
+			return 0, false
+		}
+		n = n*10 + uint64(c-'0')
+	}
+	return n, true
 }
 
 // ulimitValue renders a limit in scale's unit, "unlimited" when infinite.

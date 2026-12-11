@@ -585,7 +585,10 @@ func TestDotGlob(t *testing.T) {
 // ulimit shows and sets resource limits as dash does: -f is the file size in
 // 512-byte blocks and the default resource, -H and -S pick the hard or soft
 // limit, a set with neither changes both, -a lists every resource, and a bad
-// number or option is status 2. It used to be an unsupported builtin.
+// number or option is status 2. A second operand is "too many arguments",
+// also with -a, and a number too large for the limit wraps instead of
+// failing, as dash's unchecked strtoull does. It used to be an unsupported
+// builtin.
 func TestUlimit(t *testing.T) {
 	// Only soft limits are set: raising a hard one again needs privilege, and
 	// this test runs in the test process. The corpus case compares the rest.
@@ -602,17 +605,20 @@ func TestUlimit(t *testing.T) {
 	s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
 		In: strings.NewReader(""), Command: "ulimit -S -f 100; echo f=$(ulimit -f); " +
 			"ulimit -S -f 50; echo S=$(ulimit -S -f); " +
-			"ulimit -n abc; echo bad=$?; ulimit -Z; echo opt=$?",
+			"ulimit -n abc; echo bad=$?; ulimit -Z; echo opt=$?; " +
+			"ulimit -a 5; echo many=$?; ulimit -f 1 2; echo two=$?",
 		Out: &out, Err: &errOut, Log: io.Discard,
 	}}
 	if err := s.shell(context.Background()); err != nil {
 		t.Fatalf("shell = %v (stderr %q)", err, errOut.String())
 	}
-	want := "f=100\nS=50\nbad=2\nopt=2\n"
+	want := "f=100\nS=50\nbad=2\nopt=2\nmany=2\ntwo=2\n"
 	if got := out.String(); got != want {
 		t.Errorf("stdout = %q, want %q (stderr %q)", got, want, errOut.String())
 	}
-	if !strings.Contains(errOut.String(), "bad number") || !strings.Contains(errOut.String(), "Illegal option -Z") {
-		t.Errorf("stderr = %q, want the bad number and option messages", errOut.String())
+	for _, msg := range []string{"bad number", "Illegal option -Z", "too many arguments"} {
+		if !strings.Contains(errOut.String(), msg) {
+			t.Errorf("stderr = %q, want %q", errOut.String(), msg)
+		}
 	}
 }
