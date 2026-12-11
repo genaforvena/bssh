@@ -542,6 +542,22 @@ options:
 	}
 	self := os.Getpid()
 	var exit exitStatus
+	// killJob signals a background job of the shell. It is a goroutine,
+	// not a process, so it is cancelled with the signal; $! names one by
+	// its fake id, such as g1, which is no number, and %N by its number.
+	killJob := func(bg *bgProc) {
+		switch {
+		case !isDone(bg.done):
+			// CHLD's default action is to ignore it; it never
+			// ends a job.
+			if sig != 0 && sig != 17 {
+				bg.cancel(killSignal(sig))
+			}
+		case sig == 0:
+			r.errf("kill: (%s) - No such process\n\n", r.bgProcID(bg))
+			exit.code = 1
+		}
+	}
 	for _, spec := range args {
 		// Like dash, a negative operand is a process group, so the
 		// number is read whole, but a word which is not a number is
@@ -551,32 +567,22 @@ options:
 			r.killSelf(sig)
 			continue
 		}
-		if !strings.HasPrefix(spec, "%") {
-			if bg, _ := r.lookupBgProc(spec); bg != nil && !bg.procSubst {
-				// A background job of the shell is a
-				// goroutine, not a process: cancel it
-				// with the signal. $! names one by its
-				// fake id, such as g1, which is no number.
-				switch {
-				case !isDone(bg.done):
-					// CHLD's default action is to
-					// ignore it; it never ends a job.
-					if sig != 0 && sig != 17 {
-						bg.cancel(killSignal(sig))
-					}
-				case sig == 0:
-					r.errf("kill: (%s) - No such process\n\n", r.bgProcID(bg))
-					exit.code = 1
-				}
-				continue
+		if strings.HasPrefix(spec, "%") {
+			// Like dash: a %job naming no job is a usage error,
+			// and the rest are not sent.
+			bg, err := r.findJob(spec)
+			if err != nil {
+				r.errf("kill: No such job: %s\n", spec)
+				return exitStatus{code: 2}
 			}
+			killJob(bg)
+			continue
+		}
+		if bg, _ := r.lookupBgProc(spec); bg != nil && !bg.procSubst {
+			killJob(bg)
+			continue
 		}
 		switch {
-		case err != nil && strings.HasPrefix(spec, "%"):
-			// Like dash: a %job naming no job is a usage
-			// error, and the rest are not sent.
-			r.errf("kill: No such job: %s\n", spec)
-			return exitStatus{code: 2}
 		case err != nil:
 			r.errf("kill: Illegal number: %s\n", strings.TrimPrefix(spec, "-"))
 			return exitStatus{code: 2}

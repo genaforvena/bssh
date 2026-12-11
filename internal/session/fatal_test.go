@@ -443,6 +443,9 @@ func TestKillOptions(t *testing.T) {
 		// kill resolves it as a job, as it did before kill read
 		// options, and dash kills the real pid.
 		{"sleep 5 & p=$!; kill -0 $p; echo zero=$?; kill $p; echo term=$?; wait $p; echo gone=$?", "zero=0\nterm=0\ngone=143\n", "", 0},
+		// A %job operand is looked up in the job table: it used to be
+		// read as a number first, so a live job was "No such job".
+		{"sleep 5 & kill %1; echo job=$?; wait %1; echo gone=$?", "job=0\ngone=143\n", "", 0},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer
