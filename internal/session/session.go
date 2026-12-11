@@ -679,13 +679,21 @@ func (s *session) shell(ctx context.Context) error {
 		// bssh is a POSIX shell whether or not a terminal is attached.
 		interp.Interactive(true),
 	}
+	// Non-terminal input is a script: fatal errors (special-builtin
+	// errors, expansion errors, failed assignments) exit the shell, as
+	// POSIX requires of a non-interactive shell. A terminal is read line
+	// by line, and there the same errors only abandon the line.
+	terminal := isTerminal(src)
+	if !terminal {
+		runnerOpts = append(runnerOpts, interp.Script(true))
+	}
 	runnerOpts = append(runnerOpts, s.offlineHandlers()...)
 	runner, err := interp.New(runnerOpts...)
 	if err != nil {
 		return err
 	}
 	parser := syntax.NewParser()
-	if !isTerminal(src) {
+	if !terminal {
 		prog, err := parser.Parse(src, name)
 		if err != nil {
 			return s.commandParseError(err)

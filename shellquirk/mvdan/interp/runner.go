@@ -351,6 +351,22 @@ func (r *Runner) errf(format string, a ...any) {
 	fmt.Fprintf(r.stderr, format, a...)
 }
 
+// specialErr reports an error of the POSIX special builtin name. In script
+// mode it is fatal, as POSIX requires of a non-interactive shell: the shell
+// exits with the error's status instead of abandoning the line and carrying
+// on (see [Runner.scriptMode] and [endDiscard]). The caller has already
+// printed the message. A zero status is not an error, and a return from a
+// function or sourced file is not one either.
+func (r *Runner) specialErr(name string, code uint8) {
+	if !r.scriptMode || code == 0 || r.exit.exiting || r.exit.returning ||
+		r.exit.sourced || !slices.Contains(posixSpecialBuiltins, name) {
+		return
+	}
+	r.exit.code = code
+	r.exit.discarding = true
+	r.exit.exiting = true
+}
+
 // unsupported reports syntax which only other language variants support.
 func (r *Runner) unsupported() {
 	r.errf("unsupported\n")
@@ -1101,7 +1117,7 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 						declQuery = flag
 					default:
 						r.errf("declare: invalid option %q\n", flag)
-						r.exit.code = 2
+						r.specialErr(cm.Variant.Value, 2)
 						return
 					}
 				}
@@ -1211,6 +1227,11 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 		if !named {
 			r.listDecls(cm.Variant.Value == "local", modes, valType, declQuery)
 		}
+		// POSIX special builtins export and readonly take the DeclClause
+		// path, not the builtin path in call: their errors (invalid
+		// option, re-assigning a read-only variable) are fatal like every
+		// other special builtin's in script mode.
+		r.specialErr(cm.Variant.Value, r.exit.code)
 	case *syntax.TimeClause:
 		start := time.Now()
 		if cm.Stmt != nil {
@@ -1521,6 +1542,9 @@ func (r *Runner) endDiscard() bool {
 		return false
 	}
 	r.exit.discarding = false
+	if r.scriptMode {
+		return false
+	}
 	if r.opts[optErrExit] {
 		return false
 	}
@@ -1940,6 +1964,7 @@ func (r *Runner) call(ctx context.Context, pos syntax.Pos, args []string) {
 			return
 		}
 		r.exit = exit
+		r.specialErr(name, exit.code)
 		return
 	}
 	r.exec(ctx, pos, args)

@@ -606,7 +606,11 @@ dispatch:
 		p := syntax.NewParser()
 		file, err := p.Parse(strings.NewReader(src), "")
 		if err != nil {
-			return failf(1, "eval: %v\n", err)
+			exit = failf(1, "eval: %v\n", err)
+			// A parse error is a special builtin's error: fatal in a
+			// non-interactive shell. Like dash, keep it at 2.
+			r.specialErr(name, 2)
+			return exit
 		}
 		if !r.enterCall(name, &r.evalDepth) {
 			return r.exit
@@ -616,7 +620,9 @@ dispatch:
 		exit = r.exit
 	case "source", ".":
 		if len(args) < 1 {
-			return failf(2, "%v: source: need filename\n", pos)
+			exit = failf(2, "%v: source: need filename\n", pos)
+			r.specialErr(name, exit.code)
+			return exit
 		}
 		path, err := scriptFromPathDir(r.Dir, r.writeEnv, args[0])
 		if err != nil {
@@ -628,13 +634,17 @@ dispatch:
 		}
 		f, err := r.open(ctx, path, os.O_RDONLY, 0, false)
 		if err != nil {
-			return failf(1, "source: %v\n", err)
+			exit = failf(1, "source: %v\n", err)
+			r.specialErr(name, exit.code)
+			return exit
 		}
 		defer f.Close()
 		p := syntax.NewParser()
 		file, err := p.Parse(f, path)
 		if err != nil {
-			return failf(1, "source: %v\n", err)
+			exit = failf(1, "source: %v\n", err)
+			r.specialErr(name, exit.code)
+			return exit
 		}
 
 		if !r.enterCall(name, &r.callDepth) {
@@ -669,6 +679,7 @@ dispatch:
 		r.callDepth--
 
 		exit = r.exit
+		exit.sourced = exit.returning
 		exit.returning = false
 	case "[":
 		if len(args) == 0 || args[len(args)-1] != "]" {

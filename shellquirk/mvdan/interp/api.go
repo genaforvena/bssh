@@ -177,9 +177,15 @@ type Runner struct {
 	// >0 to break or continue out of N enclosing loops
 	breakEnclosing, contnEnclosing int
 
-	inLoop       bool
-	inFunc       bool
-	inSource     bool
+	inLoop   bool
+	inFunc   bool
+	inSource bool
+	// scriptMode, set via [Script], makes fatal errors exit the shell
+	// instead of abandoning the rest of the line: POSIX requires a
+	// non-interactive shell to exit on a special-builtin error, an
+	// expansion error, or a failed assignment. Interactive runners
+	// leave it false and resume at the next line, like Bash.
+	scriptMode   bool
 	handlingTrap bool // whether we're currently in a trap callback
 
 	// callDepth counts the nested function calls and sourced files,
@@ -261,12 +267,13 @@ type Runner struct {
 
 	opts runnerOpts
 
-	origDir    string
-	origParams []string
-	origOpts   runnerOpts
-	origStdin  stdinFile
-	origStdout io.Writer
-	origStderr io.Writer
+	origDir        string
+	origParams     []string
+	origOpts       runnerOpts
+	origScriptMode bool
+	origStdin      stdinFile
+	origStdout     io.Writer
+	origStderr     io.Writer
 
 	// Most scripts don't use pushd/popd, so make space for the initial PWD
 	// without requiring an extra allocation.
@@ -317,6 +324,10 @@ type exitStatus struct {
 
 	// TODO: consider an enum, as only one of these should be set at a time
 	returning bool // whether the current function `return`ed
+	// sourced is set with returning when a sourced file returned, so
+	// script mode does not treat the return's status as a special
+	// builtin error; the dot builtin clears it.
+	sourced   bool
 	exiting   bool // whether the current shell is exiting
 	fatalExit bool // whether the current shell is exiting due to a fatal error; err below must not be nil
 
@@ -609,6 +620,18 @@ func Dir(path string) RunnerOption {
 func Interactive(enabled bool) RunnerOption {
 	return func(r *Runner) error {
 		r.opts[optExpandAliases] = enabled
+		return nil
+	}
+}
+
+// Script configures the interpreter to behave like a non-interactive shell
+// running a script: a special-builtin error, an expansion error, or a
+// failed assignment exits the shell (POSIX fatality) instead of abandoning
+// the rest of the line and carrying on, as an interactive shell does.
+// bssh sets it for every non-terminal run; the terminal keeps line mode.
+func Script(enabled bool) RunnerOption {
+	return func(r *Runner) error {
+		r.scriptMode = enabled
 		return nil
 	}
 }
@@ -1148,6 +1171,7 @@ func (r *Runner) Reset() {
 		r.origDir = r.Dir
 		r.origParams = r.Params
 		r.origOpts = r.opts
+		r.origScriptMode = r.scriptMode
 		r.origStdin = r.stdin
 		r.origStdout = r.stdout
 		r.origStderr = r.stderr
@@ -1193,19 +1217,21 @@ func (r *Runner) Reset() {
 		// These can be set by functions like [Dir] or [Params], but
 		// builtins can overwrite them; reset the fields to whatever the
 		// constructor set up.
-		Dir:    r.origDir,
-		Params: r.origParams,
-		opts:   r.origOpts,
-		stdin:  r.origStdin,
-		stdout: r.origStdout,
-		stderr: r.origStderr,
+		Dir:        r.origDir,
+		Params:     r.origParams,
+		opts:       r.origOpts,
+		scriptMode: r.origScriptMode,
+		stdin:      r.origStdin,
+		stdout:     r.origStdout,
+		stderr:     r.origStderr,
 
-		origDir:    r.origDir,
-		origParams: r.origParams,
-		origOpts:   r.origOpts,
-		origStdin:  r.origStdin,
-		origStdout: r.origStdout,
-		origStderr: r.origStderr,
+		origDir:        r.origDir,
+		origParams:     r.origParams,
+		origOpts:       r.origOpts,
+		origScriptMode: r.origScriptMode,
+		origStdin:      r.origStdin,
+		origStdout:     r.origStdout,
+		origStderr:     r.origStderr,
 
 		// emptied below, to reuse the space
 		Vars: r.Vars,
@@ -1501,6 +1527,7 @@ func (r *Runner) subshell(background bool) *Runner {
 		inSource:             r.inSource,
 		opts:                 r.opts,
 		noErrExit:            r.noErrExit,
+		scriptMode:           r.scriptMode,
 		fdTable:              maps.Clone(r.fdTable),
 		usedNew:              r.usedNew,
 		exit:                 r.exit,
@@ -1513,12 +1540,13 @@ func (r *Runner) subshell(background bool) *Runner {
 
 		// Used by Reset, by Run after redirections by the exec builtin,
 		// and by process substitutions.
-		origDir:    r.origDir,
-		origParams: r.origParams,
-		origOpts:   r.origOpts,
-		origStdin:  r.origStdin,
-		origStdout: r.origStdout,
-		origStderr: r.origStderr,
+		origDir:        r.origDir,
+		origParams:     r.origParams,
+		origOpts:       r.origOpts,
+		origScriptMode: r.origScriptMode,
+		origStdin:      r.origStdin,
+		origStdout:     r.origStdout,
+		origStderr:     r.origStderr,
 	}
 	// Variables, funcs, and aliases might be modified. A subshell which
 	// does not run alongside the parent shell only copies them once it
