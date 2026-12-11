@@ -211,3 +211,48 @@ func TestKillList(t *testing.T) {
 		})
 	}
 }
+
+// TestCommandV: command -v and -V know the shell's own words. A keyword is
+// named before any builtin or path, -V says when a builtin is special, and
+// -v prints just the name. A missing name is sh's: the message on stdout and
+// status 127 (bash prints it on stderr and exits 1).
+func TestCommandV(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		command, out, errOut string
+		code                 int
+	}{
+		{"command -V if", "if is a shell keyword\n", "", 0},
+		{"command -v if", "if\n", "", 0},
+		{"command -V !", "! is a shell keyword\n", "", 0},
+		{"command -V {", "{ is a shell keyword\n", "", 0},
+		{"command -V set", "set is a special shell builtin\n", "", 0},
+		{"command -V trap", "trap is a special shell builtin\n", "", 0},
+		{"command -V cd", "cd is a shell builtin\n", "", 0},
+		{"command -v set", "set\n", "", 0},
+		{"command -V nosuch_xyz", "", "nosuch_xyz: not found\n", 127},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			var status ExitStatus
+			err := s.shell(context.Background())
+			if tc.code != 0 {
+				if !errors.As(err, &status) || status.ExitCode() != tc.code {
+					t.Fatalf("shell = %v, want exit status %d", err, tc.code)
+				}
+			} else if err != nil {
+				t.Fatalf("shell = %v, want nil", err)
+			}
+			if out.String() != tc.out {
+				t.Errorf("stdout = %q, want %q", out.String(), tc.out)
+			}
+			if errOut.String() != tc.errOut {
+				t.Errorf("stderr = %q, want %q", errOut.String(), tc.errOut)
+			}
+		})
+	}
+}

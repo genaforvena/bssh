@@ -756,7 +756,17 @@ dispatch:
 			exit = r.exit
 			return exit
 		}
+		// Like sh and bash, a keyword is named first, before any function,
+		// builtin or path, and -V says when a builtin is special.
 		for _, arg := range args {
+			if syntax.IsKeyword(arg) {
+				if verbose {
+					r.outf("%s is a shell keyword\n", arg)
+				} else {
+					r.outf("%s\n", arg)
+				}
+				continue
+			}
 			if r.Funcs[arg] != nil {
 				if verbose {
 					r.outf("%s is a shell function\n", arg)
@@ -767,7 +777,11 @@ dispatch:
 			}
 			if r.isBuiltin(arg) {
 				if verbose {
-					r.outf("%s is a shell builtin\n", arg)
+					if slices.Contains(posixSpecialBuiltins, arg) {
+						r.outf("%s is a special shell builtin\n", arg)
+					} else {
+						r.outf("%s is a shell builtin\n", arg)
+					}
 				} else {
 					r.outf("%s\n", arg)
 				}
