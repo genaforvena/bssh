@@ -655,3 +655,22 @@ func TestTwoTrappedSignalsBothRun(t *testing.T) {
 		})
 	}
 }
+
+// TestChldTrapRunsOnce: a CHLD trap runs once for a finished background job,
+// not again at the next boundary. bssh printed "c c after" where sh prints
+// "c after", because the process-pending CHLD was recorded beside the run
+// pollChld had already done for the same job.
+func TestChldTrapRunsOnce(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	var out bytes.Buffer
+	s := &session{net: n, opts: Options{
+		In: strings.NewReader(""), Command: "trap 'echo c' CHLD; sleep 0.1 & wait $!; echo after",
+		Out: &out, Err: io.Discard, Log: io.Discard,
+	}}
+	if err := s.shell(context.Background()); err != nil {
+		t.Fatalf("shell = %v, want nil", err)
+	}
+	if want := "c\nafter\n"; out.String() != want {
+		t.Errorf("stdout = %q, want %q", out.String(), want)
+	}
+}
