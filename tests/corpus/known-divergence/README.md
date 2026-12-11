@@ -1,8 +1,12 @@
 # Known divergences from `sh` under bssh
 
-Scripts here are **not** run by `run.sh`: each fails under bssh today and is a
-reproducing command for a builder bug, kept so the evidence stays in the
-repository until it is fixed. Move one into `cases/` once bssh matches `sh`.
+Scripts here are **not** run by `run.sh`: each one behaves differently under
+bssh than under the reference `sh`, and is a reproducing command for a shell
+bug, kept so the evidence stays in the repository until it is fixed. Move one
+into `cases/` once bssh matches the reference. Not every one is a bssh
+failure: `shift-out-of-range.sh` and `set-bad-option-name.sh` match dash, and
+it is the alpine container's busybox ash that differs
+(`trap-usr1-pipe.sh` currently matches both).
 
 Run one against a one-machine network:
 
