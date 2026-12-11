@@ -592,3 +592,36 @@ func TestTrapZeroIsExit(t *testing.T) {
 		})
 	}
 }
+
+// TestTwoTrappedSignalsBothRun: two different trapped signals pending at one
+// boundary both run their traps, in ascending signal order, as sh does. bssh
+// used to keep a single pending signal, so the second was dropped and only
+// "first" printed where dash prints "second" then "first".
+func TestTwoTrappedSignalsBothRun(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct{ command, out string }{
+		{
+			// USR1 is 10 or 12, always below TERM (15).
+			`trap "echo first" TERM; trap "echo second" USR1; ( sleep 0.05; kill -TERM $$; kill -USR1 $$ ) & wait`,
+			"second\nfirst\n",
+		},
+		{
+			`trap "echo T" TERM; trap "echo U" USR1; sleep 0.05; kill -TERM $$; kill -USR1 $$`,
+			"T\nU\n",
+		},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: io.Discard, Log: io.Discard,
+			}}
+			if err := s.shell(context.Background()); err != nil {
+				t.Fatalf("shell = %v, want nil", err)
+			}
+			if out.String() != tc.out {
+				t.Errorf("stdout = %q, want %q", out.String(), tc.out)
+			}
+		})
+	}
+}

@@ -2091,12 +2091,12 @@ func (r *Runner) access(ctx context.Context, name string, mode AccessMode) error
 // shellSignal is the one shell these runners make up: a subshell is a copy of
 // the Runner, run as a goroutine, so a signal sent to $$ reaches the shell
 // whichever copy sent it, as it does in sh where $$ names one process.
-// The signal is recorded here and the shell runs its trap or ends at the next
-// statement boundary.
+// The signals are recorded here and the shell runs their traps or ends at the
+// next statement boundary.
 type shellSignal struct {
 	mu      sync.Mutex
 	owner   *Runner // the shell which runs the traps; nil in a subshell
-	pending uint8   // the signal waiting for the boundary, else zero
+	pending []uint8 // the signals waiting for the boundary, in arrival order
 }
 
 // bindShellSignal makes r the shell which runs the traps recorded by itself
@@ -2117,16 +2117,41 @@ func (r *Runner) ownTrap() bool {
 	return r.shellSignal.owner == nil || r.shellSignal.owner == r
 }
 
+// addPending records sig as waiting for the statement boundary, once: sh
+// keeps one pending signal of each kind and runs its trap once.
+func addPending(q *[]uint8, sig uint8) {
+	for _, p := range *q {
+		if p == sig {
+			return
+		}
+	}
+	*q = append(*q, sig)
+}
+
+// popPending removes and returns the lowest pending signal, or zero: sh runs
+// the pending traps in ascending signal order, not in arrival order.
+func popPending(q *[]uint8) uint8 {
+	if len(*q) == 0 {
+		return 0
+	}
+	low := 0
+	for i, sig := range *q {
+		if sig < (*q)[low] {
+			low = i
+		}
+	}
+	sig := (*q)[low]
+	*q = append((*q)[:low], (*q)[low+1:]...)
+	return sig
+}
+
 // trapSignal records a signal sent to the shell itself. Like sh, the trap
 // runs once the current statement is done, carrying on afterwards.
 func (r *Runner) trapSignal(sig uint8) {
 	if _, ok := r.sigTrap[sig]; !ok {
 		return
 	}
-	if r.stmtPending != 0 {
-		return // an earlier one still waits for the boundary; like sh, drop this one
-	}
-	r.stmtPending = sig
+	addPending(&r.stmtPending, sig)
 }
 
 // killSelf sends sig to the shell itself, as `kill -TERM $$` does. The shell
@@ -2135,9 +2160,7 @@ func (r *Runner) trapSignal(sig uint8) {
 func (r *Runner) killSelf(sig uint8) {
 	if !r.ownTrap() {
 		r.shellSignal.mu.Lock()
-		if r.shellSignal.pending == 0 {
-			r.shellSignal.pending = sig
-		}
+		addPending(&r.shellSignal.pending, sig)
 		r.shellSignal.mu.Unlock()
 		return
 	}
@@ -2165,38 +2188,40 @@ func (r *Runner) killOwn(sig uint8) {
 // takeShellSignal runs the trap of a signal sent to the shell itself, or ends
 // the shell for an untrapped fatal one, now that the previous statement is
 // done: sh runs a trap at the statement boundary, not in the middle of it.
+// Pending signals run one per boundary, in ascending order like sh, so the
+// next boundary sees the rest.
 func (r *Runner) takeShellSignal(ctx context.Context) {
-	if !r.ownTrap() {
+	if !r.ownTrap() || r.handlingTrap {
 		return
 	}
-	if r.stmtPending == 0 {
+	if len(r.stmtPending) == 0 {
 		r.shellSignal.mu.Lock()
 		if r.shellSignal.owner == r {
-			r.stmtPending = r.shellSignal.pending
-			r.shellSignal.pending = 0
+			for _, sig := range r.shellSignal.pending {
+				addPending(&r.stmtPending, sig)
+			}
+			r.shellSignal.pending = nil
 		}
 		r.shellSignal.mu.Unlock()
 	}
 	// A signal delivered to the whole process (an outside kill, a service
-	// stop) is the shell's own, like one sent to $$: take it here, in the
-	// order it arrived, after the ones a subshell sent.
-	if r.stmtPending == 0 && r.pendingSignal != nil {
-		if sig := r.pendingSignal(); sig != 0 {
+	// stop) is the shell's own, like one sent to $$.
+	if r.pendingSignal != nil {
+		for sig := r.pendingSignal(); sig != 0; sig = r.pendingSignal() {
 			// Recorded for the boundary like one sent to $$, but a
 			// trapped one does not override a command's own status:
 			// sh runs the trap and the script's exit still counts.
 			if _, trapped := r.sigTrap[sig]; trapped {
-				r.trapSignal(sig)
+				addPending(&r.stmtPending, sig)
 			} else {
 				r.killOwn(sig)
 			}
 		}
 	}
-	if r.stmtPending == 0 {
+	sig := popPending(&r.stmtPending)
+	if sig == 0 {
 		return
 	}
-	sig := r.stmtPending
-	r.stmtPending = 0
 	if cb, ok := r.sigTrap[sig]; ok {
 		r.trapCallback(ctx, cb, signalNames[sig]+" trap")
 		return

@@ -324,12 +324,11 @@ type Runner struct {
 	exitIgnored  bool
 	sigTrap      map[uint8]string
 
-	// stmtPending is a trapped signal which arrived while a statement ran;
-	// its trap runs at the next statement boundary, as sh does, rather than
-	// in the middle of the statement. trapTmp holds the signal itself
-	// while its trap runs.
-	stmtPending uint8
-	trapTmp     uint8
+	// stmtPending holds the signals which arrived while a statement ran;
+	// their traps run at the next statement boundaries, one per boundary,
+	// in ascending order, as sh does, rather than in the middle of the
+	// statement.
+	stmtPending []uint8
 
 	// pendingSignal, when set, is how a signal delivered to the whole
 	// process reaches the shell: the process signal handler records it

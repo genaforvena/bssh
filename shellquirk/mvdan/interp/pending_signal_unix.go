@@ -36,28 +36,14 @@ func PendingSignals(ch <-chan os.Signal) func(*Runner) error {
 				mu.Lock()
 				// Like sh, one pending signal of each kind is enough:
 				// the trap runs once for a batch of them.
-				seen := false
-				for _, p := range pending {
-					if p == uint8(sig) {
-						seen = true
-						break
-					}
-				}
-				if !seen {
-					pending = append(pending, uint8(sig))
-				}
+				addPending(&pending, uint8(sig))
 				mu.Unlock()
 			}
 		}()
 		r.pendingSignal = func() uint8 {
 			mu.Lock()
 			defer mu.Unlock()
-			if len(pending) == 0 {
-				return 0
-			}
-			sig := pending[0]
-			pending = pending[1:]
-			return sig
+			return popPending(&pending)
 		}
 		return nil
 	}
