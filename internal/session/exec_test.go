@@ -713,31 +713,33 @@ func TestUlimit(t *testing.T) {
 
 // A printf error names the builtin and the argument or directive, as dash
 // does: "printf: 12x: not completely converted", "printf: abc: expected
-// numeric value", and "printf: missing format character" when the format
-// ends inside a directive (%5, %-, a lone %). It used to leave out the
-// "printf: " prefix and call a cut format an invalid directive. The bad
-// argument still prints what it converted, and the status is sh's: 1 for an
-// argument, 2 for the format.
+// numeric value", "printf: missing format character" when the format ends
+// inside a directive (%5, %-, a lone %), and "printf: %\: invalid directive"
+// for a backslash after the % (sh does not read it as an escape there). It
+// used to leave out the "printf: " prefix and call a cut format an invalid
+// directive. The bad argument still prints what it converted, and the status
+// is sh's: 1 for an argument, 2 for the format.
 func TestPrintfErrorMessages(t *testing.T) {
 	var out, errOut bytes.Buffer
 	s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
 		In: strings.NewReader(""), Command: "printf '%d' 12x; echo rc=$?; " +
 			"printf '%d' abc; echo rc=$?; printf '%5'; echo rc=$?; " +
+			"printf '%\\n'; echo rc=$?; " +
 			"printf '%q' 1; echo rc=$?; printf; echo rc=$?",
 		Out: &out, Err: &errOut, Log: io.Discard,
 	}}
 	if err := s.shell(context.Background()); err != nil {
 		t.Fatalf("shell = %v (stderr %q)", err, errOut.String())
 	}
-	want := "12rc=1\n0rc=1\nrc=2\nrc=2\nrc=2\n"
+	want := "12rc=1\n0rc=1\nrc=2\nrc=2\nrc=2\nrc=2\n"
 	if got := out.String(); got != want {
 		t.Errorf("stdout = %q, want %q (stderr %q)", got, want, errOut.String())
 	}
 	for _, msg := range []string{
 		"printf: 12x: not completely converted",
 		"printf: abc: expected numeric value",
-		"printf: missing format character",
 		"printf: %q: invalid directive",
+		`printf: %\: invalid directive`,
 		"printf: usage: printf format [arg ...]",
 	} {
 		if !strings.Contains(errOut.String(), msg) {

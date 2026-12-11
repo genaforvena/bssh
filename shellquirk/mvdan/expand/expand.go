@@ -729,6 +729,11 @@ func formatInto(sb *strings.Builder, format string, args []string, ansiC, bEscap
 		}
 		c := format[i]
 		switch {
+		case c == '\\' && len(fmts) > 0:
+			// A backslash after '%' (and any flags or width) is not an
+			// escape: sh prints the directive so far with the backslash
+			// and calls it an invalid directive, as in `printf '%\n'`.
+			return 0, false, badPrintfFormat{format: string(fmts) + `\: invalid directive`}
 		case c == '\\': // escaped
 			i++
 			if i >= len(format) {
