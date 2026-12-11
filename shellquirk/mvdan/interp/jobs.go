@@ -129,6 +129,20 @@ func validSignal(n int) bool {
 	return n > 0 && n <= rtMax
 }
 
+// ignoredByDefault reports whether a signal's default action is to be
+// ignored, as sh sees it: the null signal, plus CHLD, WINCH, URG, CONT,
+// TSTP, TTIN and TTOU. kill of one neither ends the shell nor fires a trap
+// unless the shell sets one.
+func ignoredByDefault(sig uint8) bool {
+	switch sig {
+	case 0, 17, 18, 20, 21, 22, 23, 28:
+		// 0 null, 17 CHLD, 18 CONT, 20 TSTP, 21 TTIN, 22 TTOU,
+		// 23 URG, 28 WINCH
+		return true
+	}
+	return false
+}
+
 // trapQuote quotes a trap callback for `trap`'s listing the way sh does: a
 // single-quoted string, where each run of embedded single quotes is closed,
 // emitted in double quotes, and followed by a reopened single quote

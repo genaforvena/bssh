@@ -525,6 +525,20 @@ func TestOutsideSignalReachesShell(t *testing.T) {
 			sig:     syscall.SIGHUP,
 			code:    129,
 		},
+		{
+			// WINCH is ignored by default in sh (it is a resize, not an
+			// end), so an untrapped one must not end the script.
+			name:    "untrapped WINCH is ignored",
+			command: `sleep 0.2; echo after`,
+			sig:     syscall.SIGWINCH,
+			want:    "after\n",
+		},
+		{
+			name:    "trapped WINCH runs the trap",
+			command: `trap "echo w" WINCH; sleep 0.2; echo after`,
+			sig:     syscall.SIGWINCH,
+			want:    "w\nafter\n",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			signals := make(chan os.Signal, 1)
