@@ -184,10 +184,11 @@ and 1 CPU each, removed afterwards; the safety rules are in
   `bash --posix` and compares stdout and exit status (corpus sanity, no bssh
   needed). `--bssh 'bssh net'` compares `sh` with bssh once a one-machine network
   exists; `--only NAME` and `--keep` narrow and preserve a run.
-  `tests/corpus/known-divergence/` holds scripts run.sh does not run: each one
-  differs between bssh and the reference `sh` and stands as a reproducing
-  command for a shell bug, with its README saying what bssh prints instead.
-  Most fail under bssh; `shift-out-of-range.sh` matches dash, and for
-  `set-bad-option-name.sh` the alpine container's busybox ash is the one that
-  differs.
+- `tests/corpus/known-divergence/` holds scripts run.sh does not run: each one
+  differs between bssh and at least one reference shell and stands as a
+  reproducing command for a shell bug. Its README gives the measured matches
+  (bssh against dash and alpine busybox ash, which disagree with each other and
+  across dash versions), so compare against the shell you mean. Many match one
+  reference and not the other; a few, such as `shift-out-of-range.sh`, match
+  both, and there it is `bash --posix` that differs.
   Move one into `cases/` when bssh matches the reference.
