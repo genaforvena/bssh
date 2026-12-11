@@ -551,6 +551,11 @@ func runSession(ctx context.Context, r *run, netPath string, args []string) erro
 	}
 	r.members = names
 	opts := session.Options{Err: r.stderr(), Log: r.stderr(), Skip: os.Getenv("BSSH_SKIP")}
+	// Drop one leading "--", as ssh does: `bssh home -- sh -c ...` must not
+	// run a command named "--".
+	if len(args) > 0 && args[0] == "--" {
+		args = args[1:]
+	}
 	if len(args) > 0 {
 		if isScriptFile(args[0]) {
 			opts.Script = args[0]

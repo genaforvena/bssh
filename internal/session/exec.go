@@ -106,7 +106,7 @@ func (s *session) execHandler(next interp.ExecHandlerFunc) interp.ExecHandlerFun
 			if _, err := exec.LookPath(args[0]); err != nil {
 				// "bssh:" like every other line bssh prints, so the usage log
 				// keeps it as the run's error (design.md, "Usage log").
-				fmt.Fprintf(hc.Stderr, "bssh: %q: no command%s\n", args[0], s.elsewhereHint(args[0]))
+				fmt.Fprintf(hc.Stderr, "bssh: %q: no command%s\n", args[0], s.noCommandHint(args[0]))
 				return interp.ExitStatus(127)
 			}
 		}
@@ -205,6 +205,17 @@ func (s *session) elsewhereHint(name string) string {
 		}
 	}
 	return ""
+}
+
+// noCommandHint says how an unknown dash-leading word was probably meant:
+// `bssh home -c '...'` (ssh's -c flag copied onto bssh) names no command
+// here, because bssh takes no flags after the network, only a command line
+// or nothing. The quoted form is the fix the parse-error hint already names.
+func (s *session) noCommandHint(name string) string {
+	if strings.HasPrefix(name, "-") {
+		return fmt.Sprintf(" (quote the command line: bssh %s 'sh -c \"...\"')", s.net.Name)
+	}
+	return s.elsewhereHint(name)
 }
 
 // execOnLight asks the light member itself whether name runs from its PATH:

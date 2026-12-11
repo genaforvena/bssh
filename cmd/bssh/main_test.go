@@ -116,6 +116,46 @@ func TestShowUnreachableMember(t *testing.T) {
 // TestVersionFlag: `bssh --version` (and -v, version) prints which build is
 // running and exits 0, instead of opening a network named "--version". The
 // owner typed exactly that and got "no network --version".
+// TestDoubleDashBeforeCommand: `bssh home -- sh -c ...` drops the "--", as
+// ssh does, instead of failing with `"--": no command`; a lone "--" is a
+// bare shell, which with piped stdin reads its (empty) input and exits 0.
+func TestDoubleDashBeforeCommand(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("BSSH_SKIP", "")
+	t.Setenv("BSSH_CONFIG_DIR", dir)
+	t.Setenv("BSSH_STATE_DIR", t.TempDir())
+	if err := os.WriteFile(filepath.Join(dir, "home.net"), []byte("alpha local\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code := runMain([]string{"home", "--", "echo", "hi-after-dashdash"}); code != 0 {
+		t.Errorf("bssh home -- echo ... exited %d, want 0", code)
+	}
+	if code := runMain([]string{"home", "--"}); code != 0 {
+		t.Errorf("bssh home -- exited %d, want 0", code)
+	}
+}
+
+// TestDashCommandSaysQuoteTheLine: `bssh home -c '...'` (ssh's flag copied
+// onto bssh) names no command, so the error must say the fix: bssh takes a
+// quoted command line after the network, no -c flag.
+func TestDashCommandSaysQuoteTheLine(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("BSSH_SKIP", "")
+	t.Setenv("BSSH_CONFIG_DIR", dir)
+	t.Setenv("BSSH_STATE_DIR", t.TempDir())
+	if err := os.WriteFile(filepath.Join(dir, "home.net"), []byte("alpha local\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	errOut := captureStderr(t, func() {
+		if code := runMain([]string{"home", "-c", "echo", "hi"}); code != 127 {
+			t.Errorf("bssh home -c ... exited %d, want 127", code)
+		}
+	})
+	if !strings.Contains(errOut, `"-c": no command`) || !strings.Contains(errOut, `quote the command line: bssh home 'sh -c "..."'`) {
+		t.Errorf("stderr %q; want the no command line naming the quoted form", errOut)
+	}
+}
+
 func TestVersionFlag(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("BSSH_CONFIG_DIR", dir)
