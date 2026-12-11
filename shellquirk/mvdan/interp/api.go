@@ -244,6 +244,12 @@ type Runner struct {
 	// subshells do not share nor inherit the background PIDs they can wait for.
 	bgProcs []bgProc
 
+	// pendingChld holds the status of each foreground child which has
+	// finished since the last CHLD trap run, oldest first: sh runs the CHLD
+	// trap before the next statement for a foreground command too, with $?
+	// set to the child's status, once per finish.
+	pendingChld []uint8
+
 	// bgJobs counts the goroutines for background shells and process
 	// substitutions, which may outlive [Runner.Run]; see [Runner.WaitBackground].
 	// Copies made via [Runner.Subshell] have their own, as they may start
@@ -337,7 +343,6 @@ type Runner struct {
 	// `kill -sig $$` had been sent. It reads pending and clears what it
 	// takes, and returns 0 when nothing waits. See [shellSignal].
 	pendingSignal func() uint8
-
 
 	// shellSignal is shared by the shell and every subshell it starts: they
 	// are goroutines of one process, so a signal sent to $$ reaches the

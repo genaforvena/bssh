@@ -717,3 +717,32 @@ func TestChldTrapRunsOnce(t *testing.T) {
 		t.Errorf("stdout = %q, want %q", out.String(), want)
 	}
 }
+
+// TestChldTrapForeground: sh runs the CHLD trap before the next statement
+// after a foreground command too, once per finished child, with $? set to
+// the child's status. bssh ran it only for background jobs.
+func TestChldTrapForeground(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct{ command, out string }{
+		{"trap 'echo c' CHLD; sleep 0.05; echo a", "c\na\n"},
+		{"trap 'echo c-$?' CHLD; sh -c 'exit 3'; echo a", "c-3\na\n"},
+		// One run per finished child, not one per boundary.
+		{"trap 'echo c' CHLD; sleep 0.05; sleep 0.05; echo a", "c\nc\na\n"},
+		// Set after the command: no run for a child which already ended.
+		{"sleep 0.05; trap 'echo c' CHLD; echo a", "a\n"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: io.Discard, Log: io.Discard,
+			}}
+			if err := s.shell(context.Background()); err != nil {
+				t.Fatalf("shell = %v, want nil", err)
+			}
+			if out.String() != tc.out {
+				t.Errorf("stdout = %q, want %q", out.String(), tc.out)
+			}
+		})
+	}
+}

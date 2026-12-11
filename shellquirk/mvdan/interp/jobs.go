@@ -213,10 +213,12 @@ func (r *Runner) jobList() []*bgProc {
 	return jobs
 }
 
-// pollChld runs the CHLD trap once if any background job has finished
-// since the last run, marking every finished job seen so a batch of
-// finishes coalesces into one run, like the real signal. Jobs finished
-// [Runner.markChldSeen], so only completions after the trap was set fire it.
+// pollChld runs the CHLD trap once for each finish since the last run: a
+// finished background job, or a foreground child recorded in pendingChld
+// (see [Runner.reportForeground]). Every finished job is marked seen so a
+// batch of finishes coalesces into one run, like the real signal. Jobs and
+// children finished before the trap was set are marked by
+// [Runner.markChldSeen], so only completions after it fire it.
 func (r *Runner) pollChld(ctx context.Context) {
 	cb, ok := r.sigTrap[17]
 	if !ok || cb == "" {
@@ -231,19 +233,42 @@ func (r *Runner) pollChld(ctx context.Context) {
 		bg.chldSeen = true
 		fired = true
 	}
-	if fired && !r.handlingTrap {
+	if r.handlingTrap {
+		return
+	}
+	if fired {
+		r.trapCallback(ctx, cb, "CHLD")
+	}
+	// A foreground child's finish is one signal too, and sh runs the trap
+	// for it with $? set to the child's status. Its own poll inside the trap
+	// does nothing: handlingTrap is set.
+	for _, code := range r.pendingChld {
+		r.pendingChld = r.pendingChld[1:]
+		r.lastExit = exitStatus{code: code}
 		r.trapCallback(ctx, cb, "CHLD")
 	}
 }
 
-// markChldSeen records every currently finished job as seen, so a CHLD
-// trap set now does not fire for jobs which already ended.
+// reportForeground records a foreground child's exit status for the CHLD
+// trap, which sh runs before the next statement with $? set to it. Like the
+// signal, it is only remembered when the trap is set and the runner owns it
+// (not a subshell, whose child is the parent's): a trap set later does not
+// fire for a command which already ended.
+func (r *Runner) reportForeground(code uint8) {
+	if _, ok := r.sigTrap[17]; ok && r.ownTrap() {
+		r.pendingChld = append(r.pendingChld, code)
+	}
+}
+
+// markChldSeen records every currently finished job or child as seen, so a
+// CHLD trap set now does not fire for ones which already ended.
 func (r *Runner) markChldSeen() {
 	for i := range r.bgProcs {
 		if bg := &r.bgProcs[i]; bg.chldSeen || (!bg.procSubst && isDone(bg.done)) {
 			bg.chldSeen = true
 		}
 	}
+	r.pendingChld = nil
 }
 
 // findJob finds a job by a spec such as %1, %+, %-, or %prefix,

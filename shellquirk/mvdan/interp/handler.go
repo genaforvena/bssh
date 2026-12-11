@@ -139,6 +139,27 @@ type CallHandlerFunc func(ctx context.Context, args []string) ([]string, error)
 // TODO(v4): consistently treat handler errors as non-fatal by default,
 // now that [Fatal] exists to exit the shell with a particular status code.
 
+// foregroundStatus returns the exit status of a finished foreground child
+// for the CHLD trap: zero on success, the code for an exit error, and
+// 128+signal when a signal ended it, as $? reports it.
+func foregroundStatus(err error) (uint8, bool) {
+	if err == nil {
+		return 0, true
+	}
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		return 0, false // did not start: no child finished
+	}
+	if status, ok := exit.Sys().(waitStatus); ok && status.Signaled() {
+		return uint8(128 + status.Signal()), true //nolint:gosec // a signal number is below 128
+	}
+	code := exit.ExitCode()
+	if code < 0 || code > 255 {
+		code = 1
+	}
+	return uint8(code), true //nolint:gosec // bounded just above
+}
+
 // ExecHandlerFunc is a handler which executes simple commands.
 // It is called for all [syntax.CallExpr] nodes
 // where the first argument is neither a declared function nor a builtin.
@@ -219,6 +240,11 @@ func DefaultExecHandler(killTimeout time.Duration) ExecHandlerFunc {
 			hc.runner.reportBgStart(cmd.Process.Pid)
 			hc.runner.execStarted()
 			err = cmd.Wait()
+			// sh runs the CHLD trap before the next statement for a
+			// finished foreground child too, with its status.
+			if code, ok := foregroundStatus(err); ok {
+				hc.runner.reportForeground(code)
+			}
 		}
 
 		switch err := err.(type) {
