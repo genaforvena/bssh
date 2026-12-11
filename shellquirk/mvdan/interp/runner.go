@@ -2220,6 +2220,13 @@ func (r *Runner) takeShellSignal(ctx context.Context) {
 	// stop) is the shell's own, like one sent to $$.
 	if r.pendingSignal != nil {
 		for sig := r.pendingSignal(); sig != 0; sig = r.pendingSignal() {
+			// CHLD is already run by pollChld at the statement
+			// boundary: the process signal only repeats the job
+			// completion it saw, so adding it would run the trap
+			// twice for one job, as sh does not.
+			if sig == 17 {
+				continue
+			}
 			// Recorded for the boundary like one sent to $$, but a
 			// trapped one does not override a command's own status:
 			// sh runs the trap and the script's exit still counts.
