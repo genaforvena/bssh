@@ -567,6 +567,36 @@ func TestOutsideSignalReachesShell(t *testing.T) {
 	}
 }
 
+// TestUntrappedTermEndsRunningCommand: an untrapped TERM delivered from
+// outside ends the command running, not only the shell after it: `sleep 5`
+// must stop at once with 143, as in sh, where a trapped one instead runs its
+// trap after the command and carries on.
+func TestUntrappedTermEndsRunningCommand(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	signals := make(chan os.Signal, 1)
+	var out bytes.Buffer
+	s := &session{net: n, signals: signals, opts: Options{
+		In: strings.NewReader(""), Command: `sleep 5; echo after`,
+		Out: &out, Err: io.Discard, Log: io.Discard,
+	}}
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		signals <- syscall.SIGTERM
+	}()
+	start := time.Now()
+	err := s.shell(context.Background())
+	if took := time.Since(start); took > 3*time.Second {
+		t.Errorf("shell took %v, want the sleep ended at once", took)
+	}
+	var status ExitStatus
+	if !errors.As(err, &status) || status.ExitCode() != 143 {
+		t.Fatalf("shell = %v, want exit status 143", err)
+	}
+	if out.String() != "" {
+		t.Errorf("stdout = %q, want nothing after the signal", out.String())
+	}
+}
+
 // TestTrapZeroIsExit: `trap ... 0` is `trap ... EXIT`, since 0 is the null
 // signal and sh reads it as EXIT here. bssh used to reject it with
 // "invalid signal specification", which broke the usual cleanup trap.

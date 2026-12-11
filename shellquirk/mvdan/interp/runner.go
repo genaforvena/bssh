@@ -2097,6 +2097,18 @@ type shellSignal struct {
 	mu      sync.Mutex
 	owner   *Runner // the shell which runs the traps; nil in a subshell
 	pending []uint8 // the signals waiting for the boundary, in arrival order
+
+	// cancelRun ends the command running now: an untrapped fatal signal
+	// delivered to the process cancels the run's context, so a foreground
+	// command is ended at once, as sh ends it, not at its own end. It is
+	// its own pointer, set once by PendingSignals and replaced under mu by
+	// each Run (the runner is reset per Run, so it cannot live there).
+	cancelRun *atomic.Pointer[context.CancelCauseFunc]
+
+	// traps is the shell's sigTrap as the process signal handler reads it,
+	// under mu: the handler knows whether the signal is trapped before it
+	// may cancel the command running.
+	traps map[uint8]string
 }
 
 // bindShellSignal makes r the shell which runs the traps recorded by itself

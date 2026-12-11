@@ -40,6 +40,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"mvdan.cc/sh/v3/expand"
@@ -337,6 +338,7 @@ type Runner struct {
 	// takes, and returns 0 when nothing waits. See [shellSignal].
 	pendingSignal func() uint8
 
+
 	// shellSignal is shared by the shell and every subshell it starts: they
 	// are goroutines of one process, so a signal sent to $$ reaches the
 	// shell whichever runner sent it, as it does in sh. See [shellSignal].
@@ -537,7 +539,7 @@ func New(opts ...RunnerOption) (*Runner, error) {
 		procSubstHandler:     DefaultProcSubstHandler(),
 		procSubsts:           &procSubstRegistry{},
 		bgJobs:               new(sync.WaitGroup),
-		shellSignal:          new(shellSignal),
+		shellSignal:          &shellSignal{cancelRun: new(atomic.Pointer[context.CancelCauseFunc])},
 		umaskOnce:            new(sync.Mutex),
 
 		// Options like Params("-o") may print before StdIO is applied.
@@ -1420,6 +1422,17 @@ func IsExitStatus(err error) (status uint8, ok bool) {
 func (r *Runner) Run(ctx context.Context, node syntax.Node) error {
 	if !r.didReset {
 		r.Reset()
+	}
+	if r.pendingSignal != nil {
+		// A signal delivered to the process may end the command running
+		// (an untrapped TERM, say): the handler cancels this context, and
+		// the command, started with it, is ended as sh ends it. A
+		// trapped signal only runs its trap at the boundary, so it
+		// cancels nothing.
+		var cancel context.CancelCauseFunc
+		ctx, cancel = context.WithCancelCause(ctx)
+		defer cancel(nil)
+		r.shellSignal.cancelRun.Store(&cancel)
 	}
 	r.fillExpandConfig(ctx)
 	r.exit = exitStatus{}

@@ -1292,6 +1292,11 @@ dispatch:
 				if !ok {
 					return failf(2, "trap: %s: invalid signal specification\n", arg)
 				}
+				// The process signal handler reads the traps beside
+				// the shell's own work, under shellSignal.mu: it
+				// mirrors sigTrap so it can tell a trapped signal
+				// from one which ends the command running.
+				r.shellSignal.mu.Lock()
 				if r.sigTrap == nil {
 					r.sigTrap = make(map[uint8]string)
 				}
@@ -1302,6 +1307,8 @@ dispatch:
 				} else {
 					r.sigTrap[sig] = callback
 				}
+				r.shellSignal.traps = maps.Clone(r.sigTrap)
+				r.shellSignal.mu.Unlock()
 				if sig == 17 {
 					r.markChldSeen()
 				}

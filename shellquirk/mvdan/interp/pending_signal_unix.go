@@ -23,8 +23,16 @@ var ProcessSignals = []os.Signal{
 // at statement boundaries as if they had been sent to $$, so a trap runs and
 // an untrapped TERM still ends the shell with 128+n. Without it only signals
 // sent by the shell's own kill builtin reach a trap.
+//
+// An untrapped fatal signal also cancels the run's context, so the command
+// it interrupts (a foreground sleep, say) is ended now, as sh ends it; a
+// trapped or ignored one leaves the command alone, so its trap runs after it.
 func PendingSignals(ch <-chan os.Signal) func(*Runner) error {
 	return func(r *Runner) error {
+		// The handler reads the shell's signal state, never the Runner
+		// itself: Reset rewrites every field of it at the start of each
+		// Run, and shellSignal outlives that.
+		ss := r.shellSignal
 		var mu sync.Mutex
 		var pending []uint8
 		go func() {
@@ -38,6 +46,18 @@ func PendingSignals(ch <-chan os.Signal) func(*Runner) error {
 				// the trap runs once for a batch of them.
 				addPending(&pending, uint8(sig))
 				mu.Unlock()
+				// The shell's traps, as the trap builtin left them
+				// under this lock: a trapped signal leaves the
+				// command running so its trap runs at the boundary
+				// after it, an untrapped fatal one ends the command
+				// now, as sh ends it.
+				ss.mu.Lock()
+				_, trapped := ss.traps[uint8(sig)]
+				c := ss.cancelRun.Load()
+				ss.mu.Unlock()
+				if !trapped && !ignoredByDefault(uint8(sig)) && c != nil {
+					(*c)(killSignal(sig))
+				}
 			}
 		}()
 		r.pendingSignal = func() uint8 {
