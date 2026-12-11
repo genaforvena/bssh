@@ -446,11 +446,11 @@ func TestKillOptions(t *testing.T) {
 		// A %job operand is looked up in the job table: it used to be
 		// read as a number first, so a live job was "No such job".
 		{"sleep 5 & kill %1; echo job=$?; wait %1; echo gone=$?", "job=0\ngone=143\n", "", 0},
-		// A finished, un-waited job is gone: like dash, both -0 and a
-		// signal to it fail with 1, not only -0. A subshell job, not
-		// an external one, so no program writes to the test's buffers
-		// after the shell returns.
-		{"(exit 0) & p=$!; sleep 1; kill $p; echo term=$?; kill -0 $p; echo zero=$?; wait 2>/dev/null", "term=1\nzero=1\n", "bssh: 1: kill: (g1) - No such process\n\nbssh: 1: kill: (g1) - No such process\n\n", 0},
+		// A finished, un-waited job is gone: like dash, every signal
+		// to it fails with 1, CHLD and -0 included, not only TERM. A
+		// subshell job, not an external one, so no program writes to
+		// the test's buffers after the shell returns.
+		{"(exit 0) & p=$!; sleep 1; kill $p; echo term=$?; kill -CHLD $p; echo chld=$?; kill -0 $p; echo zero=$?; wait 2>/dev/null", "term=1\nchld=1\nzero=1\n", "bssh: 1: kill: (g1) - No such process\n\nbssh: 1: kill: (g1) - No such process\n\nbssh: 1: kill: (g1) - No such process\n\n", 0},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer

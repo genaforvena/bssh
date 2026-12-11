@@ -545,19 +545,17 @@ options:
 	// killJob signals a background job of the shell. It is a goroutine,
 	// not a process, so it is cancelled with the signal; $! names one by
 	// its fake id, such as g1, which is no number, and %N by its number.
-	// A finished job is gone: like dash, a signal other than -0 to it is a
-	// plain failure too, as if its pid no longer existed.
+	// A finished job is gone: like dash, every signal to it, CHLD and -0
+	// included, is a plain failure, as if its pid no longer existed.
 	killJob := func(bg *bgProc) {
 		switch {
-		case !isDone(bg.done):
-			// CHLD's default action is to ignore it; it never
-			// ends a job.
-			if sig != 0 && sig != 17 {
-				bg.cancel(killSignal(sig))
-			}
-		case sig != 17:
+		case isDone(bg.done):
 			r.errf("kill: (%s) - No such process\n\n", r.bgProcID(bg))
 			exit.code = 1
+		case sig != 0 && sig != 17:
+			// CHLD's default action is to ignore it; it never
+			// ends a job.
+			bg.cancel(killSignal(sig))
 		}
 	}
 	for _, spec := range args {
