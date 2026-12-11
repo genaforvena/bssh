@@ -92,8 +92,8 @@ never holds file contents and never changes a run's output.
    ending it as POSIX requires (a special builtin's error, a failed expansion or assignment,
    `shift` past the last parameter). Scripts bssh does not yet match are kept as reproducing
    commands in `tests/corpus/known-divergence/`, one per behaviour, each with what `sh` and
-   bssh do: today `ulimit`, `.*` globbing, a `CHLD` trap's status, the umask external commands
-   inherit, `time` described as a keyword, `echo` treating `-e`/`-n`/`-E` as flags (bash does,
+   bssh do: today `ulimit`, `.*` globbing, a `CHLD` trap's status,
+   `time` described as a keyword, `echo` treating `-e`/`-n`/`-E` as flags (bash does,
    `sh` prints them as words), `kill %job` and `set -u` where bssh follows bash's status and
    `sh` (dash) differs, and two where bssh matches dash and it is the alpine container's
    busybox ash that differs (`shift` past the last parameter, `set -o badname`).
