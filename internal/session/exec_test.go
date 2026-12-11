@@ -532,6 +532,47 @@ func TestReturnBareStatus(t *testing.T) {
 	}
 }
 
+// A top-level `return` ends the script with its status, as dash does: POSIX
+// leaves it unspecified, and bash --posix reports an error instead. bssh used
+// to say "return: can only be done from a func or sourced script" and exit 1.
+// A bare one keeps the last status, a bad count is still "Illegal number"
+// (2), and a second operand is ignored, as dash ignores it.
+func TestTopLevelReturnEndsScript(t *testing.T) {
+	for _, tc := range []struct {
+		command, wantOut, wantErr string
+		code                      int
+	}{
+		{"return", "", "", 0},
+		{"return 3; echo after", "", "", 3},
+		{"false; return", "", "", 1},
+		{"return x; echo after", "", "return: Illegal number: x\n", 2},
+		{"return 1 2; echo after", "", "", 1},
+		{"echo a; return 5; echo b", "a\n", "", 5},
+	} {
+		var out, errOut bytes.Buffer
+		s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
+			In: strings.NewReader(""), Command: tc.command,
+			Out: &out, Err: &errOut, Log: io.Discard,
+		}}
+		var status ExitStatus
+		err := s.shell(context.Background())
+		switch {
+		case tc.code == 0:
+			if err != nil {
+				t.Fatalf("%q: shell = %v, want nil", tc.command, err)
+			}
+		case !errors.As(err, &status) || status.ExitCode() != tc.code:
+			t.Fatalf("%q: shell = %v, want exit status %d", tc.command, err, tc.code)
+		}
+		if got := out.String(); got != tc.wantOut {
+			t.Errorf("%q: stdout = %q, want %q", tc.command, got, tc.wantOut)
+		}
+		if got := errOut.String(); !strings.HasSuffix(got, tc.wantErr) {
+			t.Errorf("%q: stderr = %q, want it to end with %q", tc.command, got, tc.wantErr)
+		}
+	}
+}
+
 // `read -p PROMPT` prints the prompt only when stdin is a terminal, as in
 // sh; it used to print it for a pipe or a here-document too.
 func TestReadPromptOnlyOnTerminal(t *testing.T) {

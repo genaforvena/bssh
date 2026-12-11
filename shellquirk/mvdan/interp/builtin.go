@@ -957,9 +957,11 @@ dispatch:
 			return failf(2, "popd: invalid argument\n")
 		}
 	case "return":
-		if !r.inFunc && !r.inSource {
-			return failf(1, "return: can only be done from a func or sourced script\n")
-		}
+		// Outside a function or a sourced file, return ends the script with
+		// the status, as dash does (POSIX leaves it unspecified, and bash
+		// --posix reports an error instead). The argument checks are the
+		// same as inside one: a bad count is still "Illegal number", and a
+		// second operand is ignored, as dash ignores it.
 		switch len(args) {
 		case 0:
 			// A bare return keeps the status of the last command, as in
@@ -972,7 +974,17 @@ dispatch:
 			}
 			exit.code = n
 		default:
-			return failf(2, "return: too many arguments\n")
+			// dash reads only the first operand, in a function too:
+			// `return 3 4` is 3.
+			n, ok := statusNumber(args[0])
+			if !ok {
+				return failf(2, "return: Illegal number: %s\n", args[0])
+			}
+			exit.code = n
+		}
+		if !r.inFunc && !r.inSource {
+			exit.exiting = true
+			return exit
 		}
 		exit.returning = true
 	case "read":
