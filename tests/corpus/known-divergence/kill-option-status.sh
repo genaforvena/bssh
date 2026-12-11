@@ -1,8 +1,8 @@
 #!/bin/sh
-# kill option parsing: dash exits 2 ("Illegal option") for `-NOPE` and for
-# `-n`, which it does not have; busybox ash, bash and bssh exit 1 for
-# `-NOPE` and accept `-n 9`. bssh's message ("invalid signal specification")
-# matches neither dash ("Illegal option -N") nor bash ("invalid signal spec").
+# kill option parsing: dash exits 2 ("Illegal option -N"/"Illegal option -n")
+# for `-NOPE` and for `-n`; bssh now prints the same and exits 2 (checked at
+# HEAD a03b4fd). The alpine container's busybox ash is the reference that
+# still differs (it accepts `-n 9`), so this stays here, not in cases/.
 #
 #   sh kill-option-status.sh
 #   bssh net kill-option-status.sh
