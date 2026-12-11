@@ -185,6 +185,8 @@ and 1 CPU each, removed afterwards; the safety rules are in
   needed). `--bssh 'bssh net'` compares `sh` with bssh once a one-machine network
   exists; `--only NAME` and `--keep` narrow and preserve a run.
   `tests/corpus/known-divergence/` holds scripts run.sh does not run: each one
-  fails under bssh and stands as a reproducing command for a shell bug, with
-  its README saying what bssh prints instead. Move one into `cases/` when bssh
-  matches `sh`.
+  differs between bssh and the reference `sh` and stands as a reproducing
+  command for a shell bug, with its README saying what bssh prints instead.
+  Most fail under bssh; `shift-out-of-range.sh` and `set-bad-option-name.sh`
+  match dash, the alpine container's busybox ash being the one that differs.
+  Move one into `cases/` when bssh matches the reference.
