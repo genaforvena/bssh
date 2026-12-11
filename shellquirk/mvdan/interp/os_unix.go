@@ -8,8 +8,10 @@ package interp
 import (
 	"context"
 	"errors"
+	"os"
 	"os/user"
 	"strconv"
+	"sync"
 	"syscall"
 
 	"golang.org/x/sys/unix"
@@ -18,6 +20,23 @@ import (
 
 func mkfifo(path string, mode uint32) error {
 	return unix.Mkfifo(path, mode)
+}
+
+// processUmask returns the process's file mode creation mask.
+func processUmask(lock *sync.Mutex) os.FileMode {
+	lock.Lock()
+	defer lock.Unlock()
+	mask := unix.Umask(0)
+	unix.Umask(mask)
+	return os.FileMode(mask)
+}
+
+// setProcessUmask sets the process's file mode creation mask, so commands
+// the shell starts inherit it.
+func setProcessUmask(lock *sync.Mutex, mask os.FileMode) {
+	lock.Lock()
+	defer lock.Unlock()
+	unix.Umask(int(mask))
 }
 
 // defaultAccess is similar to checking the permission bits from [io/fs.FileInfo],

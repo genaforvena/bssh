@@ -8,6 +8,8 @@ package interp
 import (
 	"context"
 	"fmt"
+	"os"
+	"sync"
 
 	"mvdan.cc/sh/v3/syntax"
 )
@@ -58,3 +60,10 @@ func isETXTBSY(err error) bool { return false }
 
 func (waitStatus) Signaled() bool { return false }
 func (waitStatus) Signal() int    { return 0 }
+
+// processUmask returns the default mask: windows and plan9 have none.
+func processUmask(*sync.Mutex) os.FileMode { return 0o022 }
+
+// setProcessUmask keeps the mask in the shell only: windows and plan9 have
+// no process mask for commands to inherit.
+func setProcessUmask(*sync.Mutex, os.FileMode) {}

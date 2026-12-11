@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
 
 	"mvdan.cc/sh/v3/syntax"
@@ -434,5 +436,51 @@ func TestTestAngleCompare(t *testing.T) {
 		if got := out.String(); got != tc.want {
 			t.Errorf("%q: stdout = %q, want %q (stderr %q)", tc.command, got, tc.want, errOut.String())
 		}
+	}
+}
+
+// syncBuffer is a bytes.Buffer safe for a pipeline's concurrent writers,
+// which os/exec feeds from a goroutine per command.
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+// The umask builtin reports the mask the shell was started with, and a mask
+// it sets is inherited by the commands the shell starts, as under sh and
+// bash: `umask 000; touch f` makes f 0666, not the shell's old 0644.
+func TestUmaskInherited(t *testing.T) {
+	old := syscall.Umask(0o027)
+	defer syscall.Umask(old)
+	t.Chdir(t.TempDir())
+	var out, errOut syncBuffer
+	s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
+		In:      strings.NewReader(""),
+		Command: "umask; umask 000; umask; touch f; : > g; ls -l f g | cut -c1-10",
+		Out:     &out, Err: &errOut, Log: io.Discard,
+	}}
+	if err := s.shell(context.Background()); err != nil {
+		t.Fatalf("shell = %v (stderr %q)", err, errOut.String())
+	}
+	want := "0027\n0000\n-rw-rw-rw-\n-rw-rw-rw-\n"
+	if got := out.String(); got != want {
+		t.Errorf("stdout = %q, want %q (stderr %q)", got, want, errOut.String())
+	}
+	// The process mask is the shell's mask afterwards: a later child of the
+	// same process inherits it, as it would after a real shell.
+	if got := syscall.Umask(0o027); got != 0 {
+		t.Errorf("process umask after the shell = %04o, want 0000", got)
 	}
 }

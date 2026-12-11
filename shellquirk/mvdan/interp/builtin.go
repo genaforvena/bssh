@@ -239,6 +239,10 @@ dispatch:
 			if !ok {
 				return failf(1, "umask: %s: invalid mode\n", rest[0])
 			}
+			// The mask is inherited by the commands the shell starts,
+			// as it is under sh and bash, not only the shell's own
+			// redirections.
+			setProcessUmask(r.umaskOnce, mask)
 			r.umask = mask
 			if symbolic {
 				r.out(umaskString(mask) + "\n")

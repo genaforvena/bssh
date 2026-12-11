@@ -87,10 +87,12 @@ type Runner struct {
 	tempDir string
 
 	// umask is the file mode creation mask, as set by the umask builtin.
-	// It starts at 022 regardless of the process umask, which the kernel
-	// still applies on top, and only affects files created by redirections,
-	// as external commands do not inherit it.
+	// The shell starts with the process mask, like sh and bash.
 	umask os.FileMode
+
+	// umaskOnce locks the process mask while the umask builtin changes it:
+	// the mask is process-wide, so it is read and set under this lock.
+	umaskOnce *sync.Mutex
 
 	// Params are the current shell parameters, e.g. from running a shell
 	// file or calling a function. Accessible via the $@/$* family of vars.
@@ -513,6 +515,7 @@ func New(opts ...RunnerOption) (*Runner, error) {
 		procSubstHandler:     DefaultProcSubstHandler(),
 		procSubsts:           &procSubstRegistry{},
 		bgJobs:               new(sync.WaitGroup),
+		umaskOnce:            new(sync.Mutex),
 
 		// Options like Params("-o") may print before StdIO is applied.
 		stdout: io.Discard,
@@ -1205,7 +1208,8 @@ func (r *Runner) Reset() {
 	*r = Runner{
 		Env:                  r.Env,
 		tempDir:              r.tempDir,
-		umask:                0o022,
+		umask:                processUmask(r.umaskOnce),
+		umaskOnce:            r.umaskOnce,
 		callHandler:          r.callHandler,
 		execHandler:          r.execHandler,
 		execHandlerIsDefault: r.execHandlerIsDefault,
