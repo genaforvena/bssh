@@ -761,23 +761,34 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 		}
 
 		origEnv := r.writeEnv
+		fatalAssign := false
 		if len(cm.Assigns) > 0 {
-			temp := r.prefixAssigns(cm.Assigns)
+			temp, err := r.prefixAssigns(cm.Assigns)
 			if len(fields) > 0 && slices.Contains(posixSpecialBuiltins, fields[0]) && r.Funcs[fields[0]] == nil {
 				// POSIX: an assignment prefix before a special builtin
 				// stays set, as a plain assignment would, and the
 				// builtin then works on the real environment.
 				for _, nv := range temp.values {
-					r.varErr(origEnv.Set(nv.Name, nv.Variable))
+					if e := r.varErr(origEnv.Set(nv.Name, nv.Variable)); e != nil && err == nil {
+						err = e
+					}
+				}
+				// An assignment error is the special builtin's: fatal in
+				// script mode.
+				fatalAssign = err != nil
+				if fatalAssign {
+					r.specialErr(fields[0], 1)
 				}
 			} else {
 				r.writeEnv = temp
 			}
 		}
-		trace.call(fields)
-		trace.newLineFlush()
+		if !fatalAssign && !r.stop(ctx) {
+			trace.call(fields)
+			trace.newLineFlush()
 
-		r.call(ctx, cm.Args[0].Pos(), fields)
+			r.call(ctx, cm.Args[0].Pos(), fields)
+		}
 		r.writeEnv = origEnv
 	case *syntax.BinaryCmd:
 		switch cm.Op {
@@ -1065,7 +1076,7 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 		// the variables it holds.
 		var temp *overlayEnviron
 		if len(cm.Assigns) > 0 {
-			temp = r.prefixAssigns(cm.Assigns)
+			temp, _ = r.prefixAssigns(cm.Assigns)
 		}
 		scope := declPlain
 		named := false
@@ -1413,12 +1424,14 @@ func pipeElemInLoop(st *syntax.Stmt) bool {
 }
 
 // prefixAssigns returns a temporary environment for a command's prefix
-// assignments. Like in Bash, a function sees it as its caller's scope,
-// and each assignment after the first expands within it.
-func (r *Runner) prefixAssigns(assigns []*syntax.Assign) *overlayEnviron {
+// assignments, and the first assignment's error, if any. Like in Bash, a
+// function sees it as its caller's scope, and each assignment after the
+// first expands within it.
+func (r *Runner) prefixAssigns(assigns []*syntax.Assign) (*overlayEnviron, error) {
 	parent := r.writeEnv
 	temp := &overlayEnviron{parent: parent, kind: scopeTemp}
 	r.writeEnv = temp
+	var firstErr error
 	for _, as := range assigns {
 		// The temporary variable starts from the string value,
 		// so that x+=y appends and arrays are replaced.
@@ -1432,10 +1445,12 @@ func (r *Runner) prefixAssigns(assigns []*syntax.Assign) *overlayEnviron {
 		}
 		vr.Exported = true // always exported
 		// Like Bash, report any error and run the command anyway.
-		r.varErr(temp.set(name, vr))
+		if err := r.varErr(temp.set(name, vr)); err != nil && firstErr == nil {
+			firstErr = err
+		}
 	}
 	r.writeEnv = parent
-	return temp
+	return temp, firstErr
 }
 
 func (r *Runner) flattenAssigns(args []*syntax.Assign) iter.Seq[*syntax.Assign] {
