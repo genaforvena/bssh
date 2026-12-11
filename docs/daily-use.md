@@ -206,10 +206,12 @@ ssh login (9.4), showing open sessions (9.6), the installed program's CI
 provenance (9.7), `bssh usage` (11.3) and the plant reading the usage log
 (11.4) are `verified`. Light members work for the cases that are tested - a
 light ssh member without sftp or `stat` (10.2), an `adb:` phone (10.3),
-`BSSH_SKIP` (10.4) and giving up on a stalled one within 30 s (10.5) are
-`verified`, see below. The owner's week of real use (9.8) is `owner`. A real
-macOS member (6.1), editing there (8.8) and the owner's real router and
-phones (10.6, 10.7) wait on the owner's hardware.
+`BSSH_SKIP` (10.4) and giving up on a stalled one within 30 s (10.5) work for
+the tested cases; 10.5 is `verified`, and 10.4 is `landed` (its skipped-member
+naming changed, re-verification pending — see below). The owner's week of
+real use (9.8) is `owner`. A real macOS member (6.1), editing there (8.8)
+and the owner's real router and phones (10.6, 10.7) wait on the owner's
+hardware.
 
 ## Light members: router and phone
 
