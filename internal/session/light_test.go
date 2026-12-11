@@ -323,8 +323,8 @@ func TestUntouchedLazyMemberIsNotNamed(t *testing.T) {
 	if err := s.lazyAt(beta.point + "/etc"); err == nil || err.Error() != "beta is offline" {
 		t.Fatalf("a path under the sleeping member = %v, want beta is offline", err)
 	}
-	if errOut.String() != "bssh: beta is offline\n" {
-		t.Fatalf("the first touch printed %q", errOut.String())
+	if errOut.Len() != 0 {
+		t.Fatalf("lazyAt named the member itself (%q), want the caller to print the failing line (#434)", errOut.String())
 	}
 }
 

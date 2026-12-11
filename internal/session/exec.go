@@ -75,7 +75,12 @@ func (s *session) execHandler(next interp.ExecHandlerFunc) interp.ExecHandlerFun
 		if !isBuiltin(args[0]) {
 			for _, a := range args {
 				if err := s.lazyAt(a); err != nil {
-					fmt.Fprintf(hc.Stderr, "bssh: %v\n", err)
+					var off offlineError
+					if errors.As(err, &off) {
+						fmt.Fprintf(hc.Stderr, "bssh: %s: %s\n", args[0], off.Error())
+					} else {
+						fmt.Fprintf(hc.Stderr, "bssh: %v\n", err)
+					}
 					return interp.ExitStatus(1)
 				}
 			}

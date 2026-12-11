@@ -97,9 +97,10 @@ func TestOfflineRunNamesMemberOnce(t *testing.T) {
 	}
 }
 
-// TestApplySkip: BSSH_SKIP leaves members out as if offline (one line each,
-// in network order), and an unknown name is reported once instead of being
-// dropped silently. Row 10.4.
+// TestApplySkip: BSSH_SKIP leaves members out as if offline, and an unknown
+// name is reported once instead of being dropped silently (row 10.4). A
+// skipped member is not named at start (#434): like a real offline member it
+// is named only when touched, or at the start of a bare shell (nameOffline).
 func TestApplySkip(t *testing.T) {
 	var errOut bytes.Buffer
 	s := &session{
@@ -115,9 +116,78 @@ func TestApplySkip(t *testing.T) {
 	if !s.offline["beta"] || !s.offline["router"] || s.offline["alpha"] {
 		t.Fatalf("offline = %v, want beta and router", s.offline)
 	}
-	want := "bssh: beta is offline\nbssh: router is offline\nbssh: BSSH_SKIP: no member gamma\n"
+	if got, want := errOut.String(), "bssh: BSSH_SKIP: no member gamma\n"; got != want {
+		t.Fatalf("applySkip printed %q, want only %q: skipped members are named when touched, not here (#434)", got, want)
+	}
+	s.nameOffline()
+	want := "bssh: BSSH_SKIP: no member gamma\nbssh: beta is offline\nbssh: router is offline\n"
 	if errOut.String() != want {
-		t.Fatalf("printed %q, want %q", errOut.String(), want)
+		t.Fatalf("bare shell start printed %q, want %q", errOut.String(), want)
+	}
+}
+
+// TestOfflineLightRunNamesMemberOnce: a COMMAND touching a sleeping light
+// member names it exactly once, in the failing line, with no bare notice in
+// front (#434: `cat /router/etc/hostname` printed "router is offline" twice).
+func TestOfflineLightRunNamesMemberOnce(t *testing.T) {
+	point := filepath.Join(t.TempDir(), "beta")
+	beta := &lazyMember{m: netfile.Machine{Name: "beta", Host: "192.0.2.1", Kind: netfile.Light}, point: point}
+	beta.reachOnce.Do(func() { beta.reach = offline })
+	var errOut bytes.Buffer
+	s := &session{
+		net: &netfile.Network{Name: "home", Machines: []netfile.Machine{
+			{Name: "alpha"}, {Name: "beta", Host: "192.0.2.1", Kind: netfile.Light},
+		}},
+		opts: Options{
+			In: strings.NewReader(""), Command: "cat " + point + "/etc/hostname",
+			Out: io.Discard, Err: &errOut, Log: io.Discard,
+		},
+		offline: map[string]bool{},
+		lazy:    map[string]*lazyMember{"beta": beta},
+	}
+	var status ExitStatus
+	if err := s.shell(context.Background()); !errors.As(err, &status) || status.ExitCode() == 0 {
+		t.Fatalf("Run = %v, want a non-zero exit status", err)
+	}
+	if got := strings.Count(errOut.String(), "beta is offline"); got != 1 {
+		t.Fatalf("stderr names the member %d times, want once: %q", got, errOut.String())
+	}
+	if !strings.Contains(errOut.String(), "bssh: cat: beta is offline\n") {
+		t.Fatalf("stderr lacks the command's failing line: %q", errOut.String())
+	}
+}
+
+// TestSkippedRunIsSilentUntilTouched: with BSSH_SKIP set, a command that
+// never mentions the skipped member is not told about it (#434: `echo hi`
+// printed "router is offline" although router was skipped, not checked).
+func TestSkippedRunIsSilentUntilTouched(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "alpha"}, {Name: "beta", Host: "192.0.2.1", Kind: netfile.SSH},
+	}}
+	for _, tc := range []struct {
+		command string
+		offline int
+	}{
+		{"echo hi", 0},
+		{"cat /beta/etc/hostname", 1},
+	} {
+		var errOut bytes.Buffer
+		s := &session{net: n, opts: Options{
+			In: strings.NewReader(""), Command: tc.command, Skip: "beta",
+			Out: io.Discard, Err: &errOut, Log: io.Discard,
+		}, offline: map[string]bool{}}
+		s.applySkip()
+		var status ExitStatus
+		err := s.shell(context.Background())
+		if tc.offline == 0 && err != nil {
+			t.Fatalf("%q: Run = %v, want success", tc.command, err)
+		}
+		if tc.offline == 1 && (!errors.As(err, &status) || status.ExitCode() == 0) {
+			t.Fatalf("%q: Run = %v, want a non-zero exit status", tc.command, err)
+		}
+		if got := strings.Count(errOut.String(), "beta is offline"); got != tc.offline {
+			t.Fatalf("%q: stderr names the member %d times, want %d: %q", tc.command, got, tc.offline, errOut.String())
+		}
 	}
 }
 

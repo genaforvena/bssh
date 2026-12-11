@@ -18,10 +18,12 @@ step build go build ./...
 step modules go mod tidy -diff
 step golangci-lint "$tools/golangci-lint" run ./... # includes vet, staticcheck and formatting
 step test go test -race ./...
-# tests/corpus cases are inputs compared between shells, not scripts to be
-# tidied, and shellquirk is upstream mvdan source kept as pinned, not ours.
+# tests/corpus cases and known-divergence scripts are inputs compared
+# between shells, not scripts to be tidied (divergence repros are
+# deliberately invalid shell), and shellquirk is upstream mvdan source
+# kept as pinned, not ours.
 # shellcheck disable=SC2046
-step shellcheck "$tools/shellcheck" -S warning $(git ls-files '*.sh' ':!tests/corpus/cases' ':!shellquirk')
+step shellcheck "$tools/shellcheck" -S warning $(git ls-files '*.sh' ':!tests/corpus/cases' ':!tests/corpus/known-divergence' ':!shellquirk')
 step ruff "$tools/ruff" check checks
 [ "$red" = 0 ] && echo "GATE GREEN" || echo "GATE RED"
 exit $red

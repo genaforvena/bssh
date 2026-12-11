@@ -7,10 +7,8 @@
 # Runs inside tests/harness/two-containers.sh. node1 is alpha (where bssh
 # runs), node2 is beta. Both are joined. Then, with BSSH_SKIP:
 #
-#   - BSSH_SKIP=beta in a session: one line says beta is left out, /beta is
-#     not mounted, and the session still works on alpha;
-#   - BSSH_SKIP=beta in join: beta is not joined (nothing new on alpha or beta
-#     for it) and one line says so;
+#   - BSSH_SKIP=beta in a session: silent until touched, then one line in the
+#     failing command; /beta is not mounted, and the session still works;
 #   - BSSH_SKIP=beta,gamma: gamma is unknown and is named as such (beta is
 #     still skipped, so the list is read name by name, not all or nothing);
 #   - without the variable the same session reaches beta, so the skip is what
@@ -71,16 +69,24 @@ EOF
 		[ "$status" -ne 124 ] || { echo "row 10.4: bssh hung past 60 s" >&2; exit 1; }
 	}
 
-	# Skipped in a session: one line says it, /beta is not there, alpha works.
-	# /alpha on alpha is a link to /, so its hostname is the container own,
-	# which is checked against what the shell says there.
+	# Skipped in a session: silent until touched (#434), /beta is not there,
+	# alpha works. /alpha on alpha is a link to /, so its hostname is the
+	# container own, which is checked against what the shell says there.
 	alpha=$(docker exec "$node1" hostname)
 	run /tmp/10.4-skip.log beta "cat /alpha/etc/hostname; test ! -e /beta && echo no-beta"
 	[ "$status" -eq 0 ] || { echo "row 10.4: the skipped session exited $status" >&2; exit 1; }
 	grep -qx "$alpha" /tmp/10.4-skip.log || { echo "row 10.4: the session did not run on alpha" >&2; exit 1; }
 	grep -q no-beta /tmp/10.4-skip.log || { echo "row 10.4: /beta is present although beta was skipped" >&2; exit 1; }
-	[ "$(grep -c "^bssh:.*beta" /tmp/10.4-skip.log)" -eq 1 ] ||
-		{ echo "row 10.4: the skip of beta is not said on exactly one line" >&2; exit 1; }
+	[ "$(grep -c "^bssh:.*beta" /tmp/10.4-skip.log)" -eq 0 ] ||
+		{ echo "row 10.4: a command that never touches beta was told about it" >&2; exit 1; }
+
+	# Touched: named once, in the failing line, and the command fails.
+	run /tmp/10.4-touch.log beta "cat /beta/etc/hostname"
+	[ "$status" -ne 0 ] || { echo "row 10.4: touching skipped beta did not fail" >&2; exit 1; }
+	[ "$(grep -c "beta is offline" /tmp/10.4-touch.log)" -eq 1 ] ||
+		{ echo "row 10.4: touching skipped beta did not name it exactly once" >&2; exit 1; }
+	grep -q "^bssh: cat: beta is offline" /tmp/10.4-touch.log ||
+		{ echo "row 10.4: the touch did not name beta in the failing line" >&2; exit 1; }
 
 	# Not skipped: beta is reachable, so /beta exists. This proves the
 	# absence above comes from the variable.

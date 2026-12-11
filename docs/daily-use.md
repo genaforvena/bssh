@@ -223,7 +223,8 @@ What is tested: `ls`, `cat`, `find` and a copy out of `/<name>/...` work, a
 write fails with a read-only error, and a program under it runs there - for a
 light ssh member without sftp or `stat` (10.2, verified) and for a phone over
 `adb:` (10.3) - and `BSSH_SKIP=name,name` leaves members out of a session and
-out of join, naming each one it drops and reporting a name that is not in the
-network (10.4, verified). A member that stalls gives up within 30 s with a
+out of join, naming a skipped member only when a session touches it (or at
+the start of a bare shell), like an offline member, and reporting a name that
+is not in the network (10.4, landed; re-verification pending). A member that stalls gives up within 30 s with a
 clear error, without hanging the session or the other members (10.5, verified).
 The owner's real router and phones (10.6, 10.7) wait on the owner's hardware.

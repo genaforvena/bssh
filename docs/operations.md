@@ -152,7 +152,8 @@ and 1 CPU each, removed afterwards; the safety rules are in
   UTF-8 text that reads back exact; detach keeps the session, re-attach runs a
   typed command, and bssh ends with status 0.
 - `tests/harness/row-10.4.sh` checks row 10.4: `BSSH_SKIP=beta` leaves beta out
-  of a session with one line saying so and no `/beta`, while the same session
+  of a session silently until a command touches `/beta`, which names it once
+  in the failing line, and there is no `/beta`, while the same session
   without the variable has `/beta`; `BSSH_SKIP=beta,gamma` reports the unknown
   gamma and still skips beta; join with `BSSH_SKIP=beta` names beta and creates
   nothing on it.

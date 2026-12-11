@@ -118,8 +118,10 @@ nothing created on it.
   under it. Paths in arguments are not rewritten, and the machine cannot see the others: it says that
   when asked to run something that needs them.
 - Offline means left out, as for any member.
-- `BSSH_SKIP=name,name` leaves the named members out of every session, as if they were offline and with
-  one line saying so. Software that has no business on a phone or router sets it.
+- `BSSH_SKIP=name,name` leaves the named members out of every session, as if they were offline:
+  named only when touched (or at the start of a bare shell), never on a command that does not
+  mention them, whether they are offline or merely skipped (#434). Software that has no business
+  on a phone or router sets it.
 - Reading a phone is reading a person's private data: nothing from a light member is ever copied
   into a repository, a log or a public text by bssh itself.
 
