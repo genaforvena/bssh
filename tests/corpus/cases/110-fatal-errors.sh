@@ -7,12 +7,14 @@
 # Inside the subshell a marker after the error proves continuation: its
 # absence is the behaviour pinned. The codes themselves are pinned in
 # internal/session/fatal_test.go, where they differ from sh's.
+# `set -o badname` is not here: bssh (like dash, bash --posix and POSIX)
+# makes a special builtin's error fatal, while busybox ash, the sh in the
+# alpine test container, prints the error and carries on
+# (tests/corpus/known-divergence/set-bad-option-name.sh).
 ( exit abc; echo after ) 2>/dev/null
 echo "exit-abc done"
 ( set -Z; echo after ) 2>/dev/null
 echo "set-Z done"
-( set -o badname; echo after ) 2>/dev/null
-echo "set-o done"
 ( . /nonexist_xyz.sh; echo after ) 2>/dev/null
 echo "dot done"
 ( return 3; echo after ) 2>/dev/null
