@@ -1,0 +1,4 @@
+# One machine: the machine you type on. Used by tests/corpus/run.sh --bssh
+# "bssh tests/corpus/one-machine/alpha.net" so row 2.1 runs without the
+# owner's home network or a second machine.
+alpha local
