@@ -14,12 +14,13 @@ stdout, and the two share one descriptor (`>&1`); bssh's own builtin writes
 keep their order.
 
 
-The reference matters: on alpine (busybox ash, the row 2.1 shell) eight of these
-scripts actually match bssh: `ansi-quote.sh`, `arith-bash-extensions.sh`,
+The reference matters: on alpine (busybox ash, the row 2.1 shell) several of
+these scripts actually match bssh: `ansi-quote.sh`, `arith-bash-extensions.sh`,
 `echo-flags.sh`, `kill-args-status.sh`, `kill-job-status.sh`,
-`kill-option-status.sh`, `param-substring.sh` and `sh-c-positional-params.sh`;
-they diverge from dash, the shell on the development host. Compare against the
-shell you mean before moving one.
+`kill-option-status.sh` and `param-substring.sh` at the last check; they
+diverge from dash, the shell on the development host. Compare against the
+shell you mean, and re-check it, before moving one: `sh-c-positional-params.sh`
+matched both references and is now the case `sh-c-positional-params`.
 
 Run one against a one-machine network:
 
