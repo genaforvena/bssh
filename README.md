@@ -93,9 +93,10 @@ never holds file contents and never changes a run's output.
    `shift` past the last parameter). Scripts bssh does not yet match are kept as reproducing
    commands in `tests/corpus/known-divergence/`, one per behaviour, each with what `sh` and
    bssh do: today `ulimit`, `.*` globbing, a `CHLD` trap's status, the umask external commands
-   inherit, `time` described as a keyword, `kill %job` and `set -u` where bssh follows bash's
-   status and `sh` (dash) differs, and two where bssh matches dash and it is the alpine
-   container's busybox ash that differs (`shift` past the last parameter, `set -o badname`).
+   inherit, `time` described as a keyword, `echo` treating `-e`/`-n`/`-E` as flags (bash does,
+   `sh` prints them as words), `kill %job` and `set -u` where bssh follows bash's status and
+   `sh` (dash) differs, and two where bssh matches dash and it is the alpine container's
+   busybox ash that differs (`shift` past the last parameter, `set -o badname`).
    A FILE you name runs as a script when it is text (a shebang program, or a script without
    one); an executable binary like `/bin/uptime` is a command word, as with `ssh`.
 6. **Machines come and go.** One that is off is left out. A bare shell names it
