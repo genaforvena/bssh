@@ -706,13 +706,16 @@ dispatch:
 		exit = r.exit
 		exit.sourced = exit.returning
 		exit.returning = false
-	case "[":
-		if len(args) == 0 || args[len(args)-1] != "]" {
-			return failf(2, "[: missing ]\n")
+	case "[", "test":
+		// dash names the builtin itself in an error, "[: ARG: unexpected
+		// operator", not the statement's position, as it does for others.
+		cmd := name
+		if name == "[" {
+			if len(args) == 0 || args[len(args)-1] != "]" {
+				return failf(2, "[: missing ]\n")
+			}
+			args = args[:len(args)-1]
 		}
-		args = args[:len(args)-1]
-		fallthrough
-	case "test":
 		// Two arguments, as dash 0.5.12 reads them (its testcmd falls through
 		// to t_lex/primary): [ ! W ] is W empty; [ OP W ] with a unary OP is
 		// that test of W; with a word left over, the first word is named in
@@ -733,7 +736,7 @@ dispatch:
 				}
 			}
 			if b != "-a" && b != "-o" && testBinaryOp(b) != illegalTok {
-				return failf(2, "%v: %s: argument expected\n", pos, b)
+				return failf(2, "%s: %s: argument expected\n", cmd, b)
 			}
 			switch b {
 			case "-a":
@@ -743,18 +746,20 @@ dispatch:
 				exit.oneIf(a == "")
 				return exit
 			}
-			return failf(2, "%v: %s: unexpected operator\n", pos, a)
+			return failf(2, "%s: %s: unexpected operator\n", cmd, a)
 		}
 		parseErr := false
 		p := testParser{
 			rem: args,
 			err: func(err error) {
-				r.errf("%v: %v\n", pos, err)
+				// The name is the builtin, as in dash; errf keeps the
+				// script's "name: line:" in front of it.
+				r.errf("%s: %v\n", cmd, err)
 				parseErr = true
 			},
 		}
 		p.next()
-		expr := p.classicTest("[")
+		expr := p.classicTest(cmd)
 		if parseErr {
 			exit.code = 2
 			return exit
