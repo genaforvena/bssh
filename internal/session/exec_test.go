@@ -484,6 +484,44 @@ func TestTestFourArgs(t *testing.T) {
 	}
 }
 
+// Two-argument [ and test: a unary operator and a word, or "!" and an
+// expression. Anything else is sh's "[: WORD: unexpected operator", naming
+// the first word, not "unary operator expected". dash has no unary -a, -o,
+// -v, -R or -N, so [ a -a ] tests a with the -a operator on a word.
+func TestTestTwoArgs(t *testing.T) {
+	for _, tc := range []struct {
+		command, wantErr, want string
+	}{
+		{`[ a b ]; echo rc=$?`, ": a: unexpected operator", "rc=2\n"},
+		{`[ -q x ]; echo rc=$?`, ": -q: unexpected operator", "rc=2\n"},
+		{`[ -a b ]; echo rc=$?`, ": -a: unexpected operator", "rc=2\n"},
+		{`[ -o b ]; echo rc=$?`, ": -o: unexpected operator", "rc=2\n"},
+		{`[ -v x ]; echo rc=$?`, ": -v: unexpected operator", "rc=2\n"},
+		{`[ -R x ]; echo rc=$?`, ": -R: unexpected operator", "rc=2\n"},
+		{`[ -N x ]; echo rc=$?`, ": -N: unexpected operator", "rc=2\n"},
+		{`[ = x ]; echo rc=$?`, ": =: unexpected operator", "rc=2\n"},
+		// Ordinary two-argument tests keep working (status is the test's own).
+		{`[ -e / ]; echo rc=$?`, "", "rc=0\n"},
+		{`[ -n x ]; echo rc=$?`, "", "rc=0\n"},
+		{`[ ! x ]; echo rc=$?`, "", "rc=1\n"},
+	} {
+		var out, errOut bytes.Buffer
+		s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
+			In: strings.NewReader(""), Command: tc.command,
+			Out: &out, Err: &errOut, Log: io.Discard,
+		}}
+		if err := s.shell(context.Background()); err != nil {
+			t.Fatalf("%q: shell = %v, want nil", tc.command, err)
+		}
+		if got := out.String(); got != tc.want {
+			t.Errorf("%q: stdout = %q, want %q (stderr %q)", tc.command, got, tc.want, errOut.String())
+		}
+		if !strings.Contains(errOut.String(), tc.wantErr) {
+			t.Errorf("%q: stderr = %q, want %q", tc.command, errOut.String(), tc.wantErr)
+		}
+	}
+}
+
 // [ with no closing ] is dash's "[: missing ]" with status 2, also when the
 // expression is otherwise malformed: the message names the builtin, not the
 // statement position, and the status is the same for every arity. It used to
