@@ -67,3 +67,18 @@ func processUmask(*sync.Mutex) os.FileMode { return 0o022 }
 // setProcessUmask keeps the mask in the shell only: windows and plan9 have
 // no process mask for commands to inherit.
 func setProcessUmask(*sync.Mutex, os.FileMode) {}
+
+// rlimit is one resource limit of the process.
+type rlimit struct{ cur, max uint64 }
+
+// resourceLimits is empty: windows and plan9 have no ulimit resources.
+var resourceLimits = map[byte]struct {
+	resource int
+	scale    uint64
+}{}
+
+// getResourceLimit reports every limit as unsupported on plan9 and windows.
+func getResourceLimit(int) (rlimit, error) { return rlimit{}, fmt.Errorf("unsupported") }
+
+// setResourceLimit reports every limit as unsupported on plan9 and windows.
+func setResourceLimit(int, rlimit) error { return fmt.Errorf("unsupported") }

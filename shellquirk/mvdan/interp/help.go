@@ -104,7 +104,7 @@ var helpTable = map[string]builtinHelp{
 var helpUnsupported = map[string]bool{
 	"bind": true, "caller": true, "compgen": true, "complete": true,
 	"compopt": true, "fc": true, "history": true, "logout": true,
-	"newgrp": true, "suspend": true, "ulimit": true,
+	"newgrp": true, "suspend": true,
 }
 
 // helpMatch returns the documented names matching a bash-style pattern. An

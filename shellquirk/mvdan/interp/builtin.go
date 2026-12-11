@@ -257,6 +257,8 @@ dispatch:
 			prefix = ""
 		}
 		r.out(prefix + mode + "\n")
+	case "ulimit":
+		return r.ulimitBuiltin(args)
 	case "exit":
 		switch len(args) {
 		case 0:
@@ -1328,6 +1330,139 @@ dispatch:
 		return failf(2, "%s: unsupported builtin\n", name)
 	}
 	return exit
+}
+
+// ulimitResource is one resource letter ulimit knows, with its dash -a name
+// and the unit its value is shown in (1 for a count, 512 for 512-byte
+// blocks, 1024 for kbytes).
+type ulimitResource struct {
+	letter byte
+	name   string
+	scale  uint64
+}
+
+// ulimitResources is dash's set and order: what -a prints and what letters
+// are accepted. -r is the realtime priority, which shares the process
+// priority limit.
+var ulimitResources = []ulimitResource{
+	{'t', "time(seconds)", 1},
+	{'f', "file(blocks)", 512},
+	{'d', "data(kbytes)", 1024},
+	{'s', "stack(kbytes)", 1024},
+	{'c', "coredump(blocks)", 512},
+	{'m', "memory(kbytes)", 1024},
+	{'l', "locked memory(kbytes)", 1024},
+	{'p', "process", 1},
+	{'n', "nofiles", 1},
+	{'v', "vmemory(kbytes)", 1024},
+	{'x', "locks", 1},
+	{'r', "rtprio", 1},
+}
+
+// ulimitBuiltin implements ulimit as dash does: -a lists every limit, -H
+// and -S choose the hard or soft limit to show or set (both when setting),
+// and one letter picks the resource, -f the file size by default. Values are
+// shown in each resource's unit, "unlimited" for an infinite one.
+func (r *Runner) ulimitBuiltin(args []string) exitStatus {
+	all, hard, soft := false, false, false
+	letter := byte('f')
+	letters := 0
+	fp := flagParser{remaining: args}
+	for fp.more() {
+		for _, flag := range []byte(fp.flag()[1:]) {
+			switch flag {
+			case 'a':
+				all = true
+			case 'H':
+				hard = true
+			case 'S':
+				soft = true
+			default:
+				i := slices.IndexFunc(ulimitResources, func(u ulimitResource) bool {
+					return u.letter == flag
+				})
+				if i < 0 {
+					r.errf("ulimit: Illegal option -%c\n", flag)
+					return exitStatus{code: 2}
+				}
+				letter = flag
+				letters++
+			}
+		}
+	}
+	rest := fp.args()
+	if letters > 1 {
+		return exitStatus{code: 2}
+	}
+	if all {
+		for _, u := range ulimitResources {
+			lim, ok := resourceLimits[u.letter]
+			if !ok {
+				continue
+			}
+			rl, err := getResourceLimit(lim.resource)
+			if err != nil {
+				continue
+			}
+			r.out(fmt.Sprintf("%-20s %s\n", u.name, ulimitValue(rl.cur, u.scale)))
+		}
+		return exitStatus{}
+	}
+	u := ulimitResources[slices.IndexFunc(ulimitResources, func(u ulimitResource) bool {
+		return u.letter == letter
+	})]
+	lim, ok := resourceLimits[u.letter]
+	if !ok {
+		r.errf("ulimit: Illegal option -%c\n", u.letter)
+		return exitStatus{code: 2}
+	}
+	resource := lim.resource
+	rl, err := getResourceLimit(resource)
+	if err != nil {
+		r.errf("ulimit: %v\n", err)
+		return exitStatus{code: 1}
+	}
+	if len(rest) == 0 {
+		value := rl.cur
+		if hard && !soft {
+			value = rl.max
+		}
+		r.out(ulimitValue(value, u.scale) + "\n")
+		return exitStatus{}
+	}
+	if len(rest) > 1 {
+		return exitStatus{code: 2}
+	}
+	var value uint64
+	if rest[0] != "unlimited" {
+		n, err := strconv.ParseUint(rest[0], 10, 64)
+		if err != nil {
+			r.errf("ulimit: bad number\n")
+			return exitStatus{code: 2}
+		}
+		value = n * u.scale
+	} else {
+		value = ^uint64(0)
+	}
+	if !hard || soft {
+		rl.cur = value
+	}
+	if hard || !soft {
+		rl.max = value
+	}
+	if err := setResourceLimit(resource, rl); err != nil {
+		r.errf("ulimit: error setting limit (%v)\n", err)
+		return exitStatus{code: 2}
+	}
+	return exitStatus{}
+}
+
+// ulimitValue renders a limit in scale's unit, "unlimited" when infinite.
+func ulimitValue(v, scale uint64) string {
+	if v == ^uint64(0) {
+		return "unlimited"
+	}
+	return strconv.FormatUint(v/scale, 10)
 }
 
 // mapfileSplit returns a suitable Split function for a [bufio.Scanner];

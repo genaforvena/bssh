@@ -73,3 +73,42 @@ func isENOEXEC(err error) bool { return errors.Is(err, syscall.ENOEXEC) }
 // isETXTBSY reports whether the kernel refused to execute a file
 // with ETXTBSY, i.e. a process holds it open for writing.
 func isETXTBSY(err error) bool { return errors.Is(err, syscall.ETXTBSY) }
+
+// rlimit is one resource limit of the process: a soft and a hard value,
+// RLIM_INFINITY for no limit.
+type rlimit struct{ cur, max uint64 }
+
+// resourceLimits maps the option letters dash's ulimit accepts to the
+// resources they name, and the unit each one is reported in: kbytes for
+// memory sizes, 512-byte blocks for file sizes and core dumps, plain counts
+// for the rest. -r, the realtime priority, is only known where the platform
+// has it, see resourceLimitsExtra.
+var resourceLimits = map[byte]struct {
+	resource int
+	scale    uint64
+}{
+	't': {unix.RLIMIT_CPU, 1},
+	'f': {unix.RLIMIT_FSIZE, 512},
+	'd': {unix.RLIMIT_DATA, 1024},
+	's': {unix.RLIMIT_STACK, 1024},
+	'c': {unix.RLIMIT_CORE, 512},
+	'm': {unix.RLIMIT_RSS, 1024},
+	'l': {unix.RLIMIT_MEMLOCK, 1024},
+	'p': {unix.RLIMIT_NPROC, 1},
+	'n': {unix.RLIMIT_NOFILE, 1},
+	'v': {unix.RLIMIT_AS, 1024},
+}
+
+// getResourceLimit returns the soft and hard limit of resource.
+func getResourceLimit(resource int) (rlimit, error) {
+	var rl unix.Rlimit
+	if err := unix.Getrlimit(resource, &rl); err != nil {
+		return rlimit{}, err
+	}
+	return rlimit{cur: rl.Cur, max: rl.Max}, nil
+}
+
+// setResourceLimit sets the soft (cur) and hard (max) limit of resource.
+func setResourceLimit(resource int, rl rlimit) error {
+	return unix.Setrlimit(resource, &unix.Rlimit{Cur: rl.cur, Max: rl.max})
+}

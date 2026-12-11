@@ -543,3 +543,38 @@ func TestDotGlob(t *testing.T) {
 		t.Errorf("stdout = %q, want %q (stderr %q)", got, want, errOut.String())
 	}
 }
+
+// ulimit shows and sets resource limits as dash does: -f is the file size in
+// 512-byte blocks and the default resource, -H and -S pick the hard or soft
+// limit, a set with neither changes both, -a lists every resource, and a bad
+// number or option is status 2. It used to be an unsupported builtin.
+func TestUlimit(t *testing.T) {
+	// Only soft limits are set: raising a hard one again needs privilege, and
+	// this test runs in the test process. The corpus case compares the rest.
+	var limit syscall.Rlimit
+	if err := syscall.Getrlimit(syscall.RLIMIT_FSIZE, &limit); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &limit); err != nil {
+			t.Errorf("restoring the file size limit: %v", err)
+		}
+	})
+	var out, errOut bytes.Buffer
+	s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
+		In: strings.NewReader(""), Command: "ulimit -S -f 100; echo f=$(ulimit -f); " +
+			"ulimit -S -f 50; echo S=$(ulimit -S -f); " +
+			"ulimit -n abc; echo bad=$?; ulimit -Z; echo opt=$?",
+		Out: &out, Err: &errOut, Log: io.Discard,
+	}}
+	if err := s.shell(context.Background()); err != nil {
+		t.Fatalf("shell = %v (stderr %q)", err, errOut.String())
+	}
+	want := "f=100\nS=50\nbad=2\nopt=2\n"
+	if got := out.String(); got != want {
+		t.Errorf("stdout = %q, want %q (stderr %q)", got, want, errOut.String())
+	}
+	if !strings.Contains(errOut.String(), "bad number") || !strings.Contains(errOut.String(), "Illegal option -Z") {
+		t.Errorf("stderr = %q, want the bad number and option messages", errOut.String())
+	}
+}
