@@ -335,9 +335,10 @@ dispatch:
 			} else if vars && r.lookupVar(arg).Declared() {
 				name, _ := r.resolveName(arg)
 				if err := r.writeEnv.unset(name); err != nil && errors.Is(err, errReadOnly) {
-					// Like dash, unset names itself.
+					// Like dash, unset names itself, and the error is the
+					// special builtin's: fatal in a script, status 2.
 					r.errf("unset: %v\n", err)
-					exit.code = 1
+					exit.code = 2
 				} else {
 					checkVar(err)
 				}

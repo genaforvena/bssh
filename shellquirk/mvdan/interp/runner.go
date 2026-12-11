@@ -1287,7 +1287,13 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 			}
 			if err := r.setVarIn(name, vr, scope); err != nil {
 				r.varErr(fmt.Errorf("%s: %w", cm.Variant.Value, err))
+				// Like dash, a read-only variable is a fatal error in a
+				// script (status 2, as for an assignment); other
+				// declaration errors are 1.
 				r.exit.code = 1
+				if errors.Is(err, errReadOnly) {
+					r.exit.code = 2
+				}
 			}
 		}
 		if !named {

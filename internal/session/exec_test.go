@@ -430,8 +430,9 @@ func TestReadOnlyAndLocalMessages(t *testing.T) {
 		code                            int
 	}{
 		{"readonly assign", "readonly x=1\nx=2\necho after", "bssh: 2: x: is read only\n", "", 2},
-		{"readonly unset", "readonly x=1\nunset x\necho after", "bssh: 2: unset: x: is read only\n", "", 1},
-		{"readonly export", "readonly x=1\nexport x=2\necho after", "bssh: 2: export: x: is read only\n", "", 1},
+		{"readonly unset", "readonly x=1\nunset x\necho after", "bssh: 2: unset: x: is read only\n", "", 2},
+		{"readonly export", "readonly x=1\nexport x=2\necho after", "bssh: 2: export: x: is read only\n", "", 2},
+		{"readonly readonly", "readonly x=1\nreadonly x=2\necho after", "bssh: 2: readonly: x: is read only\n", "", 2},
 		{"readonly read", "readonly x=1\nread x\necho st=$?", "bssh: 2: read: x: is read only\n", "st=2\n", 0},
 		{"readonly read from stdin", "readonly x=1\nread x y\necho st=$?", "bssh: 2: read: x: is read only\n", "st=2\n", 0},
 		{"readonly cd", "readonly PWD\ncd /tmp\necho st=$?", "bssh: 2: cd: PWD: is read only\n", "st=2\n", 0},
