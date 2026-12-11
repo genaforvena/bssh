@@ -199,6 +199,11 @@ type Runner struct {
 	// to stop deep nesting or recursion before it overflows the Go stack.
 	stmtDepth int
 
+	// testNumErr is set by a numeric test such as `[ 1 -eq x ]` whose
+	// operand is not a number: the test fails with status 2, and sh
+	// reports only the first bad operand of the expression.
+	testNumErr bool
+
 	// track if a sourced script set positional parameters
 	sourceSetParams bool
 

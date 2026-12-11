@@ -1989,6 +1989,12 @@ func (r *Runner) call(ctx context.Context, pos syntax.Pos, args []string) {
 			return
 		}
 		r.exit = exit
+		if r.testNumErr {
+			// A bad numeric operand fails the test itself with status 2,
+			// which oneIf would otherwise turn into 1 for a false result.
+			r.testNumErr = false
+			r.exit.code = 2
+		}
 		// A dot or eval whose sourced commands merely failed propagates
 		// their status; only its own errors are fatal, and it marks those
 		// where they happen.

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"golang.org/x/term"
@@ -48,12 +49,12 @@ func (r *Runner) bashTest(ctx context.Context, expr syntax.TestExpr, classic boo
 			return ""
 		case syntax.TsReMatch:
 			str := r.literal(x.X.(*syntax.Word))
-			if r.binTest(ctx, x.Op, str, r.regexpWord(x.Y.(*syntax.Word))) {
+			if r.binTest(ctx, x.Op, str, r.regexpWord(x.Y.(*syntax.Word)), classic) {
 				return "1"
 			}
 			return ""
 		}
-		if r.binTest(ctx, x.Op, r.bashTest(ctx, x.X, classic), r.bashTest(ctx, x.Y, classic)) {
+		if r.binTest(ctx, x.Op, r.bashTest(ctx, x.X, classic), r.bashTest(ctx, x.Y, classic), classic) {
 			return "1"
 		}
 		return ""
@@ -96,7 +97,7 @@ func (r *Runner) regexpWord(word *syntax.Word) string {
 	return sb.String()
 }
 
-func (r *Runner) binTest(ctx context.Context, op syntax.BinTestOperator, x, y string) bool {
+func (r *Runner) binTest(ctx context.Context, op syntax.BinTestOperator, x, y string, classic bool) bool {
 	switch op {
 	case syntax.TsReMatch:
 		if len(y) > internal.MaxPatternSize {
@@ -142,18 +143,21 @@ func (r *Runner) binTest(ctx context.Context, op syntax.BinTestOperator, x, y st
 			return false
 		}
 		return os.SameFile(info1, info2)
-	case syntax.TsEql:
-		return atoi(x) == atoi(y)
-	case syntax.TsNeq:
-		return atoi(x) != atoi(y)
-	case syntax.TsLeq:
-		return atoi(x) <= atoi(y)
-	case syntax.TsGeq:
-		return atoi(x) >= atoi(y)
-	case syntax.TsLss:
-		return atoi(x) < atoi(y)
-	case syntax.TsGtr:
-		return atoi(x) > atoi(y)
+	case syntax.TsEql, syntax.TsNeq, syntax.TsLeq, syntax.TsGeq, syntax.TsLss, syntax.TsGtr:
+		if !classic {
+			// [[ ]] compares operands arithmetically and silently,
+			// so a non-number is just a false (or equal) value.
+			return bashNumTest(op, x, y)
+		}
+		xn, okx := r.testNum(x)
+		if !okx {
+			return false
+		}
+		yn, oky := r.testNum(y)
+		if !oky {
+			return false
+		}
+		return numTest(op, xn, yn)
 	case syntax.AndTest:
 		return x != "" && y != ""
 	case syntax.OrTest:
@@ -165,6 +169,46 @@ func (r *Runner) binTest(ctx context.Context, op syntax.BinTestOperator, x, y st
 	default:
 		// Should only happen if we forgot a case above.
 		panic(fmt.Sprintf("unexpected binary test operator: %q", op))
+	}
+}
+
+// testNum parses an operand of a numeric test such as -eq, like dash: it
+// trims blanks, requires a whole signed decimal integer which fits an
+// int64, and reports a bad operand as "Illegal number", once per test
+// expression: sh prints only the first one and fails the test with 2.
+func (r *Runner) testNum(s string) (int64, bool) {
+	n, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64)
+	if err != nil {
+		if !r.testNumErr {
+			r.errf("Illegal number: %s\n", s)
+			r.testNumErr = true
+		}
+		return 0, false
+	}
+	return n, true
+}
+
+// bashNumTest is the numeric comparison of [[ ]]; it keeps the lenient
+// operand parsing [[ ]] had before [ and test grew sh's error message.
+func bashNumTest(op syntax.BinTestOperator, x, y string) bool {
+	return numTest(op, atoi(x), atoi(y))
+}
+
+// numTest compares two numbers with the -eq family of operators.
+func numTest(op syntax.BinTestOperator, x, y int64) bool {
+	switch op {
+	case syntax.TsEql:
+		return x == y
+	case syntax.TsNeq:
+		return x != y
+	case syntax.TsLeq:
+		return x <= y
+	case syntax.TsGeq:
+		return x >= y
+	case syntax.TsLss:
+		return x < y
+	default: // syntax.TsGtr
+		return x > y
 	}
 }
 
