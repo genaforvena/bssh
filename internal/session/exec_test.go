@@ -410,3 +410,29 @@ func TestReadPromptOnlyOnTerminal(t *testing.T) {
 		t.Errorf("stdout = %q, want %q", got, want)
 	}
 }
+
+// POSIX gives [ and test the escaped string comparisons \< and \>: [ a \< b ]
+// is true because "a" sorts before "b". They used to fail with "not a valid
+// test operator" and status 2, as dash accepts them.
+func TestTestAngleCompare(t *testing.T) {
+	for _, tc := range []struct{ command, want string }{
+		{`[ a \< b ] && echo lt`, "lt\n"},
+		{`[ b \< a ] || echo not-lt`, "not-lt\n"},
+		{`[ b \> a ] && echo gt`, "gt\n"},
+		{`test a \< c && echo test-lt`, "test-lt\n"},
+		// A string comparison, not a number: "10" sorts before "2".
+		{`[ 10 \< 2 ] && echo string-lt`, "string-lt\n"},
+	} {
+		var out, errOut bytes.Buffer
+		s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
+			In: strings.NewReader(""), Command: tc.command,
+			Out: &out, Err: &errOut, Log: io.Discard,
+		}}
+		if err := s.shell(context.Background()); err != nil {
+			t.Fatalf("%q: shell = %v, want nil", tc.command, err)
+		}
+		if got := out.String(); got != tc.want {
+			t.Errorf("%q: stdout = %q, want %q (stderr %q)", tc.command, got, tc.want, errOut.String())
+		}
+	}
+}
