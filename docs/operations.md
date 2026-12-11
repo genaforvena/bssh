@@ -187,6 +187,7 @@ and 1 CPU each, removed afterwards; the safety rules are in
   `tests/corpus/known-divergence/` holds scripts run.sh does not run: each one
   differs between bssh and the reference `sh` and stands as a reproducing
   command for a shell bug, with its README saying what bssh prints instead.
-  Most fail under bssh; `shift-out-of-range.sh` and `set-bad-option-name.sh`
-  match dash, the alpine container's busybox ash being the one that differs.
+  Most fail under bssh; `shift-out-of-range.sh`, `trap-usr1-pipe.sh` and
+  `set-bad-option-name.sh` match dash, the alpine container's busybox ash
+  being the one that differs for the last.
   Move one into `cases/` when bssh matches the reference.

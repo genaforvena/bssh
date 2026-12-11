@@ -96,7 +96,8 @@ never holds file contents and never changes a run's output.
    `time` described as a keyword, `echo` treating `-e`/`-n`/`-E` as flags (bash does,
    `sh` prints them as words), `kill %job` and `set -u` where bssh follows bash's status and
    `sh` (dash) differs, and two where bssh matches dash and it is the alpine container's
-   busybox ash that differs (`shift` past the last parameter, `set -o badname`).
+   busybox ash that differs (`shift` past the last parameter, `set -o badname`); a `USR1`/
+   `PIPE`/`WINCH` trap now matches both references and is only waiting to move into `cases/`.
    A FILE you name runs as a script when it is text (a shebang program, or a script without
    one); an executable binary like `/bin/uptime` is a command word, as with `ssh`.
 6. **Machines come and go.** One that is off is left out. A bare shell names it
