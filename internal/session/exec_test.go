@@ -441,16 +441,23 @@ func TestTestAngleCompare(t *testing.T) {
 
 // A four-argument [ or test whose operator is not -a, -o, ! or ( is an
 // error in sh: "[: ARG: unexpected operator", status 2, where ARG is the
-// word after the left operand. It used to panic on a chained comparison
-// ([ a = b = c ]) and to give a different message for [ a = b x ].
+// last word the expression read, as in dash: [ a = b = c ] names b, and
+// [ a b c ] names a. It used to panic on a chained comparison and to name
+// the word after that one.
 // bssh prefixes its messages with the position, as for other builtin errors.
 func TestTestFourArgs(t *testing.T) {
 	for _, tc := range []struct{ command, wantErr string }{
-		{`[ a = b = c ]; echo rc=$?`, ": c: unexpected operator"},
-		{`[ ! a = b = c ]; echo rc=$?`, ": c: unexpected operator"},
+		{`[ a = b = c ]; echo rc=$?`, ": b: unexpected operator"},
+		{`[ ! a = b = c ]; echo rc=$?`, ": b: unexpected operator"},
+		{`[ a \< b = c ]; echo rc=$?`, ": b: unexpected operator"},
+		{`[ a b c ]; echo rc=$?`, ": a: unexpected operator"},
+		{`[ a = b x ]; echo rc=$?`, ": b: unexpected operator"},
+		{`[ a -a b c ]; echo rc=$?`, ": b: unexpected operator"},
 		{`[ -e a = b ]; echo rc=$?`, ": a: unexpected operator"},
-		{`[ a \< b = c ]; echo rc=$?`, ": c: unexpected operator"},
-		{`test a = b = c; echo rc=$?`, ": c: unexpected operator"},
+		{`test a = b = c; echo rc=$?`, ": b: unexpected operator"},
+		// dash has no unary -v, -R, -N or -o: it reads -v as a word.
+		{`[ -v x ]; echo rc=$?`, ": -v: unexpected operator"},
+		{`[ -N x ]; echo rc=$?`, ": -N: unexpected operator"},
 		// A three-argument test is not an error: it compares the words.
 		{`[ a = b ]; echo rc=$?`, ""},
 		// -a and -o keep their operands, so these are ordinary tests.

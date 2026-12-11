@@ -1,9 +1,10 @@
 #!/bin/sh
 # Four-argument [ and test with an operator other than -a, -o, ! or ( are
 # errors in sh: "[: ARG: unexpected operator", status 2, where ARG is the
-# word after the left operand. bssh panicked on [ a = b = c ] (bashTest
-# asserted a *syntax.Word) and said "not a valid test operator" for the
-# others. Covered by TestTestFourArgs in internal/session/exec_test.go.
+# last word the expression read: b for [ a = b = c ], a for [ a b c ].
+# bssh panicked on [ a = b = c ] (bashTest asserted a *syntax.Word) and
+# named the word after that one. Covered by TestTestFourArgs in
+# internal/session/exec_test.go.
 # -a and -o keep their operands, and a negation is tested on its own: the
 # status of a negation inside -o differs (sh 0, bssh 1, see the wall).
 [ a = b = c ]

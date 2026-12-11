@@ -707,10 +707,13 @@ dispatch:
 		args = args[:len(args)-1]
 		fallthrough
 	case "test":
-		// Like Bash, two arguments must be "!" or a unary operator and a word.
-		if len(args) == 2 {
-			if op := testUnaryOp(args[0]); op == illegalTok || op == syntax.TsParen {
-				return failf(2, "%v: %s: unary operator expected\n", pos, args[0])
+		// Like sh, two arguments are a unary operator and a word, or "!" and
+		// an expression; anything else is sh's "[: WORD: unexpected
+		// operator". -a and -o are not unary here: [ a -a ] tests a.
+		if len(args) == 2 && args[0] != "!" {
+			op := testUnaryOp(args[0])
+			if op == illegalTok || op == syntax.TsParen || args[0] == "-a" || args[0] == "-o" {
+				return failf(2, "%v: %s: unexpected operator\n", pos, args[0])
 			}
 		}
 		parseErr := false

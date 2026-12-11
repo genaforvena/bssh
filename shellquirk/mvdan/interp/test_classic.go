@@ -20,6 +20,9 @@ type testParser struct {
 	eof bool
 	val string
 	rem []string
+	// last is the last word the expression consumed; sh names it when
+	// words are left over: "[ a = b = c ]" complains about "b".
+	last string
 
 	depth int
 
@@ -28,6 +31,11 @@ type testParser struct {
 
 func (p *testParser) errf(format string, a ...any) {
 	p.err(fmt.Errorf(format, a...))
+}
+
+// stopped ends parsing after an error, so no later word is reported too.
+func (p *testParser) stopped() {
+	p.eof, p.val, p.rem = true, "", nil
 }
 
 func (p *testParser) next() {
@@ -44,9 +52,20 @@ func (p *testParser) followWord(fval string) *syntax.Word {
 	if p.eof {
 		p.errf("%s must be followed by a word", fval)
 	}
+	p.last = p.val
 	w := expandedWord(p.val)
 	p.next()
 	return w
+}
+
+// leftover reports the words the expression did not consume, as sh does:
+// "[ a = b = c ]" names "b", the last word it read, not the one after it.
+func (p *testParser) leftover() {
+	if p.eof {
+		return
+	}
+	p.errf("%s: unexpected operator", p.last)
+	p.eof, p.val, p.rem = true, "", nil
 }
 
 // expandedWord returns a word for an argument which was already expanded,
@@ -77,7 +96,15 @@ func (p *testParser) classicTest(fval string, pastAndOr bool) syntax.TestExpr {
 	opStr := p.val
 	op := testBinaryOp(p.val)
 	if op == illegalTok {
-		p.errf("not a valid test operator: %#q", p.val)
+		// sh names the left operand it already read, not this word:
+		// [ a b c ] is "[: a: unexpected operator".
+		if p.last != "" {
+			p.errf("%s: unexpected operator", p.last)
+		} else {
+			p.errf("%s: unexpected operator", p.val)
+		}
+		p.eof, p.val, p.rem = true, "", nil
+		return nil
 	}
 	// With four arguments or more, sh only accepts -a and -o after an
 	// operand which is a single word: [ -e a = b ] is "[: a: unexpected
@@ -93,10 +120,9 @@ func (p *testParser) classicTest(fval string, pastAndOr bool) syntax.TestExpr {
 			p.eof, p.val, p.rem = true, "", nil
 			return nil
 		default:
-			// p.val is the operator word, followed by its right operand.
-			p.next()
-			p.errf("%s: unexpected operator", p.val)
-			p.eof, p.val, p.rem = true, "", nil
+			// The left operand is a comparison; sh stops at it and names
+			// the last word it read.
+			p.leftover()
 			return nil
 		}
 	}
@@ -107,7 +133,9 @@ func (p *testParser) classicTest(fval string, pastAndOr bool) syntax.TestExpr {
 	p.next()
 	switch b.Op {
 	case syntax.AndTest, syntax.OrTest:
-		if b.Y = p.classicTest(opStr, false); b.Y == nil {
+		// A missing right operand is already an error: sh reports one
+		// message, not that and "-a must be followed by an expression".
+		if b.Y = p.classicTest(opStr, false); b.Y == nil && !p.eof {
 			p.errf("%s must be followed by an expression", opStr)
 		}
 	default:
@@ -184,8 +212,6 @@ func testUnaryOp(val string) syntax.UnTestOperator {
 		return syntax.TsGrpOwn
 	case "-O":
 		return syntax.TsUsrOwn
-	case "-N":
-		return syntax.TsModif
 	case "-r":
 		return syntax.TsRead
 	case "-w":
@@ -200,12 +226,6 @@ func testUnaryOp(val string) syntax.UnTestOperator {
 		return syntax.TsEmpStr
 	case "-n":
 		return syntax.TsNempStr
-	case "-o":
-		return syntax.TsOptSet
-	case "-v":
-		return syntax.TsVarSet
-	case "-R":
-		return syntax.TsRefVar
 	default:
 		return illegalTok
 	}
