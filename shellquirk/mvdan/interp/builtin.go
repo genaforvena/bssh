@@ -839,6 +839,9 @@ dispatch:
 		}
 		switch len(args) {
 		case 0:
+			// A bare return keeps the status of the last command, as in
+			// sh (dash, bash --posix, ash); it used to return 0.
+			exit = r.lastExit
 		case 1:
 			n, err := strconv.Atoi(args[0])
 			if err != nil {

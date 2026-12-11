@@ -371,3 +371,25 @@ func TestShiftOutOfRange(t *testing.T) {
 		}
 	}
 }
+
+// A bare `return` keeps the status of the last command, as in sh (dash,
+// bash --posix, ash); it used to return 0. An explicit status still wins.
+func TestReturnBareStatus(t *testing.T) {
+	for _, tc := range []struct{ command, want string }{
+		{"f() { false; return; }; f; echo rc=$?", "rc=1\n"},
+		{"f() { true; return; }; f; echo rc=$?", "rc=0\n"},
+		{"f() { false; return 3; }; f; echo rc=$?", "rc=3\n"},
+	} {
+		var out, errOut bytes.Buffer
+		s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
+			In: strings.NewReader(""), Command: tc.command,
+			Out: &out, Err: &errOut, Log: io.Discard,
+		}}
+		if err := s.shell(context.Background()); err != nil {
+			t.Fatalf("%q: shell = %v, want nil", tc.command, err)
+		}
+		if got := out.String(); got != tc.want {
+			t.Errorf("%q: stdout = %q, want %q", tc.command, got, tc.want)
+		}
+	}
+}
