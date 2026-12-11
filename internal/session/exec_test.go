@@ -436,7 +436,7 @@ func TestReadOnlyAndLocalMessages(t *testing.T) {
 		{"readonly read", "readonly x=1\nread x\necho st=$?", "bssh: 2: read: x: is read only\n", "st=2\n", 0},
 		{"readonly read from stdin", "readonly x=1\nread x y\necho st=$?", "bssh: 2: read: x: is read only\n", "st=2\n", 0},
 		{"readonly cd", "readonly PWD\ncd /tmp\necho st=$?", "bssh: 2: cd: PWD: is read only\n", "st=2\n", 0},
-		{"local outside a function", "local x=1\necho after", "bssh: 1: local: not in a function\n", "after\n", 0},
+		{"local outside a function", "local x=1\necho after", "bssh: 1: local: not in a function\n", "", 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out, errOut bytes.Buffer

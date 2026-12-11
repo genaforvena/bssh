@@ -49,6 +49,9 @@ func TestFatalErrorsExit(t *testing.T) {
 		{"prefix assign special", "echo before; readonly x=1; x=2 :; echo after", 1},
 		{"param error unset", `echo before; unset x; echo "${x:?}"; echo after`, 2},
 		{"param error null", `echo before; x=; echo "${x:?}"; echo after`, 2},
+		// local is not a POSIX special builtin, but dash and ash make its
+		// error fatal (2) in a non-interactive shell all the same.
+		{"local outside a function", "echo before; local x=1; echo after", 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out, errOut bytes.Buffer

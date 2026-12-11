@@ -1143,12 +1143,18 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 			}
 		case "local":
 			if !r.inFunc {
-				// Like dash: the error is 1, but a special builtin's
-				// error is fatal in a non-interactive shell, with
-				// status 2.
+				// Like dash (and ash): "local: not in a function" is a
+				// fatal error with status 2. local is not a POSIX special
+				// builtin, so specialErr would not fire for it; the exit
+				// is set here, in script mode only (a terminal keeps
+				// running, line by line).
 				r.errf("local: not in a function\n")
 				r.exit.code = 1
-				r.specialErr("local", 2)
+				if r.scriptMode {
+					r.exit.code = 2
+					r.exit.discarding = true
+					r.exit.exiting = true
+				}
 				return
 			}
 			scope = declLocal
