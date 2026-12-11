@@ -393,3 +393,20 @@ func TestReturnBareStatus(t *testing.T) {
 		}
 	}
 }
+
+// `read -p PROMPT` prints the prompt only when stdin is a terminal, as in
+// sh; it used to print it for a pipe or a here-document too.
+func TestReadPromptOnlyOnTerminal(t *testing.T) {
+	var out, errOut bytes.Buffer
+	s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
+		In:      strings.NewReader("val\n"),
+		Command: "read -p 'p: ' x; echo \"[$x]\"",
+		Out:     &out, Err: &errOut, Log: io.Discard,
+	}}
+	if err := s.shell(context.Background()); err != nil {
+		t.Fatalf("shell = %v, want nil", err)
+	}
+	if got, want := out.String(), "[val]\n"; got != want {
+		t.Errorf("stdout = %q, want %q", got, want)
+	}
+}

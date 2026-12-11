@@ -906,8 +906,12 @@ dispatch:
 			}
 		}
 
+		// Like sh, the prompt is only for a person at a terminal; a script
+		// or a pipe gets the value alone.
 		if prompt != "" {
-			r.out(prompt)
+			if _, terminal := stdinTerminal(r.stdin); terminal {
+				r.out(prompt)
+			}
 		}
 
 		var line []byte
