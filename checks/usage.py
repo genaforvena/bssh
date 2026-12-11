@@ -102,14 +102,16 @@ def counts_as_task(err: str, rc: int) -> bool:
     return rc != 0 or not is_warning(err)
 
 
+def config_dir() -> Path:
+    if dir := os.environ.get("BSSH_CONFIG_DIR"):
+        return Path(dir)
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "bssh"
+
+
 def configured_networks() -> list[str] | None:
     """The networks in the bssh config dir, or None when the dir is missing or empty."""
-    dir = os.environ.get("BSSH_CONFIG_DIR")
-    if not dir:
-        base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
-        dir = str(Path(base) / "bssh")
     try:
-        names = sorted(p.stem for p in Path(dir).glob("*" + ".net") if p.is_file())
+        names = sorted(p.stem for p in config_dir().glob("*" + ".net") if p.is_file())
     except OSError:
         return None
     return names or None
@@ -120,6 +122,15 @@ def real_network(net: str, known: list[str] | None) -> bool:
     if not net or net.startswith("/") or net.endswith(".net"):
         return False
     return known is None or net in known
+
+
+def fixture_file(cmd: str) -> bool:
+    """A run on a network file outside the config dir ("/tmp/home.net ..."): the
+    log names its network "home" like the owner's, so only the command tells."""
+    first = (cmd.split(None, 1) or [""])[0]
+    if "/" not in first and not first.endswith(".net"):
+        return False
+    return Path(first).parent != config_dir()
 
 
 def main() -> int:
@@ -184,7 +195,7 @@ def main() -> int:
             # The owner's own use of bssh, not a test: a fixture network or a
             # test binary is not a bug report, and counting it kept this RED
             # for a day over rows the owner never ran.
-            if not real_network(str(rec.get("net") or ""), known):
+            if not real_network(str(rec.get("net") or ""), known) or fixture_file(cmd):
                 skipped += 1
                 continue
             runs += 1

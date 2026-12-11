@@ -162,6 +162,11 @@ printf '{"ts":"%s","who":"tty","net":"home","cmd":"bssh home","rc":3,"ms":5,"err
 expect 0 "a plain exit code beside them" python3 "$check"
 printf '%s\n' "$last" | grep -qF -- "exit status 3" || { echo "row 11.4: a real exit code was dropped: $last" >&2; exit 1; }
 
+# A fixture file named like the owner's network logs "net":"home"; only the
+# command keeps the path. It is a test, not the owner's use.
+printf '{"ts":"%s","who":"unit","net":"home","cmd":"/tmp/x/home.net -c true","rc":1,"ms":5,"err":"bssh: fixture only","members":[]}\n' "$now" > "$log"
+expect 0 "a fixture file named home is not the owner's use" python3 "$check" --network home
+
 rm -rf "$log"
 PATH=/usr/bin:/bin
 export PATH
