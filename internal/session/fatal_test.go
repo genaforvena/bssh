@@ -277,8 +277,9 @@ func TestKillList(t *testing.T) {
 		command, out, errOut string
 		code                 int
 	}{
+		// Like dash, -l lists only its first operand.
 		{"kill -l 143", "TERM\n", "", 0},
-		{"kill -l 1 15", "HUP\nTERM\n", "", 0},
+		{"kill -l 1 15", "HUP\n", "", 0},
 		{"kill -l 16; kill -l 32; kill -l 33", "16\n32\n33\n", "", 0},
 		{"kill -l 34; kill -l 40; kill -l 49; kill -l 50; kill -l 63; kill -l 64", "RTMIN\nRTMIN+6\nRTMIN+15\nRTMAX-14\nRTMAX-1\nRTMAX\n", "", 0},
 		// An invalid number fails the list with 2 but is not fatal: the line
@@ -286,7 +287,7 @@ func TestKillList(t *testing.T) {
 		{"kill -l 0; echo after", "after\n", "bssh: 1: kill: invalid signal number or exit status: 0\n", 0},
 		{"kill -l 128; echo after", "after\n", "bssh: 1: kill: invalid signal number or exit status: 128\n", 0},
 		{"kill -l 193; echo after", "after\n", "bssh: 1: kill: invalid signal number or exit status: 193\n", 0},
-		{"kill -l TERM; echo after", "after\n", "bssh: 1: kill: invalid signal number or exit status: TERM\n", 0},
+		{"kill -l TERM; echo after", "after\n", "bssh: 1: kill: Illegal number: TERM\n", 0},
 		{"kill -l 193", "", "bssh: 1: kill: invalid signal number or exit status: 193\n", 2},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
@@ -360,9 +361,9 @@ func TestCommandV(t *testing.T) {
 }
 
 // TestKillNoSuchJob: a job spec that names no job follows dash, the reference
-// sh: a %job is a usage error with status 2 ("No such job"), a bare pid is a
-// plain failure (1), and either way the next line runs. Before, a %job was
-// the plain failure too, and the message dropped the %.
+// sh: a %job is a usage error with status 2 ("No such job"), a bare pid which
+// cannot be signalled is a plain failure (1, "No such process" and a blank
+// line), and either way the next line runs.
 func TestKillNoSuchJob(t *testing.T) {
 	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
 	for _, tc := range []struct {
@@ -371,7 +372,73 @@ func TestKillNoSuchJob(t *testing.T) {
 	}{
 		{"kill %99", "", "bssh: 1: kill: No such job: %99\n", 2},
 		{"kill %99; echo rc=$?", "rc=2\n", "bssh: 1: kill: No such job: %99\n", 0},
-		{"kill 999999; echo rc=$?", "rc=1\n", "bssh: 1: kill: 999999: no such job\n", 0},
+		{"kill 999999; echo rc=$?", "rc=1\n", "bssh: 1: kill: No such process\n\n", 0},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			var status ExitStatus
+			err := s.shell(context.Background())
+			if tc.code != 0 {
+				if !errors.As(err, &status) || status.ExitCode() != tc.code {
+					t.Fatalf("shell = %v, want exit status %d", err, tc.code)
+				}
+			} else if err != nil {
+				t.Fatalf("shell = %v, want nil", err)
+			}
+			if out.String() != tc.out {
+				t.Errorf("stdout = %q, want %q", out.String(), tc.out)
+			}
+			if errOut.String() != tc.errOut {
+				t.Errorf("stderr = %q, want %q", errOut.String(), tc.errOut)
+			}
+		})
+	}
+}
+
+// TestKillOptions: kill reads its options letter by letter and its messages
+// follow dash, the reference sh. A signal word (-9, -TERM) ends the options,
+// so every later argument is an operand and `kill -9 -15 999999` reports the
+// pid failure twice, once per signal. -s may appear after -l (it is then
+// only its signal), but -l with both a -s and an operand is a usage error. A
+// bare letter after - is "Illegal option -Z", a named signal is case-
+// insensitive, and a signal number above 64 is "invalid signal number or
+// name". Before, -9 swallowed the rest as a number, -TERM was a bad signal,
+// and the messages were bssh's own.
+func TestKillOptions(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	usage := "bssh: 1: kill: Usage: kill [-s sigspec | -signum | -sigspec] [pid | job]... or\nkill -l [exitstatus]\n"
+	for _, tc := range []struct {
+		command, out, errOut string
+		code                 int
+	}{
+		// A signal word ends the options; the rest are operands.
+		{"kill -9 -15 999999", "", "bssh: 1: kill: No such process\n\nbssh: 1: kill: No such process\n\n", 1},
+		{"kill -999999", "", "bssh: 1: kill: Illegal option -9\n", 2},
+		{"kill -Z 1", "", "bssh: 1: kill: Illegal option -Z\n", 2},
+		{"kill -TERM -l", "", "bssh: 1: kill: Illegal number: l\n", 2},
+		{"kill -9 -l", "", "bssh: 1: kill: Illegal number: l\n", 2},
+		// -l after -s lists every signal; -s after -l is only its signal.
+		{"kill -l -s 15 | head -2", "0\nHUP\n", "", 0},
+		{"kill -l -15", "", "bssh: 1: kill: Illegal option -1\n", 2},
+		{"kill -lTERM", "", "bssh: 1: kill: Illegal option -T\n", 2},
+		{"kill -s TERM -l 9", "", usage, 2},
+		{"kill -l -s TERM 9", "", usage, 2},
+		// -s takes the rest of its word, or the next argument.
+		{"kill -sl 15", "", "bssh: 1: kill: invalid signal number or name: l\n", 2},
+		{"kill -s 65 1", "", "bssh: 1: kill: invalid signal number or name: 65\n", 2},
+		{"kill -s", "", "bssh: 1: kill: No arg for -s option\n", 2},
+		{"kill -n 15 1", "", "bssh: 1: kill: Illegal option -n\n", 2},
+		// A name is case-insensitive, and only the first operand of -l is
+		// listed.
+		{"kill -term 999999", "", "bssh: 1: kill: No such process\n\n", 1},
+		{"kill -s Term 999999", "", "bssh: 1: kill: No such process\n\n", 1},
+		{"kill -l 1 15", "HUP\n", "", 0},
+		{"kill -l abc", "", "bssh: 1: kill: Illegal number: abc\n", 2},
+		{"kill", "", usage, 2},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer

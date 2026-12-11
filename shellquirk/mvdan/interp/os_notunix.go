@@ -82,3 +82,9 @@ func getResourceLimit(int) (rlimit, error) { return rlimit{}, fmt.Errorf("unsupp
 
 // setResourceLimit reports every limit as unsupported on plan9 and windows.
 func setResourceLimit(int, rlimit) error { return fmt.Errorf("unsupported") }
+
+// signalProcess is unsupported on plan9 and windows.
+func (r *Runner) signalProcess(int, uint8) error { return fmt.Errorf("unsupported") }
+
+// processErrText is the error as sh names it; no names are known here.
+func processErrText(err error) string { return err.Error() }

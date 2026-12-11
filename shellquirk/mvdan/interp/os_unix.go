@@ -112,3 +112,20 @@ func getResourceLimit(resource int) (rlimit, error) {
 func setResourceLimit(resource int, rl rlimit) error {
 	return unix.Setrlimit(resource, &unix.Rlimit{Cur: rl.cur, Max: rl.max})
 }
+
+// signalProcess sends sig to the process pid, as kill(1) does.
+func (r *Runner) signalProcess(pid int, sig uint8) error {
+	return unix.Kill(pid, unix.Signal(sig))
+}
+
+// processErrText is the syscall error as sh names it: "No such process",
+// "Operation not permitted", or the error itself.
+func processErrText(err error) string {
+	switch {
+	case errors.Is(err, syscall.ESRCH):
+		return "No such process"
+	case errors.Is(err, syscall.EPERM):
+		return "Operation not permitted"
+	}
+	return err.Error()
+}

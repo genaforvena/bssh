@@ -57,38 +57,14 @@ func signalName(n int) string {
 	return strconv.Itoa(n)
 }
 
-// listSignal is the sigspec kill -l takes: a signal number, or the 128+n
-// form of a signal death, as sh accepts it. A name is not accepted, as in sh.
-func listSignal(s string) (string, bool) {
-	n, err := strconv.Atoi(s)
-	if err != nil {
-		return "", false
-	}
-	switch {
-	case n > 128 && n <= 128+rtMax:
-		n -= 128
-	case n <= 0 || n > rtMax:
-		return "", false
-	}
-	return signalName(n), true
-}
-
-// killSignal is the cause with which the kill builtin cancels a job.
-type killSignal uint8
-
-func (s killSignal) Error() string {
-	if name := signalName(int(s)); name != strconv.Itoa(int(s)) {
-		return "SIG" + name
-	}
-	return "signal " + strconv.Itoa(int(s))
-}
-
-func parseSignal(s string) (uint8, bool) {
+// signalSpec is the sigspec kill -s or -SIG takes: a number up to the
+// real-time maximum, or a name as kill -l lists it (TERM, RTMIN+1, RTMAX-3),
+// any case and without the SIG prefix, as dash accepts them.
+func signalSpec(s string) (uint8, bool) {
 	if n, err := strconv.Atoi(s); err == nil {
-		// 0 is the null signal, which only checks that a process exists.
 		return uint8(n), n >= 0 && n <= rtMax
 	}
-	up := strings.TrimPrefix(strings.ToUpper(s), "SIG")
+	up := strings.ToUpper(s)
 	if n := slices.Index(signalNames[:], up); n > 0 {
 		return uint8(n), true
 	}
@@ -102,6 +78,33 @@ func parseSignal(s string) (uint8, bool) {
 		return uint8(rtMax - n), ok && n >= 0 && n <= rtMax-rtMin
 	}
 	return 0, false
+}
+
+// killSignal is the cause with which the kill builtin cancels a job.
+type killSignal uint8
+
+func (s killSignal) Error() string {
+	if name := signalName(int(s)); name != strconv.Itoa(int(s)) {
+		return "SIG" + name
+	}
+	return "signal " + strconv.Itoa(int(s))
+}
+
+// listSignal is the sigspec kill -l takes: a number, or the 128+n form of a
+// signal death, as sh accepts it, named as signalName names it. A name is not
+// accepted, as in sh.
+func listSignal(s string) (string, bool) {
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return "", false
+	}
+	switch {
+	case n > 128 && n <= 128+rtMax:
+		n -= 128
+	case n <= 0 || n > rtMax:
+		return "", false
+	}
+	return signalName(n), true
 }
 
 // rtSpec parses the n of RTMIN+n, or RTMIN itself.
@@ -121,6 +124,29 @@ func rtOffset(rest string) (int, bool) {
 	}
 	n, err := strconv.Atoi(digits)
 	return n, err == nil
+}
+
+// parseSignal is the sigspec trap takes: a number up to the real-time
+// maximum, or a name, upper case and with or without the SIG prefix
+// (SIGTERM and TERM are the same), as dash's trap is lenient where kill is
+// not.
+func parseSignal(s string) (uint8, bool) {
+	if n, err := strconv.Atoi(s); err == nil {
+		// 0 is the null signal, which trap reads as EXIT.
+		return uint8(n), n >= 0 && n <= rtMax
+	}
+	up := strings.TrimPrefix(strings.ToUpper(s), "SIG")
+	if n := slices.Index(signalNames[:], up); n > 0 {
+		return uint8(n), true
+	}
+	if rest, ok := strings.CutPrefix(up, "RTMIN"); ok {
+		return rtSpec(rtMin, rest)
+	}
+	if rest, ok := strings.CutPrefix(up, "RTMAX"); ok {
+		n, ok := rtOffset(rest)
+		return uint8(rtMax - n), ok && n >= 0 && n <= rtMax-rtMin
+	}
+	return 0, false
 }
 
 // validSignal reports whether n names a real signal: a positive number up
@@ -410,77 +436,158 @@ func (r *Runner) disownBuiltin(args []string) exitStatus {
 	return exit
 }
 
+// killBuiltin sends a signal to a pid or job, or lists the signals with -l,
+// following dash, the reference sh, in its options and messages. Each option
+// word is read letter by letter: -l lists, -s takes the rest of the word or
+// the next argument as its sigspec, -n is an illegal option, and any other
+// letter is a signal name or number (-TERM, -9), read with the rest of the
+// word. A number or name read that way ends the options: every later
+// argument is an operand, so `kill -9 -15 1` sends both signals. When -l is
+// set, -s just gives its signal and -l names its first operand or every
+// signal. An operand is walked in order: a %job naming no job is "No such
+// job" (2), a non-number is "Illegal number" (2), and a pid which cannot be
+// signalled is "No such process" (1), with the blank line dash prints after
+// it; the first such failure ends the operand walk.
 func (r *Runner) killBuiltin(args []string) exitStatus {
 	sig := uint8(15) // TERM
-	if len(args) > 0 && len(args[0]) > 1 && args[0][0] == '-' {
-		opt := args[0][1:]
+	list, sigGiven := false, false
+	// The options end at the first signal word without -l, or at --.
+options:
+	for len(args) > 0 && len(args[0]) > 1 && args[0][0] == '-' {
+		word := args[0][1:]
 		args = args[1:]
-		switch opt {
-		case "-":
-			opt = "TERM"
-		case "l", "L":
-			if len(args) == 0 {
-				// Like sh: the numbers in order, named as signalName names
-				// them, so an unnamed number prints as itself.
-				for n := 0; n <= rtMax; n++ {
-					r.outf("%s\n", signalName(n))
-				}
-				return exitStatus{}
-			}
-			for _, arg := range args {
-				name, ok := listSignal(arg)
-				if !ok {
-					r.errf("kill: invalid signal number or exit status: %s\n", arg)
+		if word == "-" { // "--" ends the options
+			break
+		}
+		// The letters of one word are read in order, each as if it had
+		// been its own option, so -ll lists and -s9 is -s 9.
+		for word != "" {
+			letter := word[0]
+			word = word[1:]
+			switch letter {
+			case 'l':
+				list = true
+			case 's', 'n':
+				// dash knows -s only, and only with a signal: -n
+				// is an illegal option, and a bare -s says so.
+				if letter == 'n' {
+					r.errf("kill: Illegal option -n\n")
 					return exitStatus{code: 2}
 				}
-				r.outf("%s\n", name)
+				var spec string
+				if word != "" {
+					spec, word = word, ""
+				} else if len(args) > 0 {
+					spec, args = args[0], args[1:]
+				} else {
+					r.errf("kill: No arg for -s option\n")
+					return exitStatus{code: 2}
+				}
+				var ok bool
+				if sig, ok = signalSpec(spec); !ok {
+					r.errf("kill: invalid signal number or name: %s\n", spec)
+					return exitStatus{code: 2}
+				}
+				sigGiven = true
+			default:
+				// Any other letter starts a signal name, as
+				// -TERM, or a number, as -9; dash reads the rest
+				// of the word with it. Once -l or -s has been
+				// seen it is an illegal option instead.
+				if list || sigGiven {
+					r.errf("kill: Illegal option -%c\n", letter)
+					return exitStatus{code: 2}
+				}
+				spec := string(letter) + word
+				var ok bool
+				if sig, ok = signalSpec(spec); !ok {
+					r.errf("kill: Illegal option -%c\n", letter)
+					return exitStatus{code: 2}
+				}
+				sigGiven = true
+				word = ""
+				break options
+			}
+		}
+	}
+	if list {
+		// -l lists every signal, or names its first operand; the rest
+		// are ignored, and -s with an operand is a usage error, as in
+		// dash.
+		switch {
+		case sigGiven && len(args) > 0:
+			return r.killUsage()
+		case len(args) == 0:
+			// Like sh: every signal in number order, named as
+			// signalName names it, so an unnamed number prints as
+			// itself.
+			for n := 0; n <= rtMax; n++ {
+				r.outf("%s\n", signalName(n))
 			}
 			return exitStatus{}
-		case "s", "n":
-			if len(args) == 0 {
-				r.errf("kill: -%s: option requires an argument\n", opt)
-				return exitStatus{code: 2}
+		}
+		name, ok := listSignal(args[0])
+		if !ok {
+			if _, err := strconv.Atoi(args[0]); err != nil {
+				r.errf("kill: Illegal number: %s\n", args[0])
+			} else {
+				r.errf("kill: invalid signal number or exit status: %s\n", args[0])
 			}
-			opt, args = args[0], args[1:]
+			return exitStatus{code: 2}
 		}
-		var ok bool
-		if sig, ok = parseSignal(opt); !ok {
-			r.errf("kill: %s: invalid signal specification\n", opt)
-			return exitStatus{code: 1}
-		}
+		r.outf("%s\n", name)
+		return exitStatus{}
 	}
 	if len(args) == 0 {
-		r.errf("kill: usage: kill [-s sigspec | -n signum | -sigspec] pid | jobspec ... or kill -l [sigspec]\n")
-		return exitStatus{code: 2}
+		return r.killUsage()
 	}
-	self := strconv.Itoa(os.Getpid())
+	self := os.Getpid()
 	var exit exitStatus
-	var specs []string
 	for _, spec := range args {
-		if spec == self {
-			r.killSelf(sig)
-		} else {
-			specs = append(specs, spec)
-		}
-	}
-	// Like dash, the reference sh: a job spec that names no job is reported
-	// by name, and a %job one is a usage error with status 2, while a bare
-	// pid is a plain failure with 1. Either way the command carries on.
-	jobs, jobExit := r.findJobs("kill", specs)
-	if jobExit.code != 0 {
-		exit.code = jobExit.code
-	}
-	for _, bg := range jobs {
+		// Like dash, a negative operand is a process group, so the
+		// number is read whole, but a word which is not a number is
+		// reported without its leading -.
+		n, err := strconv.Atoi(spec)
 		switch {
-		case !isDone(bg.done):
-			// CHLD's default action is to ignore it; it never ends a job.
-			if sig != 0 && sig != 17 {
-				bg.cancel(killSignal(sig))
+		case err != nil && strings.HasPrefix(spec, "%"):
+			// Like dash: a %job naming no job is a usage
+			// error, and the rest are not sent.
+			r.errf("kill: No such job: %s\n", spec)
+			return exitStatus{code: 2}
+		case err != nil:
+			r.errf("kill: Illegal number: %s\n", strings.TrimPrefix(spec, "-"))
+			return exitStatus{code: 2}
+		case n == self:
+			r.killSelf(sig)
+		default:
+			if bg, _ := r.lookupBgProc(spec); bg != nil && !bg.procSubst {
+				// A background job of the shell is a
+				// goroutine, not a process: cancel it
+				// with the signal.
+				switch {
+				case !isDone(bg.done):
+					// CHLD's default action is to
+					// ignore it; it never ends a job.
+					if sig != 0 && sig != 17 {
+						bg.cancel(killSignal(sig))
+					}
+				case sig == 0:
+					r.errf("kill: (%s) - No such process\n\n", r.bgProcID(bg))
+					exit.code = 1
+				}
+			} else if err := r.signalProcess(n, sig); err != nil {
+				r.errf("kill: %s\n\n", processErrText(err))
+				exit.code = 1
 			}
-		case sig == 0:
-			r.errf("kill: (%s) - No such process\n", r.bgProcID(bg))
-			exit.code = 1
 		}
 	}
 	return exit
+}
+
+// killUsage is kill's message for no operand or a bad -l combination. Like
+// dash, only the first line carries the shell's error prefix.
+func (r *Runner) killUsage() exitStatus {
+	r.errf("kill: Usage: kill [-s sigspec | -signum | -sigspec] [pid | job]... or\n")
+	fmt.Fprintf(r.stderr, "kill -l [exitstatus]\n")
+	return exitStatus{code: 2}
 }
