@@ -670,7 +670,13 @@ func (r *Runner) stmtSync(ctx context.Context, st *syntax.Stmt) {
 }
 
 // exitSubshell cleans up once a subshell is done, without exiting its parent.
+// A mask the subshell set is put back: the process mask is shared with the
+// parent, but a subshell's umask is not, as under sh and bash.
 func (r *Runner) exitSubshell() {
+	if r.umaskSaved != nil {
+		setProcessUmask(r.umaskOnce, *r.umaskSaved)
+		r.umaskSaved = nil
+	}
 	r.exit.exiting = false
 	r.exit.discarding = false
 	r.exit.returning = false // a return only exits the subshell

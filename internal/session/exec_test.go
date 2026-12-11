@@ -484,3 +484,28 @@ func TestUmaskInherited(t *testing.T) {
 		t.Errorf("process umask after the shell = %04o, want 0000", got)
 	}
 }
+
+// A umask set inside a subshell, a command substitution or a pipeline
+// element stays there: the parent's mask and the process mask the next
+// command inherits are unchanged, as under sh and bash. bssh used to panic
+// on the first and leak the mask on the others.
+func TestUmaskSubshellIsolated(t *testing.T) {
+	old := syscall.Umask(0o022)
+	defer syscall.Umask(old)
+	t.Chdir(t.TempDir())
+	var out, errOut syncBuffer
+	s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
+		In: strings.NewReader(""),
+		Command: "umask 022; ( umask 077 ); echo sub=$(umask); " +
+			"x=$(umask 077; umask); echo cmd=$x now=$(umask); " +
+			"umask 077 | cat; echo pipe=$(umask); ( touch f ); ls -l f | cut -c1-10",
+		Out: &out, Err: &errOut, Log: io.Discard,
+	}}
+	if err := s.shell(context.Background()); err != nil {
+		t.Fatalf("shell = %v (stderr %q)", err, errOut.String())
+	}
+	want := "sub=0022\ncmd=0077 now=0022\npipe=0022\n-rw-r--r--\n"
+	if got := out.String(); got != want {
+		t.Errorf("stdout = %q, want %q (stderr %q)", got, want, errOut.String())
+	}
+}

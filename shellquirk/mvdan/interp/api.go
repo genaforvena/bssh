@@ -93,6 +93,10 @@ type Runner struct {
 	// umaskOnce locks the process mask while the umask builtin changes it:
 	// the mask is process-wide, so it is read and set under this lock.
 	umaskOnce *sync.Mutex
+	// umaskSaved is the process mask a subshell found when it started, so
+	// that its exit puts back what it changed: a subshell's `umask` does not
+	// leak to its parent, as under sh and bash.
+	umaskSaved *os.FileMode
 
 	// Params are the current shell parameters, e.g. from running a shell
 	// file or calling a function. Accessible via the $@/$* family of vars.
@@ -1516,6 +1520,7 @@ func (r *Runner) subshell(background bool) *Runner {
 		Dir:                  r.Dir,
 		tempDir:              r.tempDir,
 		umask:                r.umask,
+		umaskOnce:            r.umaskOnce,
 		Params:               r.Params,
 		callHandler:          r.callHandler,
 		execHandler:          r.execHandler,
@@ -1574,6 +1579,14 @@ func (r *Runner) subshell(background bool) *Runner {
 
 	r2.dirStack = append(r2.dirBootstrap[:0], r.dirStack...)
 	r2.fillExpandConfig(r.ectx)
+	// The process mask is shared with the parent; remember what it was so
+	// exitSubshell can put it back after a `umask` in this subshell. A
+	// background subshell may outlive the parent's next umask, so it does
+	// not put one back.
+	if !background {
+		saved := processUmask(r.umaskOnce)
+		r2.umaskSaved = &saved
+	}
 	r2.didReset = true
 	return r2
 }
