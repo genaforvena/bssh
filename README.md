@@ -31,7 +31,7 @@ $ tools/install.sh                       # builds the newest CI-passing commit i
 $ bssh new home                          # an empty network called "home"
 $ bssh add home laptop local             # this machine
 $ bssh add home alpha me@alpha.lan       # another machine, reached over ssh
-$ bssh remove home alpha                # take a machine out again (the file is just text)
+$ bssh remove home alpha                 # take a machine out again
 $ bssh join home                         # one-time setup, the owner's act: admin rights and a password per machine
 $ bssh home                              # you are in
 ```
@@ -182,8 +182,8 @@ fine *client* to log in from), peer discovery, using a machine as an internet ex
   session and keeps no password. `join` is the only step that asks for admin
   rights, once per machine, and the owner runs it in their own shell: from a
   mind's wake (`BSSH_NO_JOIN=1`) `join` refuses with one line and exit 2, and
-  so do `new` and `add` outside a scratch `BSSH_CONFIG_DIR`, because a wake
-  cannot type your password and must not change your real network.
+  so do `new`, `add` and `remove` outside a scratch `BSSH_CONFIG_DIR`, because
+  a wake cannot type your password and must not change your real network.
 - Everything your account can read on a machine is readable at `/<name>` during
   your session, so join only machines you would let that account log in to anyway.
 

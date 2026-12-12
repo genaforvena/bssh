@@ -18,7 +18,7 @@ $ bssh join home        # sets every machine up; asks for a password per machine
 `join` needs admin rights on each machine once, and a password, so it is the
 owner's act, run in their own shell. In a mind's wake (an automated session,
 `BSSH_NO_JOIN=1`) `join` always refuses with one line and exit 2, and so do
-`new` and `add` when they would touch the owner's real network; with
+`new`, `add` and `remove` when they would touch the owner's real network; with
 `BSSH_CONFIG_DIR` set to a scratch directory they can build a test network
 instead (`BSSH_CONFIG_DIR=/tmp/bssh-test bssh new demo`); `join` still refuses,
 so commands run on a scratch network only while it has one member, this
@@ -197,10 +197,11 @@ keeps only the last day. An empty or missing log says so in one line.
   - machine names cannot contain `/`.
 - `bssh: new: /home/me/.config/bssh/home.net already exists; pick another name or edit it with bssh show`.
 - `bssh: join changes a network or a machine and is not allowed from a mind's wake (BSSH_NO_JOIN=1); ask the owner to run bssh join`
-  (exit 2; `new` and `add` say the same with their own name) - this shell is an
-  automated wake, not the owner's, and the command would touch the owner's real
-  network or a machine. With `BSSH_CONFIG_DIR` pointing at a scratch directory,
-  `new` and `add` are allowed; ask the owner to run `join`.
+  (exit 2; `new`, `add` and `remove` say the same with their own name) - this
+  shell is an automated wake, not the owner's, and the command would touch the
+  owner's real network or a machine. With `BSSH_CONFIG_DIR` pointing at a
+  scratch directory, `new`, `add` and `remove` are allowed; ask the owner to
+  run `join`.
 - `cat: /alpha/nosuch: No such file or directory` - the shell's own line: the
   path does not exist. `ls /alpha/` shows what the machine has. A mistyped
   machine name (`/imac2`) gives the same line; `bssh show home` lists the real
