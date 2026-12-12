@@ -329,3 +329,9 @@ SIGCONT; bssh runs the trap, and `trap '' STOP`, and reaches the end with 0.
 The SIGKILL half is fixed: `kill -9 $$` now ends bssh with 137 as in the
 references (`cases/146-trap-kill-uncatchable.sh`). Found by breaker.
 
+Measured 2026-12-12 at HEAD `c76311e` (dash 0.5.12):
+`subshell-paren-syntax.sh` -- `echo ( a )` is a parse error in both (exit 2,
+nothing runs), with different wording: dash says `Syntax error: word
+unexpected (expecting ")")`, bssh says `` `foo(` must be followed by `)` ``
+at column 1 whatever the command was. A "(" after a command name is a word
+in dash, not a subshell. Found by breaker.
