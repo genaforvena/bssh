@@ -269,6 +269,12 @@ func TestFirstError(t *testing.T) {
 		// On a successful run it is the only line; it is kept as a warning,
 		// and the check lists it apart rather than as a task.
 		{[]string{"bssh: uptime: running on beta"}, "bssh: uptime: running on beta"},
+		// A shell trace from `set -x` ("+ echo hi") is what the shell ran, not
+		// an error: the owner's `home set -x; echo hi` was logged as one.
+		{[]string{"+ echo hi"}, ""},
+		{[]string{"+ echo hi\n", "+ x=1"}, ""},
+		// The trace does not hide a real error printed after it.
+		{[]string{"+ cat /nope", "cat: /nope: No such file or directory"}, "cat: /nope: No such file or directory"},
 	} {
 		if got := FirstError(tc.in...); got != tc.want {
 			t.Errorf("FirstError(%q) = %q, want %q", tc.in, got, tc.want)

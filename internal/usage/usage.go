@@ -176,14 +176,14 @@ func isSkipNotice(line string) bool {
 }
 
 // isNoise reports whether line is bssh's own progress notice (a mount
-// starting) or the prompt, rather than an error: neither says why a run
-// failed. The prompt is the machine and directory then " $ " (or "> " for a
-// continuation), as the shell draws it.
+// starting), the prompt, or a shell trace ("+ echo hi", from `set -x`), rather
+// than an error: none says why a run failed. The prompt is the machine and
+// directory then " $ " (or "> " for a continuation), as the shell draws it.
 func isNoise(line string) bool {
 	if strings.HasPrefix(line, "mounting ") {
 		return true
 	}
-	return strings.HasSuffix(line, "$") || line == ">"
+	return strings.HasSuffix(line, "$") || line == ">" || strings.HasPrefix(line, "+ ")
 }
 
 // isToolError reports whether line is an error printed by ssh or a mount
