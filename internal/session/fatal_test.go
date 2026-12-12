@@ -284,6 +284,59 @@ func TestArithmErrorSaysWhere(t *testing.T) {
 	}
 }
 
+// TestArithmParseErrorMatchesDash: a syntax error inside $(( )) is worded
+// as dash words it, with the expression as written and the script's name,
+// and exits 2, as dash does for `echo $(( 1 + ))`:
+// `arithmetic expression: expecting primary: " 1 + "`. dash's word names
+// what its grammar expected at the error: a value it has read makes it
+// expect an operator, a token that starts no primary makes it expect one,
+// `?` without `:` makes it expect the `:`, and inside parentheses it
+// expects `)` where it would expect EOF outside. An expansion that is not
+// closed is `Syntax error: Missing '))'`.
+func TestArithmParseErrorMatchesDash(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		name, command, want string
+	}{
+		{"no operand", "echo $(( 1 + ))", "bssh: 1: arithmetic expression: expecting primary: \" 1 + \"\n"},
+		{"junk after a value", "echo $(( 1 # 2 ))", "bssh: 1: arithmetic expression: expecting EOF: \" 1 # 2 \"\n"},
+		{"another value", "echo $(( 1 2 ))", "bssh: 1: arithmetic expression: expecting EOF: \" 1 2 \"\n"},
+		{"unexpected word", "echo $(( 1 @ ))", "bssh: 1: arithmetic expression: expecting EOF: \" 1 @ \"\n"},
+		{"extra paren", "echo $(( 1 ) 2 ))", "bssh: 1: arithmetic expression: expecting EOF: \" 1 ) 2 \"\n"},
+		{"missing colon", "echo $(( 1 ? 2 ))", "bssh: 1: arithmetic expression: expecting ':': \" 1 ? 2 \"\n"},
+		{"missing false arm", "echo $(( 1 ? 2 : ))", "bssh: 1: arithmetic expression: expecting primary: \" 1 ? 2 : \"\n"},
+		{"assign to a number", "echo $(( 1 = 2 ))", "bssh: 1: arithmetic expression: expecting EOF: \" 1 = 2 \"\n"},
+		{"assign with no right side", "echo $(( a = ))", "bssh: 1: arithmetic expression: expecting primary: \" a = \"\n"},
+		{"comma before a value", "echo $(( , 1 ))", "bssh: 1: arithmetic expression: expecting primary: \" , 1 \"\n"},
+		{"unary with no operand", "echo $(( ! ))", "bssh: 1: arithmetic expression: expecting primary: \" ! \"\n"},
+		{"stray bracket", "echo $(( a[ ))", "bssh: 1: arithmetic expression: expecting EOF: \" a[ \"\n"},
+		{"inside parentheses", "echo $(( (1 2) ))", "bssh: 1: arithmetic expression: expecting ')': \" (1 2) \"\n"},
+		{"junk inside parentheses", "echo $(( (1 # 2) ))", "bssh: 1: arithmetic expression: expecting ')': \" (1 # 2) \"\n"},
+		// dash reports these as a plain syntax error, not an arithmetic
+		// expression error: the parenthesis or the expansion never closes.
+		{"unclosed parentheses", "echo $(( ( 1 ))", "bssh: 1: Syntax error: Missing '))'\n"},
+		{"unclosed expansion", "echo $(( 1 + 2", "bssh: 1: Syntax error: Missing '))'\n"},
+		// A parse error outside an arithmetic expansion keeps the parser's
+		// own message, which names the line and column.
+		{"outside arithmetic", "if true; then", "bssh: bssh:1:10: `then` must be followed by a statement list\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			var status ExitStatus
+			if err := s.shell(context.Background()); !errors.As(err, &status) || status.ExitCode() != 2 {
+				t.Fatalf("shell = %v, want exit status 2", err)
+			}
+			if got := errOut.String(); got != tc.want {
+				t.Errorf("stderr = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // TestNumericTestOperand: `[ 1 -eq x ]` says "[: Illegal number: x" and fails
 // with status 2, as sh does, but does not abandon the line or exit the
 // shell; sh prints only the first bad operand of one expression. [[ ]]

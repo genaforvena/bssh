@@ -713,9 +713,7 @@ func (s *session) shell(ctx context.Context) error {
 	if !terminal {
 		prog, err := parser.Parse(src, name)
 		if err != nil {
-			// sh and bash --posix both exit 2 on a script parse error;
-			// the message says the line and column.
-			fmt.Fprintf(s.opts.Err, "bssh: %v\n", s.commandParseError(err))
+			s.printParseError(err, name, source)
 			return ExitStatus(2)
 		}
 		return s.run(ctx, runner, prog, false)
@@ -796,6 +794,210 @@ func (s *session) shell(ctx context.Context) error {
 			return nil
 		}
 	}
+}
+
+// printParseError prints a script parse error and exits 2, as sh and bash
+// --posix do. Inside $(( )) dash words the error its own way, quoting the
+// expression as written; elsewhere the message says the line and column.
+func (s *session) printParseError(err error, name, source string) {
+	if msg, ok := arithmParseMessage(err, name, source); ok {
+		fmt.Fprintln(s.opts.Err, msg)
+		return
+	}
+	fmt.Fprintf(s.opts.Err, "bssh: %v\n", s.commandParseError(err))
+}
+
+// arithmParseMessage words a parse error inside an arithmetic expansion
+// ($(( )) or $[ ]) as dash does: `arithmetic expression: expecting
+// primary: "1 +"`, with the expression as written, or `Syntax error:
+// Missing '))'` when the expansion or a parenthesis in it is not closed.
+// name is the shell's name in the prefix (the script's path, or bssh for a
+// COMMAND line). ok is false when the error is not inside an arithmetic
+// expansion, or its dash wording is not known: the parser's message is
+// kept then.
+func arithmParseMessage(err error, name, source string) (string, bool) {
+	var perr syntax.ParseError
+	if !errors.As(err, &perr) || source == "" || perr.Pos.Line() == 0 {
+		return "", false
+	}
+	expr, off, closed, ok := arithmSpan(source, perr.Pos.Offset())
+	if !ok {
+		return "", false
+	}
+	word, ok := dashArithmParseWord(perr.Text, expr, off, closed)
+	if !ok {
+		return "", false
+	}
+	if unclosedParen(expr, off) && word != missingArithmEnd {
+		return "", false
+	}
+	if atClosing(expr, off) && (word == "expecting primary" || word == "expecting ':'") {
+		// dash's parser sees the `)` as a token: after a complete
+		// expression it wants `)` there, and a half one is another word
+		// I have not measured.
+		return "", false
+	}
+	if word == missingArithmEnd {
+		return fmt.Sprintf("%s: %d: Syntax error: Missing '))'", name, perr.Pos.Line()), true
+	}
+	return fmt.Sprintf("%s: %d: arithmetic expression: %s: %q", name, perr.Pos.Line(), word, expr), true
+}
+
+// missingArithmEnd is what dash says when an arithmetic expansion or a
+// parenthesis in it is not closed.
+const missingArithmEnd = "Missing '))'"
+
+// arithmSpan finds the arithmetic expansion around off: the expression's
+// text between $(( and )) (or $[ and ]), the offset inside it, and whether
+// its closing token is there. The innermost expansion wins.
+func arithmSpan(source string, off uint) (expr string, offInExpr int, closed, ok bool) {
+	pos := int(off)
+	start, end := -1, -1
+	for i := 0; i+2 < len(source); i++ {
+		var s int
+		switch {
+		case source[i] == '$' && source[i+1] == '(' && source[i+2] == '(':
+			s = i + 3
+		case source[i] == '$' && source[i+1] == '[':
+			s = i + 2
+		default:
+			continue
+		}
+		if s-3 > pos || s <= start {
+			continue
+		}
+		start = s
+		closer := "))"
+		if source[i+1] == '[' {
+			closer = "]"
+		}
+		end = -1
+		depth := 0
+		for k := start; k < len(source); k++ {
+			switch source[k] {
+			case '(':
+				depth++
+			case ')':
+				if depth > 0 {
+					depth--
+					continue
+				}
+			}
+			if strings.HasPrefix(source[k:], closer) {
+				end = k
+				break
+			}
+		}
+	}
+	if start < 0 {
+		return "", 0, false, false
+	}
+	closed = end >= 0
+	if !closed {
+		end = len(source)
+	}
+	closer := 2
+	if strings.HasSuffix(source[start-1:start+1], "[") {
+		closer = 1
+	}
+	// The error may be on the opening token ($(( itself, for a mismatch)
+	// or on the closing one, as well as inside the expression. dash reads
+	// the whole expression before it reports, so an error at either end
+	// is about the same text.
+	if pos < start-3 || pos > end+closer {
+		return "", 0, false, false
+	}
+	pos = max(start, min(pos, end))
+	return source[start:end], pos - start, closed, true
+}
+
+// unclosedParen reports whether a `(` is open at off in expr. dash gives up
+// on an expression with an unclosed parenthesis ("Missing '))'"), so its
+// word for a later error is not known from one measurement.
+func unclosedParen(expr string, off int) bool {
+	depth := 0
+	for _, r := range expr[:off] {
+		switch r {
+		case '(':
+			depth++
+		case ')':
+			if depth > 0 {
+				depth--
+			}
+		}
+	}
+	return depth > 0
+}
+
+// atClosing reports whether off is at the end of expr, where the closing
+// token follows.
+func atClosing(expr string, off int) bool {
+	return off >= len(expr)
+}
+
+// dashArithmParseWord words one arithmetic parse error as dash does, from
+// the parser's own message. dash's parser is a yacc grammar, so its word
+// names the token it wanted at that point: a value it has just read makes
+// it expect an operator ("expecting EOF"), a token that can start no
+// primary makes it expect one ("expecting primary"), and inside
+// parentheses it expects "')'" where it would expect EOF outside.
+func dashArithmParseWord(msg, expr string, off int, closed bool) (string, bool) {
+	parens := 0
+	for _, r := range expr[:off] {
+		switch r {
+		case '(':
+			parens++
+		case ')':
+			if parens > 0 {
+				parens--
+			}
+		}
+	}
+	switch {
+	case strings.Contains(msg, "reached EOF without matching"), !closed:
+		// sh reads the whole expression first: nothing closed it.
+		return missingArithmEnd, true
+	case strings.Contains(msg, "reached `)` without matching"):
+		// A `)` the parser did not expect: dash had read a value there
+		// and wanted an operator.
+		return "expecting EOF", true
+	case strings.Contains(msg, "reached LitWord without matching"), strings.Contains(msg, "reached `#` without matching"):
+		return "expecting ')'", true
+	case strings.Contains(msg, "not a valid arithmetic operator"):
+		if parens > 0 {
+			return "expecting ')'", true
+		}
+		return "expecting EOF", true
+	case strings.Contains(msg, "ternary operator missing `:` after"):
+		return "expecting ':'", true
+	case strings.Contains(msg, "ternary operator missing `?` before"):
+		if strings.TrimSpace(expr[:off]) == "" {
+			return "expecting primary", true
+		}
+		if parens > 0 {
+			return "expecting ')'", true
+		}
+		return "expecting EOF", true
+	case strings.Contains(msg, "must follow an expression"):
+		return "expecting primary", true
+	case strings.Contains(msg, "must follow a name"):
+		// An assignment operator after a value dash cannot assign to
+		// leaves it with a value and expecting an operator; ++ and --
+		// there leave it expecting a primary.
+		if strings.Contains(msg, "`++`") || strings.Contains(msg, "`--`") {
+			return "expecting primary", true
+		}
+		return "expecting EOF", true
+	case strings.Contains(msg, "must be followed by an expression"):
+		// `[` after a name starts a subscript in bssh, which dash's
+		// arithmetic tokenizer does not know: it reads the name, then
+		// the bracket as junk.
+		if strings.Contains(msg, "`[`") {
+			return "expecting EOF", true
+		}
+		return "expecting primary", true
+	}
+	return "", false
 }
 
 // commandParseError is a parse error in a COMMAND line. When the line was

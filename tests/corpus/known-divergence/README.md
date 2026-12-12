@@ -42,7 +42,7 @@ comparing stdout and exit status of each script under bssh, dash, busybox
 ash and `bash --posix`. Read this as the current list; the dated notes below
 keep each script's own details.
 - match dash and ash (bash --posix, run.sh's default reference, differs):
-  `arith-error-wording.sh`, `break-count.sh`, `builtin-option-wording.sh`,
+  `break-count.sh`, `builtin-option-wording.sh`,
   `builtin-p-options.sh`, `fatal-status.sh`, `kill-job-status.sh`,
   `noclobber-status.sh`, `wait-job-status.sh`;
 - match dash only (ash differs): `builtin-error-prefix-context.sh`,
@@ -76,7 +76,7 @@ keep each script's own details.
   `ulimit-args.sh`, `ulimit-subshell.sh`, `while-status.sh`,
   `write-errors-lost.sh`.
 Four added while this was measured (`8ed1533`, `1b60596`) were run after:
-`arith-literal-wording.sh` matches dash and ash, and `exit-multiple-args.sh`
+`exit-multiple-args.sh`
 did too and is now `cases/138-exit-args.sh` (bssh reads only exit's first
 operand, as sh does); `export-array-name.sh` and `for-readonly-var.sh` match none.
 
@@ -168,9 +168,10 @@ Measured 2026-12-12 on `bf0948d`: `trap-err-nested-fire.sh` -- an ERR trap fires
 Measured 2026-12-12 on `ff5c519`, re-measured on `938f90e`:
 `arith-error-wording.sh` -- both shells exit 2 on a bad arithmetic literal;
 dash says `arithmetic expression: expecting EOF: "08"` (or `Illegal number:
-08` for a variable's value) and bssh now says the same.
-For `$((1 +))` bssh still prints a bare parser error (`bssh:1:11: ...`) with
-no `arithmetic expression:` prefix at all. Found by breaker.
+08` for a variable's value) and bssh says the same. For `$((1 +))` bssh printed
+a bare parser error (`bssh:1:11: ...`) with no `arithmetic expression:`
+prefix; fixed since (it now says dash's `expecting primary: "1 +"`), and the
+file is the case `139-arith-error-wording.sh`. Found by breaker.
 Measured 2026-12-12 on `4e53cc9`: `jobs-listing.sh` -- the `jobs` line format
 and the job table's lifetime. dash prints `[1] + Running` with a space after
 `]`, the marker alone, the state padded to 25 columns and no command; bssh
@@ -241,8 +242,9 @@ exit 1 silently; bssh printed `exit cannot take multiple arguments` (bash
 --posix prints `exit: too many arguments`) -- fixed, now
 `cases/138-exit-args.sh`. `arith-literal-wording.sh` --
 `$((08))`: bssh now says dash's `expecting EOF` too (re-measured on
-`938f90e`); ash says `arithmetic syntax error`. The file also keeps
-`$((1 +))`, where bssh still prints a bare parser error. Found by breaker.
+`938f90e`); ash says `arithmetic syntax error`. Its `$((1 +))` line is fixed
+too, and the file is now the case `140-arith-literal-wording.sh`.
+Found by breaker.
 Measured 2026-12-12 on `8837302`: `for-readonly-var.sh` -- a readonly `for`
 variable ends the script in dash and ash (2) and bash --posix (1); bssh
 prints the same message but skips the body, runs on and exits 0. Found by
