@@ -1,12 +1,12 @@
 #!/bin/sh
 # A `>` redirect to an existing file under noclobber (`set -C`): both shells
-# refuse and keep the file, but the status and the message differ.
+# refuse, keep the file and give status 2, but the message differs.
 #
 # dash: `cannot create FILE: File exists`, status 2.
-# bssh at HEAD 6310d64: `open FILE: file already exists`, status 1.
-# A script checking `$?` after a failed redirect sees a different code.
+# bssh: `open FILE: file already exists`, status 2.
+# The status now matches; the message is what keeps this out of cases/.
 #
-# bssh: clobber=1
+# bssh: clobber=2
 # sh:   clobber=2
 set -C
 echo a > nc.txt
