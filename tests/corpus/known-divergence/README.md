@@ -36,6 +36,49 @@ and `exit-blanks-ash.sh` came after the first measurement:
   `kill-finished-job-message.sh`, `kill-jobspec-setu.sh`, `printf-errors.sh`,
   `time-keyword.sh`, `trap-chld-status.sh`).
 
+Re-measured 2026-12-12 at HEAD (after `2f0f2a0`) on the host and in an
+alpine container (`alpine:3`: dash 0.5.13.5, busybox ash 1.38, bash 5.3),
+comparing stdout and exit status of each script under bssh, dash, busybox
+ash and `bash --posix`. Read this as the current list; the dated notes below
+keep each script's own details.
+- match dash and ash (bash --posix, run.sh's default reference, differs):
+  `arith-error-wording.sh`, `break-count.sh`, `builtin-option-wording.sh`,
+  `builtin-p-options.sh`, `fatal-status.sh`, `kill-job-status.sh`,
+  `noclobber-status.sh`, `wait-job-status.sh`;
+- match dash only (ash differs): `builtin-error-prefix-context.sh`,
+  `kill-args-status.sh`, `kill-job-finished-status.sh`,
+  `kill-option-status.sh`, `printf-errors.sh`, `shift-out-of-range.sh`;
+- match ash only (dash differs): `dot-exec-fallback.sh`,
+  `kill-jobspec-setu.sh`, `source-failure-status.sh`,
+  `arith-bash-extensions.sh`, `echo-flags.sh`, `param-substring.sh`,
+  `read-r-backslash.sh`, `trap-err.sh`;
+- match bash --posix only: `assign-append.sh`, `bash-syntax.sh`,
+  `brace-expansion.sh`, `builtin-word.sh`, `dollar-bracket.sh`,
+  `getopts-status.sh`, `param-len-at.sh`, `time-keyword.sh`,
+  `trap-during-read.sh`, `local-naked-value.sh`, `kill-live-job-status.sh`,
+  `lineno-random.sh`, `ansi-quote.sh`, `printf-b-hex.sh`, `exit-blanks-ash.sh`,
+  `set-bad-option-name.sh`, `interleaved-stdout-stderr.sh`,
+  `wait-nonchild-message.sh`, `wait-terminated-message.sh`,
+  `xtrace-format.sh`;
+- match none of the three: every other script: `alias.sh`,
+  `arith-shift-overflow.sh`, `cd-path.sh`, `chld-subshell-fire.sh`,
+  `chld-subshell.sh`, `closed-fd-writes.sh`, `command-not-found.sh`,
+  `command-p.sh`, `dev-std-uses-saved-fd.sh`, `dollar-bang.sh`,
+  `exec-noexec-status.sh`, `exit-trap-return.sh`, `export-f-functions.sh`,
+  `export-p-format.sh`, `fd-dup-to-std.sh`, `getopts-dashdash.sh`,
+  `getopts-function-optind.sh`, `hash-listing.sh`, `if-keyword-position.sh`,
+  `ifs-empty-field.sh`, `job-number-reuse.sh`, `jobs-listing.sh`,
+  `kill-finished-job-message.sh`, `local-dash.sh`,
+  `param-bad-substitution.sh`, `read-write-redirect.sh`,
+  `set-edit-options.sh`, `set-listing.sh`, `set-o-listing.sh`,
+  `set-u-redirect.sh`, `set-v-verbose.sh`, `sigpipe-kills-shell.sh`,
+  `trap-chld-status.sh`, `trap-err-nested-fire.sh`, `trap-wait-status.sh`,
+  `ulimit-args.sh`, `ulimit-subshell.sh`, `while-status.sh`,
+  `write-errors-lost.sh`.
+Four added while this was measured (`8ed1533`, `1b60596`) were run after:
+`arith-literal-wording.sh` and `exit-multiple-args.sh` match dash and ash,
+`export-array-name.sh` and `for-readonly-var.sh` match none.
+
 A later one, measured 2026-12-12 on `5d4f82d`: `local-naked-value.sh` differs
 from dash (which keeps the outer value for a naked `local x`) and matches
 `bash --posix`. It is not in the lists above, which predate it.

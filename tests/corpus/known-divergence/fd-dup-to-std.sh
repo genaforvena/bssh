@@ -5,8 +5,11 @@
 #   sh fd-dup-to-std.sh
 #   bssh net fd-dup-to-std.sh
 #
-# bssh: `unhandled >& arg: "2"`, then `unhandled >& arg: "4"`, st=1
+# bssh: err-4 is missing; `4: Bad file descriptor`, st=2
 # sh:   err-4 on stderr, st=0
+#
+# Re-measured 2026-12-12 at HEAD: `exec 4>&2` itself is accepted now, but the
+# write through 4 fails (the descriptor is not really open on stderr).
 #
 # Found by breaker 2026-12-12 running tests/corpus/cases/98-fd-edges against
 # 21b8598 with dash 0.5.12: that case duplicates 2 onto 4 on line 6 and only
