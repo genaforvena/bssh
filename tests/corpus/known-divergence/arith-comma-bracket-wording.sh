@@ -12,6 +12,8 @@
 #                  bssh: math function calls are a zsh feature
 #   $(( (1 , 2) )) dash: expecting ')': " (1 , 2) ", exit 2
 #                  bssh: prints 2, exit 0 -- it evaluates the comma
+#   $(( x = 3, x + 1 )) dash: expecting EOF: " x = 3, x + 1 ", exit 2
+#                  bssh: prints 4 and sets x=3 -- the comma has a side effect
 #   $(( (1 + ) ))  dash: expecting primary: " (1 + ) "
 #                  bssh: bssh:1:13: `+` must be followed by an expression
 #
