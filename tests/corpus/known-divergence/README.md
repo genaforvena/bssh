@@ -278,3 +278,9 @@ bash --posix. Found by breaker.
 saturates at the bounds in dash (`9223372036854775808` is MAX) and wraps in
 bssh, busybox ash and bash --posix (MIN); also `-9223372036854775808 / -1`.
 Found by breaker at HEAD `8bbd752`.
+Measured 2026-12-12 at HEAD `045c85d` (dash 0.5.12): `arith-subshell-fatal.sh`
+-- a parse error in `$(( ))` inside a subshell ends the whole script in bssh
+(exit 2, `out 2` and `more` never run) and only the subshell in dash (the
+script carries on and exits 0). A runtime error, `1/0`, is not fatal in
+either, and at top level both are fatal. Found by builder; the same
+difference is noted in `arith-parse-error-subshell.sh` from breaker.
