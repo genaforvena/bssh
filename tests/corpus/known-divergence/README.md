@@ -150,3 +150,7 @@ Measured 2026-12-12 on `4e53cc9`: `export-f-functions.sh` -- `export -f f`
 is rejected by dash and busybox ash (`Illegal option -f`, status 2, script
 stops) and accepted by bssh (prints the function, status 0) and bash. Found
 by breaker.
+Measured 2026-12-12 on `4e53cc9`: `read-write-redirect.sh` -- a `<>` without
+an explicit descriptor (`0<>file`, `<>file`) is accepted by dash, busybox ash
+and bash; bssh fails with `unhandled redirect op: <>`, status 1 (`exec 3<>file`
+works). Found by breaker.
