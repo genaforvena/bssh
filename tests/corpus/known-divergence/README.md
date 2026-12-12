@@ -318,3 +318,10 @@ evaluate in bssh. Only a half expression after an operator, `(1 + )`, keeps
 `expecting primary` in both. Note the gate in `arithmParseMessage`: at the
 closing `)` it keeps the parser's message for anything but a measured word,
 so these stay unwritten rather than guessed. Found by breaker.
+
+Measured 2026-12-12 at HEAD `8ed52d8` (dash 0.5.12, bash --posix, ash
+1.38 in an alpine:3 container): `trap-kill-stop.sh` -- SIGKILL cannot be
+caught. dash, bash --posix and ash accept `trap CMD KILL` (status 0, and
+`trap` lists it) but still die 137 on `kill -9 $$`; bssh runs the trap, and
+`trap '' KILL`, and reaches the end with 0. `SIGSTOP` is the same (bssh
+runs the trap, the references stop). Found by breaker.
