@@ -182,3 +182,14 @@ Measured 2026-12-12 on `4e53cc9`: `source-failure-status.sh` -- `source` (the
 bash spelling) of a missing file: dash has no such word (`source: not found`,
 127, script continues); bssh prints `source: cannot open ...` and stops with
 1, like busybox ash and bash --posix. Found by breaker.
+Measured 2026-12-12 on `8837302`: `export-array-name.sh` -- `export a[1]=2`
+and `readonly b[1]=2` are accepted (0) by bssh, making variables named
+`a[1]`/`b[1]`; dash and busybox ash reject them (`bad variable name`, 2) and
+bash --posix too (`not a valid identifier`, 1). `unset "x[1]"` on a plain
+`x` is `x: not an array variable` (1) in bssh and bash, `bad variable name`
+(2) in dash and ash. `exit-multiple-args.sh` -- `exit 1 2`: dash and ash
+exit 1 silently; bssh prints `exit cannot take multiple arguments` (bash
+--posix prints `exit: too many arguments`). `arith-literal-wording.sh` --
+`$((08))`: bssh keeps bash's `08: value too great for base` wording under
+dash's `arithmetic expression:` prefix; dash says `expecting EOF`, ash
+`arithmetic syntax error`. Found by breaker.
