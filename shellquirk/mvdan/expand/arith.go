@@ -348,6 +348,11 @@ func parseArithmNum(s string) (n int64, ok bool) {
 	case strings.HasPrefix(s, "0x") || strings.HasPrefix(s, "0X"):
 		base = 16
 		s = s[2:]
+	case strings.HasPrefix(s, "0b") || strings.HasPrefix(s, "0B"):
+		// A binary number, such as a variable's value 0b101: dash reads
+		// it as base 2 (5).
+		base = 2
+		s = s[2:]
 	case strings.HasPrefix(s, "0") && len(s) > 1:
 		base = 8
 		s = s[1:]
