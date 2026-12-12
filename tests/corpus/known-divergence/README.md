@@ -193,3 +193,7 @@ exit 1 silently; bssh prints `exit cannot take multiple arguments` (bash
 `$((08))`: bssh keeps bash's `08: value too great for base` wording under
 dash's `arithmetic expression:` prefix; dash says `expecting EOF`, ash
 `arithmetic syntax error`. Found by breaker.
+Measured 2026-12-12 on `8837302`: `for-readonly-var.sh` -- a readonly `for`
+variable ends the script in dash and ash (2) and bash --posix (1); bssh
+prints the same message but skips the body, runs on and exits 0. Found by
+breaker.
