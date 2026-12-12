@@ -336,6 +336,11 @@ var _ expand.WriteEnviron = (*overlayEnviron)(nil)
 
 var todoPos syntax.Pos // for handlerCtx callers where we don't yet have a position
 
+// errRedirReported is returned by redir once it has printed the message
+// itself, so the statement does not print it a second time: the statement
+// still fails with status 2, as dash fails it.
+var errRedirReported = errors.New("redirection failed")
+
 func (r *Runner) handlerCtx(ctx context.Context, kind handlerKind, pos syntax.Pos) context.Context {
 	hc := HandlerContext{
 		runner:         r,
@@ -640,18 +645,49 @@ func (r *Runner) stmtSync(ctx context.Context, st *syntax.Stmt) {
 	if len(st.Redirs) > 0 {
 		r.reportBgStart(0) // opening a file may block
 	}
+	redirErr := false
 	for _, rd := range st.Redirs {
 		h, err := r.redir(ctx, rd)
 		if err != nil {
-			if !r.exit.fatalExit {
-				// A fatal error from a handler is reported by [Runner.Run].
+			if !r.exit.fatalExit && !errors.Is(err, errRedirReported) {
+				// A fatal error from a handler is reported by [Runner.Run],
+				// and redir prints its own message for some failures.
 				r.errf("%v\n", err)
 			}
-			r.exit.code = 1
+			// A failed open, or a bad descriptor number, fails the
+			// statement with status 2 as dash does; the other unhandled
+			// forms keep bssh's status 1, and dash does not end the
+			// script for them.
+			_, open := errors.AsType[*os.PathError](err)
+			if open || errors.Is(err, errRedirReported) {
+				r.exit.code = 2
+				redirErr = true
+			} else {
+				r.exit.code = 1
+			}
 			break
 		}
 		if h != nil {
 			files = append(files, h)
+		}
+	}
+	// dash ends the script on a failed redirection of a special builtin,
+	// and with set -e on any failed redirection; the command itself does
+	// not run. A plain command's failed redirection only fails its status.
+	// `export A=1 > F` is a declaration clause, a special builtin: dash
+	// ends on it, and not on `x=1 > F`.
+	if redirErr {
+		special := false
+		switch cm := st.Cmd.(type) {
+		case *syntax.DeclClause:
+			special = true
+		case *syntax.CallExpr:
+			special = len(cm.Args) > 0 &&
+				slices.Contains(posixSpecialBuiltins, r.literal(cm.Args[0]))
+		}
+		if r.opts[optErrExit] || special {
+			r.exit.discarding = true
+			r.exit.exiting = true
 		}
 	}
 	if r.bgDropHolds {
@@ -1949,6 +1985,10 @@ func (r *Runner) redir(ctx context.Context, rd *syntax.Redirect) (*stmtHold, err
 					*orig = f
 					return nil, nil
 				}
+				// A descriptor the shell does not have open, as in
+				// `echo x >&9`: dash names it and fails, status 2.
+				r.errf("%d: Bad file descriptor\n", n)
+				return nil, errRedirReported
 			}
 			return nil, fmt.Errorf("unhandled %v arg: %q", rd.Op, arg)
 		}
@@ -1960,9 +2000,10 @@ func (r *Runner) redir(ctx context.Context, rd *syntax.Redirect) (*stmtHold, err
 		if arg == "-" {
 			r.stdin = nil // closing the input file
 		} else if n, err := strconv.Atoi(arg); err == nil && n > 2 {
-			f, ok := r.fdTable[n]
-			if !ok {
-				return nil, fmt.Errorf("%d: Bad file descriptor", n)
+			f, ok := r.fd(n).(*os.File)
+			if !ok || f == nil {
+				r.errf("%d: Bad file descriptor\n", n)
+				return nil, errRedirReported
 			}
 			r.stdin = f
 		} else {
@@ -2024,8 +2065,14 @@ func (r *Runner) redirFd(ctx context.Context, rd *syntax.Redirect, n int) (*stmt
 			return nil, fmt.Errorf("unhandled %v arg: %q", rd.Op, arg)
 		}
 		f, ok := r.fd(src).(*os.File)
-		if !ok {
-			return nil, fmt.Errorf("unhandled %v arg: %q", rd.Op, arg)
+		if !ok || f == nil {
+			if r.fd(src) != nil {
+				// A writer which is not a file, such as the session's
+				// stderr: the descriptor table holds files only.
+				return nil, fmt.Errorf("unhandled %v arg: %q", rd.Op, arg)
+			}
+			r.errf("%d: Bad file descriptor\n", src)
+			return nil, errRedirReported
 		}
 		r.setFd(n, f)
 		return nil, nil
