@@ -14,3 +14,13 @@ while getopts ab o; do echo "joined=$o:$OPTIND"; done
 set -- -z
 getopts a o
 echo "bad=$?"
+# The wording of a bad option and of a missing argument also differs,
+# measured 2026-12-12 at HEAD 585ca9c (dash 0.5.12):
+#   getopts "" o -a     dash: `Illegal option -a`   bssh: `getopts: illegal option -- "a"`
+#   getopts "a:" o -a   dash: `No arg for -a option` bssh: `getopts: option requires an argument -- "a"`
+# Both return 0 and print on stderr; for the missing argument dash sets
+# o=? and bssh o=:. OPTIND is reset so each probe starts fresh.
+OPTIND=1
+getopts "" o -a; echo "empty st=$? o=[$o]"
+OPTIND=1
+getopts "a:" o -a; echo "missing st=$? o=[$o] arg=[$OPTARG]"
