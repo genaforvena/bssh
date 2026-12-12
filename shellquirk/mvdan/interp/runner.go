@@ -759,7 +759,8 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 				break
 			}
 			als, ok := r.alias[args[i].Lit()]
-			if !ok {
+			// An alias only expands text parsed after it was defined.
+			if !ok || als.unit >= r.aliasParse {
 				break
 			}
 			args = slices.Concat(args[:i], als.args, args[i+1:])
@@ -1676,8 +1677,19 @@ func (r *Runner) stmts(ctx context.Context, stmts []*syntax.Stmt) {
 // being run without exiting the shell, so we skip the rest of the line
 // and resume at the next one. With errexit, the shell exits instead.
 func (r *Runner) scriptStmts(ctx context.Context, stmts []*syntax.Stmt) {
+	// sh parses a script one line at a time, so a statement starting on a
+	// later line than the previous one ended is a new parse unit, and
+	// aliases defined before it expand in it; see [Runner.cmd].
+	oldParse, oldExec := r.aliasParse, r.aliasExec
+	var prevEnd syntax.Pos
 	for i := 0; i < len(stmts); i++ {
-		r.stmt(ctx, stmts[i])
+		st := stmts[i]
+		if i == 0 || st.Pos().Line() > prevEnd.Line() {
+			r.aliasSeq++
+			r.aliasParse, r.aliasExec = r.aliasSeq, r.aliasSeq
+		}
+		prevEnd = st.End()
+		r.stmt(ctx, st)
 		if !r.endDiscard() {
 			continue
 		}
@@ -1685,8 +1697,10 @@ func (r *Runner) scriptStmts(ctx context.Context, stmts []*syntax.Stmt) {
 		for i+1 < len(stmts) && stmts[i].Semicolon.IsValid() &&
 			stmts[i+1].Pos().Line() == stmts[i].Semicolon.Line() {
 			i++
+			prevEnd = stmts[i].End()
 		}
 	}
+	r.aliasParse, r.aliasExec = oldParse, oldExec
 }
 
 // endDiscard stops abandoning commands after an error, reporting whether
@@ -2105,11 +2119,18 @@ func (r *Runner) call(ctx context.Context, pos syntax.Pos, args []string) {
 		oldInFunc := r.inFunc
 		r.inFunc = true
 
+		// A function body is text parsed at its definition, so aliases
+		// expand there as they would have then, not as at the call.
+		oldParse := r.aliasParse
+		if unit, ok := r.funcUnit[body]; ok {
+			r.aliasParse = unit
+		}
 		// Functions run in a nested scope.
 		origEnv := r.writeEnv
 		r.writeEnv = &overlayEnviron{parent: r.writeEnv, kind: scopeFunc}
 
 		r.stmt(ctx, body)
+		r.aliasParse = oldParse
 
 		r.writeEnv = origEnv
 

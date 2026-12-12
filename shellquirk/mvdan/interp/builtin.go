@@ -1286,6 +1286,7 @@ dispatch:
 			r.alias[name] = alias{
 				args:  words,
 				blank: strings.TrimRight(src, " \t") != src,
+				unit:  r.aliasExec,
 			}
 		}
 	case "unalias":

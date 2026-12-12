@@ -636,6 +636,12 @@ func (r *Runner) setFunc(name string, body *syntax.Stmt) {
 		r.Funcs = make(map[string]*syntax.Stmt, 4)
 	}
 	r.Funcs[name] = body
+	// The body is text parsed now: aliases expand in it as they would
+	// at this point, not as at the call; see [Runner.call].
+	if r.funcUnit == nil {
+		r.funcUnit = make(map[*syntax.Stmt]uint64, 4)
+	}
+	r.funcUnit[body] = r.aliasParse
 }
 
 // assocKey expands an associative array subscript into its key.

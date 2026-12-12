@@ -218,6 +218,17 @@ type Runner struct {
 	// to stop deep nesting or recursion before it overflows the Go stack.
 	stmtDepth int
 
+	// aliasSeq numbers the parse units of the running shell, one text
+	// parsed at a time: a script line, a function body, an eval string.
+	// sh substitutes an alias only for text parsed after the alias was
+	// defined, so aliasParse is the unit of the text being executed now,
+	// and aliasExec the unit of the top-level command running, which a
+	// function body shares with its definition; see [Runner.cmd].
+	aliasSeq, aliasParse, aliasExec uint64
+	// funcUnit maps each function body to the parse unit it was defined
+	// in, as a body is parsed once, at its definition.
+	funcUnit map[*syntax.Stmt]uint64
+
 	// testNumErr is set by a numeric test such as `[ 1 -eq x ]` whose
 	// operand is not a number: the test fails with status 2, and sh
 	// reports only the first bad operand of the expression.
@@ -522,6 +533,7 @@ func (r *Runner) lookupBgProc(arg string) (*bgProc, bool) {
 type alias struct {
 	args  []*syntax.Word
 	blank bool
+	unit  uint64 // the parse unit which defined it
 }
 
 // String returns the alias value as printed by `alias` and `type`.
@@ -1511,6 +1523,7 @@ func (r *Runner) Exited() bool {
 func (r *Runner) unshareFuncs() {
 	if r.sharedFuncs {
 		r.Funcs = maps.Clone(r.Funcs)
+		r.funcUnit = maps.Clone(r.funcUnit)
 		r.sharedFuncs = false
 	}
 }
@@ -1604,6 +1617,13 @@ func (r *Runner) subshell(background bool) *Runner {
 		stmtDepth:            r.stmtDepth,
 		holds:                r.inheritedHolds(),
 		cmdSubst:             r.cmdSubst,
+		// An alias's parse unit is numbered by the whole shell: a
+		// subshell runs text already parsed by its parent, so it shares
+		// the counters and the function body units.
+		aliasSeq:   r.aliasSeq,
+		aliasParse: r.aliasParse,
+		aliasExec:  r.aliasExec,
+		funcUnit:   r.funcUnit,
 
 		// Used by Reset, by Run after redirections by the exec builtin,
 		// and by process substitutions.
