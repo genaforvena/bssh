@@ -294,11 +294,11 @@ script carries on and exits 0). A runtime error, `1/0`, is not fatal in
 either, and at top level both are fatal. Found by builder; the same
 difference is noted in `arith-parse-error-subshell.sh` from breaker.
 Measured 2026-12-12 at HEAD `f50d0fe`: `arith-error-wording.sh` and
-`arith-literal-wording.sh` (cases 139 and 140, added by breaker at `c0b3fa9`)
--- moved out of cases/ because the references disagree on the exit status of
-a fatal arithmetic error (dash 2, bash --posix 1), which run.sh's portability
-check compares. They still record dash's exact wording; run them under dash
-or bssh to compare.
+`arith-literal-wording.sh` (cases 139 and 140 until `05449d3` moved them
+out) -- the references disagree on the exit status of a fatal arithmetic
+error (dash 2, bash --posix 1), which run.sh's portability check compares.
+They still record dash's exact wording; run them under dash or bssh to
+compare.
 
 Measured 2026-12-12 at HEAD `05449d3` (dash 0.5.12):
 `arith-comma-bracket-wording.sh` -- more arithmetic errors where bssh's
