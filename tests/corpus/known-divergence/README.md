@@ -257,3 +257,7 @@ and bash --posix; `return 256` is 256 in dash, 0 in the other three. `exit`
 is truncated by every shell. `here-string.sh` -- `cat <<< hi` is a syntax
 error (2, nothing runs) in dash and busybox ash, and prints `hi` in bssh and
 bash --posix. Found by breaker.
+`arith-literal-saturation.sh` -- an integer literal past the int64 range
+saturates at the bounds in dash (`9223372036854775808` is MAX) and wraps in
+bssh, busybox ash and bash --posix (MIN); also `-9223372036854775808 / -1`.
+Found by breaker at HEAD `8bbd752`.
