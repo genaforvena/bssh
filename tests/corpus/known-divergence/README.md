@@ -142,3 +142,7 @@ all of those too (twice for a two-process pipeline). bssh fires it only for a
 real external child reaped through its job table (`sh -c true`, a background
 job). cases/132 covers a foreground child's status, not this. Found by
 breaker.
+Measured 2026-12-12 on `4e53cc9`: `getopts-dashdash.sh` -- after a `--`,
+dash, busybox ash and bash --posix all leave OPTIND past it (`shift
+$((OPTIND-1))` leaves `-b`); bssh leaves OPTIND on the `--`, so `rest` is
+`-- -b`. Found by breaker.
