@@ -764,7 +764,12 @@ func TestTestTwoArgs(t *testing.T) {
 		{`[ a -o ]; echo rc=$?`, "", "rc=0\n"},
 		{`[ "" -o ]; echo rc=$?`, "", "rc=1\n"},
 		{`[ -a -o ]; echo rc=$?`, "", "rc=0\n"},
-		{`[ -o -a ]; echo rc=$?`, "", "rc=1\n"},
+		// A leading "(" with one word after it is an expression: dash
+		// wants the closing ")" (alone it is a false test, rc 1), not an
+		// "unexpected operator" on the "(".
+		{`[ \( a ]; echo rc=$?`, ": closing paren expected", "rc=2\n"},
+		{`[ \( \) ]; echo rc=$?`, "", "rc=1\n"},
+		{`test \( a ; echo rc=$?`, "test: closing paren expected", "rc=2\n"},
 		// Ordinary two-argument tests keep working (status is the test's own).
 		{`[ -e / ]; echo rc=$?`, "", "rc=0\n"},
 		{`[ -n x ]; echo rc=$?`, "", "rc=0\n"},

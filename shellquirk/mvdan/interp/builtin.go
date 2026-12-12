@@ -776,14 +776,16 @@ dispatch:
 		// "unexpected operator", and a second word that is a binary operator
 		// (but not -a/-o) is "OP: argument expected". -a/-o are operators
 		// here, never unary tests, so [ a -a ] is a AND (missing), rc 1, and
-		// [ a -o ] is a OR (missing), rc 0.
-		if len(args) == 2 {
+		// [ a -o ] is a OR (missing), rc 0. A leading "(" is not read here
+		// at all: dash's primary wants the closing ")" ([ ( a ] is "closing
+		// paren expected"), and [ ( ) ] is a false test, rc 1.
+		if len(args) == 2 && args[0] != "(" {
 			a, b := args[0], args[1]
 			if a == "!" {
 				exit.oneIf(b != "")
 				return exit
 			}
-			if a != "(" && a != "-a" && a != "-o" {
+			if a != "-a" && a != "-o" {
 				if op := testUnaryOp(a); op != illegalTok {
 					exit.oneIf(!r.unTest(ctx, op, b))
 					return exit
