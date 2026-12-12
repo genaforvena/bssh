@@ -40,6 +40,12 @@ A later one, measured 2026-12-12 on `5d4f82d`: `local-naked-value.sh` differs
 from dash (which keeps the outer value for a naked `local x`) and matches
 `bash --posix`. It is not in the lists above, which predate it.
 
+Another, measured 2026-12-12 on `bd11da5`: `export-p-format.sh` differs from
+dash 0.5.12 (`export -p`/`readonly -p` print `declare -x` lines in bssh).
+
+Also on `bd11da5`: `set-listing.sh` -- a bare `set` lists every variable in
+dash and nothing in bssh.
+
 Compare against the shell you mean, and re-check it, before moving one:
 `sh-c-positional-params.sh` matched both references and is now the case
 `sh-c-positional-params`.
