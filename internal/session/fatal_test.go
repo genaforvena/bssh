@@ -1564,3 +1564,45 @@ func TestUnsetVarSubscriptEvaluated(t *testing.T) {
 		})
 	}
 }
+
+// TestTestEqualEqualMatchesDash: dash's [ and test have no == operator, so
+// `[ x == x ]` is "[: x: unexpected operator", status 2, and the script
+// carries on; `=` and `!=` still compare. bssh, following bash, accepted
+// == and returned 0.
+func TestTestEqualEqualMatchesDash(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		command, out, errOut string
+		code                 int
+	}{
+		{"[ x == x ]; echo $?", "2\n", "bssh: 1: [: x: unexpected operator\n", 0},
+		{"test x == x; echo $?", "2\n", "bssh: 1: test: x: unexpected operator\n", 0},
+		{"[ x == ]; echo $?", "2\n", "bssh: 1: [: x: unexpected operator\n", 0},
+		{"[ x = x ]; echo $?", "0\n", "", 0},
+		{"[ x != y ]; echo $?", "0\n", "", 0},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			err := s.shell(context.Background())
+			var status ExitStatus
+			switch {
+			case tc.code == 0:
+				if err != nil {
+					t.Fatalf("shell = %v, want nil", err)
+				}
+			case !errors.As(err, &status) || status.ExitCode() != tc.code:
+				t.Fatalf("shell = %v, want exit status %d", err, tc.code)
+			}
+			if out.String() != tc.out {
+				t.Errorf("stdout = %q, want %q", out.String(), tc.out)
+			}
+			if errOut.String() != tc.errOut {
+				t.Errorf("stderr = %q, want %q", errOut.String(), tc.errOut)
+			}
+		})
+	}
+}

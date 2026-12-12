@@ -244,14 +244,16 @@ func testUnaryOp(val string) syntax.UnTestOperator {
 	}
 }
 
-// testBinaryOp is like syntax's, but with -a and -o, and without =~.
+// testBinaryOp is like syntax's, but with -a and -o, and without =~ or ==:
+// dash's test has no ==, so `[ x == x ]` is "[: x: unexpected operator",
+// status 2 (bssh used to accept it as bash does, status 0).
 func testBinaryOp(val string) syntax.BinTestOperator {
 	switch val {
 	case "-a":
 		return syntax.AndTest
 	case "-o":
 		return syntax.OrTest
-	case "==", "=":
+	case "=":
 		return syntax.TsMatch
 	case "!=":
 		return syntax.TsNoMatch
