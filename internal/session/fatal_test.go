@@ -1117,3 +1117,47 @@ func TestSubshellExitTrap(t *testing.T) {
 		})
 	}
 }
+
+// TestHash: `hash NAME` checks that NAME is a function, builtin or file on
+// PATH, as dash does; it printed nothing and exited 0 for a name that does
+// not exist. dash's hash has no table to print and no -t/-p, so only -r is
+// accepted, and an option error is status 2.
+func TestHash(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		command, out, errOut string
+		code                 int
+	}{
+		{"hash nosuchcmd", "", "bssh: 1: hash: nosuchcmd: not found\n", 1},
+		{"hash nosuchcmd; echo rc=$?", "rc=1\n", "bssh: 1: hash: nosuchcmd: not found\n", 0},
+		{"hash echo cd f", "", "", 0},
+		{"hash echo nosuchcmd cd; echo rc=$?", "rc=1\n", "bssh: 1: hash: nosuchcmd: not found\n", 0},
+		{"hash -r; echo rc=$?", "rc=0\n", "", 0},
+		{"hash", "", "", 0},
+		{"hash -t", "", "bssh: 1: hash: Illegal option -t\n", 2},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: "f() { :; }; " + tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			err := s.shell(context.Background())
+			var status ExitStatus
+			switch {
+			case tc.code == 0:
+				if err != nil {
+					t.Fatalf("shell = %v, want nil", err)
+				}
+			case !errors.As(err, &status) || status.ExitCode() != tc.code:
+				t.Fatalf("shell = %v, want exit status %d", err, tc.code)
+			}
+			if out.String() != tc.out {
+				t.Errorf("stdout = %q, want %q", out.String(), tc.out)
+			}
+			if errOut.String() != tc.errOut {
+				t.Errorf("stderr = %q, want %q", errOut.String(), tc.errOut)
+			}
+		})
+	}
+}

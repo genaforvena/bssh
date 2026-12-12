@@ -653,7 +653,29 @@ dispatch:
 			exit.code = 1
 		}
 	case "hash":
-		// TODO: implement. for now, having this as a no-op is better than nothing.
+		// dash has no table to print and no -t/-p: -r clears (nothing
+		// to clear here), bare hash is silent, and a name it does not
+		// know is "not found" with status 1, continuing with the rest.
+		fp := flagParser{remaining: args}
+		for fp.more() {
+			switch flag := fp.flag(); flag {
+			case "-r":
+			default:
+				r.errf("hash: Illegal option %s\n", flag)
+				exit.code = 2
+				return exit
+			}
+		}
+		for _, arg := range fp.args() {
+			if _, ok := r.Funcs[arg]; ok || r.isBuiltin(arg) {
+				continue
+			}
+			if _, err := LookPathDir(r.Dir, r.writeEnv, arg); err == nil {
+				continue
+			}
+			r.errf("hash: %s: not found\n", arg)
+			exit.code = 1
+		}
 	case "eval":
 		src := strings.Join(args, " ")
 		p := syntax.NewParser()
