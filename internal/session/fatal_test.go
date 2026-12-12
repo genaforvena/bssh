@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/genaforvena/bssh/internal/netfile"
+	"mvdan.cc/sh/v3/interp"
 )
 
 // TestFatalErrorsExit: a non-interactive (Command) run stops at a fatal
@@ -1378,5 +1380,30 @@ func TestArithmErrorInSubshellQuotesExpr(t *testing.T) {
 	}
 	if got := out.String(); got != "after 2\n" {
 		t.Errorf("stdout = %q, want %q", got, "after 2\n")
+	}
+}
+
+// TestBrokenPipeKeepsShell: a builtin writing into a pipe whose reader is
+// gone gets EPIPE, and the kernel then delivers SIGPIPE to the shell. sh
+// ignores SIGPIPE in the shell itself (only children die of it), so the
+// script carries on; bssh had registered SIGPIPE as a process signal, so the
+// pending one ended the shell at the next statement boundary with 141. The
+// signals channel is registered as Run does, or Go leaves SIGPIPE ignored
+// and the bug cannot show.
+func TestBrokenPipeKeepsShell(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	signals := make(chan os.Signal, 8)
+	signal.Notify(signals, interp.ProcessSignals...)
+	defer signal.Stop(signals)
+	var out bytes.Buffer
+	s := &session{net: n, signals: signals, opts: Options{
+		In: strings.NewReader(""), Command: `i=0; while [ $i -lt 3 ]; do i=$((i+1)); echo hi | false; echo iter $i; done; echo end`,
+		Out: &out, Err: io.Discard, Log: io.Discard,
+	}}
+	if err := s.shell(context.Background()); err != nil {
+		t.Fatalf("shell = %v, want nil", err)
+	}
+	if want := "iter 1\niter 2\niter 3\nend\n"; out.String() != want {
+		t.Errorf("stdout = %q, want %q", out.String(), want)
 	}
 }

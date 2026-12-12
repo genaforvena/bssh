@@ -2380,9 +2380,10 @@ func (r *Runner) killOwn(sig uint8) {
 	switch cb, ok := r.sigTrap[sig]; {
 	case ok && cb != "":
 		r.trapSignal(sig)
-	case ignoredByDefault(sig):
-		// CHLD, WINCH, URG and CONT are ignored by default, as in sh:
-		// kill -WINCH $$ neither ends the shell nor fires anything.
+	case sig == 13 || ignoredByDefault(sig):
+		// PIPE, CHLD, WINCH, URG and CONT are ignored in the shell, as
+		// in sh: kill -WINCH $$ neither ends the shell nor fires
+		// anything, while kill -PIPE $$ still ends it with 141.
 	case ok:
 		// ignored: trap ''
 	default:
