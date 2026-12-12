@@ -233,6 +233,9 @@ type Runner struct {
 	// operand is not a number: the test fails with status 2, and sh
 	// reports only the first bad operand of the expression.
 	testNumErr bool
+	// testNumName is the builtin which ran that test, "[" or "test", as
+	// sh names it in front of "Illegal number".
+	testNumName string
 
 	// track if a sourced script set positional parameters
 	sourceSetParams bool

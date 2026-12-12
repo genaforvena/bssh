@@ -732,8 +732,10 @@ dispatch:
 		exit.returning = false
 	case "[", "test":
 		// dash names the builtin itself in an error, "[: ARG: unexpected
-		// operator", not the statement's position, as it does for others.
+		// operator" or "[: Illegal number: ARG", not the statement's
+		// position, as it does for others.
 		cmd := name
+		r.testNumName = cmd
 		if name == "[" {
 			if len(args) == 0 || args[len(args)-1] != "]" {
 				return failf(2, "[: missing ]\n")

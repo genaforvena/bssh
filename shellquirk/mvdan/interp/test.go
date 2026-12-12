@@ -177,13 +177,14 @@ func (r *Runner) binTest(ctx context.Context, op syntax.BinTestOperator, x, y st
 
 // testNum parses an operand of a numeric test such as -eq, like dash: it
 // trims blanks, requires a whole signed decimal integer which fits an
-// int64, and reports a bad operand as "Illegal number", once per test
-// expression: sh prints only the first one and fails the test with 2.
+// int64, and reports a bad operand as "[:" or "test:" "Illegal number",
+// once per test expression: sh prints only the first one and fails the
+// test with 2.
 func (r *Runner) testNum(s string) (int64, bool) {
 	n, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64)
 	if err != nil {
 		if !r.testNumErr {
-			r.errf("Illegal number: %s\n", s)
+			r.errf("%s: Illegal number: %s\n", r.testNumName, s)
 			r.testNumErr = true
 		}
 		return 0, false

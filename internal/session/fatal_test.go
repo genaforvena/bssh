@@ -223,7 +223,7 @@ func TestParamErrorSaysWhy(t *testing.T) {
 	}
 }
 
-// TestNumericTestOperand: `[ 1 -eq x ]` says "Illegal number: x" and fails
+// TestNumericTestOperand: `[ 1 -eq x ]` says "[: Illegal number: x" and fails
 // with status 2, as sh does, but does not abandon the line or exit the
 // shell; sh prints only the first bad operand of one expression. [[ ]]
 // keeps its own silent, lenient comparison.
@@ -233,17 +233,18 @@ func TestNumericTestOperand(t *testing.T) {
 		command, out, errOut string
 		code                 int
 	}{
-		{"[ 1 -eq x ]; echo after", "after\n", "bssh: 1: Illegal number: x\n", 0},
-		{"[ 1 -eq x ] && echo and", "", "bssh: 1: Illegal number: x\n", 2},
-		{"[ 1 -eq x ] || echo or", "or\n", "bssh: 1: Illegal number: x\n", 0},
-		{"if [ 1 -eq x ]; then :; fi; echo rc=$?", "rc=0\n", "bssh: 1: Illegal number: x\n", 0},
-		{"f() { [ 1 -eq x ]; }; f; echo rc=$?", "rc=2\n", "bssh: 1: Illegal number: x\n", 0},
-		{"( [ 1 -eq x ]; echo in-sub )", "in-sub\n", "bssh: 1: Illegal number: x\n", 0},
-		{"[ 1 -eq x -a 1 -eq y ]; echo rc=$?", "rc=2\n", "bssh: 1: Illegal number: x\n", 0},
-		{"[ 1 -eq 1 -o 1 -eq x ]; echo rc=$?", "rc=2\n", "bssh: 1: Illegal number: x\n", 0},
+		{"[ 1 -eq x ]; echo after", "after\n", "bssh: 1: [: Illegal number: x\n", 0},
+		{"[ 1 -eq x ] && echo and", "", "bssh: 1: [: Illegal number: x\n", 2},
+		{"[ 1 -eq x ] || echo or", "or\n", "bssh: 1: [: Illegal number: x\n", 0},
+		{"if [ 1 -eq x ]; then :; fi; echo rc=$?", "rc=0\n", "bssh: 1: [: Illegal number: x\n", 0},
+		{"f() { [ 1 -eq x ]; }; f; echo rc=$?", "rc=2\n", "bssh: 1: [: Illegal number: x\n", 0},
+		{"( [ 1 -eq x ]; echo in-sub )", "in-sub\n", "bssh: 1: [: Illegal number: x\n", 0},
+		{"[ 1 -eq x -a 1 -eq y ]; echo rc=$?", "rc=2\n", "bssh: 1: [: Illegal number: x\n", 0},
+		{"[ 1 -eq 1 -o 1 -eq x ]; echo rc=$?", "rc=2\n", "bssh: 1: [: Illegal number: x\n", 0},
 		{"[ 1 -eq \" 2\" ]; echo rc=$?", "rc=1\n", "", 0},
 		{"[ 1 -eq +2 ]; echo rc=$?", "rc=1\n", "", 0},
-		{"[ 99999999999999999999 -eq 1 ]; echo rc=$?", "rc=2\n", "bssh: 1: Illegal number: 99999999999999999999\n", 0},
+		{"[ 99999999999999999999 -eq 1 ]; echo rc=$?", "rc=2\n", "bssh: 1: [: Illegal number: 99999999999999999999\n", 0},
+		{"test 1 -eq x; echo rc=$?", "rc=2\n", "bssh: 1: test: Illegal number: x\n", 0},
 		{"[[ 1 -eq x ]]; echo rc=$?", "rc=1\n", "", 0},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
