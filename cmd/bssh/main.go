@@ -214,19 +214,19 @@ func dispatch(ctx context.Context, r *run, cmd string, args []string) error {
 		fmt.Println(version())
 		return nil
 	case "join":
-		if err := noJoinFromWake(r, "join"); err != nil {
+		if err := noJoinFromWake(r, "join", args); err != nil {
 			return err
 		}
 		return runJoin(r, args)
 	case "networks":
 		return runNetworks()
 	case "new":
-		if err := noJoinFromWake(r, "new"); err != nil {
+		if err := noJoinFromWake(r, "new", args); err != nil {
 			return err
 		}
 		return runNew(args)
 	case "add":
-		if err := noJoinFromWake(r, "add"); err != nil {
+		if err := noJoinFromWake(r, "add", args); err != nil {
 			return err
 		}
 		return runAdd(args)
@@ -513,12 +513,72 @@ func answerState(ctx context.Context, m netfile.Machine, wait time.Duration) str
 // join on the owner's real machines: join needs admin rights and a password,
 // and is the owner's act. The wake units set BSSH_NO_JOIN=1. It is a refusal
 // of the command itself: one plain line, and exit 2 like a usage error.
-func noJoinFromWake(r *run, cmd string) error {
+//
+// The wake sets BSSH_CONFIG_DIR to a scratch directory, so building a test
+// network there is harmless and allowed: only a command whose network resolves
+// outside that directory, or join itself, is refused. A network named by path
+// (./home.net) counts as outside it.
+func noJoinFromWake(r *run, cmd string, args []string) error {
 	if os.Getenv("BSSH_NO_JOIN") == "" {
 		return nil
 	}
-	fmt.Fprintf(r.stderr(), "bssh: %s changes a network or a machine and is not allowed from a mind's wake (BSSH_NO_JOIN=1); ask the owner to run bssh %s\n", cmd, cmd)
-	return session.ExitStatus(2)
+	scratch := os.Getenv("BSSH_CONFIG_DIR")
+	if !scratchInside(scratch, cmd, args) {
+		fmt.Fprintf(r.stderr(), "bssh: %s changes a network or a machine and is not allowed from a mind's wake (BSSH_NO_JOIN=1); ask the owner to run bssh %s\n", cmd, cmd)
+		return session.ExitStatus(2)
+	}
+	return nil
+}
+
+// scratchInside reports whether cmd acts only on networks inside a scratch
+// config directory the wake gave bssh: BSSH_CONFIG_DIR set to somewhere other
+// than the owner's default config dir. join always touches machines, so it is
+// never inside. new creates its file in dir. add edits a network dir resolves: a
+// bare name is looked up there, a path is used as given and counts only if it is
+// inside dir.
+func scratchInside(dir, cmd string, args []string) bool {
+	if dir == "" || cmd == "join" {
+		return false
+	}
+	if def, err := netfile.DefaultConfigDir(); err != nil || sameDir(dir, def) {
+		return false
+	}
+	if cmd == "new" {
+		return true
+	}
+	// add NETWORK MEMBER DESTINATION
+	if len(args) == 0 {
+		return false
+	}
+	path := args[0]
+	if !strings.ContainsRune(path, '/') {
+		path = filepath.Join(dir, path)
+	}
+	if filepath.Ext(path) == "" {
+		path += netfile.Ext
+	}
+	absDir, err := filepath.Abs(dir)
+	if err != nil {
+		return false
+	}
+	absPath, err := filepath.Abs(path)
+	if err != nil {
+		return false
+	}
+	return within(absDir, absPath)
+}
+
+// sameDir: two cleaned absolute paths name the same directory.
+func sameDir(a, b string) bool {
+	absA, errA := filepath.Abs(a)
+	absB, errB := filepath.Abs(b)
+	return errA == nil && errB == nil && absA == absB
+}
+
+// within: path is dir itself or somewhere under it.
+func within(dir, path string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 func runJoin(r *run, args []string) error {

@@ -21,6 +21,13 @@ func ConfigDir() (string, error) {
 	if dir := os.Getenv("BSSH_CONFIG_DIR"); dir != "" {
 		return dir, nil
 	}
+	return DefaultConfigDir()
+}
+
+// DefaultConfigDir is where network files live when BSSH_CONFIG_DIR is unset:
+// bssh under $XDG_CONFIG_HOME, else ~/.config. It is what a command writes to
+// when nobody overrides it, which is what a refusal must protect.
+func DefaultConfigDir() (string, error) {
 	base := os.Getenv("XDG_CONFIG_HOME")
 	if base == "" {
 		dir, err := home.Dir()

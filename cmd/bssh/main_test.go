@@ -258,18 +258,25 @@ func TestMissingFileIsLogged(t *testing.T) {
 }
 
 // TestNoJoinFromWake: when BSSH_NO_JOIN=1 is set (the bssh-wake@ units set
-// it), the commands that change a network or a member refuse at once with one
-// plain line and exit 2, and nothing is created or joined. Without it, `new`
-// works as usual, so the check is the variable, not a broken command.
+// it), join always refuses, and new/add refuse for anything outside the scratch
+// config directory (BSSH_CONFIG_DIR) the wake gives bssh: one plain line, exit
+// 2, and nothing is created or joined. Inside that scratch directory a test
+// network can be built, so a mind can exercise bssh without touching the
+// owner's real network. Without the variable everything works as usual, so the
+// check is the variable, not a broken command.
 func TestNoJoinFromWake(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("BSSH_CONFIG_DIR", dir)
 	t.Setenv("BSSH_STATE_DIR", t.TempDir()) // runMain records every run; never the real log
 	t.Setenv("BSSH_NO_JOIN", "1")
+	outside := filepath.Join(t.TempDir(), "real.net")
+	if err := os.WriteFile(outside, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for _, args := range [][]string{
 		{"join", "home"},
-		{"new", "other"},
-		{"add", "home", "beta", "user@192.0.2.1"},
+		{"add", outside, "beta", "user@192.0.2.1"},
+		{"add", outside + ":x", "beta", "user@192.0.2.1"},
 	} {
 		errOut := captureStderr(t, func() {
 			if code := runMain(args); code != 2 {
@@ -283,6 +290,44 @@ func TestNoJoinFromWake(t *testing.T) {
 	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
 		t.Errorf("refused commands left %v in the config dir (err %v); want nothing", entries, err)
 	}
+	if info, err := os.Stat(outside); err != nil || info.Size() != 0 {
+		t.Errorf("refused add changed %s (err %v); want it untouched", outside, err)
+	}
+
+	// Inside the scratch directory the wake may build a test network.
+	if code := runMain([]string{"new", "scratch"}); code != 0 {
+		t.Fatalf("bssh new scratch inside BSSH_CONFIG_DIR exited %d, want 0", code)
+	}
+	if code := runMain([]string{"add", "scratch", "beta", "user@192.0.2.1"}); code != 0 {
+		t.Fatalf("bssh add scratch inside BSSH_CONFIG_DIR exited %d, want 0", code)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "scratch.net")); err != nil {
+		t.Errorf("scratch network not built: %v", err)
+	}
+
+	// Pointing BSSH_CONFIG_DIR at the owner's default config dir is not a
+	// scratch dir: the guard still refuses, and unset is the default too.
+	// XDG_CONFIG_HOME keeps the default inside a temp dir, so a bug here
+	// cannot write to the real one.
+	xdg := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", xdg)
+	def := filepath.Join(xdg, "bssh")
+	for _, cfg := range []string{def, ""} {
+		t.Setenv("BSSH_CONFIG_DIR", cfg)
+		errOut := captureStderr(t, func() {
+			if code := runMain([]string{"new", "real"}); code != 2 {
+				t.Errorf("BSSH_CONFIG_DIR=%q: bssh new exited %d, want 2", cfg, code)
+			}
+		})
+		if !strings.Contains(errOut, "BSSH_NO_JOIN=1") {
+			t.Errorf("BSSH_CONFIG_DIR=%q: bssh new said %q; want the wake refusal", cfg, errOut)
+		}
+		if _, err := os.Stat(filepath.Join(def, "real.net")); err == nil {
+			t.Errorf("BSSH_CONFIG_DIR=%q: bssh new wrote into the default config dir", cfg)
+		}
+	}
+	t.Setenv("BSSH_CONFIG_DIR", dir)
+
 	t.Setenv("BSSH_NO_JOIN", "")
 	if code := runMain([]string{"new", "other"}); code != 0 {
 		t.Fatalf("without BSSH_NO_JOIN, bssh new exited %d, want 0", code)

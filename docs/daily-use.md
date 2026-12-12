@@ -17,8 +17,11 @@ $ bssh join home        # sets every machine up; asks for a password per machine
 
 `join` needs admin rights on each machine once, and a password, so it is the
 owner's act, run in their own shell: from a mind's wake (an automated session,
-`BSSH_NO_JOIN=1`) `join`, `new` and `add` refuse with one line and exit 2
-instead of touching a machine. It is safe to run again after a join that
+`BSSH_NO_JOIN=1`) `join` always refuses with one line and exit 2, and so do
+`new` and `add` when they would touch the owner's real network. Building a
+test network in a scratch directory is allowed: set `BSSH_CONFIG_DIR` to a
+directory other than the default one (`BSSH_CONFIG_DIR=/tmp/bssh-test bssh new
+demo`). It is safe to run a join again after one that
 stopped (for example at a password): it finishes the members that are missing
 and says which were already done. A member that cannot be reached is named and
 left out, the others are still joined, and `join` exits non-zero; run it again
