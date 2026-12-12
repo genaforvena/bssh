@@ -344,7 +344,12 @@ dispatch:
 		nameref := false
 
 		for _, arg := range fp.args() {
-			if vars && nameref {
+			if vars && !nameref && !validUnsetName(arg) {
+				// dash checks every unset argument, declared or not,
+				// before any array subscript: `unset 'x[0]'` is a bad
+				// name too. It is the special builtin's fatal error.
+				exit.code = r.invalidIdent(name, arg)
+			} else if vars && nameref {
 				// Like Bash, -n only unsets namerefs themselves,
 				// but a readonly variable is still an error.
 				if vr := r.lookupVar(arg); vr.Kind == expand.NameRef || vr.ReadOnly {

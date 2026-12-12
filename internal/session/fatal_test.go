@@ -970,3 +970,56 @@ func TestExitReturnNumber(t *testing.T) {
 		}
 	}
 }
+
+// TestInvalidVarNameMatchesDash: a name that is not an identifier is dash's
+// "<builtin>: <name>: bad variable name", and the status is 2. It is fatal
+// for the declarations and for unset (a special builtin's error, and local's
+// too), but read and getopts carry on. dash reports this at run time, so
+// `export 1x=2` still runs what comes before it. bssh used to say Bash's
+// "`1x': not a valid identifier" with status 1 and carry on, and its parser
+// refused `export 1x=2` before anything ran.
+func TestInvalidVarNameMatchesDash(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		command, errOut, out string
+		code                 int
+	}{
+		{"export 1x; echo after", "bssh: 1: export: 1x: bad variable name\n", "", 2},
+		{"export 1x=2; echo after", "bssh: 1: export: 1x: bad variable name\n", "", 2},
+		{"export x=1 1y=2; echo after", "bssh: 1: export: 1y: bad variable name\n", "", 2},
+		{"readonly 1x=2; echo after", "bssh: 1: readonly: 1x: bad variable name\n", "", 2},
+		{"f() { local 1x; }; f; echo after", "bssh: 1: local: 1x: bad variable name\n", "", 2},
+		{"f() { local 1x=2; }; f; echo after", "bssh: 1: 1x: bad variable name\n", "", 2},
+		{"unset 1x; echo after", "bssh: 1: unset: 1x: bad variable name\n", "", 2},
+		{"unset ''; echo after", "bssh: 1: unset: : bad variable name\n", "", 2},
+		// read and getopts only fail this command: the script carries on.
+		{"read 1x; echo st=$?", "bssh: 1: read: 1x: bad variable name\n", "st=2\n", 0},
+		{"getopts a 1x; echo st=$?", "bssh: 1: getopts: 1x: bad variable name\n", "st=2\n", 0},
+		// dash runs the commands before the bad declaration.
+		{"echo before; export 1x=2", "bssh: 1: export: 1x: bad variable name\n", "before\n", 2},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			err := s.shell(context.Background())
+			var status ExitStatus
+			switch {
+			case tc.code == 0:
+				if err != nil {
+					t.Fatalf("shell = %v, want nil", err)
+				}
+			case !errors.As(err, &status) || status.ExitCode() != tc.code:
+				t.Fatalf("shell = %v, want exit status %d", err, tc.code)
+			}
+			if got := out.String(); got != tc.out {
+				t.Errorf("stdout = %q, want %q", got, tc.out)
+			}
+			if got := errOut.String(); got != tc.errOut {
+				t.Errorf("stderr = %q, want %q", got, tc.errOut)
+			}
+		})
+	}
+}

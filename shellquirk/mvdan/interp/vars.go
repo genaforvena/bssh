@@ -417,10 +417,12 @@ func (r *Runner) failVar(format string, args ...any) error {
 }
 
 // invalidIdent reports that a builtin got an argument which is not a valid
-// identifier, returning the exit status, like Bash.
+// identifier, returning dash's status 2. It is not fatal by itself: read and
+// getopts carry on, while unset and the declarations end the script through
+// [Runner.specialErr] (local marks that itself).
 func (r *Runner) invalidIdent(builtin, arg string) uint8 {
-	r.errf("%s: `%s': not a valid identifier\n", builtin, arg)
-	return 1
+	r.errf("%s: %s: bad variable name\n", builtin, arg)
+	return 2
 }
 
 // delVar unsets a variable, reporting any error like [Runner.varErr].
@@ -566,6 +568,18 @@ func cutElemSubscript(arg string) (name, sub string, ok bool) {
 		return arg[:i], arg[i+1 : len(arg)-1], true
 	}
 	return "", "", false
+}
+
+// validUnsetName reports whether the unset builtin accepts arg as a name:
+// a plain variable or function name, or an array element like a[3]. Unlike
+// dash, bssh keeps arrays, so a bracket element is accepted; dash rejects
+// every other name with "bad variable name".
+func validUnsetName(arg string) bool {
+	if syntax.ValidName(arg) {
+		return true
+	}
+	_, _, ok := cutElemSubscript(arg)
+	return ok
 }
 
 // unsetElem unsets a single element of an indexed or associative array, like
