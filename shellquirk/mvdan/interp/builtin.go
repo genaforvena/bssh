@@ -245,16 +245,15 @@ dispatch:
 		// the values being non-zero.
 		r.out("0m0.000s 0m0.000s\n0m0.000s 0m0.000s\n")
 	case "umask":
-		asCommand, symbolic := false, false
+		symbolic := false
 		fp := flagParser{remaining: args}
 		for fp.more() {
 			switch flag := fp.flag(); flag {
-			case "-p":
-				asCommand = true
 			case "-S":
 				symbolic = true
 			default:
-				return failf(2, "umask: invalid option %q\n", flag)
+				// dash takes -S only, not bash's -p.
+				return failf(2, "umask: Illegal option %s\n", flag)
 			}
 		}
 		if rest := fp.args(); len(rest) > 0 {
@@ -272,14 +271,11 @@ dispatch:
 			}
 			break
 		}
-		mode, prefix := fmt.Sprintf("%04o", r.umask), "umask "
+		mode := fmt.Sprintf("%04o", r.umask)
 		if symbolic {
-			mode, prefix = umaskString(r.umask), "umask -S "
+			mode = umaskString(r.umask)
 		}
-		if !asCommand {
-			prefix = ""
-		}
-		r.out(prefix + mode + "\n")
+		r.out(mode + "\n")
 	case "ulimit":
 		return r.ulimitBuiltin(args)
 	case "exit":
@@ -476,17 +472,19 @@ dispatch:
 		}
 	case "pwd":
 		evalSymlinks := false
-		for len(args) > 0 {
-			switch args[0] {
+		fp := flagParser{remaining: args}
+		for fp.more() {
+			switch flag := fp.flag(); flag {
 			case "-L":
 				evalSymlinks = false
 			case "-P":
 				evalSymlinks = true
 			default:
-				return failf(2, "invalid option: %q\n", args[0])
+				// dash: "pwd: Illegal option -x", status 2, not fatal.
+				return failf(2, "pwd: Illegal option %s\n", flag)
 			}
-			args = args[1:]
 		}
+		// Like dash, an operand is ignored: pwd only takes options.
 		pwd := r.envGet("PWD")
 		if evalSymlinks {
 			var err error
@@ -498,32 +496,40 @@ dispatch:
 		}
 		r.outf("%s\n", pwd)
 	case "cd":
-		var path string
-		switch len(args) {
-		case 0:
-			path = r.envGet("HOME")
-		case 1:
-			path = args[0]
-
-			// replicate the commonly implemented behavior of `cd -`
-			// ref: https://www.man7.org/linux/man-pages/man1/cd.1p.html#OPERANDS
-			if path == "-" {
-				path = r.envGet("OLDPWD")
-				r.outf("%s\n", path)
-			}
-		default:
-			return failf(2, "usage: cd [dir]\n")
-		}
-		exit.code = r.changeDir(ctx, "cd", path)
-	case "wait":
+		evalSymlinks := false
 		fp := flagParser{remaining: args}
 		for fp.more() {
 			switch flag := fp.flag(); flag {
-			case "-n", "-p":
-				return failf(2, "wait: unsupported option %q\n", flag)
+			case "-L":
+				evalSymlinks = false
+			case "-P":
+				evalSymlinks = true
 			default:
-				return failf(2, "wait: invalid option %q\n", flag)
+				// dash: "cd: Illegal option -x", status 2, not fatal.
+				return failf(2, "cd: Illegal option %s\n", flag)
 			}
+		}
+		// Like dash, only the first operand is used; later ones are
+		// ignored. An empty operand is a successful no-op.
+		path := r.envGet("HOME")
+		if operands := fp.args(); len(operands) > 0 {
+			path = operands[0]
+		}
+		if path == "" {
+			break
+		}
+		// replicate the commonly implemented behavior of `cd -`
+		// ref: https://www.man7.org/linux/man-pages/man1/cd.1p.html#OPERANDS
+		if path == "-" {
+			path = r.envGet("OLDPWD")
+			r.outf("%s\n", path)
+		}
+		exit.code = r.changeDirTo(ctx, "cd", path, evalSymlinks)
+	case "wait":
+		fp := flagParser{remaining: args}
+		if fp.more() {
+			// dash takes no option to wait, not even -n or -p.
+			return failf(2, "wait: Illegal option %s\n", fp.flag())
 		}
 		if len(args) == 0 {
 			// Note that "wait" without arguments always returns exit status zero.
@@ -824,7 +830,7 @@ dispatch:
 			case "-V":
 				show, verbose = true, true
 			default:
-				return failf(2, "command: invalid option %q\n", flag)
+				return failf(2, "command: Illegal option %s\n", flag)
 			}
 		}
 		args = fp.args()
@@ -1032,7 +1038,7 @@ dispatch:
 					}
 				}
 			default:
-				return failf(2, "read: invalid option %q\n", flag)
+				return failf(2, "read: Illegal option %s\n", flag)
 			}
 		}
 
@@ -1708,10 +1714,21 @@ func (r *Runner) readLine(ctx context.Context, raw bool, delim, nchars int) ([]b
 }
 
 func (r *Runner) changeDir(ctx context.Context, cmd, path string) uint8 {
+	return r.changeDirTo(ctx, cmd, path, false)
+}
+
+// changeDirTo changes to path, resolving symlinks first when physical is
+// set (cd -P). Errors are dash's: "can't cd to PATH", status 2.
+func (r *Runner) changeDirTo(ctx context.Context, cmd, path string, physical bool) uint8 {
 	apath, err := r.checkDir(ctx, path)
 	if err != nil {
-		r.errf("%s: %v\n", cmd, err)
-		return 1
+		r.errf("%s: can't cd to %s\n", cmd, path)
+		return 2
+	}
+	if physical {
+		if resolved, err := filepath.EvalSymlinks(apath); err == nil {
+			apath = resolved
+		}
 	}
 	// Like dash, a read-only PWD or OLDPWD fails the cd with status 2 but
 	// does not end it: the directory still changes.

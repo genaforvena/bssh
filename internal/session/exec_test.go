@@ -1092,3 +1092,45 @@ func TestHeredocOnFdAndBadFd(t *testing.T) {
 		t.Errorf("stderr = %q, want dash's bad file descriptor line", errOut.String())
 	}
 }
+
+// pwd, cd and umask take only the options dash has, and a bad one is dash's
+// "Illegal option -X" with status 2, not fatal. pwd ignores operands, cd
+// takes the first operand only and says "can't cd to PATH" on failure, an
+// empty cd operand is a no-op, and umask -S prints without a prefix. bssh
+// used to reject `pwd --` and `cd -L`, print `invalid option: "-x"`, and
+// take bash's `umask -p`.
+func TestPwdCdUmaskOptionsMatchDash(t *testing.T) {
+	old := syscall.Umask(0o022)
+	defer syscall.Umask(old)
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct{ command, errOut, out string }{
+		{"pwd -x; echo st=$?", "bssh: 1: pwd: Illegal option -x\n", "st=2\n"},
+		{"pwd -L -- >/dev/null; echo st=$?", "", "st=0\n"},
+		{"pwd -LP >/dev/null; echo st=$?", "", "st=0\n"},
+		{"cd -x /; echo st=$?", "bssh: 1: cd: Illegal option -x\n", "st=2\n"},
+		{"cd -- /; echo st=$?", "", "st=0\n"},
+		{"cd -L /; echo st=$?", "", "st=0\n"},
+		{"cd /nosuchdir; echo st=$?", "bssh: 1: cd: can't cd to /nosuchdir\n", "st=2\n"},
+		{"cd ''; echo st=$?", "", "st=0\n"},
+		{"umask -9; echo st=$?", "bssh: 1: umask: Illegal option -9\n", "st=2\n"},
+		{"umask -p; echo st=$?", "bssh: 1: umask: Illegal option -p\n", "st=2\n"},
+		{"umask -S", "", "u=rwx,g=rx,o=rx\n"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			if err := s.shell(context.Background()); err != nil {
+				t.Fatalf("shell = %v (stderr %q)", err, errOut.String())
+			}
+			if got := errOut.String(); got != tc.errOut {
+				t.Errorf("stderr = %q, want %q", got, tc.errOut)
+			}
+			if got := out.String(); got != tc.out {
+				t.Errorf("stdout = %q, want %q", got, tc.out)
+			}
+		})
+	}
+}
