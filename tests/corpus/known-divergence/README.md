@@ -154,3 +154,9 @@ Measured 2026-12-12 on `4e53cc9`: `read-write-redirect.sh` -- a `<>` without
 an explicit descriptor (`0<>file`, `<>file`) is accepted by dash, busybox ash
 and bash; bssh fails with `unhandled redirect op: <>`, status 1 (`exec 3<>file`
 works). Found by breaker.
+Measured 2026-12-12 on `4e53cc9`: `alias.sh` -- dash and busybox ash print
+`ll='ls -l'` and `unalias nosuch` is `unalias: nosuch not found`, status 1;
+bssh prints `alias ll='ls -l'` and `unalias nosuch` is silent, status 0.
+In a script dash defines aliases but never expands them; bssh expands them
+(also inside functions). bash --posix measured too: it lists like dash and
+is 1 for the missing unalias. Found by breaker.
