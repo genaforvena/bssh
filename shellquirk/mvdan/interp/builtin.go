@@ -152,12 +152,26 @@ func atoi(s string) int64 {
 }
 
 // statusNumber parses the operand of exit or return, as sh (dash) does:
-// decimal digits only, up to the int32 range. A sign, a blank inside, or a
-// value past 2147483647 is an "Illegal number"; the result wraps modulo
-// 256, so exit 300 is 44. It used to take any strconv.Atoi form, so
-// `exit -1` was 255 where dash is fatal.
+// an optional '+' and decimal digits, up to the int32 range. A '-' other than
+// a lone zero ("-0", "-00"), a blank inside, or a value past 2147483647 is an
+// "Illegal number"; the result wraps modulo 256, so exit 300 is 44. It used to
+// take any strconv.Atoi form, so `exit -1` was 255 where dash is fatal.
 func statusNumber(s string) (uint8, bool) {
 	s = strings.TrimSpace(s)
+	if s == "" {
+		return 0, false
+	}
+	// dash rejects a negative status unless it is all zeros ("-0", "-00"),
+	// which it reads as 0; a leading '+' is simply skipped.
+	if s[0] == '-' {
+		for _, c := range s[1:] {
+			if c != '0' {
+				return 0, false
+			}
+		}
+		return 0, true
+	}
+	s = strings.TrimPrefix(s, "+")
 	if s == "" {
 		return 0, false
 	}

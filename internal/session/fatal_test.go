@@ -1051,12 +1051,14 @@ func TestDeclOptionErrorsMatchDash(t *testing.T) {
 	}
 }
 
-// TestExitReturnNumber: exit and return take a decimal status only, as sh
-// (dash, ash) does: a sign is "Illegal number" and fatal (2), and so is a
-// value past the int32 range. It used to take any strconv.Atoi form, so
-// `exit -1` was 255 where dash stops with 2. 300 still wraps to 44, and
-// surrounding blanks are allowed. With several operands only the first is
-// read, as sh does; bssh used to refuse them (bash's "too many arguments").
+// TestExitReturnNumber: exit and return take a decimal status, as sh (dash)
+// does: an optional '+' and digits, and a negative only when it is all zeros
+// ("-0", "-00" are 0); any other sign is "Illegal number" and fatal (2), and
+// so is a value past the int32 range. It used to take any strconv.Atoi form,
+// so `exit -1` was 255 where dash stops with 2, and it refused `exit +1`
+// where dash exits 1. 300 still wraps to 44, and surrounding blanks are
+// allowed. With several operands only the first is read, as sh does; bssh
+// used to refuse them (bash's "too many arguments").
 func TestExitReturnNumber(t *testing.T) {
 	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
 	for _, tc := range []struct {
@@ -1065,7 +1067,12 @@ func TestExitReturnNumber(t *testing.T) {
 		code    int
 	}{
 		{"exit -1; echo after", "exit: Illegal number: -1\n", 2},
-		{"exit +1; echo after", "exit: Illegal number: +1\n", 2},
+		{"exit +1; echo after", "", 1},
+		{"exit +300", "", 44},
+		{"exit -01; echo after", "exit: Illegal number: -01\n", 2},
+		{"exit -0x0; echo after", "exit: Illegal number: -0x0\n", 2},
+		{"exit '+ 3'; echo after", "exit: Illegal number: + 3\n", 2},
+		{"f() { return +3; }; f", "", 3},
 		{"exit 1x; echo after", "exit: Illegal number: 1x\n", 2},
 		{"exit 1 2; echo after", "", 1},
 		{"exit 300 2", "", 44},
