@@ -328,3 +328,12 @@ caught. dash, bash --posix and ash accept `trap CMD STOP` (status 0, and
 SIGCONT; bssh runs the trap, and `trap '' STOP`, and reaches the end with 0.
 The SIGKILL half is fixed: `kill -9 $$` now ends bssh with 137 as in the
 references (`cases/146-trap-kill-uncatchable.sh`). Found by breaker.
+
+Measured 2026-12-12 at HEAD `ea440df` (dash 0.5.12, bash --posix, ash 1.38):
+`negate-operand-args.sh` -- in a three-word `[ ... ]` whose middle word is
+`=` or `!=`, dash and ash read the first word as an operand: `[ ! = x ]` is
+the string compare `! = x` (1) and `[ -n = x ]` is `-n = x` (1). bssh reads
+the first word as an operator and says `[: =: unexpected operator`, 2. It
+also runs `[ ! -a x ]` (0) where dash and ash reject it (`[: -a:
+unexpected operator`, 2) and bash --posix returns 0 too. `[ x == x ]` is 2 in
+dash and bssh since `ea440df`. Found by breaker.
