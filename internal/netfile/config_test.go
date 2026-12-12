@@ -190,6 +190,22 @@ func TestConfigDir(t *testing.T) {
 	if dir, err := ConfigDir(); err != nil || dir != "/some/where" {
 		t.Errorf("ConfigDir = %q, %v", dir, err)
 	}
+	// A leading ~ or ~/ is the home directory, as a shell would expand it:
+	// BSSH_CONFIG_DIR=~/bssh-test must not create a literal "~" directory.
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	for _, tc := range []struct{ in, want string }{
+		{"~/bssh-test", filepath.Join(home, "bssh-test")},
+		{"~", home},
+		{"~x", "~x"},         // a user name is not expanded
+		{"/a/~/b", "/a/~/b"}, // only a leading ~ counts
+	} {
+		t.Setenv("BSSH_CONFIG_DIR", tc.in)
+		got, err := ConfigDir()
+		if err != nil || got != tc.want {
+			t.Errorf("ConfigDir with BSSH_CONFIG_DIR=%q = %q, %v; want %q", tc.in, got, err, tc.want)
+		}
+	}
 	t.Setenv("BSSH_CONFIG_DIR", "")
 	t.Setenv("XDG_CONFIG_HOME", "/xdg")
 	if dir, err := ConfigDir(); err != nil || dir != filepath.Join("/xdg", "bssh") {

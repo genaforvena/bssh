@@ -17,11 +17,30 @@ const Ext = ".net"
 // directory under the user's config home ($BSSH_CONFIG_DIR overrides it; else
 // $XDG_CONFIG_HOME, else ~/.config, with ~ from the account database when HOME
 // is unset). A bare network name, "home" or "home.net", is looked up there.
+//
+// A leading ~ or ~/ in BSSH_CONFIG_DIR is expanded to the home directory, as a
+// shell would: the docs write BSSH_CONFIG_DIR=~/bssh-test, and a quoted value
+// reaches bssh unexpanded.
 func ConfigDir() (string, error) {
 	if dir := os.Getenv("BSSH_CONFIG_DIR"); dir != "" {
-		return dir, nil
+		return expandTilde(dir)
 	}
 	return DefaultConfigDir()
+}
+
+// expandTilde replaces a leading ~ or ~/ in path with the home directory.
+func expandTilde(path string) (string, error) {
+	if path != "~" && !strings.HasPrefix(path, "~/") {
+		return path, nil
+	}
+	dir, err := home.Dir()
+	if err != nil {
+		return "", err
+	}
+	if path == "~" {
+		return dir, nil
+	}
+	return filepath.Join(dir, path[2:]), nil
 }
 
 // DefaultConfigDir is where network files live when BSSH_CONFIG_DIR is unset:
