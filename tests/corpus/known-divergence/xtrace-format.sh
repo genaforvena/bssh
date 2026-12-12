@@ -5,7 +5,9 @@
 # interp) keeps the quoting (`+ echo 'a b' c`), traces the loop header
 # before every iteration (`+ for i in 1 2`) and the `case` line, and does not
 # trace `export`. bash --posix traces like dash for these, with its own
-# quoting of the loop words.
+# quoting of the loop words. A pipeline is traced left to right by dash
+# (`+ true` then `+ false`) and right to left by bssh (re-measured at HEAD
+# 52ed175: `+ false` then `+ true`).
 #
 #   sh xtrace-format.sh 2>&1
 #   bssh net xtrace-format.sh 2>&1
@@ -18,4 +20,5 @@ echo "a b" c
 for i in 1 2; do echo $i; done
 case x in x) echo m;; esac
 export V=1
+true | false
 set +x
