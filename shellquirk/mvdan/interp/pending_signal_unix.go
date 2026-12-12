@@ -58,6 +58,18 @@ func PendingSignals(ch <-chan os.Signal) func(*Runner) error {
 				if sig == syscall.SIGINT && !intTrapped {
 					continue
 				}
+				// A kernel-delivered SIGPIPE (a builtin's write to a
+				// pipe whose reader is gone) is dropped here, even
+				// trapped, as in dash: the shell ignores SIGPIPE
+				// itself, so no trap fires and the script carries
+				// on. SIGPIPE is still registered so Go's default
+				// end does not kill bssh on one, and so an explicit
+				// kill -PIPE $$ (handled in killOwn, never reaching
+				// this channel) still ends the shell with 141
+				// untrapped or runs its trap trapped, as dash does.
+				if sig == syscall.SIGPIPE {
+					continue
+				}
 				mu.Lock()
 				// Like sh, one pending signal of each kind is enough:
 				// the trap runs once for a batch of them.

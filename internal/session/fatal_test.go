@@ -1408,6 +1408,72 @@ func TestBrokenPipeKeepsShell(t *testing.T) {
 	}
 }
 
+// TestKillPipeSelf: an explicit `kill -PIPE $$` is fatal (141) untrapped,
+// runs its trap trapped, and is ignored under trap ”, as in dash; but a
+// kernel-delivered SIGPIPE from a broken pipe fires no PIPE trap, also as
+// in dash. aa1d240 conflated the two: PIPE joined ignoredByDefault and a
+// `sig == 13` arm in killOwn ahead of the fatal default, so the explicit
+// kill was swallowed (`kill -PIPE $$; echo after` printed after, exit 0).
+// The delivered case is asserted with the channel registered as Run does,
+// or Go leaves SIGPIPE ignored and the case cannot show.
+func TestKillPipeSelf(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		name, command string
+		want          string
+		code          int
+		delivered     bool
+	}{
+		{
+			name:    "explicit kill untrapped ends with 141",
+			command: `kill -PIPE $$; echo after`,
+			code:    141,
+		},
+		{
+			name:    "explicit kill trapped runs the trap",
+			command: `trap 'echo T' PIPE; kill -PIPE $$; echo after`,
+			want:    "T\nafter\n",
+		},
+		{
+			name:    "explicit kill ignored carries on",
+			command: `trap '' PIPE; kill -PIPE $$; echo after`,
+			want:    "after\n",
+		},
+		{
+			name:      "kernel broken pipe fires no trap",
+			command:   `trap 'echo T' PIPE; { sleep 0.3; echo hi; } | true; echo after`,
+			want:      "after\n",
+			delivered: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: io.Discard, Log: io.Discard,
+			}}
+			if tc.delivered {
+				signals := make(chan os.Signal, 8)
+				signal.Notify(signals, interp.ProcessSignals...)
+				defer signal.Stop(signals)
+				s.signals = signals
+			}
+			err := s.shell(context.Background())
+			if tc.code != 0 {
+				var status ExitStatus
+				if !errors.As(err, &status) || status.ExitCode() != tc.code {
+					t.Fatalf("shell = %v, want exit status %d", err, tc.code)
+				}
+			} else if err != nil {
+				t.Fatalf("shell = %v, want nil", err)
+			}
+			if out.String() != tc.want {
+				t.Errorf("stdout = %q, want %q", out.String(), tc.want)
+			}
+		})
+	}
+}
+
 // TestStdinArithmErrorQuotesExpression: a program on stdin is the program's
 // text, so an arithmetic error quotes the expression as written, as it does
 // for a script file or a COMMAND line: dash says `arithmetic expression:

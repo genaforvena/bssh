@@ -116,6 +116,12 @@ And on `2690b45`: `sigpipe-kills-shell.sh` -- fixed at `aa1d240`: a builtin
 writing into a pipe whose reader exited no longer kills the shell. It is now
 `cases/144-sigpipe-keeps-shell.sh` (dash, ash and bash --posix all finish the
 loop).
+And on `d944bc8`: `trap-pipe-on-broken-pipe.sh` -- fixed (the shell's PIPE
+trap no longer fires for a kernel-delivered SIGPIPE; a delivered SIGPIPE is
+dropped in PendingSignals while an explicit `kill -PIPE $$` still ends the
+shell with 141 untrapped and runs its trap trapped, as in dash). It is now
+`cases/145-trap-pipe-on-broken-pipe.sh`, and aa1d240's swallowed explicit
+`kill -PIPE $$` is pinned by `TestKillPipeSelf` in internal/session.
 And on `6310d64`: `read-r-backslash.sh` -- `read -r` keeps a backslash in
 bssh and bash, dash 0.5.12 removes it (a dash bug, fixed in newer dash);
 the corpus reference is dash, so this is a reference divergence, not a

@@ -167,9 +167,9 @@ func validSignal(n int) bool {
 // as in dash, because killOwn handles that path itself.
 func ignoredByDefault(sig uint8) bool {
 	switch sig {
-	case 0, 13, 17, 18, 20, 21, 22, 23, 28:
-		// 0 null, 13 PIPE (ignored by the shell), 17 CHLD, 18 CONT,
-		// 20 TSTP, 21 TTIN, 22 TTOU, 23 URG, 28 WINCH
+	case 0, 17, 18, 20, 21, 22, 23, 28:
+		// 0 null, 17 CHLD, 18 CONT, 20 TSTP, 21 TTIN, 22 TTOU,
+		// 23 URG, 28 WINCH
 		return true
 	}
 	return false

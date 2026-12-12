@@ -2380,10 +2380,12 @@ func (r *Runner) killOwn(sig uint8) {
 	switch cb, ok := r.sigTrap[sig]; {
 	case ok && cb != "":
 		r.trapSignal(sig)
-	case sig == 13 || ignoredByDefault(sig):
-		// PIPE, CHLD, WINCH, URG and CONT are ignored in the shell, as
-		// in sh: kill -WINCH $$ neither ends the shell nor fires
-		// anything, while kill -PIPE $$ still ends it with 141.
+	case ignoredByDefault(sig):
+		// CHLD, WINCH, URG and CONT are ignored in the shell, as in
+		// sh: kill -WINCH $$ neither ends the shell nor fires
+		// anything. PIPE is not here: an explicit kill -PIPE $$
+		// still ends the shell with 141, as in dash, while a
+		// kernel-delivered SIGPIPE is dropped in PendingSignals.
 	case ok:
 		// ignored: trap ''
 	default:
