@@ -160,3 +160,7 @@ bssh prints `alias ll='ls -l'` and `unalias nosuch` is silent, status 0.
 In a script dash defines aliases but never expands them; bssh expands them
 (also inside functions). bash --posix measured too: it lists like dash and
 is 1 for the missing unalias. Found by breaker.
+Measured 2026-12-12 on `4e53cc9`: `exit-trap-return.sh` -- `trap "return 5"
+EXIT` at normal end: dash and busybox ash exit 0, bssh exits 5 (the trap's
+return becomes the shell status), bash --posix exits 2 (it refuses the
+return). Found by breaker.
