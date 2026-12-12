@@ -22,7 +22,7 @@ and `ulimit-args.sh`, so say which dash when comparing:
 - match ash but not dash: `arith-bash-extensions.sh`, `dot-exec-fallback.sh`,
   `echo-flags.sh`, `param-substring.sh`;
 - match dash but not ash: `builtin-error-prefix-context.sh`,
-  `kill-args-status.sh`, `kill-job-finished-status.sh`,
+  `exit-blanks-ash.sh`, `kill-args-status.sh`, `kill-job-finished-status.sh`,
   `kill-option-status.sh`, `set-bad-option-name.sh`, `shift-out-of-range.sh`,
   `ulimit-args.sh`;
 - every other script differs from both.
