@@ -262,6 +262,10 @@ func TestArithmErrorSaysWhere(t *testing.T) {
 		{"bad hex", "", "echo $(( 0x ))", "bssh: 1: arithmetic expression: expecting EOF: \" 0x \"\n"},
 		{"junk after a name", "", "echo $((x@))", "bssh: 1: arithmetic expression: expecting EOF: \"x@\"\n"},
 		{"no primary", "", "echo $(( @ ))", "bssh: 1: arithmetic expression: expecting primary: \" @ \"\n"},
+		// A number token dash rejects while reading it: a hex literal
+		// with a bad digit is still one token, so dash has read a value
+		// and expects an operator after it.
+		{"bad hex digit", "", "echo $((0x1g))", "bssh: 1: arithmetic expression: expecting EOF: \"0x1g\"\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out, errOut bytes.Buffer
