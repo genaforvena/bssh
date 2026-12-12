@@ -21,8 +21,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"golang.org/x/term"
-
 	"mvdan.cc/sh/v3/expand"
 	"mvdan.cc/sh/v3/internal"
 	"mvdan.cc/sh/v3/syntax"
@@ -997,52 +995,31 @@ dispatch:
 		}
 		exit.returning = true
 	case "read":
-		var prompt string
-		raw := false
-		silent := false
-		readArray := false
-		delim := int('\n')
-		nchars := -1
+		// dash, the reference sh, takes only -r, and -p names a prompt
+		// that is used only when a person is at the terminal. Any other
+		// option is Illegal, and the loop stops at the first operand.
+		raw, prompt := false, ""
 		fp := flagParser{remaining: args}
 		for fp.more() {
-			switch flag := fp.flag(); flag {
-			case "-s":
-				silent = true
+			flag := fp.flag()
+			switch flag {
 			case "-r":
 				raw = true
-			case "-a":
-				readArray = true
-			case "-p", "-d", "-n", "-N":
+			case "-p":
 				value, ok := fp.optValue()
 				if !ok {
-					return failf(2, "read: %s: option requires an argument\n", flag)
+					return failf(2, "read: No arg for -p option\n")
 				}
-				switch flag {
-				case "-p":
-					prompt = value
-				case "-d":
-					// Like Bash, only the first byte is used,
-					// and an empty delimiter means NUL.
-					delim = 0
-					if value != "" {
-						delim = int(value[0])
-					}
-				case "-n", "-N":
-					n, err := strconv.Atoi(value)
-					if err != nil || n < 0 {
-						return failf(1, "read: invalid number %q\n", value)
-					}
-					nchars = n
-					if flag == "-N" {
-						delim = -1
-					}
-				}
+				prompt = value
 			default:
 				return failf(2, "read: Illegal option %s\n", flag)
 			}
 		}
 
 		args := fp.args()
+		if prompt != "" && len(args) == 0 {
+			return failf(2, "read: arg count\n")
+		}
 		for _, arg := range args {
 			if !syntax.ValidName(arg) {
 				exit.code = r.invalidIdent(name, arg)
@@ -1058,27 +1035,14 @@ dispatch:
 			}
 		}
 
-		var line []byte
-		var err error
-		fd, terminal := -1, false
-		if silent {
-			fd, terminal = stdinTerminal(r.stdin)
-		}
-		if terminal {
-			// Only a terminal echoes what we read, so it is the only case
-			// where we need to read without echoing.
-			// TODO: support -d, -n, and -N here too.
-			line, err = term.ReadPassword(fd)
-		} else {
-			line, err = r.readLine(ctx, raw, delim, nchars)
-		}
+		line, err := r.readLine(ctx, raw, int('\n'), -1)
 		if err == errReadTooLarge {
 			return fatal(err)
 		}
 		var values []string
-		if delim < 0 || (len(args) == 0 && !readArray) {
-			// Bare "read" and "read -N" assign the whole input without any
-			// field splitting, only discarding backslash escapes unless raw.
+		if len(args) == 0 {
+			// Bare "read" assigns the whole input without any field
+			// splitting, only discarding backslash escapes unless raw.
 			val := string(line)
 			if !raw {
 				var sb strings.Builder
@@ -1095,27 +1059,11 @@ dispatch:
 			}
 			values = []string{val}
 		} else {
-			n := len(args)
-			if readArray {
-				n = -1 // all fields, without joining the last ones
-			}
-			values = expand.ReadFields(r.ecfg, string(line), n, raw)
+			values = expand.ReadFields(r.ecfg, string(line), len(args), raw)
 		}
-		switch {
-		case readArray:
-			arrayName := shellReplyVar
-			if len(args) > 0 {
-				arrayName = args[0]
-			}
-			arrayName, _ = r.resolveName(arrayName)
-			checkVar(r.setVar(arrayName, expand.Variable{
-				Set:  true,
-				Kind: expand.Indexed,
-				List: values,
-			}))
-		case len(args) == 0:
+		if len(args) == 0 {
 			checkVar(r.setVarString(shellReplyVar, values[0]))
-		default:
+		} else {
 			for i, name := range args {
 				val := ""
 				if i < len(values) {

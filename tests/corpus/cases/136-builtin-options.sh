@@ -16,3 +16,11 @@ cd -x /; echo st=$?
 cd -L /; echo st=$?
 cd -P /; echo st=$?
 echo after
+# read takes only -r and -p (dash's): -p names the prompt, used only at a
+# terminal, and the other bash options (-s -a -n -N -d -t) are Illegal.
+printf 'v\n' | { read -p 'p: ' x; echo "[$x]"; }
+printf 'v\n' | { read -r x; echo "[$x]"; }
+read -p; echo st=$?
+read -p P; echo st=$?
+read -s x </dev/null; echo st=$?
+read -a x </dev/null; echo st=$?

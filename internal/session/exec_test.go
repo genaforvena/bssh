@@ -623,20 +623,44 @@ func TestTopLevelReturnEndsScript(t *testing.T) {
 	}
 }
 
-// `read -p PROMPT` prints the prompt only when stdin is a terminal, as in
-// sh; it used to print it for a pipe or a here-document too.
-func TestReadPromptOnlyOnTerminal(t *testing.T) {
-	var out, errOut bytes.Buffer
-	s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
-		In:      strings.NewReader("val\n"),
-		Command: "read -p 'p: ' x; echo \"[$x]\"",
-		Out:     &out, Err: &errOut, Log: io.Discard,
-	}}
-	if err := s.shell(context.Background()); err != nil {
-		t.Fatalf("shell = %v, want nil", err)
-	}
-	if got, want := out.String(), "[val]\n"; got != want {
-		t.Errorf("stdout = %q, want %q", got, want)
+// read takes dash's options only: -r and -p (the prompt, written only when
+// stdin is a terminal), every other option is Illegal with status 2, and -p
+// without a variable is "arg count". bash's -s, -a, -n, -N, -d and -t are
+// rejected, as dash rejects them.
+func TestReadOptionsMatchDash(t *testing.T) {
+	for _, tc := range []struct{ command, errOut, out string }{
+		{"read -p 'p: ' x; echo \"[$x]\"", "", "[val]\n"},
+		{"read -r x; echo \"[$x]\"", "", "[val]\n"},
+		{"read -p", "bssh: 1: read: No arg for -p option\n", ""},
+		{"read -p P", "bssh: 1: read: arg count\n", ""},
+		{"read -s x", "bssh: 1: read: Illegal option -s\n", ""},
+		{"read -a x", "bssh: 1: read: Illegal option -a\n", ""},
+		{"read -n 1 x", "bssh: 1: read: Illegal option -n\n", ""},
+		{"read -t 1 x", "bssh: 1: read: Illegal option -t\n", ""},
+		{"read -p P -- x; echo \"[$x]\"", "", "[val]\n"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
+				In: strings.NewReader("val\n"), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			var status ExitStatus
+			err := s.shell(context.Background())
+			if tc.errOut == "" {
+				if err != nil {
+					t.Fatalf("shell = %v, want nil", err)
+				}
+			} else if !errors.As(err, &status) || status.ExitCode() != 2 {
+				t.Fatalf("shell = %v, want exit status 2", err)
+			}
+			if got := errOut.String(); got != tc.errOut {
+				t.Errorf("stderr = %q, want %q", got, tc.errOut)
+			}
+			if got := out.String(); got != tc.out {
+				t.Errorf("stdout = %q, want %q", got, tc.out)
+			}
+		})
 	}
 }
 
