@@ -115,7 +115,8 @@ never holds file contents and never changes a run's output.
    behaviour, each with what `sh` and bssh do: mostly bash extensions bssh still accepts (brace
    expansion, `$'...'`, `$[...]`, `${x:2}`, `**` arithmetic, `echo -e`/`-n`), plus status
    differences such as a `return` outside a function, the `set` options dash takes and bssh
-   rejects, the `export -p`/`set -o` listings and a builtin's lost write error.
+   rejects, the `export -p`/`set -o` listings, a builtin's lost write error, and a parse
+   error in `$(( ))` inside a subshell ending the script in bssh where dash carries on.
    The reference shells disagree with each other, and the cases are measured on dash (run.sh
    uses dash when it is installed, plain `sh` otherwise): some kept scripts match dash and
    differ only from `bash --posix`, and some match the alpine container's busybox ash but not
