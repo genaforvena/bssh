@@ -86,6 +86,11 @@ give a bash-style error in bssh.
 And on `21b8598`: `builtin-word.sh` -- `builtin CMD` runs CMD as a builtin
 in bssh; dash has no `builtin` word and fails with `builtin: not found`
 (127).
+And on `21b8598`: `fd-dup-to-std.sh` -- `exec 4>&2` then a write through 4
+is `unhandled >& arg: "2"` in bssh (status 1, nothing written); dash writes
+to stderr. `cases/98-fd-edges.sh` duplicates 2 onto 4 on its line 6, so it
+silently loses the `err-4` line too.
+
 
 
 
