@@ -483,6 +483,11 @@ func TestReadOnlyAndLocalMessages(t *testing.T) {
 		{"readonly read from stdin", "readonly x=1\nread x y\necho st=$?", "bssh: 2: read: x: is read only\n", "st=2\n", 0},
 		{"readonly cd", "readonly PWD\ncd /tmp\necho st=$?", "bssh: 2: cd: PWD: is read only\n", "st=2\n", 0},
 		{"local outside a function", "local x=1\necho after", "bssh: 1: local: not in a function\n", "", 2},
+		// dash lets a naked `local x` shadow a read-only x with a
+		// read-only copy of its value, but `local x=2` over it is the
+		// same fatal error as an assignment.
+		{"local shadows readonly", "readonly x=1\nf() { local x; echo in=$x; }\nf\necho after", "", "in=1\nafter\n", 0},
+		{"local assigns readonly", "readonly x=1\nf() { local x=2; echo in=$x; }\nf\necho after", "bssh: 2: local: x: is read only\n", "", 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out, errOut bytes.Buffer

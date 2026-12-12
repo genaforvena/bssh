@@ -1284,10 +1284,16 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 				name, vr = r.resolveName(name)
 			}
 			// Like Bash, a new local variable starts without a value,
-			// inheriting only the export attribute.
+			// inheriting only the export attribute. Like dash, a naked
+			// `local x` over a read-only x instead shadows it with a
+			// read-only copy: only an assignment to it is an error.
 			newLocal := scope == declLocal && !inTemp && !r.writeEnv.localInFunc(name)
 			if newLocal {
-				vr = expand.Variable{Exported: vr.Exported}
+				if vr.ReadOnly {
+					vr = expand.Variable{Exported: vr.Exported, ReadOnly: true, Kind: expand.KeepValue}
+				} else {
+					vr = expand.Variable{Exported: vr.Exported}
+				}
 			}
 			if as.Naked {
 				switch {
@@ -1301,6 +1307,8 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 						r.exit.code = 1
 						continue
 					}
+				case newLocal && vr.ReadOnly:
+					// A read-only copy keeps the outer value.
 				case newLocal || !vr.Declared():
 					// Like Bash, declare a string variable without a value.
 					vr.Kind = expand.String
@@ -1338,6 +1346,12 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 				r.exit.code = 1
 				if errors.Is(err, errReadOnly) {
 					r.exit.code = 2
+					// dash makes local's read-only error fatal too, though
+					// local is not a special builtin.
+					if cm.Variant.Value == "local" && r.scriptMode {
+						r.exit.discarding = true
+						r.exit.exiting = true
+					}
 				}
 			}
 		}
