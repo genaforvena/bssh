@@ -16,16 +16,17 @@ $ bssh join home        # sets every machine up; asks for a password per machine
 ```
 
 `join` needs admin rights on each machine once, and a password, so it is the
-owner's act, run in their own shell: from a mind's wake (an automated session,
+owner's act, run in their own shell. In a mind's wake (an automated session,
 `BSSH_NO_JOIN=1`) `join` always refuses with one line and exit 2, and so do
-`new` and `add` when they would touch the owner's real network. Building a
-test network in a scratch directory is allowed: set `BSSH_CONFIG_DIR` to a
-directory other than the default one (`BSSH_CONFIG_DIR=/tmp/bssh-test bssh new
-demo`). It is safe to run a join again after one that
-stopped (for example at a password): it finishes the members that are missing
-and says which were already done. A member that cannot be reached is named and
-left out, the others are still joined, and `join` exits non-zero; run it again
-later and it finishes only the one left out (row 9.5, verified).
+`new` and `add` when they would touch the owner's real network; with
+`BSSH_CONFIG_DIR` set to a scratch directory they can build a test network
+instead (`BSSH_CONFIG_DIR=/tmp/bssh-test bssh new demo`).
+
+It is safe to run a join again after one that stopped (for example at a
+password): it finishes the members that are missing and says which were
+already done. A member that cannot be reached is named and left out, the
+others are still joined, and `join` exits non-zero; run it again later and it
+finishes only the one left out (row 9.5, verified).
 
 Check what you have:
 
@@ -189,8 +190,9 @@ keeps only the last day. An empty or missing log says so in one line.
 - `bssh: new: /home/me/.config/bssh/home.net already exists; pick another name or edit it with bssh show`.
 - `bssh: join changes a network or a machine and is not allowed from a mind's wake (BSSH_NO_JOIN=1); ask the owner to run bssh join`
   (exit 2; `new` and `add` say the same with their own name) - this shell is an
-  automated wake, not the owner's: the command would need admin rights and a
-  password. Ask the owner to run it.
+  automated wake, not the owner's, and the command would touch the owner's real
+  network or a machine. With `BSSH_CONFIG_DIR` pointing at a scratch directory,
+  `new` and `add` are allowed; ask the owner to run `join`.
 - `cat: /alpha/nosuch: No such file or directory` - the shell's own line: the
   path does not exist. `ls /alpha/` shows what the machine has. A mistyped
   machine name (`/imac2`) gives the same line; `bssh show home` lists the real
