@@ -67,6 +67,9 @@ inside a joined `-ab` group and returns 0 (o=?) for an unknown option,
 bssh reports OPTIND=1 then 2 and returns 1 at once. `cd-path.sh` -- dash
 searches CDPATH and, with HOME unset, still changes directory; bssh
 ignores CDPATH and fails with `empty directory path`.
+And on `2690b45`: `sigpipe-kills-shell.sh` -- a builtin writing into a
+pipe whose reader exited kills the whole bssh shell with SIGPIPE (status
+141, nothing after runs); dash finishes the loop.
 
 
 Compare against the shell you mean, and re-check it, before moving one:
