@@ -71,7 +71,7 @@ keep each script's own details.
   `kill-finished-job-message.sh`, `local-dash.sh`,
   `param-bad-substitution.sh`, `read-write-redirect.sh`,
   `set-edit-options.sh`, `set-listing.sh`, `set-o-listing.sh`,
-  `set-u-redirect.sh`, `set-v-verbose.sh`, `sigpipe-kills-shell.sh`,
+  `set-u-redirect.sh`, `set-v-verbose.sh`,
   `trap-chld-status.sh`, `trap-err-nested-fire.sh`, `trap-wait-status.sh`,
   `ulimit-args.sh`, `ulimit-subshell.sh`, `while-status.sh`,
   `write-errors-lost.sh`.
@@ -112,9 +112,10 @@ inside a joined `-ab` group and returns 0 (o=?) for an unknown option,
 bssh reports OPTIND=1 then 2 and returns 1 at once. `cd-path.sh` -- dash
 searches CDPATH and, with HOME unset, still changes directory; bssh
 ignores CDPATH and fails with `empty directory path`.
-And on `2690b45`: `sigpipe-kills-shell.sh` -- a builtin writing into a
-pipe whose reader exited kills the whole bssh shell with SIGPIPE (status
-141, nothing after runs); dash finishes the loop.
+And on `2690b45`: `sigpipe-kills-shell.sh` -- fixed at `aa1d240`: a builtin
+writing into a pipe whose reader exited no longer kills the shell. It is now
+`cases/144-sigpipe-keeps-shell.sh` (dash, ash and bash --posix all finish the
+loop).
 And on `6310d64`: `read-r-backslash.sh` -- `read -r` keeps a backslash in
 bssh and bash, dash 0.5.12 removes it (a dash bug, fixed in newer dash);
 the corpus reference is dash, so this is a reference divergence, not a
