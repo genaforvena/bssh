@@ -50,6 +50,13 @@ And on `1285eee`: `set-o-listing.sh` -- `set -o` prints dash's
 `name<TAB>state` set (no header, plus pipefail). `builtin-p-options.sh` --
 bssh takes `umask -p` (dash: `Illegal option -p`, status 2) and rejects
 `pwd -p` with `invalid option: "-p"` (dash: `Illegal option -p`, status 2).
+And on `29aa991`: `closed-fd-writes.sh` -- a write to a closed descriptor
+fails in dash (`echo: I/O error`, `Bad file descriptor`, status 1 or 2) and
+succeeds silently in bssh (status 0); a closed extra descriptor is
+`unhandled >& arg: "3"` (status 1) in bssh, `3: Bad file descriptor`
+(status 2) in dash. `set-u-wording.sh` -- with `set -u` both exit 2 for an
+unset parameter, but bssh says bash's `x: unbound variable` and no line,
+dash `FILE: LINE: x: parameter not set`.
 
 
 Compare against the shell you mean, and re-check it, before moving one:
