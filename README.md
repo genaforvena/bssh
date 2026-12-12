@@ -60,7 +60,11 @@ at a scratch directory:
 $ BSSH_CONFIG_DIR=/tmp/bssh-test bssh new demo
 $ BSSH_CONFIG_DIR=/tmp/bssh-test bssh add demo laptop local
 $ BSSH_CONFIG_DIR=/tmp/bssh-test bssh show demo
-```
+
+`BSSH_CONFIG_DIR` also takes a leading `~` or `~/`, expanded to your home
+directory as a shell would (`BSSH_CONFIG_DIR=~/bssh-test` is
+`$HOME/bssh-test`, even when quoted); `~user` and a `~` elsewhere are left
+alone.
 
 `join` is always the owner's act in such a session.
 
