@@ -175,3 +175,6 @@ kept), traces the `for` header each iteration and the `case` line, and does
 not trace `export`. busybox ash and bash --posix measured too: ash quotes
 like bssh but traces neither header; bash traces both headers and
 `export`. Found by breaker.
+Measured 2026-12-12 on `4e53cc9`: `arith-shift-overflow.sh` -- a shift count
+of 64 or more gives 1, 2, -1, 8 (the count masked to 6 bits) in dash, busybox
+ash and bash --posix; bssh gives 0 for all four. Found by breaker.
