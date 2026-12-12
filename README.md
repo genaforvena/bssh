@@ -162,8 +162,9 @@ fine *client* to log in from), peer discovery, using a machine as an internet ex
 - bssh runs as you. It adds no service, leaves no listening port behind after a
   session and keeps no password. `join` is the only step that asks for admin
   rights, once per machine, and the owner runs it in their own shell: from a
-  mind's wake (`BSSH_NO_JOIN=1`) `join`, `new` and `add` refuse with one line
-  and exit 2, because a wake cannot type your password.
+  mind's wake (`BSSH_NO_JOIN=1`) `join` refuses with one line and exit 2, and
+  so do `new` and `add` outside a scratch `BSSH_CONFIG_DIR`, because a wake
+  cannot type your password and must not change your real network.
 - Everything your account can read on a machine is readable at `/<name>` during
   your session, so join only machines you would let that account log in to anyway.
 
