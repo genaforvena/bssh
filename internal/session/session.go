@@ -801,6 +801,11 @@ func (s *session) shell(ctx context.Context) error {
 // expression as written; elsewhere the message says the line and column.
 func (s *session) printParseError(err error, name, source string) {
 	if msg, ok := arithmParseMessage(err, name, source); ok {
+		// A joined COMMAND line still loses the user's quotes: keep the
+		// hint that says how to pass it whole.
+		if s.opts.JoinedArgs >= 2 {
+			msg += fmt.Sprintf("\nquote the whole line: bssh %s 'sh -c \"...\"'", s.net.Name)
+		}
 		fmt.Fprintln(s.opts.Err, msg)
 		return
 	}

@@ -296,34 +296,39 @@ func TestArithmErrorSaysWhere(t *testing.T) {
 func TestArithmParseErrorMatchesDash(t *testing.T) {
 	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
 	for _, tc := range []struct {
-		name, command, want string
+		name, command string
+		joined        int
+		want          string
 	}{
-		{"no operand", "echo $(( 1 + ))", "bssh: 1: arithmetic expression: expecting primary: \" 1 + \"\n"},
-		{"junk after a value", "echo $(( 1 # 2 ))", "bssh: 1: arithmetic expression: expecting EOF: \" 1 # 2 \"\n"},
-		{"another value", "echo $(( 1 2 ))", "bssh: 1: arithmetic expression: expecting EOF: \" 1 2 \"\n"},
-		{"unexpected word", "echo $(( 1 @ ))", "bssh: 1: arithmetic expression: expecting EOF: \" 1 @ \"\n"},
-		{"extra paren", "echo $(( 1 ) 2 ))", "bssh: 1: arithmetic expression: expecting EOF: \" 1 ) 2 \"\n"},
-		{"missing colon", "echo $(( 1 ? 2 ))", "bssh: 1: arithmetic expression: expecting ':': \" 1 ? 2 \"\n"},
-		{"missing false arm", "echo $(( 1 ? 2 : ))", "bssh: 1: arithmetic expression: expecting primary: \" 1 ? 2 : \"\n"},
-		{"assign to a number", "echo $(( 1 = 2 ))", "bssh: 1: arithmetic expression: expecting EOF: \" 1 = 2 \"\n"},
-		{"assign with no right side", "echo $(( a = ))", "bssh: 1: arithmetic expression: expecting primary: \" a = \"\n"},
-		{"comma before a value", "echo $(( , 1 ))", "bssh: 1: arithmetic expression: expecting primary: \" , 1 \"\n"},
-		{"unary with no operand", "echo $(( ! ))", "bssh: 1: arithmetic expression: expecting primary: \" ! \"\n"},
-		{"stray bracket", "echo $(( a[ ))", "bssh: 1: arithmetic expression: expecting EOF: \" a[ \"\n"},
-		{"inside parentheses", "echo $(( (1 2) ))", "bssh: 1: arithmetic expression: expecting ')': \" (1 2) \"\n"},
-		{"junk inside parentheses", "echo $(( (1 # 2) ))", "bssh: 1: arithmetic expression: expecting ')': \" (1 # 2) \"\n"},
+		{"no operand", "echo $(( 1 + ))", 0, "bssh: 1: arithmetic expression: expecting primary: \" 1 + \"\n"},
+		{"junk after a value", "echo $(( 1 # 2 ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" 1 # 2 \"\n"},
+		{"another value", "echo $(( 1 2 ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" 1 2 \"\n"},
+		{"unexpected word", "echo $(( 1 @ ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" 1 @ \"\n"},
+		{"extra paren", "echo $(( 1 ) 2 ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" 1 ) 2 \"\n"},
+		{"missing colon", "echo $(( 1 ? 2 ))", 0, "bssh: 1: arithmetic expression: expecting ':': \" 1 ? 2 \"\n"},
+		{"missing false arm", "echo $(( 1 ? 2 : ))", 0, "bssh: 1: arithmetic expression: expecting primary: \" 1 ? 2 : \"\n"},
+		{"assign to a number", "echo $(( 1 = 2 ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" 1 = 2 \"\n"},
+		{"assign with no right side", "echo $(( a = ))", 0, "bssh: 1: arithmetic expression: expecting primary: \" a = \"\n"},
+		{"comma before a value", "echo $(( , 1 ))", 0, "bssh: 1: arithmetic expression: expecting primary: \" , 1 \"\n"},
+		{"unary with no operand", "echo $(( ! ))", 0, "bssh: 1: arithmetic expression: expecting primary: \" ! \"\n"},
+		{"stray bracket", "echo $(( a[ ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" a[ \"\n"},
+		{"inside parentheses", "echo $(( (1 2) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (1 2) \"\n"},
+		{"junk inside parentheses", "echo $(( (1 # 2) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (1 # 2) \"\n"},
 		// dash reports these as a plain syntax error, not an arithmetic
 		// expression error: the parenthesis or the expansion never closes.
-		{"unclosed parentheses", "echo $(( ( 1 ))", "bssh: 1: Syntax error: Missing '))'\n"},
-		{"unclosed expansion", "echo $(( 1 + 2", "bssh: 1: Syntax error: Missing '))'\n"},
+		{"unclosed parentheses", "echo $(( ( 1 ))", 0, "bssh: 1: Syntax error: Missing '))'\n"},
+		{"unclosed expansion", "echo $(( 1 + 2", 0, "bssh: 1: Syntax error: Missing '))'\n"},
 		// A parse error outside an arithmetic expansion keeps the parser's
 		// own message, which names the line and column.
-		{"outside arithmetic", "if true; then", "bssh: bssh:1:10: `then` must be followed by a statement list\n"},
+		{"outside arithmetic", "if true; then", 0, "bssh: bssh:1:10: `then` must be followed by a statement list\n"},
+		// A COMMAND line joined from several words still says how to pass
+		// it whole, as it does for any other parse error.
+		{"joined words", "echo $(( 1 + ))", 3, "bssh: 1: arithmetic expression: expecting primary: \" 1 + \"\nquote the whole line: bssh home 'sh -c \"...\"'\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out, errOut bytes.Buffer
 			s := &session{net: n, opts: Options{
-				In: strings.NewReader(""), Command: tc.command,
+				In: strings.NewReader(""), Command: tc.command, JoinedArgs: tc.joined,
 				Out: &out, Err: &errOut, Log: io.Discard,
 			}}
 			var status ExitStatus
