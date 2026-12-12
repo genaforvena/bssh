@@ -130,3 +130,8 @@ a second job starts, dash has dropped the finished first one (`[1] +
 Done(3)`) and bssh still lists it (`[2]+ Exit 3 (exit 3)`). busybox ash and
 bash --posix measured too; the README measurement above says which side each
 takes. Found by breaker.
+Measured 2026-12-12 on `4e53cc9`: `wait-terminated-message.sh` -- after
+`kill $p; wait $p`, dash and busybox ash print the job message `Terminated`
+on stderr (status 143 both); bssh prints nothing. bash --posix prints nothing
+either, so the bash reference sides with bssh; the aim is sh. Found by
+breaker.
