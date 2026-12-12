@@ -239,10 +239,29 @@ func (e *expander) arithmString(str, token string) (int, error) {
 		return 0, fmt.Errorf("%s: arithmetic syntax error: operand expected", str)
 	}
 	if word, ok := expr.(*syntax.Word); ok && word.Lit() == str {
-		// A single token which is neither a number nor a name.
-		return 0, fmt.Errorf("%s: value too great for base", str)
+		// A single token which is neither a number nor a name: dash
+		// tokenizes a number only as far as its digits are valid (`08`
+		// is `0` then `8`), so junk after a primary makes it expect an
+		// operator, and a token that starts nothing a primary can be
+		// makes it expect one.
+		// The expansion names and quotes the expression as written.
+		if dashArithmStarts(str) {
+			return 0, fmt.Errorf("expecting EOF")
+		}
+		return 0, fmt.Errorf("expecting primary")
 	}
 	return e.arithm(expr)
+}
+
+// dashArithmStarts reports whether s begins a number or a name token, which
+// dash consumes as far as it can, leaving the rest of s as junk it reads as
+// an expected operator. Anything else begins no primary at all.
+func dashArithmStarts(s string) bool {
+	if s == "" {
+		return false
+	}
+	c := s[0]
+	return c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_'
 }
 
 // dashArithmNum parses a variable's value as dash does: a number that fits

@@ -159,12 +159,12 @@ option -o NAME`, 2). `kill-live-job-status.sh` -- `kill %1` on a live job
 returns 1 in dash (and does not kill it) and 0 in bssh (and kills it);
 bash --posix sides with bssh. Found by breaker.
 Measured 2026-12-12 on `bf0948d`: `trap-err-nested-fire.sh` -- an ERR trap fires once per failed command in bash; bssh fires it again for every enclosing statement (3 times for one `false` in a function, 6 for two calls). dash has no ERR trap, so the reference is `bash --posix`.
-Measured 2026-12-12 on `ff5c519`: `arith-error-wording.sh` -- both shells
-exit 2 on a bad arithmetic literal, but dash says `arithmetic expression:
-expecting EOF: "08"` (or `Illegal number: 08` for a variable's value) while
-bssh uses the bash wording (`08: value too great for base`). For
-`$((1 +))` bssh prints a bare parser error (`bssh:1:11: ...`) with no
-`arithmetic expression:` prefix at all. Found by breaker.
+Measured 2026-12-12 on `ff5c519`, re-measured on `938f90e`:
+`arith-error-wording.sh` -- both shells exit 2 on a bad arithmetic literal;
+dash says `arithmetic expression: expecting EOF: "08"` (or `Illegal number:
+08` for a variable's value) and bssh now says the same.
+For `$((1 +))` bssh still prints a bare parser error (`bssh:1:11: ...`) with
+no `arithmetic expression:` prefix at all. Found by breaker.
 Measured 2026-12-12 on `4e53cc9`: `jobs-listing.sh` -- the `jobs` line format
 and the job table's lifetime. dash prints `[1] + Running` with a space after
 `]`, the marker alone, the state padded to 25 columns and no command; bssh
@@ -233,9 +233,9 @@ bash --posix too (`not a valid identifier`, 1). `unset "x[1]"` on a plain
 (2) in dash and ash. `exit-multiple-args.sh` -- `exit 1 2`: dash and ash
 exit 1 silently; bssh prints `exit cannot take multiple arguments` (bash
 --posix prints `exit: too many arguments`). `arith-literal-wording.sh` --
-`$((08))`: bssh keeps bash's `08: value too great for base` wording under
-dash's `arithmetic expression:` prefix; dash says `expecting EOF`, ash
-`arithmetic syntax error`. Found by breaker.
+`$((08))`: bssh now says dash's `expecting EOF` too (re-measured on
+`938f90e`); ash says `arithmetic syntax error`. The file also keeps
+`$((1 +))`, where bssh still prints a bare parser error. Found by breaker.
 Measured 2026-12-12 on `8837302`: `for-readonly-var.sh` -- a readonly `for`
 variable ends the script in dash and ash (2) and bash --posix (1); bssh
 prints the same message but skips the body, runs on and exits 0. Found by

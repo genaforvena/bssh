@@ -255,6 +255,13 @@ func TestArithmErrorSaysWhere(t *testing.T) {
 		{"spacing kept", "", "echo $(( 1 % 0 ))", "bssh: 1: arithmetic expression: division by zero: \" 1 % 0 \"\n"},
 		{"bad exponent", "", "echo $((2**-1))", "bssh: 1: arithmetic expression: exponent less than 0: \"2**-1\"\n"},
 		{"in a script", script, "", script + ": 2: arithmetic expression: division by zero: \" 1 % 0 \"\n"},
+		// A single bad token: dash stops a number at its first bad digit
+		// ("08" is "0" then "8") and expects an operator, while a token
+		// that begins no primary makes it expect one.
+		{"bad octal", "", "echo $((08))", "bssh: 1: arithmetic expression: expecting EOF: \"08\"\n"},
+		{"bad hex", "", "echo $(( 0x ))", "bssh: 1: arithmetic expression: expecting EOF: \" 0x \"\n"},
+		{"junk after a name", "", "echo $((x@))", "bssh: 1: arithmetic expression: expecting EOF: \"x@\"\n"},
+		{"no primary", "", "echo $(( @ ))", "bssh: 1: arithmetic expression: expecting primary: \" @ \"\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out, errOut bytes.Buffer
