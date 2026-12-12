@@ -301,4 +301,13 @@ is `expecting ')': " (1 , 2) "` with exit 2 in dash, and bssh prints `2`
 with exit 0: it evaluates a comma expression dash rejects. `$(( (1 + ) ))`
 keeps dash's `expecting primary` only at top level; inside parentheses bssh
 prints its own parser message (`+ must be followed by an expression`).
-Found by breaker.
+
+Measured 2026-12-12 at HEAD `f2f91c5` (dash 0.5.12), the same gap inside
+parentheses: dash words every error inside an open `(` as `expecting ')'`
+when its grammar already has something to close -- `(a[ )`, `(1 = )`,
+`(x[1] + )` are all `expecting ')': " ... "` -- while bssh prints its own
+parser message. `(1 , 2)` and `(1 , + 2)` are `expecting ')'` in dash but
+evaluate in bssh. Only a half expression after an operator, `(1 + )`, keeps
+`expecting primary` in both. Note the gate in `arithmParseMessage`: at the
+closing `)` it keeps the parser's message for anything but a measured word,
+so these stay unwritten rather than guessed. Found by breaker.
