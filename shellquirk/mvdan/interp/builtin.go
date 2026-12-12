@@ -804,7 +804,7 @@ dispatch:
 		}
 		parseErr := false
 		p := testParser{
-			rem: args,
+			args: args,
 			err: func(err error) {
 				// The name is the builtin, as in dash; errf keeps the
 				// script's "name: line:" in front of it.
@@ -812,8 +812,7 @@ dispatch:
 				parseErr = true
 			},
 		}
-		p.next()
-		expr := p.classicTest(cmd)
+		expr := p.classicTest()
 		if parseErr {
 			exit.code = 2
 			return exit

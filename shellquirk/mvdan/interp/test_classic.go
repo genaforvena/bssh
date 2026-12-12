@@ -11,66 +11,41 @@ import (
 
 const illegalTok = 0
 
-// maxTestNesting is how deeply test expressions may be nested,
-// such as via many "!" or "-a" arguments,
-// so that a long list of arguments cannot overflow the Go stack.
+// maxTestNesting is how deeply test expressions may be nested, such as via
+// many "!" arguments, so that a long list of arguments cannot overflow the
+// Go stack.
 const maxTestNesting = 10_000
 
+// testParser reads a [ expression the way dash's src/bltin/test.c does: not
+// as a precedence grammar, but as t_wp, a cursor into argv moved by the
+// recursive oexpr/aexpr/nexpr/primary, with t_lex deciding for each word
+// whether it is an operator or an operand. The word list is exactly dash's
+// argv, so the leftover-word error names t_wp[0], the word the parse
+// stopped on, not the one after it.
 type testParser struct {
-	eof bool
-	val string
-	rem []string
-	// last is the last word the expression consumed; sh names it when
-	// words are left over: "[ a = b = c ]" complains about "b".
-	last string
+	args []string
+	i    int // dash's t_wp
 
-	depth int
+	depth  int
+	failed bool // an error was reported; dash reported one and stopped
 
 	err func(err error)
 }
 
 func (p *testParser) errf(format string, a ...any) {
+	if p.failed {
+		return
+	}
+	p.failed = true
 	p.err(fmt.Errorf(format, a...))
 }
 
-// stopped ends parsing after an error, so no later word is reported too.
-func (p *testParser) stopped() {
-	p.eof, p.val, p.rem = true, "", nil
-}
-
-func (p *testParser) next() {
-	if p.eof || len(p.rem) == 0 {
-		p.eof = true
-		p.val = ""
-		return
+// at is tp[0] in dash: a word, or missing.
+func (p *testParser) at(tp int) (string, bool) {
+	if tp < 0 || tp >= len(p.args) {
+		return "", false
 	}
-	p.val = p.rem[0]
-	p.rem = p.rem[1:]
-}
-
-// followWord reads the right operand of a binary operator. A missing one
-// is sh's "[: OP: argument expected" (dash: "[ a = ]" names "="), not
-// "must be followed by a word".
-func (p *testParser) followWord(fval string) *syntax.Word {
-	if p.eof {
-		p.errf("%s: argument expected", fval)
-		p.stopped()
-		return expandedWord("")
-	}
-	p.last = p.val
-	w := expandedWord(p.val)
-	p.next()
-	return w
-}
-
-// leftover reports the words the expression did not consume, as sh does:
-// "[ a = b = c ]" names "b", the last word it read, not the one after it.
-func (p *testParser) leftover() {
-	if p.eof {
-		return
-	}
-	p.errf("%s: unexpected operator", p.last)
-	p.eof, p.val, p.rem = true, "", nil
+	return p.args[tp], true
 }
 
 // expandedWord returns a word for an argument which was already expanded,
@@ -79,117 +54,227 @@ func expandedWord(s string) *syntax.Word {
 	return &syntax.Word{Parts: []syntax.WordPart{&syntax.SglQuoted{Value: s}}}
 }
 
-// classicTest parses a whole [ expression and reports any word left over,
-// as sh evaluates one: ! applies to a single primary, and -a and -o have
-// equal precedence, grouping left to right. bssh used to let ! extend over
-// a following -a/-o expression and made -a swallow a later -o, so
-// [ ! a = b -o c = c ] was 1 instead of sh's 0.
-func (p *testParser) classicTest(fval string) syntax.TestExpr {
-	expr := p.testExpr(fval, 0)
-	p.leftover()
+// testTok is one word read the way dash's t_lex reads it: an operator (op is
+// its text) or an operand (word). The zero value is EOI.
+type testTok struct {
+	op   string
+	word syntax.TestExpr
+}
+
+func (t testTok) eoi() bool { return t.op == "" && t.word == nil }
+
+// classicTest is dash's testcmd: it strips a leading "!" (or a whole
+// "( ... )"), evaluates the rest, and reports leftover words.
+func (p *testParser) classicTest() syntax.TestExpr {
+	res := true
+	start := 0
+	for {
+		p.i = start
+		argc := len(p.args) - start
+		if argc < 1 {
+			return boolExpr(res)
+		}
+		switch argc {
+		case 3:
+			if op := testBinaryOp(p.args[start+1]); op != illegalTok && op != syntax.AndTest && op != syntax.OrTest {
+				// dash jumps to eval with n = OPERAND: the middle
+				// word is never re-read as an operator, primary
+				// compares through its ordinary t_lex(t_wp+1).
+				return p.eval(testTok{word: expandedWord(p.args[start])}, res)
+			}
+			fallthrough
+		case 4:
+			if p.args[start] == "(" && p.args[start+argc-1] == ")" {
+				// dash: argv[--argc] = NULL; argv++; argc--;
+				p.args = p.args[:start+argc-1]
+				start++
+				continue
+			} else if p.args[start] == "!" {
+				// dash sets res = 0 and rechecks, so a leading "!"
+				// is not toggled, it makes the result the negation.
+				res = false
+				start++
+				continue
+			}
+		}
+		return p.eval(p.lex(start), res)
+	}
+}
+
+// eval is dash's "t_wp = argv; res ^= oexpr(n); ... return res": a leading
+// "(" and ")" having been stripped, the leftover check follows.
+func (p *testParser) eval(n testTok, res bool) syntax.TestExpr {
+	expr := p.oexpr(n)
+	if !res {
+		// res ^= o: with res false the result is o, with res true
+		// it is !o.
+		expr = &syntax.UnaryTest{Op: syntax.TsNot, X: expr}
+	}
+	if p.failed {
+		return expr
+	}
+	if _, ok := p.at(p.i); ok {
+		if _, ok := p.at(p.i + 1); ok {
+			w, _ := p.at(p.i)
+			if w == "" {
+				p.errf("unexpected operator")
+			} else {
+				p.errf("%s: unexpected operator", w)
+			}
+		}
+	}
 	return expr
 }
 
-// testExpr parses primaries joined by -a or -o, -a binding tighter as in
-// sh's grammar: [ x -o y -a "" ] is x -o (y -a "").
-func (p *testParser) testExpr(fval string, minPrec int) syntax.TestExpr {
-	p.depth++
-	defer func() { p.depth-- }()
-	if p.depth > maxTestNesting {
-		p.errf("nesting is deeper than %d levels", maxTestNesting)
-		// Stop parsing, ignoring any further errors caused by doing so.
-		p.eof, p.val, p.rem = true, "", nil
-		p.err = func(error) {}
-		return nil
+// boolExpr is dash's return of the integer res: true is a non-empty word,
+// false the empty word.
+func boolExpr(b bool) syntax.TestExpr {
+	if b {
+		return expandedWord("x")
 	}
-	left := p.testNot(fval)
-	for left != nil && !p.eof {
-		op := testBinaryOp(p.val)
-		prec := 0
-		switch op {
-		case syntax.AndTest:
-			prec = 2
-		case syntax.OrTest:
-			prec = 1
+	return expandedWord("")
+}
+
+// lex is dash's t_lex(tp): a word from the operator table is an operator,
+// except that a unary operator is an operand when isoperand says so, and a
+// lone "(" is an operand too.
+func (p *testParser) lex(tp int) testTok {
+	s, ok := p.at(tp)
+	if !ok {
+		return testTok{}
+	}
+	if isUnaryOp(s) && p.isoperand(tp) {
+		return testTok{word: expandedWord(s)}
+	}
+	if s == "(" {
+		if _, next := p.at(tp + 1); !next {
+			return testTok{word: expandedWord(s)}
 		}
-		if prec == 0 || prec < minPrec {
+	}
+	if isUnaryOp(s) || testBinaryOp(s) != illegalTok || s == ")" || s == "!" || s == "(" {
+		return testTok{op: s}
+	}
+	return testTok{word: expandedWord(s)}
+}
+
+// isoperand is dash's isoperand: true when a unary operator at tp should be
+// read as an operand. A word after it which is a binary operator makes it an
+// operator ([ -e = x ] compares), -a and -o do not count.
+func (p *testParser) isoperand(tp int) bool {
+	s, ok := p.at(tp + 1)
+	if !ok {
+		return true
+	}
+	if _, ok := p.at(tp + 2); !ok {
+		return false
+	}
+	op := testBinaryOp(s)
+	return op != illegalTok && op != syntax.AndTest && op != syntax.OrTest
+}
+
+// oexpr is dash's oexpr: -o, left to right.
+func (p *testParser) oexpr(n testTok) syntax.TestExpr {
+	expr := p.aexpr(n)
+	for !p.failed {
+		if _, ok := p.at(p.i); !ok {
 			break
 		}
-		opStr := p.val
-		p.next()
-		// A missing right operand is already an error: sh reports one
-		// message, not that and "-a must be followed by an expression".
-		right := p.testExpr(opStr, prec+1)
-		if right == nil && !p.eof {
-			p.errf("%s must be followed by an expression", opStr)
+		if p.lex(p.i+1).op != "-o" {
+			break
 		}
-		left = &syntax.BinaryTest{Op: op, X: left, Y: right}
+		p.i += 2
+		expr = &syntax.BinaryTest{Op: syntax.OrTest, X: expr, Y: p.aexpr(p.lex(p.i))}
 	}
-	return left
+	return expr
 }
 
-// testNot parses ! and the primary it negates, as sh does: a chain of !
-// applies to one primary, never to a following -a/-o expression.
-func (p *testParser) testNot(fval string) syntax.TestExpr {
+// aexpr is dash's aexpr: -a binds tighter than -o, left to right.
+func (p *testParser) aexpr(n testTok) syntax.TestExpr {
+	expr := p.nexpr(n)
+	for !p.failed {
+		if _, ok := p.at(p.i); !ok {
+			break
+		}
+		if p.lex(p.i+1).op != "-a" {
+			break
+		}
+		p.i += 2
+		expr = &syntax.BinaryTest{Op: syntax.AndTest, X: expr, Y: p.nexpr(p.lex(p.i))}
+	}
+	return expr
+}
+
+// nexpr is dash's nexpr: "!" negates the rest, recursively.
+func (p *testParser) nexpr(n testTok) syntax.TestExpr {
 	p.depth++
 	defer func() { p.depth-- }()
 	if p.depth > maxTestNesting {
 		p.errf("nesting is deeper than %d levels", maxTestNesting)
-		p.eof, p.val, p.rem = true, "", nil
-		p.err = func(error) {}
-		return nil
+		return expandedWord("")
 	}
-	if p.eof || p.val == ")" {
-		return nil
+	if n.op != "!" {
+		return p.primary(n)
 	}
-	if p.val == "!" {
-		p.next()
-		return &syntax.UnaryTest{Op: syntax.TsNot, X: p.testNot("!")}
+	n = p.lex(p.i + 1)
+	if !n.eoi() {
+		p.i++
 	}
-	return p.testPrimary(fval)
+	return &syntax.UnaryTest{Op: syntax.TsNot, X: p.nexpr(n)}
 }
 
-// testPrimary parses one operand, or a word compared with a binary
-// operator: [ a = b ] is one primary, so ! negates the whole comparison.
-func (p *testParser) testPrimary(fval string) syntax.TestExpr {
-	if p.eof || p.val == ")" {
-		return nil
+// primary is dash's primary: a parenthesised expression, a unary test, a
+// binary comparison or a lone word.
+func (p *testParser) primary(n testTok) syntax.TestExpr {
+	if p.failed || n.eoi() {
+		return expandedWord("") // EOI: missing expression
 	}
-	op := testUnaryOp(p.val)
-	switch op {
-	case syntax.TsParen:
-		pe := &syntax.ParenTest{}
-		p.next()
-		pe.X = p.testExpr(op.String(), 0)
-		if p.val != ")" {
-			p.errf("reached %s without matching '(' with ')'", p.val)
+	if n.op == "(" {
+		p.i++
+		nn := p.lex(p.i)
+		if nn.op == ")" {
+			return expandedWord("") // missing expression
 		}
-		p.next()
-		return pe
-	case illegalTok:
-		left := p.followWord(fval)
-		if p.eof || p.val == ")" || p.val == "-a" || p.val == "-o" {
-			return left
+		res := p.oexpr(nn)
+		p.i++
+		if p.lex(p.i).op != ")" {
+			p.errf("closing paren expected")
 		}
-		// A word followed by a binary operator compares the two.
-		opStr := p.val
-		op := testBinaryOp(opStr)
-		if op == illegalTok {
-			return left
-		}
-		p.next()
-		return &syntax.BinaryTest{Op: op, X: left, Y: p.followWord(opStr)}
-	default:
-		u := &syntax.UnaryTest{Op: op}
-		p.next()
-		if p.eof {
-			// make [ -e ] fall back to [ -n -e ], i.e. use
-			// the operator as an argument
-			return expandedWord(op.String())
-		}
-		u.X = p.followWord(op.String())
-		return u
+		return &syntax.ParenTest{X: res}
 	}
+	if isUnaryOp(n.op) {
+		p.i++
+		arg, ok := p.at(p.i)
+		if !ok {
+			p.errf("%s: argument expected", n.op)
+			return &syntax.UnaryTest{Op: testUnaryOp(n.op), X: expandedWord("")}
+		}
+		return &syntax.UnaryTest{Op: testUnaryOp(n.op), X: expandedWord(arg)}
+	}
+	// dash: if (t_lex(t_wp + 1), t_wp_op && op_type == BINOP) binop().
+	// Only a real binary operator compares; -a and -o do not.
+	if next := p.lex(p.i + 1); !next.eoi() {
+		if op := testBinaryOp(next.op); op != illegalTok && op != syntax.AndTest && op != syntax.OrTest {
+			left, _ := p.at(p.i)
+			p.i++
+			p.i++
+			y, ok := p.at(p.i)
+			if !ok {
+				p.errf("%s: argument expected", next.op)
+				return &syntax.BinaryTest{Op: op, X: expandedWord(left), Y: expandedWord("")}
+			}
+			return &syntax.BinaryTest{Op: op, X: expandedWord(left), Y: expandedWord(y)}
+		}
+	}
+	left, _ := p.at(p.i)
+	return expandedWord(left)
+}
+
+// isUnaryOp reports whether dash's operator table has s as a UNOP. Unlike
+// testUnaryOp it excludes "!", "(" and "-a": in dash those are not unary
+// operators, and classic mode must not inherit bash's unary -a.
+func isUnaryOp(s string) bool {
+	op := testUnaryOp(s)
+	return op != illegalTok && op != syntax.TsNot && op != syntax.TsParen && s != "-a"
 }
 
 // testUnaryOp is an exact copy of syntax's.

@@ -1094,6 +1094,41 @@ func TestTestAndOrLikeSh(t *testing.T) {
 	}
 }
 
+// TestTestLikeDash: the three-word corners of [ where dash is not a
+// precedence grammar (its src/bltin/test.c), so a parser that looks like one
+// diverges: a middle binary operator compares the outer words as plain
+// operands ([ ! = x ] is "!" = "x", 1), a word after -a is an operand even
+// when it is -a ([ -a -a x ] is 0), a unary -a is not a test but "[: -a:
+// unexpected operator" ([ -a x ], 2), and a leading ! is not toggled but
+// makes the whole result its negation ([ ! ! a = b ] is 1 for b, not 0).
+func TestTestLikeDash(t *testing.T) {
+	for _, tc := range []struct{ command, want, wantErr string }{
+		{`[ ! = x ]; echo rc=$?`, "rc=1\n", ""},
+		{`[ -n = x ]; echo rc=$?`, "rc=1\n", ""},
+		{`[ -a -a x ]; echo rc=$?`, "rc=0\n", ""},
+		{`[ -o -a x ]; echo rc=$?`, "rc=0\n", ""},
+		{`[ -a x ]; echo rc=$?`, "rc=2\n", "[: -a: unexpected operator"},
+		{`[ ! -a x ]; echo rc=$?`, "rc=2\n", "[: -a: unexpected operator"},
+		{`[ ! ! a = b ]; echo rc=$?`, "rc=1\n", ""},
+		{`[ ! ! a = a ]; echo rc=$?`, "rc=0\n", ""},
+	} {
+		var out, errOut bytes.Buffer
+		s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
+			In: strings.NewReader(""), Command: tc.command,
+			Out: &out, Err: &errOut, Log: io.Discard,
+		}}
+		if err := s.shell(context.Background()); err != nil {
+			t.Fatalf("%q: shell = %v, want nil", tc.command, err)
+		}
+		if got := out.String(); got != tc.want {
+			t.Errorf("%q: stdout = %q, want %q (stderr %q)", tc.command, got, tc.want, errOut.String())
+		}
+		if !strings.Contains(errOut.String(), tc.wantErr) {
+			t.Errorf("%q: stderr = %q, want %q", tc.command, errOut.String(), tc.wantErr)
+		}
+	}
+}
+
 // A here-document on a descriptor above 2 stays on that descriptor, as dash
 // and bash do with `exec 4<<E` then `read <&4`; bssh used to make it stdin, so
 // the descriptor was never opened. Reading an unopened descriptor says dash's
