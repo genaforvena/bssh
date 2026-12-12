@@ -1622,6 +1622,7 @@ func (r *Runner) subshell(background bool) *Runner {
 		stdout:               r.stdout,
 		stderr:               r.stderr,
 		filename:             r.filename,
+		source:               r.source,
 		inFunc:               r.inFunc,
 		inSource:             r.inSource,
 		opts:                 r.opts,

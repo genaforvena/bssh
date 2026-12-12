@@ -1358,3 +1358,25 @@ func TestHash(t *testing.T) {
 		})
 	}
 }
+
+// TestArithmErrorInSubshellQuotesExpr: an arithmetic error inside a
+// subshell quotes the expression as written, as dash does at top level and
+// in a subshell: `arithmetic expression: division by zero: "1/0"`. The
+// subshell used to lose the program's text, so it printed the message
+// without the quoted expression.
+func TestArithmErrorInSubshellQuotesExpr(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	var out, errOut bytes.Buffer
+	s := &session{net: n, opts: Options{
+		In: strings.NewReader(""), Command: "( echo $((1/0)) ); echo after $?",
+		Out: &out, Err: &errOut, Log: io.Discard,
+	}}
+	_ = s.shell(context.Background())
+	want := "bssh: 1: arithmetic expression: division by zero: \"1/0\"\n"
+	if got := errOut.String(); got != want {
+		t.Errorf("stderr = %q, want %q", got, want)
+	}
+	if got := out.String(); got != "after 2\n" {
+		t.Errorf("stdout = %q, want %q", got, "after 2\n")
+	}
+}
