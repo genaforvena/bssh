@@ -4,6 +4,8 @@
 # denied` (126) when it exists but is not executable, a directory included;
 # bssh says `bssh: "NAME": no command` with 127 for all three.
 #
+# Re-measured 2026-12-12 at HEAD e89e1bd; unchanged.
+#
 # bssh: 127 127 127
 # sh:   127 126 126
 nosuchcmd; echo "$?"
