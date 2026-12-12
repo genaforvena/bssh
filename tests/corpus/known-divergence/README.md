@@ -146,3 +146,7 @@ Measured 2026-12-12 on `4e53cc9`: `getopts-dashdash.sh` -- after a `--`,
 dash, busybox ash and bash --posix all leave OPTIND past it (`shift
 $((OPTIND-1))` leaves `-b`); bssh leaves OPTIND on the `--`, so `rest` is
 `-- -b`. Found by breaker.
+Measured 2026-12-12 on `4e53cc9`: `export-f-functions.sh` -- `export -f f`
+is rejected by dash and busybox ash (`Illegal option -f`, status 2, script
+stops) and accepted by bssh (prints the function, status 0) and bash. Found
+by breaker.
