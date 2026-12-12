@@ -30,6 +30,18 @@ type ArithmExpandError struct {
 func (e ArithmExpandError) Error() string { return e.Err.Error() }
 func (e ArithmExpandError) Unwrap() error { return e.Err }
 
+// ArithmExpressionError reports an error evaluating an arithmetic expansion
+// like $((expr)), with the expression as it was written, so that the
+// interpreter can quote it the way sh does
+// (arithmetic expression: division by zero: "1/0").
+type ArithmExpressionError struct {
+	Expr string
+	Err  error
+}
+
+func (e ArithmExpressionError) Error() string { return e.Err.Error() }
+func (e ArithmExpressionError) Unwrap() error { return e.Err }
+
 // Fatal wraps a non-nil error as a [FatalError], unless it already is one.
 func Fatal(err error) error {
 	if err == nil {

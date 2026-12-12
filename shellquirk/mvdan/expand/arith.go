@@ -43,6 +43,25 @@ func (e *expander) subscript(idx syntax.ArithmExpr) (int, error) {
 	return n, internal.Fatal(err)
 }
 
+// arithmSource returns the text of an arithmetic expansion as written,
+// between the opening "$((" and the closing "))" (or "$[" and "]"), or an
+// empty string when the program's text is not available.
+func (e *expander) arithmSource(ae *syntax.ArithmExp) string {
+	if e.Source == "" {
+		return ""
+	}
+	start, end := ae.Left.Offset(), ae.Right.Offset()
+	if ae.Bracket {
+		start += 2
+	} else {
+		start += 3
+	}
+	if start > end || end > uint(len(e.Source)) {
+		return ""
+	}
+	return e.Source[start:end]
+}
+
 func (e *expander) arithm(expr syntax.ArithmExpr) (int, error) {
 	e.depth++
 	n, err := e.arithmExpr(expr)

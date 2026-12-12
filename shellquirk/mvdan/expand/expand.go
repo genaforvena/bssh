@@ -105,6 +105,12 @@ type Config struct {
 	// ExtGlob corresponds to the shell option which allows using extended
 	// pattern matching features when performing pathname expansion (globbing).
 	ExtGlob bool
+
+	// Source is the shell program's text, kept so that an error can quote
+	// the expression exactly as it was written, as sh does
+	// (arithmetic expression: division by zero: "1 % 0"). It is empty when
+	// the caller did not keep the program's text.
+	Source string
 }
 
 // UnexpectedCommandError is returned if a command substitution is encountered
@@ -1239,7 +1245,19 @@ func (e *expander) arithmExpansion(ae *syntax.ArithmExp) (string, error) {
 	}
 	n, err := e.arithmExp(ae.X)
 	if err != nil {
-		return "", err
+		// sh names the failing expansion and quotes the expression as
+		// written: `arithmetic expression: division by zero: "1 % 0"`.
+		// An unset-parameter error from inside keeps its own message,
+		// which already names the parameter.
+		var unset UnsetParameterError
+		if errors.As(err, &unset) {
+			return "", err
+		}
+		msg := fmt.Errorf("arithmetic expression: %w", err)
+		if expr := e.arithmSource(ae); expr != "" {
+			msg = fmt.Errorf("%w: %q", msg, expr)
+		}
+		return "", internal.Fatal(internal.ArithmExpressionError{Expr: e.arithmSource(ae), Err: msg})
 	}
 	return strconv.Itoa(n), nil
 }

@@ -218,6 +218,10 @@ type Runner struct {
 	// to stop deep nesting or recursion before it overflows the Go stack.
 	stmtDepth int
 
+	// source is the program's text when the caller kept it, so that an
+	// error can quote an expression as written; see [Source].
+	source string
+
 	// aliasSeq numbers the parse units of the running shell, one text
 	// parsed at a time: a script line, a function body, an eval string.
 	// sh substitutes an alias only for text parsed after the alias was
@@ -694,6 +698,17 @@ func Interactive(enabled bool) RunnerOption {
 func Script(enabled bool) RunnerOption {
 	return func(r *Runner) error {
 		r.scriptMode = enabled
+		return nil
+	}
+}
+
+// Source sets the program's text, so that an error can quote part of it
+// exactly as it was written, as sh does for an arithmetic expansion
+// (`arithmetic expression: division by zero: "1 % 0"`). It is the text the
+// next [Runner.Run] program was parsed from, or empty when unknown.
+func Source(text string) RunnerOption {
+	return func(r *Runner) error {
+		r.source = text
 		return nil
 	}
 }
@@ -1278,6 +1293,7 @@ func (r *Runner) Reset() {
 		pendingSignal:        r.pendingSignal,
 		jobsCtx:              r.jobsCtx,
 		holds:                r.holds, // only set mid-statement, for a nested shell
+		source:               r.source,
 
 		// These can be set by functions like [Dir] or [Params], but
 		// builtins can overwrite them; reset the fields to whatever the

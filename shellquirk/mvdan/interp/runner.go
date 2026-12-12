@@ -74,7 +74,8 @@ func (cw *cmdSubstWriter) write(fn func(io.Writer) (int, error)) (int, error) {
 func (r *Runner) fillExpandConfig(ctx context.Context) {
 	r.ectx = ctx
 	r.ecfg = &expand.Config{
-		Env: expandEnv{r},
+		Source: r.source,
+		Env:    expandEnv{r},
 		CmdSubst: func(w io.Writer, cs *syntax.CmdSubst) error {
 			r.reportBgStart(0) // runs arbitrary shell code
 			if nw, ok := w.(internal.NestingWriter); ok {
@@ -227,18 +228,20 @@ func (r *Runner) expandErr(err error) {
 		return
 	}
 	_, unsetParam := errors.AsType[expand.UnsetParameterError](err)
-	if unsetParam && r.curLine > 0 {
-		// dash names the script and line for an unset parameter, as it does
-		// for a builtin error ("dash: 1: nope: parameter not set").
+	_, arithmExpr := errors.AsType[internal.ArithmExpressionError](err)
+	if (unsetParam || arithmExpr) && r.curLine > 0 {
+		// dash names the script and line for an unset parameter or an
+		// arithmetic error, as it does for a builtin error
+		// ("dash: 1: arithmetic expression: division by zero: "1/0"").
 		fmt.Fprintf(r.stderr, "%s: %d: %v\n", r.shellName(), r.curLine, err)
 	} else {
 		fmt.Fprintln(r.stderr, err)
 	}
 	_, fatal := errors.AsType[internal.FatalError](err)
 	switch {
-	case unsetParam:
-		// Like dash, ${x?} and nounset exit a non-interactive shell
-		// with status 2.
+	case unsetParam, arithmExpr:
+		// Like dash, ${x?}, nounset and a failed arithmetic expansion
+		// exit a non-interactive shell with status 2.
 		r.exit.code = 2
 		r.exit.exiting = true
 	case fatal, errors.Is(err, errReadOnly):

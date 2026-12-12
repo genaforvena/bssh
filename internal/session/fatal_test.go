@@ -40,7 +40,7 @@ func TestFatalErrorsExit(t *testing.T) {
 		{"dot missing", "echo before; . /nonexist_xyz.sh; echo after", 2},
 		{"return top level", "echo before; return 3; echo after", 3},
 		{"readonly assign", "echo before; readonly x=1; x=2; echo after", 2},
-		{"division by zero", "echo before; echo $((1/0)); echo after", 1},
+		{"division by zero", "echo before; echo $((1/0)); echo after", 2},
 		{"export -Z", "echo before; export -Z; echo after", 2},
 		{"trap -Z", "echo before; trap -Z; echo after", 2},
 		{"eval parse error", `echo before; eval "("; echo after`, 2},
@@ -230,6 +230,42 @@ func TestParamErrorSaysWhy(t *testing.T) {
 				Out: &out, Err: &errOut, Log: io.Discard,
 			}}
 			_ = s.shell(context.Background())
+			if got := errOut.String(); got != tc.want {
+				t.Errorf("stderr = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestArithmErrorSaysWhere: an error in $(( )) says what failed and quotes
+// the expression as written, with the script and line, and exits 2, as dash
+// does ("bssh: 1: arithmetic expression: division by zero: "1/0""). The
+// spacing inside the expression is kept, as dash keeps it.
+func TestArithmErrorSaysWhere(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	dir := t.TempDir()
+	script := filepath.Join(dir, "arith.sh")
+	if err := os.WriteFile(script, []byte("echo one\necho $(( 1 % 0 ))\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, script, command, want string
+	}{
+		{"division", "", "echo $((1/0))", "bssh: 1: arithmetic expression: division by zero: \"1/0\"\n"},
+		{"spacing kept", "", "echo $(( 1 % 0 ))", "bssh: 1: arithmetic expression: division by zero: \" 1 % 0 \"\n"},
+		{"bad exponent", "", "echo $((2**-1))", "bssh: 1: arithmetic expression: exponent less than 0: \"2**-1\"\n"},
+		{"in a script", script, "", script + ": 2: arithmetic expression: division by zero: \" 1 % 0 \"\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Script: tc.script, Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			var status ExitStatus
+			if err := s.shell(context.Background()); !errors.As(err, &status) || status.ExitCode() != 2 {
+				t.Fatalf("shell = %v, want exit status 2", err)
+			}
 			if got := errOut.String(); got != tc.want {
 				t.Errorf("stderr = %q, want %q", got, tc.want)
 			}

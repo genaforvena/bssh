@@ -661,17 +661,21 @@ func (s *session) shell(ctx context.Context) error {
 	in := s.opts.In
 	src := in
 	name := "bssh"
+	// source is the program's text when it is known, so that an error can
+	// quote it as written. stdin is not read ahead: a script may read it.
+	var source string
 	if s.opts.Script != "" {
-		f, err := os.Open(s.opts.Script)
+		text, err := os.ReadFile(s.opts.Script)
 		if err != nil {
 			return err
 		}
-		defer func() { _ = f.Close() }()
-		src = f
+		src = strings.NewReader(string(text))
 		name = s.opts.Script
+		source = string(text)
 	}
 	if s.opts.Command != "" {
 		src = strings.NewReader(s.opts.Command)
+		source = s.opts.Command
 	}
 	params := append([]string{"--"}, s.opts.Args...)
 	runnerOpts := []interp.RunnerOption{
@@ -679,6 +683,7 @@ func (s *session) shell(ctx context.Context) error {
 		interp.Dir(dir),
 		interp.Params(params...),
 		interp.ExecHandlers(s.execHandler),
+		interp.Source(source),
 		// sh expands an alias defined earlier in a script for the commands
 		// after it; only bash's non-POSIX mode gates that on interactivity.
 		// bssh is a POSIX shell whether or not a terminal is attached.

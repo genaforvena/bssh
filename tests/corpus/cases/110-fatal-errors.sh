@@ -2,7 +2,7 @@
 # error, an expansion error, or a failed assignment stops the script, so
 # nothing after it runs. Each case runs in a subshell and prints only
 # whether the shell-after line ran, because shells disagree on the fatal
-# exit code itself (sh 2, bssh 1 for some) while agreeing on fatality;
+# exit code itself (sh 2, bash --posix 1 for some) while agreeing on fatality;
 # run.sh compares stdout and the script's own exit status byte for byte.
 # Inside the subshell a marker after the error proves continuation: its
 # absence is the behaviour pinned. The codes themselves are pinned in
