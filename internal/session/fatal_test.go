@@ -1023,3 +1023,49 @@ func TestInvalidVarNameMatchesDash(t *testing.T) {
 		})
 	}
 }
+
+// TestExitTrapStatus: an `exit` inside a trap keeps its own status, as in
+// dash and bash: `trap 'exit 4' EXIT; exit 0` ends with 4, `exit 0` in the
+// trap over `exit 5` ends with 0, and a trap that runs no exit leaves the
+// status alone. bssh used to restore the pre-trap status, so the trap's exit
+// was lost. `trap 'trap "exit 9" EXIT' EXIT` does not run the inner trap
+// again, so the status stays 0.
+func TestExitTrapStatus(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		command string
+		code    int
+		out     string
+	}{
+		{`trap "exit 4" EXIT; exit 0`, 4, ""},
+		{`trap "exit" EXIT; exit 6`, 6, ""},
+		{`trap "echo x; exit 3" EXIT; exit 0`, 3, "x\n"},
+		{`trap "false" EXIT; exit 5`, 5, ""},
+		{`trap "exit 0" EXIT; exit 5`, 0, ""},
+		{`trap "trap \"exit 9\" EXIT" EXIT; exit 0`, 0, ""},
+		{`trap "exit 4" EXIT; (exit 2); exit 0`, 4, ""},
+		{`trap "exit 4" EXIT; false`, 4, ""},
+		{`trap "exit 4" TERM; kill -TERM $$; echo after`, 4, ""},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: io.Discard, Log: io.Discard,
+			}}
+			err := s.shell(context.Background())
+			var status ExitStatus
+			switch {
+			case tc.code == 0:
+				if err != nil {
+					t.Fatalf("shell = %v, want nil", err)
+				}
+			case !errors.As(err, &status) || status.ExitCode() != tc.code:
+				t.Fatalf("shell = %v, want exit status %d", err, tc.code)
+			}
+			if got := out.String(); got != tc.out {
+				t.Errorf("stdout = %q, want %q", got, tc.out)
+			}
+		})
+	}
+}

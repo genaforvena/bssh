@@ -1510,6 +1510,11 @@ func (r *Runner) trapCallback(ctx context.Context, callback, name string) {
 	oldExit, oldLastExit := r.exit, r.lastExit
 	r.lastExit = r.exit
 	r.scriptStmts(ctx, file.Stmts)
+	if r.exit.exiting {
+		// The trap itself exited (`trap 'exit 4' EXIT`): sh keeps that
+		// status, so do not restore the one from before the trap.
+		return
+	}
 	r.exit, r.lastExit = oldExit, oldLastExit // traps on EXIT or ERR should not modify the result
 }
 
