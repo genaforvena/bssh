@@ -240,3 +240,14 @@ Measured 2026-12-12 on `8837302`: `for-readonly-var.sh` -- a readonly `for`
 variable ends the script in dash and ash (2) and bash --posix (1); bssh
 prints the same message but skips the body, runs on and exits 0. Found by
 breaker.
+Measured 2026-12-12 at HEAD `1b60596`: `dot-stdin.sh` -- `. /dev/stdin` with
+a here-document on stdin runs the text in dash, busybox ash and bash --posix
+(`sourced`, then `return 5` gives after=5); bssh runs nothing and prints
+after=0. With a pipe bssh reads nothing either. Found by breaker.
+Measured 2026-12-12 at HEAD `13c28d6`: `arith-nonnumeric-var.sh` and
+`arith-binary.sh`, moved out of cases/ because the references disagree.
+`x=abc; echo $((x))` is `Illegal number: abc` and exit 2 in dash; busybox ash
+and bash --posix print 0 and carry on. `0b101` is 5 in dash; busybox ash says
+`arithmetic syntax error` (2), bash --posix `value too great for base` (1).
+bssh follows dash on both. Found by CI: cases 100, 101 and 138 failed the
+portable check and row 2.1 in alpine, where sh is ash, not dash.
