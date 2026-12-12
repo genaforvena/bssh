@@ -114,9 +114,9 @@ never holds file contents and never changes a run's output.
    Scripts bssh does not yet match are kept in `tests/corpus/known-divergence/`, one per
    behaviour, each with what `sh` and bssh do: mostly bash extensions bssh still accepts (brace
    expansion, `$'...'`, `$[...]`, `${x:2}`, `**` arithmetic, `echo -e`/`-n`), plus status
-   differences such as a `return` outside a function, the `set` options dash takes and bssh
-   rejects, the `export -p`/`set -o` listings, a builtin's lost write error, and a parse
-   error in `$(( ))` inside a subshell ending the script in bssh where dash carries on.
+   differences such as the `set` options dash takes and bssh rejects, the `export -p`/
+   `set -o` listings, a builtin's lost write error, and a parse error in `$(( ))` inside a
+   subshell ending the script in bssh where dash carries on.
    The reference shells disagree with each other, and the cases are measured on dash (run.sh
    uses dash when it is installed, plain `sh` otherwise): some kept scripts match dash and
    differ only from `bash --posix`, and some match the alpine container's busybox ash but not
@@ -146,7 +146,10 @@ never holds file contents and never changes a run's output.
   happened. Its usage-log line is still written. Ctrl-C (`INT`) is the
   exception, as in an interactive shell: it belongs to the command running, so
   an untrapped one ends that command but not the session, and a `trap` on it
-  still runs. A resize signal is ignored unless trapped, as in `sh`.
+  still runs. A resize signal is ignored unless trapped, as in `sh`. So is a
+  kernel-delivered SIGPIPE (a write into a pipe whose reader is gone): it
+  never ends the shell and never runs a PIPE trap, as `sh` ignores it in the
+  shell itself. An explicit `kill -PIPE $$` is a signal like any other.
 - Many sessions at once; ending or killing one never takes another's files away.
 - A private usage log and `bssh usage` to read it: runs and failures per day,
   each error with an example command, the slowest commands and who ran them
