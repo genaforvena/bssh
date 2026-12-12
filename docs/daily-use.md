@@ -20,9 +20,11 @@ owner's act, run in their own shell. In a mind's wake (an automated session,
 `BSSH_NO_JOIN=1`) `join` always refuses with one line and exit 2, and so do
 `new` and `add` when they would touch the owner's real network; with
 `BSSH_CONFIG_DIR` set to a scratch directory they can build a test network
-instead (`BSSH_CONFIG_DIR=/tmp/bssh-test bssh new demo`). A leading `~` or `~/`
-in `BSSH_CONFIG_DIR` is expanded to your home directory, as a shell would
-(`BSSH_CONFIG_DIR=~/bssh-test`), so a quoted value is fine too.
+instead (`BSSH_CONFIG_DIR=/tmp/bssh-test bssh new demo`); `join` still refuses,
+so commands run on a scratch network only while it has one member, this
+machine. A leading `~` or `~/` in `BSSH_CONFIG_DIR` is expanded to your home
+directory, as a shell would (`BSSH_CONFIG_DIR=~/bssh-test`), so a quoted value
+is fine too.
 
 It is safe to run a join again after one that stopped (for example at a
 password): it finishes the members that are missing and says which were

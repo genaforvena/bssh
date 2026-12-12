@@ -60,14 +60,18 @@ at a scratch directory:
 $ BSSH_CONFIG_DIR=/tmp/bssh-test bssh new demo
 $ BSSH_CONFIG_DIR=/tmp/bssh-test bssh add demo laptop local
 $ BSSH_CONFIG_DIR=/tmp/bssh-test bssh show demo
+$ BSSH_CONFIG_DIR=/tmp/bssh-test bssh demo 'echo hi'   # one member, on this machine: works
 ```
+
+`join` is always the owner's act in such a session, so a scratch network of
+one member (this machine) runs commands as it is. Add a second member and its
+`/<name>` is missing, and every command stops with `demo is not joined yet
+(... missing); run bssh join demo`: outside a wake, `join` sets the members up.
 
 `BSSH_CONFIG_DIR` also takes a leading `~` or `~/`, expanded to your home
 directory as a shell would (`BSSH_CONFIG_DIR=~/bssh-test` is
 `$HOME/bssh-test`, even when quoted); `~user` and a `~` elsewhere are left
 alone.
-
-`join` is always the owner's act in such a session.
 
 ## Using it instead of ssh
 
