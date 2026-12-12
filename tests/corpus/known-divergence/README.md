@@ -92,6 +92,10 @@ And on `21b8598`: `fd-dup-to-std.sh` -- `exec 4>&2` then a write through 4
 is `unhandled >& arg: "2"` in bssh (status 1, nothing written); dash writes
 to stderr. `cases/98-fd-edges.sh` duplicates 2 onto 4 on its line 6, so it
 silently loses the `err-4` line too.
+And on `1aa3873`: `dev-std-uses-saved-fd.sh` -- a write to `/dev/stdout` or
+`/dev/stderr` goes to the descriptor as it is at open time in dash (and bash),
+so it lands in the redirected file; bssh writes to the shell's saved copy
+instead, so the terminal gets it and the file gets the shell's echoes.
 
 
 
