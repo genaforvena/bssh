@@ -164,3 +164,7 @@ Measured 2026-12-12 on `4e53cc9`: `exit-trap-return.sh` -- `trap "return 5"
 EXIT` at normal end: dash and busybox ash exit 0, bssh exits 5 (the trap's
 return becomes the shell status), bash --posix exits 2 (it refuses the
 return). Found by breaker.
+Measured 2026-12-12 on `4e53cc9`: `wait-nonchild-message.sh` -- `wait PID`
+for a non-child process: dash and busybox ash are silent (127); bssh prints
+the bash message `wait: pid N is not a child of this shell` (127).
+Found by breaker.
