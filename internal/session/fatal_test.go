@@ -1474,6 +1474,32 @@ func TestKillPipeSelf(t *testing.T) {
 	}
 }
 
+// TestTrapKillUncatchable: SIGKILL cannot be caught or ignored. sh accepts
+// `trap CMD KILL` (and lists it) but `kill -9 $$` still ends the shell with
+// 137; bssh ran the trap and carried on with 0.
+func TestTrapKillUncatchable(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct{ name, command string }{
+		{"trap cmd", `trap 'echo k' KILL; kill -9 $$; echo after`},
+		{"trap ignored", `trap '' KILL; kill -9 $$; echo after`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: io.Discard, Log: io.Discard,
+			}}
+			var status ExitStatus
+			if err := s.shell(context.Background()); !errors.As(err, &status) || status.ExitCode() != 137 {
+				t.Fatalf("shell = %v, want exit status 137", err)
+			}
+			if out.String() != "" {
+				t.Errorf("stdout = %q, want empty", out.String())
+			}
+		})
+	}
+}
+
 // TestStdinArithmErrorQuotesExpression: a program on stdin is the program's
 // text, so an arithmetic error quotes the expression as written, as it does
 // for a script file or a COMMAND line: dash says `arithmetic expression:

@@ -2378,6 +2378,13 @@ func (r *Runner) killSelf(sig uint8) {
 // else ends the shell like sh does, with 128+n.
 func (r *Runner) killOwn(sig uint8) {
 	switch cb, ok := r.sigTrap[sig]; {
+	case sig == 9:
+		// KILL cannot be caught or ignored: sh accepts `trap CMD KILL`
+		// (and lists it) but `kill -9 $$` still ends the shell with
+		// 137. STOP is the same, but its honest emulation is stopping
+		// the process, which the shell cannot do from a goroutine; its
+		// divergence stays in tests/corpus/known-divergence.
+		r.exit = exitStatus{code: 128 + sig, exiting: true}
 	case ok && cb != "":
 		r.trapSignal(sig)
 	case ignoredByDefault(sig):
