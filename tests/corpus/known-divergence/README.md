@@ -178,3 +178,7 @@ like bssh but traces neither header; bash traces both headers and
 Measured 2026-12-12 on `4e53cc9`: `arith-shift-overflow.sh` -- a shift count
 of 64 or more gives 1, 2, -1, 8 (the count masked to 6 bits) in dash, busybox
 ash and bash --posix; bssh gives 0 for all four. Found by breaker.
+Measured 2026-12-12 on `4e53cc9`: `source-failure-status.sh` -- `source` (the
+bash spelling) of a missing file: dash has no such word (`source: not found`,
+127, script continues); bssh prints `source: cannot open ...` and stops with
+1, like busybox ash and bash --posix. Found by breaker.
