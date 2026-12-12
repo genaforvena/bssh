@@ -78,6 +78,8 @@ dash option bssh rejects. `lineno-random.sh` -- LINENO and RANDOM are set in
 bssh and empty in dash. `bash-syntax.sh` -- arrays, `[[ ]]`, `(( ))` run in
 bssh and are syntax errors in dash. `arith-recursive-var.sh` -- `$((y))`
 with `y='x+1'` evaluates in bssh, `Illegal number` in dash.
+And on `9453af9`: `hash-listing.sh` -- a bare `hash` prints the remembered
+command paths in dash once a command was looked up or run, and nothing in bssh.
 
 
 Compare against the shell you mean, and re-check it, before moving one:
