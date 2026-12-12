@@ -1178,7 +1178,36 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 			}
 			if fp := (flagParser{remaining: []string{as.Name.Value}, plus: true}); !flagsDone && fp.more() {
 				for fp.more() {
-					switch flag := fp.flag(); flag {
+					flag := fp.flag()
+					// dash's export and readonly know only -p (and -f
+					// for export, which names functions): every other
+					// flag is "Illegal option -X", status 2, fatal as a
+					// special builtin's error is. Its declare has more,
+					// but export and readonly are the POSIX ones, and
+					// bssh used to accept bash's -x, -r, -a, -g, -n
+					// there silently and to blame "declare" for a bad
+					// one. local, typeset and nameref are dash's
+					// "name: -X: bad variable name" (it has no such
+					// options: it reads them as names), status 2.
+					switch name := cm.Variant.Value; name {
+					case "export", "readonly":
+						if flag != "-p" && !(name == "export" && flag == "-f") {
+							r.errf("%s: Illegal option %s\n", name, flag)
+							r.specialErr(name, 2)
+							return
+						}
+					case "local", "typeset", "nameref":
+						// local has no options at all in dash: even
+						// -a or -p is a name it cannot use.
+						r.errf("%s: %s: bad variable name\n", name, flag)
+						r.exit.code = 2
+						if r.scriptMode {
+							r.exit.discarding = true
+							r.exit.exiting = true
+						}
+						return
+					}
+					switch flag {
 					case "-x", "-r":
 						modes = append(modes, flag)
 					case "-a", "-A", "-n":

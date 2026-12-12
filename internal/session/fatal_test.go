@@ -888,6 +888,43 @@ func TestSetTrapErrorsMatchDash(t *testing.T) {
 	}
 }
 
+// TestDeclOptionErrorsMatchDash: export and readonly take only -p (export
+// also -f), and local takes no options: a bad one is dash's wording, status
+// 2, and fatal in a script. dash's export/readonly say "Illegal option -Z";
+// its local says "-Z: bad variable name" because it has no options at all.
+// bssh used to accept bash's -x, -r, -a, -g and -n silently, and said
+// `declare: invalid option "-Z"` (not fatal) for a bad one.
+func TestDeclOptionErrorsMatchDash(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct{ command, errOut string }{
+		{"export -Z x; echo after", "bssh: 1: export: Illegal option -Z\n"},
+		{"export -x x=1; echo after", "bssh: 1: export: Illegal option -x\n"},
+		{"export -n x; echo after", "bssh: 1: export: Illegal option -n\n"},
+		{"readonly -Z x; echo after", "bssh: 1: readonly: Illegal option -Z\n"},
+		{"readonly -a x=1; echo after", "bssh: 1: readonly: Illegal option -a\n"},
+		{"f() { local -Z x; }; f; echo after", "bssh: 1: local: -Z: bad variable name\n"},
+		{"f() { local -a x; }; f; echo after", "bssh: 1: local: -a: bad variable name\n"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			var status ExitStatus
+			if err := s.shell(context.Background()); !errors.As(err, &status) || status.ExitCode() != 2 {
+				t.Fatalf("shell = %v, want exit status 2", err)
+			}
+			if out.String() != "" {
+				t.Errorf("stdout = %q, want nothing after the error", out.String())
+			}
+			if errOut.String() != tc.errOut {
+				t.Errorf("stderr = %q, want %q", errOut.String(), tc.errOut)
+			}
+		})
+	}
+}
+
 // TestExitReturnNumber: exit and return take a decimal status only, as sh
 // (dash, ash) does: a sign is "Illegal number" and fatal (2), and so is a
 // value past the int32 range. It used to take any strconv.Atoi form, so
