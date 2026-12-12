@@ -892,6 +892,43 @@ func TestUmaskSubshellIsolated(t *testing.T) {
 	}
 }
 
+// A umask operand dash cannot read is dash's error, with its status 2:
+// "Illegal number: N" for an operand that starts with a digit but is not
+// octal, "Illegal mode: M" for anything else that is not a symbolic mode.
+// bssh used to say `umask: N: invalid mode` with status 1, and refused an
+// octal operand wider than four digits, where dash keeps the low nine
+// bits: 77777 is 0777.
+func TestUmaskOperandErrorsMatchDash(t *testing.T) {
+	old := syscall.Umask(0o022)
+	defer syscall.Umask(old)
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct{ command, errOut, out string }{
+		{"umask 8; echo st=$?", "bssh: 1: umask: Illegal number: 8\n", "st=2\n"},
+		{"umask 999; echo st=$?", "bssh: 1: umask: Illegal number: 999\n", "st=2\n"},
+		{"umask 0x10; echo st=$?", "bssh: 1: umask: Illegal number: 0x10\n", "st=2\n"},
+		{"umask u+z; echo st=$?", "bssh: 1: umask: Illegal mode: u+z\n", "st=2\n"},
+		{"umask u; echo st=$?", "bssh: 1: umask: Illegal mode: u\n", "st=2\n"},
+		{"umask 77777; umask", "", "0777\n"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			if err := s.shell(context.Background()); err != nil {
+				t.Fatalf("shell = %v (stderr %q)", err, errOut.String())
+			}
+			if got := errOut.String(); got != tc.errOut {
+				t.Errorf("stderr = %q, want %q", got, tc.errOut)
+			}
+			if got := out.String(); got != tc.out {
+				t.Errorf("stdout = %q, want %q", got, tc.out)
+			}
+		})
+	}
+}
+
 // A leading literal dot is what lets a wildcard match a leading dot, and the
 // "." and ".." entries, as under sh: `.*` lists all three, while `*`, `?*` and
 // `[.]*` still skip hidden names. bssh used to list neither "." nor ".." and

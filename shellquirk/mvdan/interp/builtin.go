@@ -258,9 +258,9 @@ dispatch:
 			}
 		}
 		if rest := fp.args(); len(rest) > 0 {
-			mask, ok := parseUmask(r.umask, rest[0])
-			if !ok {
-				return failf(1, "umask: %s: invalid mode\n", rest[0])
+			mask, err := parseUmask(r.umask, rest[0])
+			if err != nil {
+				return failf(2, "umask: %v\n", err)
 			}
 			// The mask is inherited by the commands the shell starts,
 			// as it is under sh and bash, not only the shell's own
@@ -1911,18 +1911,24 @@ func optStatusText(status bool) string {
 var umaskClause = regexp.MustCompile(`^([ugoa]*)([-+=])([rwx]*)$`)
 
 // parseUmask parses a umask operand, either octal or symbolic like
-// `u=rwx,g+w,o-rx`. Symbolic clauses modify the permissions which the
-// current mask leaves on, and an omitted who means `a`. Unlike bash, a
-// clause may not chain operators, as in `u+r-w`.
-func parseUmask(cur os.FileMode, s string) (os.FileMode, bool) {
-	if n, err := strconv.ParseUint(s, 8, 32); err == nil && n <= 0o7777 {
-		return os.FileMode(n) & 0o777, true
+// `u=rwx,g+w,o-rx`, as dash does: an octal one is any number of octal
+// digits (07777 is 0777, as the mask only has nine bits), and a symbolic
+// one modifies the permissions the current mask leaves on, an omitted who
+// meaning `a`. Unlike bash, a clause may not chain operators, as in
+// `u+r-w`. An error is dash's own wording: "Illegal number: N" for an
+// operand of digits that is not octal, "Illegal mode: M" for anything else
+// it cannot read as a symbolic mode.
+func parseUmask(cur os.FileMode, s string) (os.FileMode, error) {
+	if n, err := strconv.ParseUint(s, 8, 32); err == nil {
+		return os.FileMode(n) & 0o777, nil
+	} else if s != "" && s[0] >= '0' && s[0] <= '9' {
+		return 0, fmt.Errorf("Illegal number: %s", s)
 	}
 	bits := ^cur & 0o777
 	for clause := range strings.SplitSeq(s, ",") {
 		m := umaskClause.FindStringSubmatch(clause)
 		if m == nil {
-			return 0, false
+			return 0, fmt.Errorf("Illegal mode: %s", s)
 		}
 		who := modeBits(cmp.Or(m[1], "a"), "ugoa", 0o700, 0o070, 0o007, 0o777)
 		perm := modeBits(m[3], "rwx", 0o444, 0o222, 0o111)
@@ -1935,7 +1941,7 @@ func parseUmask(cur os.FileMode, s string) (os.FileMode, bool) {
 			bits = bits&^who | perm&who
 		}
 	}
-	return ^bits & 0o777, true
+	return ^bits & 0o777, nil
 }
 
 // modeBits ors the bits for each byte of s by its index in letters.
