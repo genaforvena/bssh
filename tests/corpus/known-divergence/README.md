@@ -57,6 +57,9 @@ succeeds silently in bssh (status 0); a closed extra descriptor is
 (status 2) in dash. `set-u-wording.sh` -- with `set -u` both exit 2 for an
 unset parameter, but bssh says bash's `x: unbound variable` and no line,
 dash `FILE: LINE: x: parameter not set`.
+And on `22135a0`: `write-errors-lost.sh` -- a builtin's write that fails
+after the open succeeded (`> /dev/full`, also on a descriptor above 2) is
+`I/O error` with status 1 in dash, and silently succeeds (status 0) in bssh.
 
 
 Compare against the shell you mean, and re-check it, before moving one:
