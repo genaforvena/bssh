@@ -168,3 +168,10 @@ Measured 2026-12-12 on `4e53cc9`: `wait-nonchild-message.sh` -- `wait PID`
 for a non-child process: dash and busybox ash are silent (127); bssh prints
 the bash message `wait: pid N is not a child of this shell` (127).
 Found by breaker.
+Measured 2026-12-12 on `4e53cc9`: `xtrace-format.sh` -- `set -x` lines.
+dash prints `+ echo a b c` (words unquoted), no trace for `for`/`case`
+headers, and traces `export V=1`; bssh prints `+ echo 'a b' c` (quoting
+kept), traces the `for` header each iteration and the `case` line, and does
+not trace `export`. busybox ash and bash --posix measured too: ash quotes
+like bssh but traces neither header; bash traces both headers and
+`export`. Found by breaker.
