@@ -5,7 +5,7 @@ bssh than under at least one of the reference shells, and is a reproducing
 command for a shell bug, kept so the evidence stays in the repository until it
 is fixed. Move one into `cases/` once bssh matches the reference. Not every one
 is a bssh failure: see the measurement below for the ones where a reference
-shell is the one that differs. `interleaved-stdout-stderr.sh` only diverges
+shell is the one that differs. `interleaved-stdout-stderr` (now cases/142) used to diverge
 when a program bssh starts writes to stderr and the interpreter writes to
 stdout, and the two share one descriptor (`>&1`); bssh's own builtin writes
 keep their order.
