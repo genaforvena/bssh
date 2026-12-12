@@ -370,6 +370,60 @@ func TestCommandV(t *testing.T) {
 	}
 }
 
+// TestType: type follows dash, the reference sh, which has no options at
+// all: -p, -t or -9 is just a name to describe. A name it cannot find is
+// "not found" on stdout and the run ends 127, but the later names are still
+// described. bash would read -p/-t/-a as options instead.
+func TestType(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		command, out, errOut string
+		code                 int
+	}{
+		{"type echo", "echo is a shell builtin\n", "", 0},
+		{"type if", "if is a shell keyword\n", "", 0},
+		{"type set", "set is a special shell builtin\n", "", 0},
+		{"type /bin/echo", "/bin/echo is /bin/echo\n", "", 0},
+		{"type nosuch_xyz", "nosuch_xyz: not found\n", "", 127},
+		{"type nosuch_xyz; echo after", "nosuch_xyz: not found\nafter\n", "", 0},
+		{"type echo nosuch_xyz if", "echo is a shell builtin\nnosuch_xyz: not found\nif is a shell keyword\n", "", 127},
+		// No options: each flag is looked up as a name.
+		{"type -p echo", "-p: not found\necho is a shell builtin\n", "", 127},
+		{"type -t echo", "-t: not found\necho is a shell builtin\n", "", 127},
+		{"type -a echo", "-a: not found\necho is a shell builtin\n", "", 127},
+		{"type -9 x", "-9: not found\nx: not found\n", "", 127},
+		{"type", "", "", 0},
+		// An alias, when aliases are expanded, is named before a function
+		// or a builtin of the same name.
+		{"alias ll=ls; type ll", "ll is an alias for ls\n", "", 0},
+		{"f() { :; }; type f", "f is a shell function\n", "", 0},
+		{"alias echo=ls; type echo", "echo is an alias for ls\n", "", 0},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			var status ExitStatus
+			err := s.shell(context.Background())
+			if tc.code != 0 {
+				if !errors.As(err, &status) || status.ExitCode() != tc.code {
+					t.Fatalf("shell = %v, want exit status %d", err, tc.code)
+				}
+			} else if err != nil {
+				t.Fatalf("shell = %v, want nil", err)
+			}
+			if out.String() != tc.out {
+				t.Errorf("stdout = %q, want %q", out.String(), tc.out)
+			}
+			if errOut.String() != tc.errOut {
+				t.Errorf("stderr = %q, want %q", errOut.String(), tc.errOut)
+			}
+		})
+	}
+}
+
 // TestKillNoSuchJob: a job spec that names no job follows dash, the reference
 // sh: a %job is a usage error with status 2 ("No such job"), a bare pid which
 // cannot be signalled is a plain failure (1, "No such process" and a blank

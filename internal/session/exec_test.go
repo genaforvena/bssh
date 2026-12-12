@@ -531,7 +531,7 @@ func TestUnsetOptionsMatchDash(t *testing.T) {
 		{
 			"last flag wins",
 			"x=1\nf() { :; }\nunset -v -f f\necho \"x=${x-unset}\"\ntype f\necho after",
-			"bssh: 5: type: f: not found\n", "x=1\nafter\n", 0,
+			"", "x=1\nf: not found\nafter\n", 0,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

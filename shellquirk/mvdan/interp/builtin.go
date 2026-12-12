@@ -581,76 +581,43 @@ dispatch:
 		name, args = args[0], args[1:]
 		goto dispatch
 	case "type":
+		// dash has no type options: every word, even -p or -9, is a name
+		// to describe, and a name it does not know is "not found" on
+		// stdout with status 127, while the rest are still described.
+		// bash would read -p/-t/-P and reject the others instead.
 		anyNotFound := false
-		mode := ""
-		fp := flagParser{remaining: args}
-		for fp.more() {
-			switch flag := fp.flag(); flag {
-			case "-a", "-f", "--help":
-				return failf(3, "type: NOT IMPLEMENTED\n")
-			case "-p", "-P", "-t":
-				mode = flag
-			default:
-				return failf(2, "type: invalid option %q\n", flag)
-			}
-		}
-		args := fp.args()
 		for _, arg := range args {
-			if mode == "-p" || mode == "-P" {
-				if path, err := LookPathDir(r.Dir, r.writeEnv, arg); err == nil {
-					r.outf("%s\n", path)
-				} else {
-					anyNotFound = true
-				}
-				continue
-			}
 			if syntax.IsKeyword(arg) {
-				if mode == "-t" {
-					r.out("keyword\n")
-				} else {
-					r.outf("%s is a shell keyword\n", arg)
-				}
+				r.outf("%s is a shell keyword\n", arg)
 				continue
 			}
-			if als, ok := r.alias[arg]; ok && r.opts[optExpandAliases] {
-				if mode == "-t" {
-					r.out("alias\n")
-				} else {
-					r.outf("%s is aliased to `%s'\n", arg, als)
-				}
+			als, isAlias := r.alias[arg]
+			isAlias = isAlias && r.opts[optExpandAliases]
+			if isAlias {
+				r.outf("%s is an alias for %s\n", arg, als)
 				continue
 			}
 			if _, ok := r.Funcs[arg]; ok {
-				if mode == "-t" {
-					r.out("function\n")
-				} else {
-					r.outf("%s is a function\n", arg)
-				}
+				r.outf("%s is a shell function\n", arg)
 				continue
 			}
 			if r.isBuiltin(arg) {
-				if mode == "-t" {
-					r.out("builtin\n")
+				if slices.Contains(posixSpecialBuiltins, arg) {
+					r.outf("%s is a special shell builtin\n", arg)
 				} else {
 					r.outf("%s is a shell builtin\n", arg)
 				}
 				continue
 			}
 			if path, err := LookPathDir(r.Dir, r.writeEnv, arg); err == nil {
-				if mode == "-t" {
-					r.out("file\n")
-				} else {
-					r.outf("%s is %s\n", arg, path)
-				}
+				r.outf("%s is %s\n", arg, path)
 				continue
 			}
-			if mode != "-t" {
-				r.errf("type: %s: not found\n", arg)
-			}
+			r.outf("%s: not found\n", arg)
 			anyNotFound = true
 		}
 		if anyNotFound {
-			exit.code = 1
+			exit.code = 127
 		}
 	case "hash":
 		// dash has no table to print and no -t/-p: -r clears (nothing
