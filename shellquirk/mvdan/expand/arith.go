@@ -6,6 +6,7 @@ package expand
 import (
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -192,14 +193,22 @@ var errNotVariable = errors.New("attempted assignment to non-variable")
 const maxArithmRecursion = 1024
 
 // arithmValue evaluates a word in an arithmetic expression, which is a
-// number or the name of a variable. Like in Bash, a variable's value is
-// evaluated as an arithmetic expression in turn, so that `a='1+2'` gives
-// `$((a*2))` a value of 6, and an unset or empty variable is zero.
+// number or the name of a variable. Like in dash, a variable's value must be
+// a number: `a='1+2'` is `Illegal number: 1+2` in `$((a*2))`, not 3, while
+// an unset or empty variable is zero. The text of an expansion, like `$y`
+// with y='1+2', is an expression instead: it is parsed before this point.
 // A quoted word like `let "a = 1 + 2"` is an expression as well.
 func (e *expander) arithmValue(str string) (int, error) {
 	str = strings.TrimSpace(str)
 	if syntax.ValidName(str) {
-		return e.arithmString(e.envGet(str), str)
+		value := strings.TrimSpace(e.envGet(str))
+		if n, ok := dashArithmNum(value); ok {
+			return int(n), nil
+		}
+		if value == "" {
+			return 0, nil
+		}
+		return 0, fmt.Errorf("Illegal number: %s", value)
 	}
 	return e.arithmString(str, str)
 }
@@ -234,6 +243,63 @@ func (e *expander) arithmString(str, token string) (int, error) {
 		return 0, fmt.Errorf("%s: value too great for base", str)
 	}
 	return e.arithm(expr)
+}
+
+// dashArithmNum parses a variable's value as dash does: a number that fits
+// in an int64, in decimal, octal (a leading zero), hexadecimal (0x or 0X),
+// or binary (0b or 0B), with an optional sign and surrounding blanks.
+// Anything else is not a number: dash calls it "Illegal number" and exits.
+func dashArithmNum(s string) (int64, bool) {
+	s = strings.TrimSpace(s)
+	neg := false
+	switch {
+	case strings.HasPrefix(s, "+"):
+		s = s[1:]
+	case strings.HasPrefix(s, "-"):
+		neg = true
+		s = s[1:]
+	}
+	base := uint64(10)
+	switch {
+	case strings.HasPrefix(s, "0x") || strings.HasPrefix(s, "0X"):
+		base, s = 16, s[2:]
+	case strings.HasPrefix(s, "0b") || strings.HasPrefix(s, "0B"):
+		base, s = 2, s[2:]
+	case strings.HasPrefix(s, "0") && len(s) > 1:
+		base, s = 8, s[1:]
+	}
+	if s == "" {
+		return 0, false
+	}
+	var u uint64
+	for i := range len(s) {
+		c := s[i]
+		var d uint64
+		switch {
+		case c >= '0' && c <= '9':
+			d = uint64(c - '0')
+		case base == 16 && c >= 'a' && c <= 'f':
+			d = uint64(c-'a') + 10
+		case base == 16 && c >= 'A' && c <= 'F':
+			d = uint64(c-'A') + 10
+		default:
+			return 0, false
+		}
+		if d >= base || u > (math.MaxUint64-d)/base {
+			return 0, false
+		}
+		u = u*base + d
+	}
+	if neg {
+		if u > math.MaxInt64+1 {
+			return 0, false
+		}
+		return -int64(u), true
+	}
+	if u > math.MaxInt64 {
+		return 0, false
+	}
+	return int64(u), true
 }
 
 // arithmValueExpr reports whether expr, parsed from a variable's value,

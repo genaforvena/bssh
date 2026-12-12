@@ -78,8 +78,7 @@ refusal is status 2 in both dash and bssh now, but the message differs
 `command-p.sh` -- `command -p` is a
 dash option bssh rejects. `lineno-random.sh` -- LINENO and RANDOM are set in
 bssh and empty in dash. `bash-syntax.sh` -- arrays, `[[ ]]`, `(( ))` run in
-bssh and are syntax errors in dash. `arith-recursive-var.sh` -- `$((y))`
-with `y='x+1'` evaluates in bssh, `Illegal number` in dash.
+bssh and are syntax errors in dash.
 And on `9453af9`: `hash-listing.sh` -- a bare `hash` prints the remembered
 command paths in dash once a command was looked up or run, and nothing in bssh.
 Also on `9453af9`: `param-bad-substitution.sh` -- `${!x}`, `${x@Q}`,

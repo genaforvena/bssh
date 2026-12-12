@@ -1253,6 +1253,11 @@ func (e *expander) arithmExpansion(ae *syntax.ArithmExp) (string, error) {
 		if errors.As(err, &unset) {
 			return "", err
 		}
+		// dash prints "Illegal number" alone, without naming the
+		// expansion or quoting the expression.
+		if strings.HasPrefix(err.Error(), "Illegal number: ") {
+			return "", internal.Fatal(internal.ArithmExpressionError{Expr: e.arithmSource(ae), Err: err})
+		}
 		msg := fmt.Errorf("arithmetic expression: %w", err)
 		if expr := e.arithmSource(ae); expr != "" {
 			msg = fmt.Errorf("%w: %q", msg, expr)
