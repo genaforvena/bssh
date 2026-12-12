@@ -961,6 +961,8 @@ func TestSetTrapErrorsMatchDash(t *testing.T) {
 		{"trap -Z; echo after", "", "bssh: 1: trap: Illegal option -Z\n"},
 		{"trap -l; echo after", "", "bssh: 1: trap: Illegal option -l\n"},
 		{"trap BADUXYZ; echo after", "after\n", "trap: BADUXYZ: bad trap\n"},
+		{"trap NOSUCHSIG; echo after", "after\n", "trap: NOSUCHSIG: bad trap\n"},
+		{"trap BAD; echo after", "after\n", "trap: BAD: bad trap\n"},
 		{"trap x sigint; echo $?", "1\n", "trap: sigint: bad trap\n"},
 		{
 			"trap 'echo hi' INT BADU; echo $?; trap",
@@ -970,6 +972,8 @@ func TestSetTrapErrorsMatchDash(t *testing.T) {
 		// A number dash knows no handler for is the same "bad trap":
 		// dash keeps signals 1..64 (the real-time ones are unknown to it).
 		{"trap 99; echo $?", "1\n", "trap: 99: bad trap\n"},
+		{"trap 96; echo $?", "1\n", "trap: 96: bad trap\n"},
+		{"trap 95; echo $?", "1\n", "trap: 95: bad trap\n"},
 		{"trap 65; echo $?", "1\n", "trap: 65: bad trap\n"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
