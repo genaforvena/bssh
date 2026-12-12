@@ -60,6 +60,13 @@ dash `FILE: LINE: x: parameter not set`.
 And on `22135a0`: `write-errors-lost.sh` -- a builtin's write that fails
 after the open succeeded (`> /dev/full`, also on a descriptor above 2) is
 `I/O error` with status 1 in dash, and silently succeeds (status 0) in bssh.
+And on `8bacb08`: `while-status.sh` -- a `while`/`until` loop's status is
+the last body command in dash (1 for `do false; done`); bssh clears it each
+iteration and reports 0. `getopts-status.sh` -- dash leaves OPTIND at 2
+inside a joined `-ab` group and returns 0 (o=?) for an unknown option,
+bssh reports OPTIND=1 then 2 and returns 1 at once. `cd-path.sh` -- dash
+searches CDPATH and, with HOME unset, still changes directory; bssh
+ignores CDPATH and fails with `empty directory path`.
 
 
 Compare against the shell you mean, and re-check it, before moving one:
