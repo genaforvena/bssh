@@ -29,7 +29,7 @@ feel like one. Inspired by Plan 9, constrained by the simplicity of SSH.
 ## Commands
 
 ```console
-$ bssh join home.net beta user@host     # one-time setup of a machine, asks for admin rights there
+$ bssh join home                        # one-time setup of every machine, asks for admin rights there
 $ bssh home.net                         # open a shell on the network
 ```
 

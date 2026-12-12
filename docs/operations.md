@@ -188,8 +188,8 @@ and 1 CPU each, removed afterwards; the safety rules are in
   differs between bssh and at least one reference shell and stands as a
   reproducing command for a shell bug. Its README gives the measured matches
   (bssh against dash and alpine busybox ash, which disagree with each other and
-  across dash versions; measured 2026-12-11 at `bb08e0c`, so check a script
-  added since), so compare against the shell you mean. Many match one
-  reference and not the other; a few, such as `shift-out-of-range.sh`, match
-  both, and there it is `bash --posix` that differs.
+  across dash versions; measured 2026-12-11 at `bb08e0c` and again 2026-12-12 at
+  `5d4f82d`, so check a script added since), so compare against the shell you mean.
+  Many match one reference and not the other; a few, such as
+  `shift-out-of-range.sh`, match both, and there it is `bash --posix` that differs.
   Move one into `cases/` when bssh matches the reference.
