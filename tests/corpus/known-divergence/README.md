@@ -249,6 +249,14 @@ Measured 2026-12-12 on `8837302`: `for-readonly-var.sh` -- a readonly `for`
 variable ends the script in dash and ash (2) and bash --posix (1); bssh
 prints the same message but skips the body, runs on and exits 0. Found by
 breaker.
+Measured 2026-12-12 at HEAD `045c85d` (dash 0.5.12): `arith-dash-rejects.sh`
+-- `$((1,2))`, `$((a[1]))`, `$((a[0]=1))`, `$((x++))` and `$((2**3))` are
+bash-only syntax dash rejects (exit 2, `expecting EOF` or `expecting
+primary`) and bssh evaluates; `++x` is the old value (5) in dash and the new
+one (6) in bssh. `arith-parse-error-subshell.sh` -- a parse error in `$(( ))`
+inside a subshell is fatal in bssh (the rest of the script does not run) and
+not in dash (`st=2 after`); a runtime error, `1/0`, is not fatal in either.
+Found by breaker.
 Measured 2026-12-12 at HEAD `1b60596`: `dot-stdin.sh` -- `. /dev/stdin` with
 a here-document on stdin runs the text in dash, busybox ash and bash --posix
 (`sourced`, then `return 5` gives after=5); bssh runs nothing and prints
