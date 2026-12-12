@@ -45,9 +45,10 @@ and 1 CPU each, removed afterwards; the safety rules are in
   each member's own name is a symlink to `/`, and in a session on the remote
   member `/beta` shows beta's `/etc/hostname` while `pwd -P` there prints `/`.
 - `tests/harness/row-2.1.sh` is the check for acceptance row 2.1: in one
-  `bssh-*` container it runs `tests/corpus/run.sh --bssh '/bssh /home.net'` on a
-  network file holding only `me local`, so every corpus case must print the
-  same stdout and exit with the same status under `sh` and under bssh.
+  `bssh-*` container it installs dash and runs
+  `tests/corpus/run.sh --bssh '/bssh /home.net'` on a network file holding only
+  `me local`, so every corpus case must print the same stdout and exit with the
+  same status under dash and under bssh (the container's own `sh` is busybox).
 - `tests/harness/row-2.2.sh` checks row 2.2: `cd`, a redirect, a wildcard, a
   pipe and `test` over network paths in a two-machine session.
 - `tests/harness/row-3.1.sh` through `row-3.5.sh` check rows 3.1-3.5: a program
@@ -180,10 +181,13 @@ and 1 CPU each, removed afterwards; the safety rules are in
   Many rows have none yet: 6.1 and 8.8 (real
   macOS hardware), and the owner-only 9.8 and 10.6-10.7 (6.0b is checked by
   row-6.0a.sh).
-- `tests/corpus/run.sh` runs every `tests/corpus/cases/*.sh` under `sh` and under
-  `bash --posix` and compares stdout and exit status (corpus sanity, no bssh
-  needed). `--bssh 'bssh net'` compares `sh` with bssh once a one-machine network
-  exists; `--only NAME` and `--keep` narrow and preserve a run.
+- `tests/corpus/run.sh` runs every `tests/corpus/cases/*.sh` under `dash` (plain
+  `sh` where dash is not installed) and under `bash --posix`, and compares
+  stdout and exit status (corpus sanity, no bssh needed). The cases are written
+  against dash, so on a busybox `sh` the sanity run may fail on behaviour dash
+  accepts. `--bssh 'bssh net'` compares the first shell with bssh once a
+  one-machine network exists; `--only NAME` and `--keep` narrow and preserve a
+  run.
 - `tests/corpus/known-divergence/` holds scripts run.sh does not run: each one
   differs between bssh and at least one reference shell and stands as a
   reproducing command for a shell bug. Its README gives the measured matches

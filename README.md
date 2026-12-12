@@ -114,13 +114,13 @@ never holds file contents and never changes a run's output.
    Scripts bssh does not yet match are kept in `tests/corpus/known-divergence/`, one per
    behaviour, each with what `sh` and bssh do: mostly bash extensions bssh still accepts (brace
    expansion, `$'...'`, `$[...]`, `${x:2}`, `**` arithmetic, `echo -e`/`-n`), plus status
-   differences such as a `return` outside a function, a `kill` or `wait` of a `%job`, a
-   `time` keyword, a naked `local`, the `export -p`/`set -o` listings
-   and a builtin's lost write error.
-   Some match the alpine container's busybox ash but not dash, and some match dash and differ only
-   from bash: the directory's README, re-measured against dash, busybox ash and bash on
-   2026-12-12, says which before you compare; many kept there match dash now and stay only
-   because `bash --posix` (run.sh's default reference) differs.
+   differences such as a `return` outside a function, the `set` options dash takes and bssh
+   rejects, the `export -p`/`set -o` listings and a builtin's lost write error.
+   The reference shells disagree with each other, and the cases are measured on dash (run.sh
+   uses dash when it is installed, plain `sh` otherwise): some kept scripts match dash and
+   differ only from `bash --posix`, and some match the alpine container's busybox ash but not
+   dash. The directory's README, re-measured against all three on 2026-12-12, says which
+   before you compare.
    A FILE you name runs as a script when it is text (a shebang program, or a script without
    one); an executable binary like `/bin/uptime` is a command word, as with `ssh`.
 6. **Machines come and go.** One that is off is left out. A bare shell names it
