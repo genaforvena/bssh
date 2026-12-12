@@ -83,6 +83,10 @@ command paths in dash once a command was looked up or run, and nothing in bssh.
 Also on `9453af9`: `param-bad-substitution.sh` -- `${!x}`, `${x@Q}`,
 `${x/foo}` and `${%x}` are `Bad substitution` (exit 2) in dash and expand or
 give a bash-style error in bssh.
+And on `21b8598`: `builtin-word.sh` -- `builtin CMD` runs CMD as a builtin
+in bssh; dash has no `builtin` word and fails with `builtin: not found`
+(127).
+
 
 
 Compare against the shell you mean, and re-check it, before moving one:
