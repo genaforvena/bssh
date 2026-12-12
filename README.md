@@ -60,6 +60,7 @@ at a scratch directory:
 $ BSSH_CONFIG_DIR=/tmp/bssh-test bssh new demo
 $ BSSH_CONFIG_DIR=/tmp/bssh-test bssh add demo laptop local
 $ BSSH_CONFIG_DIR=/tmp/bssh-test bssh show demo
+```
 
 `BSSH_CONFIG_DIR` also takes a leading `~` or `~/`, expanded to your home
 directory as a shell would (`BSSH_CONFIG_DIR=~/bssh-test` is
@@ -109,7 +110,9 @@ never holds file contents and never changes a run's output.
    Scripts bssh does not yet match are kept in `tests/corpus/known-divergence/`, one per
    behaviour, each with what `sh` and bssh do: mostly bash extensions bssh still accepts (brace
    expansion, `$'...'`, `$[...]`, `${x:2}`, `**` arithmetic, `echo -e`/`-n`), plus status or
-   wording differences such as `set -u`, a `kill` or `wait` of a `%job` and a `time` keyword.
+   wording differences such as `set -u`, a `kill` or `wait` of a `%job`, a `time` keyword and
+   the `invalid option` wording of `umask`, `read`, `command`, `wait` and `jobs` (dash says
+   `Illegal option`).
    Some match the alpine container's busybox ash but not dash, and some match dash and differ only
    from bash: the directory's README says which before you compare.
    A FILE you name runs as a script when it is text (a shebang program, or a script without
