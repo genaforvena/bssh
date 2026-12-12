@@ -36,6 +36,10 @@ and `exit-blanks-ash.sh` came after the first measurement:
   `kill-finished-job-message.sh`, `kill-jobspec-setu.sh`, `printf-errors.sh`,
   `time-keyword.sh`, `trap-chld-status.sh`).
 
+A later one, measured 2026-12-12 on `5d4f82d`: `local-naked-value.sh` differs
+from dash (which keeps the outer value for a naked `local x`) and matches
+`bash --posix`. It is not in the lists above, which predate it.
+
 Compare against the shell you mean, and re-check it, before moving one:
 `sh-c-positional-params.sh` matched both references and is now the case
 `sh-c-positional-params`.
