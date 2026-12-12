@@ -202,9 +202,12 @@ keeps only the last day. An empty or missing log says so in one line.
   machine name (`/imac2`) gives the same line; `bssh show home` lists the real
   names.
 - `bssh: BSSH_SKIP: no member note3` - a notice, not an error: `BSSH_SKIP`
-  names a member this network does not have, so it is skipped on every run.
-  Check the name against `bssh show home`; the command's own error, if any,
-  is the one worth reading.
+  (set by the program that started bssh, not by you) names a member this
+  network does not have, so it is skipped on every run, and the line repeats
+  on every command, successful or not. Check the name against
+  `bssh show home`; the command's own error, if any, is the one worth
+  reading. The line comes from the environment, not from bssh's own config:
+  `env -u BSSH_SKIP bssh home ...` runs without it.
 - `bssh: <command>: running on <name>` - a notice, not an error: the command
   ran on a machine other than the one holding your directory (rules 2-4).
   A successful run may end with it; a failed one has its real error after it.
