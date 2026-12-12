@@ -1193,3 +1193,31 @@ func TestPwdCdUmaskOptionsMatchDash(t *testing.T) {
 		})
 	}
 }
+
+// declare's bad option is bash's error: status 2, the builtin's name, and not
+// fatal, so the rest of the script runs (also inside a function, where it is
+// local). It used to exit 0.
+func TestDeclareBadOption(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct{ command, errOut, out string }{
+		{"declare -Z; echo st=$?", "bssh: 1: declare: invalid option \"-Z\"\n", "st=2\n"},
+		{"f() { declare -Z; echo in=$?; }; f; echo st=$?", "bssh: 1: declare: invalid option \"-Z\"\n", "in=2\nst=0\n"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			if err := s.shell(context.Background()); err != nil {
+				t.Fatalf("shell = %v (stderr %q)", err, errOut.String())
+			}
+			if got := errOut.String(); got != tc.errOut {
+				t.Errorf("stderr = %q, want %q", got, tc.errOut)
+			}
+			if got := out.String(); got != tc.out {
+				t.Errorf("stdout = %q, want %q", got, tc.out)
+			}
+		})
+	}
+}

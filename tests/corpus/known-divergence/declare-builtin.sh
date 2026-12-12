@@ -3,8 +3,8 @@
 # such command, so they say `declare: not found` with status 127 and the
 # script carries on. bssh implements them (bash's variables, `-p`, `-f`,
 # `-x` ...), and a bad option is `declare: invalid option "-Z"` with status
-# 0 and not fatal where bash --posix says `-Z: invalid option`, a usage line
-# and status 2.
+# 2 and not fatal, where bash --posix says `-Z: invalid option` and prints a
+# usage line.
 #
 #   sh declare-builtin.sh
 #   bssh net declare-builtin.sh

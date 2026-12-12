@@ -84,8 +84,8 @@ still refuses `exit 1 2` with `too many arguments` -- it was
 
 Another, measured 2026-12-12 at `bd3282c`: `declare-builtin.sh` -- dash and
 ash have no `declare`/`typeset` (`not found`, 127, script carries on); bssh
-implements them, and `declare -Z` is `invalid option "-Z"` with status 0
-where bash --posix says `-Z: invalid option`, a usage line and 2.
+implements them, and `declare -Z` is `invalid option "-Z"` with status 2
+(commit after bd3282c) where bash --posix says `-Z: invalid option` plus a usage line.
 
 A later one, measured 2026-12-12 on `5d4f82d`: `local-naked-value.sh` differs
 from dash (which keeps the outer value for a naked `local x`) and matches

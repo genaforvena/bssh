@@ -1277,8 +1277,11 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 					case "-f", "-p":
 						declQuery = flag
 					default:
-						r.errf("declare: invalid option %q\n", flag)
-						r.specialErr(cm.Variant.Value, 2)
+						// A bad option is an error with status 2, not fatal
+						// outside a function: bash --posix keeps running
+						// `declare -Z; echo after`, and names the builtin.
+						r.errf("%s: invalid option %q\n", cm.Variant.Value, flag)
+						r.exit.code = 2
 						return
 					}
 				}
