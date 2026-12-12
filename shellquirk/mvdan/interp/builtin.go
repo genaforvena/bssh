@@ -277,17 +277,19 @@ dispatch:
 	case "ulimit":
 		return r.ulimitBuiltin(args)
 	case "exit":
-		switch len(args) {
-		case 0:
-			exit = r.lastExit
-		case 1:
+		// Like sh (dash, ash): with several operands only the first is
+		// read, as with one: a number is the status, a bad one is
+		// "Illegal number" and fatal (2), and the rest is ignored.
+		// bash instead refuses more than one ("too many arguments"),
+		// which bssh used to follow with status 1.
+		if len(args) > 0 {
 			n, ok := statusNumber(args[0])
 			if !ok {
 				return failf(2, "exit: Illegal number: %s\n", args[0])
 			}
 			exit.code = n
-		default:
-			return failf(1, "exit cannot take multiple arguments\n")
+		} else {
+			exit = r.lastExit
 		}
 		exit.exiting = true
 		exit.shellExiting = !r.inSubshell

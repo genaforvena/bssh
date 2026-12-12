@@ -76,8 +76,9 @@ keep each script's own details.
   `ulimit-args.sh`, `ulimit-subshell.sh`, `while-status.sh`,
   `write-errors-lost.sh`.
 Four added while this was measured (`8ed1533`, `1b60596`) were run after:
-`arith-literal-wording.sh` and `exit-multiple-args.sh` match dash and ash,
-`export-array-name.sh` and `for-readonly-var.sh` match none.
+`arith-literal-wording.sh` matches dash and ash, and `exit-multiple-args.sh`
+did too and is now `cases/138-exit-args.sh` (bssh reads only exit's first
+operand, as sh does); `export-array-name.sh` and `for-readonly-var.sh` match none.
 
 A later one, measured 2026-12-12 on `5d4f82d`: `local-naked-value.sh` differs
 from dash (which keeps the outer value for a naked `local x`) and matches
@@ -231,8 +232,9 @@ and `readonly b[1]=2` are accepted (0) by bssh, making variables named
 bash --posix too (`not a valid identifier`, 1). `unset "x[1]"` on a plain
 `x` is `x: not an array variable` (1) in bssh and bash, `bad variable name`
 (2) in dash and ash. `exit-multiple-args.sh` -- `exit 1 2`: dash and ash
-exit 1 silently; bssh prints `exit cannot take multiple arguments` (bash
---posix prints `exit: too many arguments`). `arith-literal-wording.sh` --
+exit 1 silently; bssh printed `exit cannot take multiple arguments` (bash
+--posix prints `exit: too many arguments`) -- fixed, now
+`cases/138-exit-args.sh`. `arith-literal-wording.sh` --
 `$((08))`: bssh now says dash's `expecting EOF` too (re-measured on
 `938f90e`); ash says `arithmetic syntax error`. The file also keeps
 `$((1 +))`, where bssh still prints a bare parser error. Found by breaker.

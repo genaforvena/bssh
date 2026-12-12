@@ -1051,7 +1051,8 @@ func TestDeclOptionErrorsMatchDash(t *testing.T) {
 // (dash, ash) does: a sign is "Illegal number" and fatal (2), and so is a
 // value past the int32 range. It used to take any strconv.Atoi form, so
 // `exit -1` was 255 where dash stops with 2. 300 still wraps to 44, and
-// surrounding blanks are allowed.
+// surrounding blanks are allowed. With several operands only the first is
+// read, as sh does; bssh used to refuse them (bash's "too many arguments").
 func TestExitReturnNumber(t *testing.T) {
 	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
 	for _, tc := range []struct {
@@ -1062,7 +1063,9 @@ func TestExitReturnNumber(t *testing.T) {
 		{"exit -1; echo after", "exit: Illegal number: -1\n", 2},
 		{"exit +1; echo after", "exit: Illegal number: +1\n", 2},
 		{"exit 1x; echo after", "exit: Illegal number: 1x\n", 2},
-		{"exit 1 2; echo after", "exit cannot take multiple arguments\n", 1},
+		{"exit 1 2; echo after", "", 1},
+		{"exit 300 2", "", 44},
+		{"exit abc 2; echo after", "exit: Illegal number: abc\n", 2},
 		{"exit 2147483648; echo after", "exit: Illegal number: 2147483648\n", 2},
 		{"exit 300", "", 44},
 		{"exit ' 7 '", "", 7},
