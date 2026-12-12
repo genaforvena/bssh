@@ -6,6 +6,11 @@
 #   tests/corpus/run.sh --bssh 'bssh home.net' # sh vs bssh on a one-machine network
 #   tests/corpus/run.sh --only 04-glob
 #
+# Cases are written against dash, the sh the tests are measured on, so on a
+# busybox sh the sanity run may fail: alpine's sh rejects `exit +3`, which dash
+# accepts. The --bssh run inside the alpine container compares against bssh,
+# not against that sh.
+#
 # The --bssh command must behave like a shell that accepts a script path as its
 # next argument: `bssh home.net FILE` runs FILE. A case is cases/NAME.sh.
 # cases/NAME.stdin feeds its stdin; cases/NAME.setup pre-creates files.
@@ -14,6 +19,10 @@
 set -u
 root=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 cases=$root/cases
+# The first side is dash when it is installed (the reference shell the cases
+# are measured on); elsewhere it is plain sh.
+ref='sh'
+command -v dash >/dev/null 2>&1 && ref='dash'
 other='bash --posix'
 only=
 keep=0
@@ -73,7 +82,7 @@ for script in "$cases"/*.sh; do
 	stdin=/dev/null
 	[ -f "$cases/$name.stdin" ] && stdin=$cases/$name.stdin
 
-	( cd "$work/sh" && HOME=$work/home TMPDIR=$work/tmp LC_ALL=C sh "$script" ) <"$stdin" >"$work/sh.out" 2>"$work/sh.err"
+	( cd "$work/sh" && HOME=$work/home TMPDIR=$work/tmp LC_ALL=C $ref "$script" ) <"$stdin" >"$work/sh.out" 2>"$work/sh.err"
 	sh_status=$?
 	( cd "$work/other" && HOME=$work/home TMPDIR=$work/tmp LC_ALL=C sh -c "$other \"\$@\"" sh "$script" ) <"$stdin" >"$work/other.out" 2>"$work/other.err"
 	other_status=$?
