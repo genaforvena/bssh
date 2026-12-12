@@ -338,6 +338,12 @@ func TestCommandV(t *testing.T) {
 		{"command -V cd", "cd is a shell builtin\n", "", 0},
 		{"command -v set", "set\n", "", 0},
 		{"command -V nosuch_xyz", "nosuch_xyz: not found\n", "", 127},
+		// Only the first name is described, as dash does; bssh used to
+		// print each one and stop at a later miss.
+		{"command -v echo cd", "echo\n", "", 0},
+		{"command -v if nosuch echo", "if\n", "", 0},
+		{"command -V echo cd", "echo is a shell builtin\n", "", 0},
+		{"command -v nosuch echo", "", "", 127},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer

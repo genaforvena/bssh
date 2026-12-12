@@ -871,9 +871,11 @@ dispatch:
 			exit = r.exit
 			return exit
 		}
-		// Like sh and bash, a keyword is named first, before any function,
-		// builtin or path, and -V says when a builtin is special.
-		for _, arg := range args {
+		// As sh (dash) does, only the first name is described: a keyword,
+		// function or builtin is named and the rest are ignored, and a
+		// missing name ends with 127. bash describes every name instead.
+		// -V says when a builtin is special.
+		for _, arg := range args[:1] {
 			if syntax.IsKeyword(arg) {
 				if verbose {
 					r.outf("%s is a shell keyword\n", arg)
@@ -904,7 +906,10 @@ dispatch:
 			}
 			path, err := LookPathDir(r.Dir, r.writeEnv, arg)
 			if err != nil {
-				r.outf("%s: not found\n", arg)
+				// -v is silent about a miss, as dash is; -V names it.
+				if verbose {
+					r.outf("%s: not found\n", arg)
+				}
 				exit.code = 127
 				return exit
 			}
