@@ -597,15 +597,33 @@ func scratchInside(dir, cmd string, args []string) bool {
 	return within(absDir, absPath)
 }
 
-// sameDir: two cleaned absolute paths name the same directory.
+// sameDir: two paths name the same directory, also through a symlink.
 func sameDir(a, b string) bool {
 	absA, errA := filepath.Abs(a)
 	absB, errB := filepath.Abs(b)
-	return errA == nil && errB == nil && absA == absB
+	if errA != nil || errB != nil {
+		return false
+	}
+	if absA == absB {
+		return true
+	}
+	// A scratch dir that is a symlink to the owner's config dir is the
+	// owner's dir: compare where they really point.
+	realA, errA := filepath.EvalSymlinks(absA)
+	realB, errB := filepath.EvalSymlinks(absB)
+	return errA == nil && errB == nil && realA == realB
 }
 
-// within: path is dir itself or somewhere under it.
+// within: path is dir itself or somewhere under it, also when a symlink in
+// either is followed: a network file linked out of the scratch dir is not
+// inside it.
 func within(dir, path string) bool {
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolved
+	}
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		path = resolved
+	}
 	rel, err := filepath.Rel(dir, path)
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }

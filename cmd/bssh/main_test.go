@@ -408,3 +408,64 @@ func TestRemove(t *testing.T) {
 		t.Errorf("the refused remove changed the owner's file: %q, %v", data, err)
 	}
 }
+
+// TestWakeGuardFollowsSymlinks: the wake guard compares where paths really
+// point, so a scratch dir or a network file that is a symlink cannot smuggle
+// an edit to the owner's network out of the wake.
+func TestWakeGuardFollowsSymlinks(t *testing.T) {
+	t.Setenv("BSSH_STATE_DIR", t.TempDir()) // runMain records every run; never the real log
+	t.Setenv("BSSH_NO_JOIN", "1")
+	// The owner's config dir, kept inside a temp dir by XDG_CONFIG_HOME.
+	xdg := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", xdg)
+	owner := filepath.Join(xdg, "bssh")
+	if err := os.MkdirAll(owner, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	ownerFile := filepath.Join(owner, "real.net")
+	if err := os.WriteFile(ownerFile, []byte("alpha local\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// A network file inside the scratch dir that links out of it.
+	scratch := t.TempDir()
+	t.Setenv("BSSH_CONFIG_DIR", scratch)
+	if err := os.Symlink(ownerFile, filepath.Join(scratch, "demo.net")); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"add", "demo", "beta", "user@192.0.2.1"},
+		{"remove", "demo", "alpha"},
+	} {
+		captureStderr(t, func() {
+			if code := runMain(args); code != 2 {
+				t.Errorf("bssh %v through a symlink exited %d, want 2", args, code)
+			}
+		})
+	}
+
+	// The scratch dir itself is a symlink to the owner's config dir.
+	link := filepath.Join(t.TempDir(), "scratch")
+	if err := os.Symlink(owner, link); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("BSSH_CONFIG_DIR", link)
+	for _, args := range [][]string{
+		{"new", "fresh"},
+		{"add", "real", "beta", "user@192.0.2.1"},
+		{"remove", "real", "alpha"},
+	} {
+		captureStderr(t, func() {
+			if code := runMain(args); code != 2 {
+				t.Errorf("bssh %v through a symlinked scratch dir exited %d, want 2", args, code)
+			}
+		})
+	}
+
+	if data, err := os.ReadFile(ownerFile); err != nil || string(data) != "alpha local\n" {
+		t.Errorf("the owner's file changed: %q, %v", data, err)
+	}
+	if _, err := os.Stat(filepath.Join(owner, "fresh.net")); err == nil {
+		t.Error("bssh new wrote into the owner's config dir through a symlink")
+	}
+}
