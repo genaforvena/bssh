@@ -122,3 +122,11 @@ expecting EOF: "08"` (or `Illegal number: 08` for a variable's value) while
 bssh uses the bash wording (`08: value too great for base`). For
 `$((1 +))` bssh prints a bare parser error (`bssh:1:11: ...`) with no
 `arithmetic expression:` prefix at all. Found by breaker.
+Measured 2026-12-12 on `4e53cc9`: `jobs-listing.sh` -- the `jobs` line format
+and the job table's lifetime. dash prints `[1] + Running` with a space after
+`]`, the marker alone, the state padded to 25 columns and no command; bssh
+prints `[1]+  Running                    sleep 0.2 &` (command appended). After
+a second job starts, dash has dropped the finished first one (`[1] +
+Done(3)`) and bssh still lists it (`[2]+ Exit 3 (exit 3)`). busybox ash and
+bash --posix measured too; the README measurement above says which side each
+takes. Found by breaker.
