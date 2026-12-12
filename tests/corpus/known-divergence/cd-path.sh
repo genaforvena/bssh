@@ -17,3 +17,9 @@ cd /tmp/probe
 unset HOME
 cd
 echo "nohome=$?"
+# `cd -` when OLDPWD was never set, measured 2026-12-12 at HEAD 585ca9c:
+# dash (and bash --posix) print the current directory and stay, status 0;
+# bssh says `cd: can't cd to ` with status 2. With OLDPWD set all agree.
+unset OLDPWD
+cd -
+echo "dashdash=$?"
