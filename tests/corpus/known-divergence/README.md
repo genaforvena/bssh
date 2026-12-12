@@ -70,6 +70,18 @@ ignores CDPATH and fails with `empty directory path`.
 And on `2690b45`: `sigpipe-kills-shell.sh` -- a builtin writing into a
 pipe whose reader exited kills the whole bssh shell with SIGPIPE (status
 141, nothing after runs); dash finishes the loop.
+And on `6310d64`: `read-r-backslash.sh` -- `read -r` keeps a backslash in
+bssh and bash, dash 0.5.12 removes it (a dash bug, fixed in newer dash);
+the corpus reference is dash, so this is a reference divergence, not a
+bssh bug. `exec-noexec-status.sh` -- `exec` of an existing file that is not
+executable is 126 in dash and bash, `no command` with 127 in bssh.
+`set-v-verbose.sh` -- `set -v` is a dash option bssh rejects
+(`Illegal option -v`, exit 2). `noclobber-status.sh` -- a noclobber `>`
+refusal is status 2 in dash, 1 in bssh. `command-p.sh` -- `command -p` is a
+dash option bssh rejects. `lineno-random.sh` -- LINENO and RANDOM are set in
+bssh and empty in dash. `bash-syntax.sh` -- arrays, `[[ ]]`, `(( ))` run in
+bssh and are syntax errors in dash. `arith-recursive-var.sh` -- `$((y))`
+with `y='x+1'` evaluates in bssh, `Illegal number` in dash.
 
 
 Compare against the shell you mean, and re-check it, before moving one:
