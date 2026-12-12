@@ -645,6 +645,35 @@ func childAttr() *syscall.SysProcAttr {
 	return attr
 }
 
+// program returns the text to run: the reader holding it, the name it goes by
+// in errors, and its text when known so an error can quote it as written. A
+// script file or COMMAND line is the text. stdin is not read ahead in
+// general: a script may read it. But a non-terminal stdin is itself the
+// program, and the shell consumes it to EOF before running anything, so
+// `read` gets nothing from it (as under sh); buffering it keeps its text. A
+// terminal is read line by line, and its text is not kept.
+func (s *session) program() (src io.Reader, name, source string, err error) {
+	src, name = s.opts.In, "bssh"
+	if s.opts.Script != "" {
+		text, err := os.ReadFile(s.opts.Script)
+		if err != nil {
+			return nil, "", "", err
+		}
+		src, name, source = strings.NewReader(string(text)), s.opts.Script, string(text)
+	}
+	if s.opts.Command != "" {
+		src, source = strings.NewReader(s.opts.Command), s.opts.Command
+	}
+	if s.opts.Script == "" && s.opts.Command == "" && !isTerminal(src) {
+		text, err := io.ReadAll(src)
+		if err != nil {
+			return nil, "", "", err
+		}
+		src, source = strings.NewReader(string(text)), string(text)
+	}
+	return src, name, source, nil
+}
+
 // shell runs input until EOF or `exit`. Non-terminal input is one program: a
 // script or a pipe is already whole, and splitting it line by line would run a
 // heredoc opener before its body. A terminal is read with the parser's
@@ -659,23 +688,9 @@ func (s *session) shell(ctx context.Context) error {
 	// program, but its stdin stays the caller's: `read` in a script reads
 	// what was piped to bssh, as it does under sh.
 	in := s.opts.In
-	src := in
-	name := "bssh"
-	// source is the program's text when it is known, so that an error can
-	// quote it as written. stdin is not read ahead: a script may read it.
-	var source string
-	if s.opts.Script != "" {
-		text, err := os.ReadFile(s.opts.Script)
-		if err != nil {
-			return err
-		}
-		src = strings.NewReader(string(text))
-		name = s.opts.Script
-		source = string(text)
-	}
-	if s.opts.Command != "" {
-		src = strings.NewReader(s.opts.Command)
-		source = s.opts.Command
+	src, name, source, err := s.program()
+	if err != nil {
+		return err
 	}
 	params := append([]string{"--"}, s.opts.Args...)
 	runnerOpts := []interp.RunnerOption{

@@ -1407,3 +1407,29 @@ func TestBrokenPipeKeepsShell(t *testing.T) {
 		t.Errorf("stdout = %q, want %q", out.String(), want)
 	}
 }
+
+// TestStdinArithmErrorQuotesExpression: a program on stdin is the program's
+// text, so an arithmetic error quotes the expression as written, as it does
+// for a script file or a COMMAND line: dash says `arithmetic expression:
+// division by zero: "1/0"`. bssh used to leave stdin's text unknown and drop
+// the quoted expression. Status and fatality already matched dash: 2, and the
+// rest of the program does not run.
+func TestStdinArithmErrorQuotesExpression(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	var out, errOut bytes.Buffer
+	s := &session{net: n, opts: Options{
+		In:  strings.NewReader("echo $((1/0))\necho after\n"),
+		Out: &out, Err: &errOut, Log: io.Discard,
+	}}
+	var status ExitStatus
+	err := s.shell(context.Background())
+	if !errors.As(err, &status) || status.ExitCode() != 2 {
+		t.Fatalf("shell = %v, want exit status 2", err)
+	}
+	if want := "bssh: 1: arithmetic expression: division by zero: \"1/0\"\n"; errOut.String() != want {
+		t.Errorf("stderr = %q, want %q", errOut.String(), want)
+	}
+	if out.Len() != 0 {
+		t.Errorf("stdout = %q, want nothing: the error is fatal and 'after' does not run", out.String())
+	}
+}
