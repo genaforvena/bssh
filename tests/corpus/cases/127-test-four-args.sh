@@ -21,3 +21,11 @@ echo "test exit $?"
 echo "and exit $?"
 [ a -o b = c ]
 echo "or exit $?"
+# A [ with no closing ] still reads its words: sh says what was wrong with
+# them first ("[: a: unexpected operator") and only then "[: missing ]".
+[ -v = b
+echo "unary-no-close exit $?"
+[ ! a b
+echo "not-extra exit $?"
+[ -e a b
+echo "unary-extra exit $?"

@@ -8,4 +8,6 @@ printf 'd%d%z\n' 5 || echo "bad"
 printf '%5' || echo "bad"
 printf '%%%' || echo "bad"
 printf '%10%' || echo "bad"
+printf '%' || echo "bad"
+printf '%\n' || echo "bad"
 echo after
