@@ -1227,12 +1227,22 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 			named, flagsDone = true, true
 			name := as.Name.Value
 			if !syntax.ValidName(name) {
-				arg := name
-				if !as.Naked {
-					arg += "=" + r.literal(as.Value)
+				// dash's words: "export: 1x: bad variable name" for a
+				// declaration, but a local assignment is just
+				// "1x: bad variable name" (its value is not shown).
+				// Either way it is fatal, status 2: a special
+				// builtin's error, and local's too.
+				if as.Naked || cm.Variant.Value != "local" {
+					r.errf("%s: %s: bad variable name\n", cm.Variant.Value, name)
+				} else {
+					r.errf("%s: bad variable name\n", name)
 				}
-				r.exit.code = r.invalidIdent(cm.Variant.Value, arg)
-				continue
+				r.exit.code = 2
+				if r.scriptMode {
+					r.exit.discarding = true
+					r.exit.exiting = true
+				}
+				return
 			}
 			if declQuery == "-f" {
 				// declare -f name: print function definition.
@@ -1820,6 +1830,17 @@ func (r *Runner) redir(ctx context.Context, rd *syntax.Redirect) (*stmtHold, err
 		if err != nil {
 			return nil, err
 		}
+		if rd.N != nil && rd.N.Value != "0" && rd.N.Value != "1" && rd.N.Value != "2" {
+			// A here-document on a descriptor above 2, as
+			// `exec 4<<E` then `read <&4`: the shell keeps the
+			// pipe on that descriptor instead of making it stdin.
+			n, err := strconv.Atoi(rd.N.Value)
+			if err != nil || n < 3 {
+				return nil, fmt.Errorf("unsupported redirect fd: %v", rd.N.Value)
+			}
+			r.setFd(n, pr)
+			return r.hold(pr, pr), nil
+		}
 		r.stdin = pr
 		return r.hold(pr, pr), nil
 	}
@@ -1885,7 +1906,7 @@ func (r *Runner) redir(ctx context.Context, rd *syntax.Redirect) (*stmtHold, err
 		} else if n, err := strconv.Atoi(arg); err == nil && n > 2 {
 			f, ok := r.fdTable[n]
 			if !ok {
-				return nil, fmt.Errorf("unhandled %v arg: %q", rd.Op, arg)
+				return nil, fmt.Errorf("%d: Bad file descriptor", n)
 			}
 			r.stdin = f
 		} else {

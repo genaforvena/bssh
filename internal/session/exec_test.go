@@ -1027,3 +1027,26 @@ func TestTestAndOrLikeSh(t *testing.T) {
 		}
 	}
 }
+
+// A here-document on a descriptor above 2 stays on that descriptor, as dash
+// and bash do with `exec 4<<E` then `read <&4`; bssh used to make it stdin, so
+// the descriptor was never opened. Reading an unopened descriptor says dash's
+// "Bad file descriptor" with status 1, not "unhandled <& arg".
+func TestHeredocOnFdAndBadFd(t *testing.T) {
+	var out, errOut bytes.Buffer
+	s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
+		In: strings.NewReader(""),
+		Command: "exec 4<<E\nline four\nE\nread l <&4\necho \"l=$l\"\n" +
+			"cat <&9\necho st=$?",
+		Out: &out, Err: &errOut, Log: io.Discard,
+	}}
+	if err := s.shell(context.Background()); err != nil {
+		t.Fatalf("shell = %v (stderr %q)", err, errOut.String())
+	}
+	if got, want := out.String(), "l=line four\nst=1\n"; got != want {
+		t.Errorf("stdout = %q, want %q", got, want)
+	}
+	if !strings.Contains(errOut.String(), "9: Bad file descriptor") {
+		t.Errorf("stderr = %q, want dash's bad file descriptor line", errOut.String())
+	}
+}
