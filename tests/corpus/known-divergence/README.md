@@ -135,3 +135,10 @@ Measured 2026-12-12 on `4e53cc9`: `wait-terminated-message.sh` -- after
 on stderr (status 143 both); bssh prints nothing. bash --posix prints nothing
 either, so the bash reference sides with bssh; the aim is sh. Found by
 breaker.
+Measured 2026-12-12 on `4e53cc9`: `chld-subshell-fire.sh` -- a CHLD trap
+fires in dash and busybox ash when any subshell ends, builtins-only included
+(`(true)`, `(sleep ...)`, `x=$(true)`, a pipeline). bash --posix fires it for
+all of those too (twice for a two-process pipeline). bssh fires it only for a
+real external child reaped through its job table (`sh -c true`, a background
+job). cases/132 covers a foreground child's status, not this. Found by
+breaker.
