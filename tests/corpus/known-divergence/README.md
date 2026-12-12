@@ -290,3 +290,15 @@ Measured 2026-12-12 at HEAD `f50d0fe`: `arith-error-wording.sh` and
 a fatal arithmetic error (dash 2, bash --posix 1), which run.sh's portability
 check compares. They still record dash's exact wording; run them under dash
 or bssh to compare.
+
+Measured 2026-12-12 at HEAD `05449d3` (dash 0.5.12):
+`arith-comma-bracket-wording.sh` -- more arithmetic errors where bssh's
+wording or result differs from dash. `$(( x[1] + ))` and `$(( 1 , ))` are
+`expecting EOF` in dash and `expecting primary` in bssh. `$(( 1.5 ))` and
+`$(( f(1) ))` are `expecting EOF` in dash (it reads `1` then `.5` as junk,
+`f` then `(1)`), and bssh says a zsh feature was tried as bash. `$(( (1 , 2) ))`
+is `expecting ')': " (1 , 2) "` with exit 2 in dash, and bssh prints `2`
+with exit 0: it evaluates a comma expression dash rejects. `$(( (1 + ) ))`
+keeps dash's `expecting primary` only at top level; inside parentheses bssh
+prints its own parser message (`+ must be followed by an expression`).
+Found by breaker.
