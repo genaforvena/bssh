@@ -103,3 +103,10 @@ Run one against a one-machine network:
     tests/corpus/run.sh --only 23-redirect-fd   # after copying it into cases/
 
 or directly, comparing `sh FILE` with `bssh net FILE`.
+And on `bf0948d`: `local-dash.sh` -- `local -` saves the shell options in
+dash and bash and restores them at return; bssh fails with `local: -: bad
+variable name` (status 2). `set-edit-options.sh` -- `set -o vi`, `emacs`
+and `nolog` are accepted by dash (0) and rejected by bssh (`Illegal
+option -o NAME`, 2). `kill-live-job-status.sh` -- `kill %1` on a live job
+returns 1 in dash (and does not kill it) and 0 in bssh (and kills it);
+bash --posix sides with bssh. Found by breaker.
