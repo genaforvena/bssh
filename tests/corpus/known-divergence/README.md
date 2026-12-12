@@ -80,6 +80,11 @@ Four added while this was measured (`8ed1533`, `1b60596`) were run after:
 did too and is now `cases/138-exit-args.sh` (bssh reads only exit's first
 operand, as sh does); `export-array-name.sh` and `for-readonly-var.sh` match none.
 
+Another, measured 2026-12-12 at `bd3282c`: `declare-builtin.sh` -- dash and
+ash have no `declare`/`typeset` (`not found`, 127, script carries on); bssh
+implements them, and `declare -Z` is `invalid option "-Z"` with status 0
+where bash --posix says `-Z: invalid option`, a usage line and 2.
+
 A later one, measured 2026-12-12 on `5d4f82d`: `local-naked-value.sh` differs
 from dash (which keeps the outer value for a naked `local x`) and matches
 `bash --posix`. It is not in the lists above, which predate it.
