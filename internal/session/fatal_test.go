@@ -1044,6 +1044,9 @@ func TestSetTrapErrorsMatchDash(t *testing.T) {
 		{"trap 96; echo $?", "1\n", "trap: 96: bad trap\n"},
 		{"trap 95; echo $?", "1\n", "trap: 95: bad trap\n"},
 		{"trap 65; echo $?", "1\n", "trap: 65: bad trap\n"},
+		// The owner typed `trap 100 X`: a signal number past dash's and a
+		// command. dash names the command, not the number, in the error.
+		{"trap 100 X; echo st=$?; echo after", "st=1\nafter\n", "trap: X: bad trap\n"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer
