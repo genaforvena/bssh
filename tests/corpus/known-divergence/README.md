@@ -13,19 +13,28 @@ keep their order.
 
 The reference matters: bssh aims at plain `sh` (design rule 5), and the
 reference shells disagree with each other. Measured 2026-12-11 with bssh
-`bb08e0c`, dash and alpine's busybox ash, each script run by all three -- the
-host's dash 0.5.12 differs from the container's 0.5.13.5 on `ansi-quote.sh`
-and `ulimit-args.sh`, so say which dash when comparing:
-- match dash and ash: `ansi-quote.sh`, `break-count.sh`, `kill-job-status.sh`,
+`bb08e0c` and re-checked 2026-12-12 with `2a210f1`, running each script under
+bssh, dash and alpine's busybox ash (ash 1.38, container). The two dashes
+disagree: `ansi-quote.sh` and `ulimit-args.sh` match dash 0.5.13.5 but not the
+host's 0.5.12, so say which dash when comparing. `builtin-option-wording.sh`
+and `exit-blanks-ash.sh` came after the first measurement:
+- match dash (both versions) and ash: `break-count.sh`, `kill-job-status.sh`,
   `wait-job-status.sh` (`bash --posix` is the odd one for the last two, and for
   `break-count.sh`);
+- match dash 0.5.13.5 and ash: `ansi-quote.sh`;
+- match dash 0.5.13.5 only: `ulimit-args.sh`;
 - match ash but not dash: `arith-bash-extensions.sh`, `dot-exec-fallback.sh`,
   `echo-flags.sh`, `param-substring.sh`;
-- match dash but not ash: `builtin-error-prefix-context.sh`,
-  `exit-blanks-ash.sh`, `kill-args-status.sh`, `kill-job-finished-status.sh`,
-  `kill-option-status.sh`, `set-bad-option-name.sh`, `shift-out-of-range.sh`,
-  `ulimit-args.sh`;
-- every other script differs from both.
+- match dash 0.5.13.5 but not ash: `builtin-error-prefix-context.sh`,
+  `kill-args-status.sh`, `kill-job-finished-status.sh`, `kill-option-status.sh`,
+  `set-bad-option-name.sh`, `shift-out-of-range.sh`;
+- match dash 0.5.12 but not ash: `exit-blanks-ash.sh`;
+- every other script differs from both (`brace-expansion.sh`,
+  `builtin-option-wording.sh`, `chld-subshell.sh`, `dollar-bang.sh`,
+  `dollar-bracket.sh`, `fatal-status.sh`, `if-keyword-position.sh`,
+  `interleaved-stdout-stderr.sh`, `job-number-reuse.sh`,
+  `kill-finished-job-message.sh`, `kill-jobspec-setu.sh`, `printf-errors.sh`,
+  `time-keyword.sh`, `trap-chld-status.sh`).
 
 Compare against the shell you mean, and re-check it, before moving one:
 `sh-c-positional-params.sh` matched both references and is now the case
