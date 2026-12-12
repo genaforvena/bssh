@@ -158,8 +158,8 @@ empty when none), `cmd` (the command words, cut at 200 characters), `rc` (exit c
 `err` (the first bssh error line -- "bssh: <member> is offline" and
 "bssh: <cmd>: running on <member>" are only warnings, so a later bssh
 error wins over them and one is kept when nothing else was printed -- else the ssh/mount error, else the
-program's own first error line; a prompt, a mount notice or "bssh: BSSH_SKIP: no member <name>" is not
-one -- empty when nothing but notices was printed),
+program's own first error line; a prompt, a mount notice, a shell trace ("+ echo hi" from `set -x`) or
+"bssh: BSSH_SKIP: no member <name>" is not one -- empty when nothing but notices was printed),
 and `members` (the names touched, if cheap). A run that is killed or fails before it starts still
 leaves its line.
 
