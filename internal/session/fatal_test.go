@@ -1069,3 +1069,51 @@ func TestExitTrapStatus(t *testing.T) {
 		})
 	}
 }
+
+// TestSubshellExitTrap: a subshell runs its own EXIT trap at its own exit,
+// as dash and bash do, and takes its status: `( trap 'echo bye' EXIT )`
+// prints bye, `( trap 'exit 4' EXIT ); echo st=$?` gives st=4, and a trap
+// which runs no exit leaves the subshell's status alone. The parent's trap
+// does not run in the subshell, only the one set inside it. The trap's output
+// in `$( )` goes to the terminal, not the captured value, and its exit sets
+// the substitution's status. bssh used to run no EXIT trap in a subshell.
+func TestSubshellExitTrap(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		command string
+		code    int
+		out     string
+	}{
+		{`( trap "echo bye" EXIT ); echo after`, 0, "bye\nafter\n"},
+		{`( trap "exit 4" EXIT ); echo st=$?`, 0, "st=4\n"},
+		{`( trap "false" EXIT; exit 5 ); echo st=$?`, 0, "st=5\n"},
+		{`( trap "exit 3" EXIT; exit 5 ); echo st=$?`, 0, "st=3\n"},
+		{`( trap "echo bye" EXIT; exit 5 ); echo st=$?`, 0, "bye\nst=5\n"},
+		{`trap "echo parent" EXIT; ( trap "echo sub" EXIT ); echo after`, 0, "sub\nafter\nparent\n"},
+		{`trap "echo parent" EXIT; ( : ); echo after`, 0, "after\nparent\n"},
+		{`x=$( trap "echo sub" EXIT ); echo "[$x]"`, 0, "[sub]\n"},
+		{`x=$( trap "echo bye; exit 3" EXIT; echo in ); echo "x=$x st=$?"`, 0, "x=in\nbye st=3\n"},
+		{`trap "echo p" EXIT; x=$( : ); echo "[$x]"`, 0, "[]\np\n"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: io.Discard, Log: io.Discard,
+			}}
+			err := s.shell(context.Background())
+			var status ExitStatus
+			switch {
+			case tc.code == 0:
+				if err != nil {
+					t.Fatalf("shell = %v, want nil", err)
+				}
+			case !errors.As(err, &status) || status.ExitCode() != tc.code:
+				t.Fatalf("shell = %v, want exit status %d", err, tc.code)
+			}
+			if got := out.String(); got != tc.out {
+				t.Errorf("stdout = %q, want %q", got, tc.out)
+			}
+		})
+	}
+}

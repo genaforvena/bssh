@@ -296,6 +296,7 @@ dispatch:
 			return failf(1, "exit cannot take multiple arguments\n")
 		}
 		exit.exiting = true
+		exit.shellExiting = !r.inSubshell
 	case "set":
 		if err := Params(args...)(r); err != nil {
 			return failf(2, "set: %v\n", err)

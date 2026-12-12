@@ -195,6 +195,11 @@ type Runner struct {
 	scriptMode   bool
 	handlingTrap bool // whether we're currently in a trap callback
 
+	// inSubshell is set for a runner made by [Runner.subshell], which runs
+	// an EXIT trap at its own exit; the top-level shell runs one too, in
+	// [Runner.Run]. See [Runner.exitSubshell].
+	inSubshell bool
+
 	// curLine is the line of the statement being run, and curStmt its
 	// first token, so that a builtin's error can be prefixed with where it
 	// happened ("bssh: 3:"), as sh does. curLine is 0 when the program is
@@ -365,7 +370,11 @@ type exitStatus struct {
 	// builtin error; the dot builtin clears it.
 	sourced   bool
 	exiting   bool // whether the current shell is exiting
-	fatalExit bool // whether the current shell is exiting due to a fatal error; err below must not be nil
+	// shellExiting is set with exiting when the whole shell exits, rather
+	// than only a subshell: a subshell runs its EXIT trap, the shell does
+	// not run it twice.
+	shellExiting bool
+	fatalExit    bool // whether the current shell is exiting due to a fatal error; err below must not be nil
 
 	// discarding is set along with exiting when an error abandons the
 	// commands being run without exiting the shell; see [Runner.scriptStmts].
@@ -1465,6 +1474,7 @@ func (r *Runner) Run(ctx context.Context, node syntax.Node) error {
 	// only exits the shell via the exit builtin, errexit, and so on.
 	if _, ok := node.(*syntax.File); ok || r.exit.exiting {
 		r.pollChld(ctx)
+		r.exit.shellExiting = true
 		r.trapCallback(ctx, r.callbackExit, "exit")
 		if len(r.keptFiles) > 0 {
 			r.closeKeptFiles()
@@ -1562,6 +1572,7 @@ func (r *Runner) subshell(background bool) *Runner {
 		tempDir:              r.tempDir,
 		umask:                r.umask,
 		umaskOnce:            r.umaskOnce,
+		inSubshell:           true,
 		Params:               r.Params,
 		callHandler:          r.callHandler,
 		execHandler:          r.execHandler,

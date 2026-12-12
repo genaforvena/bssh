@@ -105,7 +105,7 @@ func (r *Runner) fillExpandConfig(ctx context.Context) {
 			cw := &cmdSubstWriter{parent: r.cmdSubst, w: w}
 			r2.stdout, r2.cmdSubst = cw, cw
 			r2.stmts(ctx, cs.Stmts)
-			r2.exitSubshell()
+			r2.exitSubshell(ctx)
 			cw.mu.Lock()
 			cw.w = io.Discard // w may be reused once we return
 			cw.mu.Unlock()
@@ -182,7 +182,7 @@ func (r *Runner) fillExpandConfig(ctx context.Context) {
 				}
 				r2.dropUnusedHolds(len(r2.holds))
 				r2.stmts(ctx, ps.Stmts)
-				r2.exitSubshell()
+				r2.exitSubshell(ctx)
 			})
 			return psf.Path, nil
 		},
@@ -478,7 +478,7 @@ func (r *Runner) stmt(ctx context.Context, st *syntax.Stmt) {
 		r.bgJobs.Go(func() {
 			r2.Run(bgCtx, &st2)
 			r2.reportBgStart(0) // in case we didn't get to start a program
-			r2.exitSubshell()
+			r2.exitSubshell(ctx)
 			r2.releaseHolds(0)
 			if sig, ok := context.Cause(bgCtx).(killSignal); ok {
 				r2.exit = exitStatus{code: 128 + uint8(sig)} // like Bash
@@ -698,14 +698,28 @@ func (r *Runner) stmtSync(ctx context.Context, st *syntax.Stmt) {
 }
 
 // exitSubshell cleans up once a subshell is done, without exiting its parent.
+// The subshell's EXIT trap runs first, as it does in a forked subshell: sh
+// runs it at the subshell's own exit and takes its status, and it does not
+// inherit the parent's trap (only a trap set inside the subshell runs).
 // A mask the subshell set is put back: the process mask is shared with the
 // parent, but a subshell's umask is not, as under sh and bash.
-func (r *Runner) exitSubshell() {
+func (r *Runner) exitSubshell(ctx context.Context) {
+	if !r.handlingTrap && !r.exit.shellExiting {
+		// $? in the trap is the subshell's status, and a trap which runs
+		// no exit leaves that status alone.
+		code := r.exit.code
+		r.exit = exitStatus{code: code}
+		r.trapCallback(ctx, r.callbackExit, "exit")
+		if !r.exit.exiting {
+			r.exit = exitStatus{code: code}
+		}
+	}
 	if r.umaskSaved != nil {
 		setProcessUmask(r.umaskOnce, *r.umaskSaved)
 		r.umaskSaved = nil
 	}
 	r.exit.exiting = false
+	r.exit.shellExiting = false
 	r.exit.discarding = false
 	r.exit.returning = false // a return only exits the subshell
 	r.closeKeptFiles()
@@ -734,7 +748,7 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 	case *syntax.Subshell:
 		r2 := r.subshell(false)
 		r2.stmts(ctx, cm.Stmts)
-		r2.exitSubshell()
+		r2.exitSubshell(ctx)
 		r.exit = r2.exit
 	case *syntax.CallExpr:
 		// Build new slices, to not modify the caller's AST
@@ -873,7 +887,7 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 			var wg sync.WaitGroup
 			wg.Go(func() {
 				r2.pipeElem(ctx, cm.X, pw, nil)
-				r2.exitSubshell()
+				r2.exitSubshell(ctx)
 			})
 			if r.opts[optLastPipe] {
 				// Like Bash, the shell holds its stdin while the command runs.
@@ -889,7 +903,7 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 				r3.inLoop = r.inLoop && pipeElemInLoop(cm.Y)
 				r3.stdin = pr
 				r3.pipeElem(ctx, cm.Y, pr, handed)
-				r3.exitSubshell()
+				r3.exitSubshell(ctx)
 				r.exit = r3.exit
 				// Its background jobs are not the parent shell's,
 				// but keep waiting on any process substitutions it started.
