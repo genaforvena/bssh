@@ -118,7 +118,9 @@ never holds file contents and never changes a run's output.
    `time` keyword, a naked `local`, the `export -p`/`set -o` listings
    and a builtin's lost write error.
    Some match the alpine container's busybox ash but not dash, and some match dash and differ only
-   from bash: the directory's README says which before you compare.
+   from bash: the directory's README, re-measured against dash, busybox ash and bash on
+   2026-12-12, says which before you compare; many kept there match dash now and stay only
+   because `bash --posix` (run.sh's default reference) differs.
    A FILE you name runs as a script when it is text (a shebang program, or a script without
    one); an executable binary like `/bin/uptime` is a command word, as with `ssh`.
 6. **Machines come and go.** One that is off is left out. A bare shell names it
