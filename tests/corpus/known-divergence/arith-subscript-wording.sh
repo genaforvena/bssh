@@ -4,7 +4,7 @@
 # them (arith-dash-rejects.sh has the accepting side).
 #
 # Measured 2026-12-12 at HEAD ee31fca (dash 0.5.12, busybox ash 1.36,
-# bash 5.2):
+# bash 5.2), bssh re-measured after the unset-subscript fix:
 #   x=; echo $((x[1/0]))
 #                     dash: arithmetic expression: expecting EOF: "x[1/0]" (2)
 #                     ash:  arithmetic syntax error                       (2)

@@ -843,7 +843,9 @@ func (e *expander) caseConvElems(op syntax.ParExpOperator, arg string, elems []s
 
 // varInd expands an indexed variable expansion like ${a[i]}, also reporting
 // whether the resulting element is set, which may be false for missing array
-// elements such as the holes in a sparse array.
+// elements such as the holes in a sparse array. An unset variable still
+// evaluates its subscript, which may have side effects like a[i++] or fail
+// like a[1/0], as in Bash.
 func (e *expander) varInd(vr Variable, idx syntax.ArithmExpr) (string, bool, error) {
 	if idx == nil {
 		switch vr.Kind {
@@ -891,6 +893,14 @@ func (e *expander) varInd(vr Variable, idx syntax.ArithmExpr) (string, bool, err
 		}
 		str, ok := vr.Map[val]
 		return str, ok, nil
+	case Unknown:
+		// An unset variable is still indexed: Bash evaluates the subscript,
+		// which may fail like a[1/0] or have side effects like a[i++].
+		if !listIndex(idx) {
+			if _, err := e.subscript(idx); err != nil {
+				return "", false, err
+			}
+		}
 	}
 	return "", false, nil
 }

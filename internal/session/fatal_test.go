@@ -1433,3 +1433,42 @@ func TestStdinArithmErrorQuotesExpression(t *testing.T) {
 		t.Errorf("stdout = %q, want nothing: the error is fatal and 'after' does not run", out.String())
 	}
 }
+
+// TestUnsetVarSubscriptEvaluated: the subscript of an unset variable is still
+// an arithmetic expression, so Bash evaluates it: a[i++] increments i and
+// a[1/0] fails. bssh used to return 0 without evaluating it, so the side
+// effect was lost and the error was swallowed.
+func TestUnsetVarSubscriptEvaluated(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		name, command string
+		code          int
+		out, errOut   string
+	}{
+		{"side effect", `unset x; i=0; echo $((x[i++])); echo "i=$i"`, 0, "0\ni=1\n", ""},
+		{"error", "echo $((x[1/0]))\necho after", 2, "", "bssh: 1: arithmetic expression: division by zero: \"x[1/0]\"\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(tc.command), Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			err := s.shell(context.Background())
+			var status ExitStatus
+			switch {
+			case tc.code == 0:
+				if err != nil {
+					t.Fatalf("shell = %v, want nil", err)
+				}
+			case !errors.As(err, &status) || status.ExitCode() != tc.code:
+				t.Fatalf("shell = %v, want exit status %d", err, tc.code)
+			}
+			if out.String() != tc.out {
+				t.Errorf("stdout = %q, want %q", out.String(), tc.out)
+			}
+			if errOut.String() != tc.errOut {
+				t.Errorf("stderr = %q, want %q", errOut.String(), tc.errOut)
+			}
+		})
+	}
+}
