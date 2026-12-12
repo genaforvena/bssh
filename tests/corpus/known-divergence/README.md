@@ -251,3 +251,9 @@ and bash --posix print 0 and carry on. `0b101` is 5 in dash; busybox ash says
 `arithmetic syntax error` (2), bash --posix `value too great for base` (1).
 bssh follows dash on both. Found by CI: cases 100, 101 and 138 failed the
 portable check and row 2.1 in alpine, where sh is ash, not dash.
+Measured 2026-12-12 at HEAD `938f90e`: `return-status-truncation.sh` -- a
+function's `return 300` is 300 in dash and 44 (8 bits) in bssh, busybox ash
+and bash --posix; `return 256` is 256 in dash, 0 in the other three. `exit`
+is truncated by every shell. `here-string.sh` -- `cat <<< hi` is a syntax
+error (2, nothing runs) in dash and busybox ash, and prints `hi` in bssh and
+bash --posix. Found by breaker.
