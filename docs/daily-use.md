@@ -40,6 +40,10 @@ $ bssh networks         # just their names
 $ bssh show home        # the file, and for each machine whether it is reachable and joined
 ```
 
+A network is edited by bssh, not by hand: `bssh add home NAME DEST` adds a
+machine and `bssh remove home NAME` takes one out (both leave the rest of the
+file, comments included, as it was). `bssh show home` is the way to read it.
+
 ## A shell on another machine
 
 `ssh alpha` becomes a shell on the whole network, not on one machine:

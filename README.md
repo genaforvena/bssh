@@ -31,6 +31,7 @@ $ tools/install.sh                       # builds the newest CI-passing commit i
 $ bssh new home                          # an empty network called "home"
 $ bssh add home laptop local             # this machine
 $ bssh add home alpha me@alpha.lan       # another machine, reached over ssh
+$ bssh remove home alpha                # take a machine out again (the file is just text)
 $ bssh join home                         # one-time setup, the owner's act: admin rights and a password per machine
 $ bssh home                              # you are in
 ```
@@ -52,13 +53,14 @@ alpha me@alpha.lan
 ## Building a network without a machine
 
 Building a network touches no machine, so it works anywhere: in an automated
-session (a wake, where `BSSH_NO_JOIN=1` is set) `new` and `add` are refused
-only for the owner's real network, and are fine with `BSSH_CONFIG_DIR` pointing
-at a scratch directory:
+session (a wake, where `BSSH_NO_JOIN=1` is set) `new`, `add` and `remove` are
+refused only for the owner's real network, and are fine with `BSSH_CONFIG_DIR`
+pointing at a scratch directory:
 
 ```console
 $ BSSH_CONFIG_DIR=/tmp/bssh-test bssh new demo
 $ BSSH_CONFIG_DIR=/tmp/bssh-test bssh add demo laptop local
+$ BSSH_CONFIG_DIR=/tmp/bssh-test bssh remove demo laptop   # and take one out again
 $ BSSH_CONFIG_DIR=/tmp/bssh-test bssh show demo
 $ BSSH_CONFIG_DIR=/tmp/bssh-test bssh demo 'echo hi'   # one member, on this machine: works
 ```

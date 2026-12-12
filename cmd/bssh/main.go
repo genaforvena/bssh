@@ -35,6 +35,7 @@ const usageText = `usage:
   bssh new NAME                        create an empty network NAME
   bssh add NAME MEMBER DESTINATION  add a machine to network NAME (DESTINATION is user@host, host,
                                     local, host light, or adb:SERIAL)
+  bssh remove NAME MEMBER              take a machine out of network NAME
   bssh show [NETWORK]                  show a network's file, machines and lookup order
   bssh usage [--since 24h]             summarise the usage log: runs, failures, errors, slowest, who
   bssh --version                       print the version of the running bssh
@@ -134,7 +135,7 @@ func sessionRun(cmd []string) bool {
 		return false
 	}
 	switch cmd[0] {
-	case "-v", "--version", "version", "join", "networks", "new", "add", "show",
+	case "-v", "--version", "version", "join", "networks", "new", "add", "remove", "show",
 		"usage", "-h", "--help", "help", session.HolderCommand:
 		return false
 	}
@@ -230,6 +231,11 @@ func dispatch(ctx context.Context, r *run, cmd string, args []string) error {
 			return err
 		}
 		return runAdd(args)
+	case "remove":
+		if err := noJoinFromWake(r, "remove", args); err != nil {
+			return err
+		}
+		return runRemove(args)
 	case "show":
 		return runShow(r, args)
 	case "usage":
@@ -335,6 +341,29 @@ func runAdd(args []string) error {
 		return fmt.Errorf("add: %w", err)
 	}
 	fmt.Printf("%s: added %s\n", filepath.Base(path), args[1])
+	return nil
+}
+
+// runRemove takes one machine out of an existing network, by name.
+func runRemove(args []string) error {
+	if len(args) != 2 {
+		return fmt.Errorf("remove: want NETWORK MEMBER, got %d arguments", len(args))
+	}
+	dir, err := netfile.ConfigDir()
+	if err != nil {
+		return err
+	}
+	path, err := netfile.Find(dir, args[0])
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("remove: no network %s; %s", args[0], knownNetworks(dir))
+		}
+		return err
+	}
+	if err := netfile.Remove(path, args[1]); err != nil {
+		return fmt.Errorf("remove: %w", err)
+	}
+	fmt.Printf("%s: removed %s\n", filepath.Base(path), args[1])
 	return nil
 }
 

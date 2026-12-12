@@ -188,3 +188,45 @@ func Append(path, name, dest string) error {
 	// no traversal.
 	return os.WriteFile(path, data, 0o600) //nolint:gosec // G703: see above
 }
+
+// Remove takes the machine named name out of the network file at path, keeping
+// every other line (comments, order, a last line without a newline) as it was.
+// An unknown name is an error that lists the machines the network has, and the
+// file is unchanged on any error.
+func Remove(path, name string) error {
+	if err := CheckName(name); err != nil {
+		return err
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	n, err := Parse(path, string(data))
+	if err != nil {
+		return err
+	}
+	found := false
+	var names []string
+	for _, m := range n.Machines {
+		names = append(names, m.Name)
+		if m.Name == name {
+			found = true
+		}
+	}
+	if !found {
+		return fmt.Errorf("%s has no machine %s; it has: %s", n.Name, name, strings.Join(names, " "))
+	}
+	lines := strings.Split(string(data), "\n")
+	kept := lines[:0]
+	for _, line := range lines {
+		fields := strings.Fields(line)
+		// Parse reads a line as a machine line when it has fields and is not a
+		// comment; the first field is the machine's name.
+		if len(fields) > 0 && !strings.HasPrefix(line, "#") && fields[0] == name {
+			continue
+		}
+		kept = append(kept, line)
+	}
+	// The path is the user's own network file (from Find or New): no traversal.
+	return os.WriteFile(path, []byte(strings.Join(kept, "\n")), 0o600) //nolint:gosec // G703: see Append
+}

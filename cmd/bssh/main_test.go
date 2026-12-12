@@ -333,3 +333,78 @@ func TestNoJoinFromWake(t *testing.T) {
 		t.Fatalf("without BSSH_NO_JOIN, bssh new exited %d, want 0", code)
 	}
 }
+
+// TestRemove: `bssh remove NETWORK MEMBER` takes a machine out of a network
+// without editing the file by hand: the other machines and the comments stay,
+// an unknown network or member is refused with what to check, and a wake
+// (BSSH_NO_JOIN=1) may only remove from a scratch network.
+func TestRemove(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("BSSH_CONFIG_DIR", dir)
+	t.Setenv("BSSH_STATE_DIR", t.TempDir()) // runMain records every run; never the real log
+	path := filepath.Join(dir, "demo.net")
+	if err := os.WriteFile(path, []byte("# two machines\nalpha local\nbeta nobody@192.0.2.1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	out := captureStdout(t, func() {
+		if code := runMain([]string{"remove", "demo", "beta"}); code != 0 {
+			t.Errorf("bssh remove demo beta exited %d, want 0", code)
+		}
+	})
+	if !strings.Contains(out, "removed beta") {
+		t.Errorf("stdout %q; want the removed member named", out)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "# two machines\nalpha local\n"; string(data) != want {
+		t.Errorf("file = %q, want %q", data, want)
+	}
+
+	errOut := captureStderr(t, func() {
+		if code := runMain([]string{"remove", "demo", "beta"}); code != 1 {
+			t.Errorf("removing beta twice exited %d, want 1", code)
+		}
+	})
+	if !strings.Contains(errOut, "no machine beta") || !strings.Contains(errOut, "alpha") {
+		t.Errorf("stderr %q; want the unknown member and the ones demo has", errOut)
+	}
+	errOut = captureStderr(t, func() {
+		if code := runMain([]string{"remove", "nosuch", "beta"}); code != 1 {
+			t.Errorf("removing from an unknown network exited %d, want 1", code)
+		}
+	})
+	if !strings.Contains(errOut, "known networks: demo") {
+		t.Errorf("stderr %q; want the known networks", errOut)
+	}
+	if out := captureStderr(t, func() {
+		if code := runMain([]string{"remove", "demo"}); code != 1 {
+			t.Errorf("remove with one argument exited %d, want 1", code)
+		}
+	}); !strings.Contains(out, "want NETWORK MEMBER") {
+		t.Errorf("stderr %q; want the use line", out)
+	}
+
+	// A wake may remove from a scratch network, and is told no for the owner's.
+	t.Setenv("BSSH_NO_JOIN", "1")
+	if code := runMain([]string{"remove", "demo", "alpha"}); code != 0 {
+		t.Errorf("a wake removing from a scratch network exited %d, want 0", code)
+	}
+	outside := filepath.Join(t.TempDir(), "real.net")
+	if err := os.WriteFile(outside, []byte("alpha local\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	errOut = captureStderr(t, func() {
+		if code := runMain([]string{"remove", outside, "alpha"}); code != 2 {
+			t.Errorf("a wake removing from the owner's network exited %d, want 2", code)
+		}
+	})
+	if !strings.Contains(errOut, "BSSH_NO_JOIN=1") {
+		t.Errorf("stderr %q; want the wake refusal", errOut)
+	}
+	if data, err := os.ReadFile(outside); err != nil || string(data) != "alpha local\n" {
+		t.Errorf("the refused remove changed the owner's file: %q, %v", data, err)
+	}
+}

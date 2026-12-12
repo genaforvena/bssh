@@ -185,6 +185,67 @@ func TestAppend(t *testing.T) {
 	}
 }
 
+func TestRemove(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "work.net")
+	writeNet(t, path, "# a comment about alpha\nalpha local\nbeta nobody@192.0.2.1\ngamma adb:SERIAL")
+	if err := Remove(path, "beta"); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Comments, order and a last line without a newline stay as they were.
+	if want := "# a comment about alpha\nalpha local\ngamma adb:SERIAL"; string(data) != want {
+		t.Errorf("file = %q, want %q", data, want)
+	}
+	n, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var order []string
+	for _, m := range n.Machines {
+		order = append(order, m.Name)
+	}
+	if got := strings.Join(order, " "); got != "alpha gamma" {
+		t.Errorf("order = %q", got)
+	}
+
+	// A comment line starting with a machine's name is not that machine.
+	writeNet(t, path, "alpha local\n# beta is on the desk\nbeta nobody@192.0.2.1\n")
+	if err := Remove(path, "alpha"); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "# beta is on the desk\nbeta nobody@192.0.2.1\n" {
+		t.Errorf("file = %q, %v; want the comment and beta kept", data, err)
+	}
+
+	// An unknown name is refused, naming what the network has, and changes nothing.
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = Remove(path, "delta")
+	if err == nil || !strings.Contains(err.Error(), "no machine delta") || !strings.Contains(err.Error(), "beta") {
+		t.Errorf("Remove(delta) = %v; want an error naming beta", err)
+	}
+	if after, err := os.ReadFile(path); err != nil || string(after) != string(before) {
+		t.Errorf("a refused Remove changed the file: %q, %v", after, err)
+	}
+	if err := Remove(path, "bad/name"); err == nil {
+		t.Error("Remove accepted a name with a separator")
+	}
+	// Taking the last machine out leaves only the comments (an empty network,
+	// which New also makes).
+	if err := Remove(path, "beta"); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "# beta is on the desk\n" {
+		t.Errorf("file = %q, %v; want only the comment left", data, err)
+	}
+}
+
 func TestConfigDir(t *testing.T) {
 	t.Setenv("BSSH_CONFIG_DIR", "/some/where")
 	if dir, err := ConfigDir(); err != nil || dir != "/some/where" {
