@@ -113,10 +113,9 @@ never holds file contents and never changes a run's output.
    `/<machine>` prefix being available; a case states the behaviour in its first comment lines.
    Scripts bssh does not yet match are kept in `tests/corpus/known-divergence/`, one per
    behaviour, each with what `sh` and bssh do: mostly bash extensions bssh still accepts (brace
-   expansion, `$'...'`, `$[...]`, `${x:2}`, `**` arithmetic, `echo -e`/`-n`), plus status or
-   wording differences such as a `return` outside a function, a `kill` or `wait` of a `%job`, a
-   `time` keyword and the `invalid option` wording of `umask`, `read`, `unset`, `command`, `wait`
-   and `jobs` (dash says `Illegal option`), a naked `local`, the `export -p`/`set -o` listings
+   expansion, `$'...'`, `$[...]`, `${x:2}`, `**` arithmetic, `echo -e`/`-n`), plus status
+   differences such as a `return` outside a function, a `kill` or `wait` of a `%job`, a
+   `time` keyword, a naked `local`, the `export -p`/`set -o` listings
    and a builtin's lost write error.
    Some match the alpine container's busybox ash but not dash, and some match dash and differ only
    from bash: the directory's README says which before you compare.
