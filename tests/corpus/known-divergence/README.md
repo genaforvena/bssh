@@ -117,3 +117,9 @@ option -o NAME`, 2). `kill-live-job-status.sh` -- `kill %1` on a live job
 returns 1 in dash (and does not kill it) and 0 in bssh (and kills it);
 bash --posix sides with bssh. Found by breaker.
 Measured 2026-12-12 on `bf0948d`: `trap-err-nested-fire.sh` -- an ERR trap fires once per failed command in bash; bssh fires it again for every enclosing statement (3 times for one `false` in a function, 6 for two calls). dash has no ERR trap, so the reference is `bash --posix`.
+Measured 2026-12-12 on `ff5c519`: `arith-error-wording.sh` -- both shells
+exit 2 on a bad arithmetic literal, but dash says `arithmetic expression:
+expecting EOF: "08"` (or `Illegal number: 08` for a variable's value) while
+bssh uses the bash wording (`08: value too great for base`). For
+`$((1 +))` bssh prints a bare parser error (`bssh:1:11: ...`) with no
+`arithmetic expression:` prefix at all. Found by breaker.
