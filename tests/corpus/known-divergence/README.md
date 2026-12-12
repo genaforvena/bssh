@@ -76,9 +76,11 @@ keep each script's own details.
   `ulimit-args.sh`, `ulimit-subshell.sh`, `while-status.sh`,
   `write-errors-lost.sh`.
 Four added while this was measured (`8ed1533`, `1b60596`) were run after:
-`exit-multiple-args.sh`
-did too and is now `cases/138-exit-args.sh` (bssh reads only exit's first
-operand, as sh does); `export-array-name.sh` and `for-readonly-var.sh` match none.
+`exit-multiple-args.sh` (bssh reads only exit's first operand, as dash and
+ash do; it stayed here because bash --posix, run.sh's default reference,
+still refuses `exit 1 2` with `too many arguments` -- it was
+`cases/138-exit-args.sh` for a while and failed the portable check in CI),
+`export-array-name.sh` and `for-readonly-var.sh` match none.
 
 Another, measured 2026-12-12 at `bd3282c`: `declare-builtin.sh` -- dash and
 ash have no `declare`/`typeset` (`not found`, 127, script carries on); bssh
