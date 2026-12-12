@@ -201,25 +201,39 @@ func TestBuiltinErrorPrefix(t *testing.T) {
 
 // TestParamErrorSaysWhy: ${x?} names the parameter and says whether it was
 // unset or null, as sh does, and a message after the operator replaces that
-// text. Without the fix the shell printed only "x: ".
+// text. Under set -u an unset parameter is the same message, not bash's
+// "unbound variable". Each error names the script and line like dash does
+// ("bssh: 1: x: parameter not set"); without the fix the shell printed only
+// "x: " or "x: unbound variable".
 func TestParamErrorSaysWhy(t *testing.T) {
 	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
-	for _, tc := range []struct{ command, want string }{
-		{`unset x; echo "${x:?}"`, "x: parameter not set or null\n"},
-		{`x=; echo "${x:?}"`, "x: parameter not set or null\n"},
-		{`unset x; echo "${x?}"`, "x: parameter not set\n"},
-		{`x=; echo "${x?}"`, ""}, // a null parameter satisfies ${x?}
-		{`unset x; echo "${x:?custom}"`, "x: custom\n"},
+	dir := t.TempDir()
+	script := filepath.Join(dir, "unset.sh")
+	if err := os.WriteFile(script, []byte("echo one\nset -u\necho $nope\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, script, command, want string }{
+		{"unset :?", "", `unset x; echo "${x:?}"`, "bssh: 1: x: parameter not set or null\n"},
+		{"null :?", "", `x=; echo "${x:?}"`, "bssh: 1: x: parameter not set or null\n"},
+		{"unset ?", "", `unset x; echo "${x?}"`, "bssh: 1: x: parameter not set\n"},
+		{"null ?", "", `x=; echo "${x?}"`, ""}, // a null parameter satisfies ${x?}
+		{"custom message", "", `unset x; echo "${x:?custom}"`, "bssh: 1: x: custom\n"},
+		{"set -u unset", "", `set -u; echo $x`, "bssh: 1: x: parameter not set\n"},
+		{"set -u quoted", "", `set -u; echo "${x}"`, "bssh: 1: x: parameter not set\n"},
+		{"set -u positional", "", `set -u; echo $1`, "bssh: 1: 1: parameter not set\n"},
+		{"set -u in a script", script, "", script + ": 3: nope: parameter not set\n"},
 	} {
-		var out, errOut bytes.Buffer
-		s := &session{net: n, opts: Options{
-			In: strings.NewReader(""), Command: tc.command,
-			Out: &out, Err: &errOut, Log: io.Discard,
-		}}
-		_ = s.shell(context.Background())
-		if got := errOut.String(); got != tc.want {
-			t.Errorf("%q: stderr = %q, want %q", tc.command, got, tc.want)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Script: tc.script, Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			_ = s.shell(context.Background())
+			if got := errOut.String(); got != tc.want {
+				t.Errorf("stderr = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 

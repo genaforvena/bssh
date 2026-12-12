@@ -54,9 +54,7 @@ And on `29aa991`: `closed-fd-writes.sh` -- a write to a closed descriptor
 fails in dash (`echo: I/O error`, `Bad file descriptor`, status 1 or 2) and
 succeeds silently in bssh (status 0); a closed extra descriptor is
 `unhandled >& arg: "3"` (status 1) in bssh, `3: Bad file descriptor`
-(status 2) in dash. `set-u-wording.sh` -- with `set -u` both exit 2 for an
-unset parameter, but bssh says bash's `x: unbound variable` and no line,
-dash `FILE: LINE: x: parameter not set`.
+(status 2) in dash.
 And on `22135a0`: `write-errors-lost.sh` -- a builtin's write that fails
 after the open succeeded (`> /dev/full`, also on a descriptor above 2) is
 `I/O error` with status 1 in dash, and silently succeeds (status 0) in bssh.

@@ -8,9 +8,8 @@
 #  - kill %99 (no such job): dash $? = 2 ("No such job"); bash $? = 1.
 #    bssh gives 2 like dash (TestKillNoSuchJob), so only the live-job
 #    half still diverges from sh.
-#  - set -u on an unset expansion: dash exits the script with 2
-#    ("parameter not set"); bash exits with 1 ("unbound variable");
-#    bssh exits with 2 like dash but with bash's wording.
+#  - set -u on an unset expansion: bssh now matches dash (2, "parameter not
+#    set", with the script and line); bash exits with 1 ("unbound variable").
 # The corpus compares against sh, so these cannot be cases/ until the
 # reference is chosen: dash parity, or bash parity (current bssh).
 # The set -u half aborts the script, so it comes last.

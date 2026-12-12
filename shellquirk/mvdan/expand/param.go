@@ -358,10 +358,7 @@ func (e *expander) paramExpResolved(pe *syntax.ParamExp, p param, quoted bool) (
 	star := nodeLit(index) == "*" || pe.Names == syntax.NamesPrefix
 	join := func(elems []string) (string, error) { return e.joinElems(elems, star) }
 	if e.NoUnset && !vr.IsSet() && !overridingUnset(pe) {
-		return "", UnsetParameterError{
-			Node:    pe,
-			Message: "unbound variable",
-		}
+		return "", UnsetParameterError{Node: pe}
 	}
 
 	var sliceOffset, sliceLen int
@@ -398,7 +395,7 @@ func (e *expander) paramExpResolved(pe *syntax.ParamExp, p param, quoted bool) (
 		// except for ${#a[i]} and arithmetic like $((a[i])).
 		arithElem := pe.Short && pe.Index != nil
 		if e.NoUnset && !set && !pe.Length && !arithElem && !overridingUnset(pe) {
-			return "", UnsetParameterError{Node: pe, Message: "unbound variable"}
+			return "", UnsetParameterError{Node: pe}
 		}
 		if !listIndex(index) || vr.Kind != Unknown {
 			// Other than an unset "${x[@]}", which is an empty list,

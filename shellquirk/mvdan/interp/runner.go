@@ -226,8 +226,14 @@ func (r *Runner) expandErr(err error) {
 	if err == nil {
 		return
 	}
-	fmt.Fprintln(r.stderr, err)
 	_, unsetParam := errors.AsType[expand.UnsetParameterError](err)
+	if unsetParam && r.curLine > 0 {
+		// dash names the script and line for an unset parameter, as it does
+		// for a builtin error ("dash: 1: nope: parameter not set").
+		fmt.Fprintf(r.stderr, "%s: %d: %v\n", r.shellName(), r.curLine, err)
+	} else {
+		fmt.Fprintln(r.stderr, err)
+	}
 	_, fatal := errors.AsType[internal.FatalError](err)
 	switch {
 	case unsetParam:
