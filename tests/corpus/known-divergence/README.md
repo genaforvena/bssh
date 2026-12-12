@@ -80,6 +80,9 @@ bssh and are syntax errors in dash. `arith-recursive-var.sh` -- `$((y))`
 with `y='x+1'` evaluates in bssh, `Illegal number` in dash.
 And on `9453af9`: `hash-listing.sh` -- a bare `hash` prints the remembered
 command paths in dash once a command was looked up or run, and nothing in bssh.
+Also on `9453af9`: `param-bad-substitution.sh` -- `${!x}`, `${x@Q}`,
+`${x/foo}` and `${%x}` are `Bad substitution` (exit 2) in dash and expand or
+give a bash-style error in bssh.
 
 
 Compare against the shell you mean, and re-check it, before moving one:
