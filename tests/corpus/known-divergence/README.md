@@ -45,6 +45,12 @@ dash 0.5.12 (`export -p`/`readonly -p` print `declare -x` lines in bssh).
 
 Also on `bd11da5`: `set-listing.sh` -- a bare `set` lists every variable in
 dash and nothing in bssh.
+And on `1285eee`: `set-o-listing.sh` -- `set -o` prints dash's
+"Current option settings" header and fixed list in dash; bssh prints its own
+`name<TAB>state` set (no header, plus pipefail). `builtin-p-options.sh` --
+bssh takes `umask -p` (dash: `Illegal option -p`, status 2) and rejects
+`pwd -p` with `invalid option: "-p"` (dash: `Illegal option -p`, status 2).
+
 
 Compare against the shell you mean, and re-check it, before moving one:
 `sh-c-positional-params.sh` matched both references and is now the case
