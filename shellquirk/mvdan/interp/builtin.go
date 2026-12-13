@@ -144,6 +144,22 @@ func (r *Runner) isBuiltin(name string) bool {
 	return IsBuiltin(name) && !r.disabledBuiltins[name]
 }
 
+// commandDefaultBuiltin reports whether `command -p` may run name as a
+// builtin: only those dash itself has. Alias is one too, but its name is
+// expanded before command runs, so it never reaches this check.
+func commandDefaultBuiltin(name string) bool {
+	switch name {
+	case ":", "true", "false", "echo", "printf", "test", "[", "pwd", "cd",
+		"read", "set", "shift", "export", "readonly", "unset", "eval",
+		"exec", "exit", "return", "trap", "times", "break", "continue",
+		".", "getopts", "umask", "wait", "command", "type", "local", "jobs",
+		"kill", "suspend", "ulimit", "alias", "unalias", "bg", "fg", "hash",
+		"history":
+		return true
+	}
+	return false
+}
+
 // atoi is like [strconv.ParseInt](s, 10, 64), but it ignores errors and trims whitespace.
 func atoi(s string) int64 {
 	s = strings.TrimSpace(s)
@@ -846,8 +862,10 @@ dispatch:
 	case "command":
 		// -v and -V describe each argument; -V says what it is, -v only
 		// where it is. Like sh, the first argument which is not found ends
-		// the loop with its status.
-		show, verbose := false, false
+		// the loop with its status. -p runs (or describes) the command as
+		// if the system's default path were PATH: dash still finds its
+		// own builtins there (echo, printf, true) but not a function.
+		show, verbose, useDefPath := false, false, false
 		fp := flagParser{remaining: args}
 		for fp.more() {
 			switch flag := fp.flag(); flag {
@@ -855,6 +873,8 @@ dispatch:
 				show = true
 			case "-V":
 				show, verbose = true, true
+			case "-p":
+				useDefPath = true
 			default:
 				return failf(2, "command: Illegal option %s\n", flag)
 			}
@@ -863,7 +883,21 @@ dispatch:
 		if len(args) == 0 {
 			break
 		}
-		if !show {
+		env := expand.Environ(r.writeEnv)
+		if useDefPath {
+			// As if the default path were PATH. A function is not a
+			// command then: dash runs the program of that name, or fails.
+			env = commandPath(r.writeEnv, DefPath)
+			if !show {
+				if r.isBuiltin(args[0]) && commandDefaultBuiltin(args[0]) {
+					name, args = args[0], args[1:]
+					goto dispatch
+				}
+				r.execEnv(ctx, pos, env, args)
+				exit = r.exit
+				return exit
+			}
+		} else if !show {
 			if r.isBuiltin(args[0]) {
 				name, args = args[0], args[1:]
 				goto dispatch
@@ -885,7 +919,7 @@ dispatch:
 				}
 				continue
 			}
-			if r.Funcs[arg] != nil {
+			if !useDefPath && r.Funcs[arg] != nil {
 				if verbose {
 					r.outf("%s is a shell function\n", arg)
 				} else {
@@ -905,7 +939,7 @@ dispatch:
 				}
 				continue
 			}
-			path, err := LookPathDir(r.Dir, r.writeEnv, arg)
+			path, err := LookPathDir(r.Dir, env, arg)
 			if err != nil {
 				// -v is silent about a miss, as dash is; -V names it.
 				if verbose {

@@ -63,7 +63,7 @@ keep each script's own details.
 - match none of the three: every other script: `alias.sh`,
   `arith-shift-overflow.sh`, `cd-path.sh`, `chld-subshell-fire.sh`,
   `chld-subshell.sh`, `closed-fd-writes.sh`, `command-not-found.sh`,
-  `command-p.sh`, `dev-std-uses-saved-fd.sh`, `dollar-bang.sh`,
+  `dev-std-uses-saved-fd.sh`, `dollar-bang.sh`,
   `exec-noexec-status.sh`, `exit-trap-return.sh`, `export-f-functions.sh`,
   `export-p-format.sh`, `fd-dup-to-std.sh`, `getopts-dashdash.sh`,
   `getopts-function-optind.sh`, `hash-listing.sh`, `if-keyword-position.sh`,
@@ -143,8 +143,7 @@ executable is 126 in dash and bash, `no command` with 127 in bssh.
 `noclobber-status.sh` -- a noclobber `>`
 refusal is status 2 in both dash and bssh now, but the message differs
 (`cannot create FILE: File exists` vs `open FILE: file already exists`).
-`command-p.sh` -- `command -p` is a
-dash option bssh rejects. `lineno-random.sh` -- LINENO and RANDOM are set in
+`lineno-random.sh` -- LINENO and RANDOM are set in
 bssh and empty in dash. `bash-syntax.sh` -- arrays, `[[ ]]`, `(( ))` run in
 bssh and are syntax errors in dash.
 And on `9453af9`: `hash-listing.sh` -- a bare `hash` prints the remembered

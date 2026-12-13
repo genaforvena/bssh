@@ -365,6 +365,11 @@ func findFile(dir, file string, _ []string) (string, error) {
 // TODO(v4): replace LookPath with LookPathDir, which should use the
 // interpreter's FileSystem rather than os.Stat.
 
+// DefPath is the default path confstr(_CS_PATH) gives on a POSIX system,
+// which `command -p` searches and which sh gives a shell with no PATH:
+// /bin:/usr/bin.
+const DefPath = "/bin:/usr/bin"
+
 // LookPath is deprecated; see [LookPathDir].
 func LookPath(env expand.Environ, file string) (string, error) {
 	return LookPathDir(env.Get("PWD").String(), env, file)

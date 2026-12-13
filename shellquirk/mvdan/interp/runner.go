@@ -2311,6 +2311,32 @@ func (r *Runner) exec(ctx context.Context, pos syntax.Pos, args []string) {
 	r.exit.fromHandlerError(r.execHandler(r.handlerCtx(ctx, handlerKindExec, pos), args))
 }
 
+// execEnv runs args as exec does, but with env in place of the shell's
+// environment: `command -p` searches the default path this way.
+func (r *Runner) execEnv(ctx context.Context, pos syntax.Pos, env expand.Environ, args []string) {
+	hc := r.handlerCtx(ctx, handlerKindExec, pos)
+	old := HandlerCtx(hc)
+	old.Env = env
+	r.exit.fromHandlerError(r.execHandler(WithHandlerContext(hc, old), args))
+}
+
+// commandPath returns the environment `command -p` uses: env with PATH set
+// to defPath, and DEBUG and ENV unset, since dash does not read them from
+// such a command.
+func commandPath(env expand.Environ, defPath string) expand.Environ {
+	vr := env.Get("PATH")
+	if vr.IsSet() && vr.String() == defPath {
+		return env
+	}
+	list := execEnv(env)
+	list = slices.DeleteFunc(list, func(pair string) bool {
+		name, _, _ := strings.Cut(pair, "=")
+		return name == "PATH" || name == "DEBUG" || name == "ENV"
+	})
+	list = append(list, "PATH="+defPath)
+	return expand.ListEnviron(list...)
+}
+
 func (r *Runner) open(ctx context.Context, path string, flags int, mode os.FileMode, print bool) (io.ReadWriteCloser, error) {
 	// The path of an active process substitution is opened by its own
 	// handler; for example, the named pipes created by the default handler
