@@ -238,7 +238,7 @@ and 1 CPU each, removed afterwards; the safety rules are in
   reproducing command for a shell bug. Its README gives the measured matches
   (bssh against dash, alpine busybox ash and bash --posix, which disagree with
   each other, dash across versions too; first measured 2026-12-11 at `bb08e0c`,
-  re-measured 2026-12-12 at HEAD after `2f0f2a0`), so compare against the shell
+  re-measured as the corpus changes, latest 2026-12-13 at `7332bcc`), so compare against the shell
   you mean. Run one from a scratch directory: several write files beside
   themselves when run in place.
   Many match one reference and not the other; a few, such as
