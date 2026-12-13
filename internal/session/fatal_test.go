@@ -758,10 +758,8 @@ func TestWaitNoSuchJob(t *testing.T) {
 		command, out, errOut string
 	}{
 		{"wait %99; echo rc=$?", "rc=2\n", "bssh: 1: wait: No such job: %99\n"},
-		{
-			"wait %99; wait 999999; echo rc=$?", "rc=127\n",
-			"bssh: 1: wait: No such job: %99\nbssh: 1: wait: pid 999999 is not a child of this shell\n",
-		},
+		// A pid that is not a child is silent, as in dash, and 127.
+		{"wait %99; wait 999999; echo rc=$?", "rc=127\n", "bssh: 1: wait: No such job: %99\n"},
 		// dash stops at the bad job: the good one is not waited for here.
 		{"(exit 3) & wait %99 %1; echo rc=$?", "rc=2\n", "bssh: 1: wait: No such job: %99\n"},
 		// The last good job's status wins, in operand order, as in dash.

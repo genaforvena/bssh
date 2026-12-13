@@ -604,8 +604,8 @@ dispatch:
 					break
 				}
 			} else if bg, _ = r.lookupBgProc(arg); bg == nil {
-				// sh and bash say so and return 127, carrying on.
-				r.errf("wait: pid %s is not a child of this shell\n", arg)
+				// sh and bash say so and return 127, carrying on; dash
+				// says nothing for a pid (only a %job gets a message).
 				exit.code = 127
 				continue
 			}

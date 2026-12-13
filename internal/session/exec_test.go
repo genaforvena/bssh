@@ -338,8 +338,8 @@ func TestElsewhereHint(t *testing.T) {
 	}
 }
 
-// wait on a pid which is not a child prints a message and returns 127,
-// carrying on as sh and bash do; it used to return 1.
+// wait on a pid which is not a child is silent and returns 127,
+// carrying on as dash does; it used to print bash's message and return 1.
 func TestWaitNotChild(t *testing.T) {
 	var out, errOut bytes.Buffer
 	s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
@@ -352,8 +352,8 @@ func TestWaitNotChild(t *testing.T) {
 	if got, want := out.String(), "after rc=127\n"; got != want {
 		t.Errorf("stdout = %q, want %q", got, want)
 	}
-	if !strings.Contains(errOut.String(), "not a child of this shell") {
-		t.Errorf("stderr = %q, want it to name the pid", errOut.String())
+	if got := errOut.String(); got != "" {
+		t.Errorf("stderr = %q, want nothing", got)
 	}
 }
 

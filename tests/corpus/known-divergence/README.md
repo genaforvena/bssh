@@ -58,7 +58,7 @@ keep each script's own details.
   `trap-during-read.sh`, `local-naked-value.sh`, `kill-live-job-status.sh`,
   `lineno-random.sh`, `ansi-quote.sh`, `printf-b-hex.sh`, `exit-blanks-ash.sh`,
   `set-bad-option-name.sh`, `interleaved-stdout-stderr.sh`,
-  `wait-nonchild-message.sh`, `wait-terminated-message.sh`,
+  `wait-terminated-message.sh`,
   `xtrace-format.sh`;
 - match none of the three: every other script: `alias.sh`,
   `arith-shift-overflow.sh`, `cd-path.sh`, `chld-subshell-fire.sh`,
@@ -232,10 +232,10 @@ Measured 2026-12-12 on `4e53cc9`: `exit-trap-return.sh` -- `trap "return 5"
 EXIT` at normal end: dash and busybox ash exit 0, bssh exits 5 (the trap's
 return becomes the shell status), bash --posix exits 2 (it refuses the
 return). Found by breaker.
-Measured 2026-12-12 on `4e53cc9`: `wait-nonchild-message.sh` -- `wait PID`
-for a non-child process: dash and busybox ash are silent (127); bssh prints
-the bash message `wait: pid N is not a child of this shell` (127).
-Found by breaker.
+Fixed 2026-12-13: `wait-nonchild-message.sh` -- `wait PID` for a non-child
+process: dash and busybox ash are silent (127); bssh printed the bash message
+`wait: pid N is not a child of this shell` (127). It is now
+`cases/156-wait-nonchild.sh`. Found by breaker.
 Measured 2026-12-12 on `4e53cc9`: `xtrace-format.sh` -- `set -x` lines.
 dash prints `+ echo a b c` (words unquoted), no trace for `for`/`case`
 headers, and traces `export V=1`; bssh prints `+ echo 'a b' c` (quoting
