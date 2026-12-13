@@ -1,14 +1,15 @@
 #!/bin/sh
-# Every set option dash accepts is accepted, and the ones it rejects are
-# still "Illegal option". Each is in a subshell (2>/dev/null) so a shell
-# that rejects one still runs the rest, and the status of the subshell is
-# compared: -b, -p, -v, and the -o names dash knows; -m and -o monitor
-# warn without a tty and succeed; -Z is illegal. The reference is dash.
-# bash --posix, run.sh's default second shell when dash is the first, is a
-# bash and differs on -o stdin/debug/interactive and on -h/-t (it knows
-# hashall and onecmd); those are bash's own extensions, not sh, so they are
-# left out and this case checks sh behaviour only.
-for opt in -b -p -v +v -o:notify -o:privileged -o:nolog -o:emacs -o:vi \
+# Every set option all reference shells accept is accepted, and the ones they
+# reject are still "Illegal option". Each is in a subshell (2>/dev/null) so a
+# shell that rejects one still runs the rest, and the status of the subshell is
+# compared: -b, -v, and the -o names every sh knows; -m and -o monitor warn
+# without a tty and succeed; -Z is illegal. The reference is dash.
+# Options the references disagree on are left out: bash --posix, run.sh's
+# default second shell, accepts -o stdin/debug/interactive and -h/-t, and
+# busybox ash, the sh in the row 2.1 container, rejects -p and the -o names
+# privileged/nolog/emacs. Those are each shell's own choice; bssh follows
+# dash on them, pinned in internal/session/fatal_test.go.
+for opt in -b -v +v -o:notify -o:vi \
 	-o:ignoreeof -o:monitor; do
 	name=${opt#*:}
 	case $opt in
