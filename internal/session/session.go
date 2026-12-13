@@ -712,6 +712,7 @@ func (s *session) shell(ctx context.Context) error {
 	if !terminal {
 		runnerOpts = append(runnerOpts, interp.Script(true))
 	}
+	runnerOpts = append(runnerOpts, interp.TTY(terminal))
 	if s.signals != nil {
 		// A signal delivered to bssh from outside is the shell's own, as
 		// it is in sh: the one registered channel feeds the shell's

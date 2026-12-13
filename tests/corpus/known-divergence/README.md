@@ -70,7 +70,7 @@ keep each script's own details.
   `ifs-empty-field.sh`, `job-number-reuse.sh`, `jobs-listing.sh`,
   `kill-finished-job-message.sh`, `local-dash.sh`,
   `param-bad-substitution.sh`, `read-write-redirect.sh`,
-  `set-edit-options.sh`, `set-listing.sh`, `set-o-listing.sh`,
+  `set-listing.sh`, `set-o-listing.sh`,
   `set-u-redirect.sh`, `set-v-verbose.sh`,
   `trap-chld-status.sh`, `trap-err-nested-fire.sh`, `trap-wait-status.sh`,
   `ulimit-args.sh`, `ulimit-subshell.sh`, `while-status.sh`,
@@ -129,8 +129,8 @@ bssh and bash, dash 0.5.12 removes it (a dash bug, fixed in newer dash);
 the corpus reference is dash, so this is a reference divergence, not a
 bssh bug. `exec-noexec-status.sh` -- `exec` of an existing file that is not
 executable is 126 in dash and bash, `no command` with 127 in bssh.
-`set-v-verbose.sh` -- `set -v` is a dash option bssh rejects
-(`Illegal option -v`, exit 2). `noclobber-status.sh` -- a noclobber `>`
+`set-v-verbose.sh` -- `set -v` is accepted now, but bssh does not echo
+the lines it reads as dash does. `noclobber-status.sh` -- a noclobber `>`
 refusal is status 2 in both dash and bssh now, but the message differs
 (`cannot create FILE: File exists` vs `open FILE: file already exists`).
 `command-p.sh` -- `command -p` is a
@@ -168,9 +168,8 @@ Run one against a one-machine network:
 or directly, comparing `sh FILE` with `bssh net FILE`.
 And on `bf0948d`: `local-dash.sh` -- `local -` saves the shell options in
 dash and bash and restores them at return; bssh fails with `local: -: bad
-variable name` (status 2). `set-edit-options.sh` -- `set -o vi`, `emacs`
-and `nolog` are accepted by dash (0) and rejected by bssh (`Illegal
-option -o NAME`, 2). `kill-live-job-status.sh` -- `kill %1` on a live job
+variable name` (status 2). `set-o vi`, `emacs` and `nolog` are accepted now
+(cases/149-set-dash-options.sh). `kill-live-job-status.sh` -- `kill %1` on a live job
 returns 1 in dash (and does not kill it) and 0 in bssh (and kills it);
 bash --posix sides with bssh. Found by breaker.
 Measured 2026-12-12 on `bf0948d`: `trap-err-nested-fire.sh` -- an ERR trap fires once per failed command in bash; bssh fires it again for every enclosing statement (3 times for one `false` in a function, 6 for two calls). dash has no ERR trap, so the reference is `bash --posix`.

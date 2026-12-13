@@ -1186,6 +1186,43 @@ func TestSetTrapErrorsMatchDash(t *testing.T) {
 	}
 }
 
+// TestSetOptionsDashAccepts: every set option dash accepts is accepted
+// (it used to be "Illegal option" for -b, -m, -p, -v and the -o names
+// monitor, vi, emacs, notify, privileged, nolog, stdin, ignoreeof,
+// interactive, debug), and the ones dash rejects still are. -m without a
+// terminal warns and leaves job control off, as dash does.
+func TestSetOptionsDashAccepts(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct{ command, out, errOut string }{
+		{"set -b; echo ok", "ok\n", ""},
+		{"set -p; echo ok", "ok\n", ""},
+		{"set -v; echo ok", "ok\n", ""},
+		{"set +v; echo ok", "ok\n", ""},
+		{"set -o monitor; echo st=$?; set -o | grep monitor", "st=0\nmonitor\toff\n", "bssh: 1: set: can't access tty; job control turned off\n"},
+		{"set -m; echo st=$?", "st=0\n", "bssh: 1: set: can't access tty; job control turned off\n"},
+		{"set -o emacs; set -o vi; set -o notify; set -o privileged; set -o nolog; set -o stdin; set -o debug; echo ok", "ok\n", ""},
+		{"set -o pipefail; false | true; echo p=$?", "p=1\n", ""},
+		{"set -h; echo after", "", "bssh: 1: set: Illegal option -h\n"},
+		{"set -t; echo after", "", "bssh: 1: set: Illegal option -t\n"},
+		{"set -Z; echo after", "", "bssh: 1: set: Illegal option -Z\n"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			_ = s.shell(context.Background())
+			if out.String() != tc.out {
+				t.Errorf("stdout = %q, want %q (stderr %q)", out.String(), tc.out, errOut.String())
+			}
+			if errOut.String() != tc.errOut {
+				t.Errorf("stderr = %q, want %q", errOut.String(), tc.errOut)
+			}
+		})
+	}
+}
+
 // TestDeclOptionErrorsMatchDash: export and readonly take only -p (export
 // also -f), and local takes no options: a bad one is dash's wording, status
 // 2, and fatal in a script. dash's export/readonly say "Illegal option -Z";

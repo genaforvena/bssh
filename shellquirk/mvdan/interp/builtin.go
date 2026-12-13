@@ -308,8 +308,12 @@ dispatch:
 		exit.exiting = true
 		exit.shellExiting = !r.inSubshell
 	case "set":
-		if err := Params(args...)(r); err != nil {
+		rest, monitor, hasMonitor := monitorArg(args)
+		if err := Params(rest...)(r); err != nil {
 			return failf(2, "set: %v\n", err)
+		}
+		if hasMonitor {
+			r.SetMonitor(monitor)
 		}
 		r.updateExpandOpts()
 	case "shift":
@@ -2022,4 +2026,36 @@ func (r *Runner) runEnable(args []string) exitStatus {
 		r.disabledBuiltins[name] = true
 	}
 	return exit
+}
+
+// monitorArg takes `-m`/`+m` (and the same inside a flag group) and
+// `-o monitor`/`+o monitor` out of set's arguments: dash's job control needs
+// a terminal, and what it does is [Runner.SetMonitor]'s, not an option bit.
+// It returns the arguments without them, and whether one was given.
+func monitorArg(args []string) (rest []string, enable, found bool) {
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if len(arg) < 2 || (arg[0] != '-' && arg[0] != '+') {
+			rest = append(rest, args[i:]...)
+			return rest, enable, found
+		}
+		if arg == "-o" || arg == "+o" {
+			if i+1 < len(args) && args[i+1] == "monitor" {
+				enable, found = arg == "-o", true
+				i++
+				continue
+			}
+		}
+		if strings.HasPrefix(arg, "-m") || strings.HasPrefix(arg, "+m") ||
+			(len(arg) > 2 && (arg[0] == '-' || arg[0] == '+') && strings.ContainsRune(arg[1:], 'm')) {
+			enable, found = arg[0] == '-', true
+			arg = strings.Replace(arg, "m", "", 1)
+			if len(arg) > 1 {
+				rest = append(rest, arg)
+			}
+			continue
+		}
+		rest = append(rest, arg)
+	}
+	return rest, enable, found
 }

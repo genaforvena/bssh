@@ -212,6 +212,10 @@ type Runner struct {
 	curLine uint
 	curStmt syntax.Pos
 
+	// hasTTY says the shell's input is a terminal, which job control
+	// (`set -m`) needs; see [Runner.SetMonitor].
+	hasTTY bool
+
 	// callDepth counts the nested function calls and sourced files,
 	// and evalDepth the nested eval calls,
 	// to stop infinite recursion before it overflows the Go stack.
@@ -685,6 +689,15 @@ func Dir(path string) RunnerOption {
 	}
 }
 
+// TTY says the shell's standard input is a terminal, so that `set -m` can
+// turn on job control; see [Runner.SetMonitor].
+func TTY(enabled bool) RunnerOption {
+	return func(r *Runner) error {
+		r.hasTTY = enabled
+		return nil
+	}
+}
+
 // Interactive configures the interpreter to behave like an interactive shell,
 // akin to Bash. Currently, this only enables the expansion of aliases,
 // but later on it should also change other behavior.
@@ -1029,6 +1042,17 @@ func (r *Runner) posixOptByName(name string) *bool {
 	return nil
 }
 
+// SetMonitor is what `set -m` and `set -o monitor` do: dash turns job
+// control off and warns when the shell has no terminal ("can't access tty;
+// job control turned off"), and the option stays off; bssh has no job
+// control, so it warns the same and accepts the option either way.
+func (r *Runner) SetMonitor(enable bool) {
+	if enable && !r.hasTTY {
+		r.errf("set: can't access tty; job control turned off\n")
+	}
+	*r.posixOptByName("monitor") = false
+}
+
 // posixOptFlags returns the one-character flags of the enabled POSIX options,
 // as held by the "$-" special parameter.
 func (r *Runner) posixOptFlags() string {
@@ -1077,15 +1101,30 @@ type bashOpt struct {
 }
 
 var posixOptsTable = [...]posixOpt{
-	// sorted alphabetically by name
+	// The entries with a flag come first, so that "$-" and posixOptFlags
+	// only see real flags. The dash names bssh accepts but does nothing
+	// with (monitor, vi, emacs, notify, privileged, nolog, stdin,
+	// ignoreeof, interactive, debug) have no flag: they only have to set
+	// and clear.
 	{'a', "allexport"},
+	{'b', "notify"},
 	{'e', "errexit"},
 	{'C', "noclobber"},
 	{'n', "noexec"},
 	{'f', "noglob"},
+	{'m', "monitor"},
+	{'p', "privileged"},
 	{'u', "nounset"},
+	{'v', "verbose"},
 	{'x', "xtrace"},
 	{' ', "pipefail"},
+	{' ', "emacs"},
+	{' ', "vi"},
+	{' ', "nolog"},
+	{' ', "stdin"},
+	{' ', "ignoreeof"},
+	{' ', "interactive"},
+	{' ', "debug"},
 }
 
 var bashOptsTable = [...]bashOpt{
@@ -1211,17 +1250,21 @@ var bashOptsTable = [...]bashOpt{
 // know which option we're after at compile time. First come the shell options,
 // then the bash options.
 const (
-	// These correspond to indexes in [shellOptsTable]
+	// These correspond to indexes in [posixOptsTable], in its order
 	optAllExport = iota
+	optNotify
 	optErrExit
 	optNoClobber
 	optNoExec
 	optNoGlob
+	optMonitor
+	optPrivileged
 	optNoUnset
+	optVerbose
 	optXTrace
 	optPipeFail
 
-	// These correspond to indexes (offset by the above seven items) of
+	// These correspond to indexes (offset by the above items) of
 	// supported options in [bashOptsTable]
 	optDotGlob
 	optExpandAliases
