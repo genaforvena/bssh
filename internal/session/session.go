@@ -1109,13 +1109,17 @@ func dashArithmParseWord(msg, expr string, off int, closed bool) (string, bool) 
 	case strings.Contains(msg, "reached EOF without matching"), !closed:
 		// sh reads the whole expression first: nothing closed it.
 		return missingArithmEnd, true
-	case strings.Contains(msg, "reached `)` without matching"):
-		// A `)` the parser did not expect: dash had read a value there
-		// and wanted an operator. Inside a parenthesis it is waiting for
-		// its own `)` instead (`$(( (a[1) ))`), as for any other value.
+	case strings.Contains(msg, "reached `)` without matching `[` with `]`"):
+		// A `)` closing a bracket that was never closed (`$(( (a[1) ))`):
+		// dash has read the subscript as a value and, inside a
+		// parenthesis, wants its own `)`.
 		if parens > 0 {
 			return "expecting ')'", true
 		}
+		return "expecting EOF", true
+	case strings.Contains(msg, "reached `)` without matching"):
+		// A `)` the parser did not expect: dash had read a value there
+		// and wanted an operator.
 		return "expecting EOF", true
 	case strings.Contains(msg, "reached LitWord without matching"), strings.Contains(msg, "reached `#` without matching"),
 		strings.Contains(msg, "without matching `(` with `)`"):
