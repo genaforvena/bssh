@@ -1267,9 +1267,17 @@ const (
 	optVerbose
 	optXTrace
 	optPipeFail
+	optEmacs
+	optVi
+	optNolog
+	optStdin
+	optIgnoreEOF
+	optInteractive
+	optDebug
 
 	// These correspond to indexes (offset by the above items) of
-	// supported options in [bashOptsTable]
+	// supported options in [bashOptsTable]. Every posix option above must
+	// be listed here, or these shift and alias expansion reads vi's slot.
 	optDotGlob
 	optExpandAliases
 	optExtGlob
@@ -1278,6 +1286,10 @@ const (
 	optNoCaseGlob
 	optNullGlob
 )
+
+// The bash option constants must start right after the posix ones: a
+// missing entry above shifts them all, and this fails to compile instead.
+const _ = uint(optDotGlob - len(posixOptsTable))
 
 // Reset returns a runner to its initial state, right before the first call to
 // Run or Reset.

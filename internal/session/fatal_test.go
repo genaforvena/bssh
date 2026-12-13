@@ -1230,6 +1230,9 @@ func TestSetOptionsDashAccepts(t *testing.T) {
 		{"set -m; echo st=$?", "st=0\n", "bssh: 1: set: can't access tty; job control turned off\n"},
 		{"set -o emacs; set -o vi; set -o notify; set -o privileged; set -o nolog; set -o stdin; set -o debug; echo ok", "ok\n", ""},
 		{"set -o pipefail; false | true; echo p=$?", "p=1\n", ""},
+		// The editor option shares nothing with alias expansion: bssh
+		// used to read vi's slot for it, so `set +o vi` stopped aliases.
+		{"alias hi='echo HI'\nhi\nset +o vi\nhi\nset -o emacs\nhi", "HI\nHI\nHI\n", ""},
 		{"set -h; echo after", "", "bssh: 1: set: Illegal option -h\n"},
 		{"set -t; echo after", "", "bssh: 1: set: Illegal option -t\n"},
 		{"set -Z; echo after", "", "bssh: 1: set: Illegal option -Z\n"},
