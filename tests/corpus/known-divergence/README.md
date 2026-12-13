@@ -64,7 +64,7 @@ keep each script's own details.
   `arith-shift-overflow.sh`, `cd-path.sh`, `chld-subshell-fire.sh`,
   `chld-subshell.sh`, `closed-fd-writes.sh`, `command-not-found.sh`,
   `dev-std-uses-saved-fd.sh`, `dollar-bang.sh`,
-  `exec-noexec-status.sh`, `exit-trap-return.sh`, `export-f-functions.sh`,
+  `exit-trap-return.sh`, `export-f-functions.sh`,
   `export-p-format.sh`, `fd-dup-to-std.sh`,
   `getopts-function-optind.sh`, `hash-listing.sh`, `if-keyword-position.sh`,
   `ifs-empty-field.sh`, `job-number-reuse.sh`, `jobs-listing.sh`,
@@ -139,8 +139,9 @@ shell with 141 untrapped and runs its trap trapped, as in dash). It is now
 And on `6310d64`: `read-r-backslash.sh` -- `read -r` keeps a backslash in
 bssh and bash, dash 0.5.12 removes it (a dash bug, fixed in newer dash);
 the corpus reference is dash, so this is a reference divergence, not a
-bssh bug. `exec-noexec-status.sh` -- `exec` of an existing file that is not
-executable is 126 in dash and bash, `no command` with 127 in bssh.
+bssh bug. Fixed 2026-12-13: `exec-noexec-status.sh` -- `exec` of an existing
+file that is not executable was `no command` with 127 in bssh; it is 126
+`Permission denied` now, as in dash and bash (`TestPermissionDeniedIs126`).
 `noclobber-status.sh` -- a noclobber `>`
 refusal is status 2 in both dash and bssh now, but the message differs
 (`cannot create FILE: File exists` vs `open FILE: file already exists`).
