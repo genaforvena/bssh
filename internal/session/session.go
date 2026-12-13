@@ -1131,17 +1131,7 @@ func dashArithmParseWord(msg, expr string, off int, closed bool) (string, bool) 
 		return "expecting EOF", true
 	case strings.Contains(msg, "reached LitWord without matching"), strings.Contains(msg, "reached `#` without matching"),
 		strings.Contains(msg, "without matching `(` with `)`"):
-		// Junk where dash had read a value: inside a parenthesis its
-		// grammar is waiting for the `)` (`$(( (1 : 2) ))`), outside for
-		// an operator. The error may name the `(` itself, which is open.
-		at := parens
-		if off < len(expr) && expr[off] == '(' {
-			at++
-		}
-		if at > 0 {
-			return "expecting ')'", true
-		}
-		return "expecting EOF", true
+		return arithmJunkWord(expr, off, parens), true
 	case strings.Contains(msg, "not a valid arithmetic operator"):
 		if parens > 0 {
 			return "expecting ')'", true
@@ -1217,6 +1207,51 @@ func afterBareParen(expr string, off int) bool {
 	before := strings.TrimRight(expr[:off], " \t")
 	k := strings.LastIndexByte(before, '(')
 	return k >= 0 && strings.TrimSpace(before[k+1:]) == ""
+}
+
+// arithmJunkWord is dash's word for junk where it had read a value:
+// inside a parenthesis its grammar waits for the `)` (`$(( (1 : 2) ))`),
+// outside for an operator. A token that can start no primary is different:
+// with no value read yet in that parenthesis dash wants one
+// (`$(( ( @ 1 ) ))`). The error may name the `(` itself, which is open.
+func arithmJunkWord(expr string, off, parens int) string {
+	if off < len(expr) && expr[off] == '(' {
+		parens++
+	}
+	if parens == 0 {
+		return "expecting EOF"
+	}
+	if !arithmStartsPrimary(expr, arithmOpenParen(expr, off)+1) {
+		return "expecting primary"
+	}
+	return "expecting ')'"
+}
+
+// arithmOpenParen is the position of the innermost `(` open at off in expr,
+// counting a `(` at off itself, or -1 when none is.
+func arithmOpenParen(expr string, off int) int {
+	if off < len(expr) && expr[off] == '(' {
+		return off
+	}
+	return strings.LastIndexByte(expr[:off], '(')
+}
+
+// arithmStartsPrimary reports whether the first token at or after off in
+// expr is one dash can begin a primary with: a number, a name, or another
+// `(`. A token like `@` or `#` begins none, so dash wants a primary rather
+// than the `)` that would follow a value.
+func arithmStartsPrimary(expr string, off int) bool {
+	for k := off; k < len(expr); k++ {
+		c := expr[k]
+		switch {
+		case c == ' ' || c == '\t':
+		case c >= '0' && c <= '9', c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c == '_', c == '(':
+			return true
+		default:
+			return false
+		}
+	}
+	return false
 }
 
 // commandParseError is a parse error in a COMMAND line. When the line was

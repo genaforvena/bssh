@@ -423,6 +423,13 @@ func TestArithmParseErrorMatchesDash(t *testing.T) {
 		{"bare parenthesis before a colon and a value", "echo $(( ( : 1) ))", 0, "bssh: 1: arithmetic expression: expecting primary: \" ( : 1) \"\n"},
 		// This one already held: the operator follows a bare `(`.
 		{"bare parenthesis before an assignment", "echo $(( ( = ) ))", 0, "bssh: 1: arithmetic expression: expecting primary: \" ( = ) \"\n"},
+		// A token that can start no primary right after the `(`: dash has
+		// read no value there, so it wants a primary, not the `)`.
+		// Measured with dash 0.5.12.
+		{"no primary before a value in parentheses", "echo $(( ( @ 1 ) ))", 0, "bssh: 1: arithmetic expression: expecting primary: \" ( @ 1 ) \"\n"},
+		{"no primary before a value, tight", "echo $(( (@ 1) ))", 0, "bssh: 1: arithmetic expression: expecting primary: \" (@ 1) \"\n"},
+		// ... but a value already read leaves dash waiting for the `)`.
+		{"junk after a value in parentheses", "echo $(( ( 1 @ ) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" ( 1 @ ) \"\n"},
 		// A `)` closing a bracket that was never closed: dash has read a
 		// value (the subscript) and, inside a parenthesis, wants its `)`.
 		{"unclosed subscript in parentheses", "echo $(( (a[1) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (a[1) \"\n"},
