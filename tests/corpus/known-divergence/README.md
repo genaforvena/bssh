@@ -70,7 +70,6 @@ keep each script's own details.
   `ifs-empty-field.sh`, `job-number-reuse.sh`, `jobs-listing.sh`,
   `kill-finished-job-message.sh`, `local-dash.sh`,
   `param-bad-substitution.sh`, `read-write-redirect.sh`,
-  `set-listing.sh`,
   `set-u-redirect.sh`,
   `trap-chld-status.sh`, `trap-err-nested-fire.sh`, `trap-wait-status.sh`,
   `ulimit-args.sh`, `ulimit-subshell.sh`, `while-status.sh`,
@@ -95,7 +94,9 @@ Another, measured 2026-12-12 on `bd11da5`: `export-p-format.sh` differs from
 dash 0.5.12 (`export -p`/`readonly -p` print `declare -x` lines in bssh).
 
 Also on `bd11da5`: `set-listing.sh` -- a bare `set` lists every variable in
-dash and nothing in bssh.
+dash and nothing in bssh. Fixed 2026-12-13: a bare `set` now prints dash's
+`NAME='value'` lines (sorted, `'` as `'"'"'`, nothing for `set -`), so the
+script is `cases/153-set-listing.sh`.
 
 Re-measured 2026-12-13 at HEAD `39c5ff3` (dash 0.5.12): the option set is
 dash's now. bssh accepts every `set` option dash does, `-b/-m/-p/-v` and the
@@ -108,8 +109,8 @@ because the references disagree on the listing itself (bash --posix's set and fo
 and alpine dash 0.5.13's pipefail instead of privileged). The portable part is
 `cases/152-set-o-state.sh`. What remains in `set-options.sh` is
 `pipefail`, which bssh accepts and dash rejects (`set: Illegal option -o
-pipefail`). A bare `set` is
-still empty in bssh (`set-listing.sh`). `shopt` is bssh's own bash-style list.
+pipefail`). A bare `set` now lists as dash does (`cases/153-set-listing.sh`).
+`shopt` is bssh's own bash-style list.
 And on `29aa991`: `closed-fd-writes.sh` -- a write to a closed descriptor
 fails in dash (`echo: I/O error`, `Bad file descriptor`, status 1 or 2) and
 succeeds silently in bssh (status 0); a closed extra descriptor is

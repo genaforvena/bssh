@@ -1522,6 +1522,29 @@ func (r *Runner) listDecls(local bool, modes []string, valType, declQuery string
 	}
 }
 
+// listSet prints `set`'s listing with no arguments, as dash does: every
+// variable as NAME='value', one per line, sorted by name, and no functions
+// (dash keeps functions in the same list, but none is ever printed for
+// `set` without arguments). The value is single-quoted with each `'` as
+// '"'"', and a variable that is declared but has no value (export/readonly
+// with no assignment) is left out; an empty value is `NAME=''`.
+func (r *Runner) listSet() {
+	names := make(map[string]string) // normalized to original names
+	for name := range r.writeEnv.Each {
+		if syntax.ValidName(name) {
+			names[r.writeEnv.normalize(name)] = name
+		}
+	}
+	for _, name := range slices.Sorted(maps.Values(names)) {
+		vr := r.lookupVar(name)
+		if !vr.IsSet() {
+			continue
+		}
+		value := vr.String()
+		r.outf("%s='%s'\n", name, strings.ReplaceAll(value, "'", `'"'"'`))
+	}
+}
+
 // declMatches reports whether a declaration builtin with no names lists a variable.
 // Like Bash, -a and -A require an array type, and the other attributes
 // match any variable which has any of them.

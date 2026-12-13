@@ -308,7 +308,14 @@ dispatch:
 		exit.exiting = true
 		exit.shellExiting = !r.inSubshell
 	case "set":
-		rest, monitor, hasMonitor := monitorArg(args)
+		rest, monitor, hasMonitor, loneDash := monitorArg(args)
+		// A bare `set` lists the variables and functions (dash does, and
+		// the listing can be re-read with `.`); `set -` lists nothing.
+		// Any other argument sets options or the parameters.
+		if len(rest) == 0 && !hasMonitor && !loneDash {
+			r.listSet()
+			return exit
+		}
 		if err := Params(rest...)(r); err != nil {
 			return failf(2, "set: %v\n", err)
 		}
@@ -2042,13 +2049,18 @@ func (r *Runner) runEnable(args []string) exitStatus {
 // monitorArg takes `-m`/`+m` (and the same inside a flag group) and
 // `-o monitor`/`+o monitor` out of set's arguments: dash's job control needs
 // a terminal, and what it does is [Runner.SetMonitor]'s, not an option bit.
-// It returns the arguments without them, and whether one was given.
-func monitorArg(args []string) (rest []string, enable, found bool) {
+// It returns the arguments without them, whether one was given, and whether
+// a lone `-` was among them: dash lists nothing for `set -`, even though
+// POSIX says a lone dash turns off -x and -v.
+func monitorArg(args []string) (rest []string, enable, found, loneDash bool) {
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
+		if arg == "-" {
+			loneDash = true
+		}
 		if len(arg) < 2 || (arg[0] != '-' && arg[0] != '+') {
 			rest = append(rest, args[i:]...)
-			return rest, enable, found
+			return rest, enable, found, loneDash
 		}
 		if arg == "-o" || arg == "+o" {
 			if i+1 < len(args) && args[i+1] == "monitor" {
@@ -2068,5 +2080,5 @@ func monitorArg(args []string) (rest []string, enable, found bool) {
 		}
 		rest = append(rest, arg)
 	}
-	return rest, enable, found
+	return rest, enable, found, loneDash
 }
