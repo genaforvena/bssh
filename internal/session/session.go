@@ -891,23 +891,7 @@ func arithmSpan(source string, off uint) (expr string, offInExpr int, closed, ok
 		if source[i+1] == '[' {
 			closer = "]"
 		}
-		end = -1
-		depth := 0
-		for k := start; k < len(source); k++ {
-			switch source[k] {
-			case '(':
-				depth++
-			case ')':
-				if depth > 0 {
-					depth--
-					continue
-				}
-			}
-			if strings.HasPrefix(source[k:], closer) {
-				end = k
-				break
-			}
-		}
+		end = arithmClose(source, start, closer)
 	}
 	if start < 0 {
 		return "", 0, false, false
@@ -917,7 +901,7 @@ func arithmSpan(source string, off uint) (expr string, offInExpr int, closed, ok
 		end = len(source)
 	}
 	closer := 2
-	if strings.HasSuffix(source[start-1:start+1], "[") {
+	if start >= 2 && source[start-2] == '$' && source[start-1] == '[' {
 		closer = 1
 	}
 	// The error may be on the opening token ($(( itself, for a mismatch)
@@ -929,6 +913,28 @@ func arithmSpan(source string, off uint) (expr string, offInExpr int, closed, ok
 	}
 	pos = max(start, min(pos, end))
 	return source[start:end], pos - start, closed, true
+}
+
+// arithmClose finds the closing token of the expansion whose expression
+// starts at start, skipping parentheses nested inside it. It is -1 if the
+// expansion never closes.
+func arithmClose(source string, start int, closer string) int {
+	depth := 0
+	for k := start; k < len(source); k++ {
+		switch source[k] {
+		case '(':
+			depth++
+		case ')':
+			if depth > 0 {
+				depth--
+				continue
+			}
+		}
+		if strings.HasPrefix(source[k:], closer) {
+			return k
+		}
+	}
+	return -1
 }
 
 // unclosedParen reports whether a `(` is open at off in expr. dash gives up

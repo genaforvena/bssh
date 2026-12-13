@@ -320,6 +320,10 @@ func TestArithmParseErrorMatchesDash(t *testing.T) {
 		// expression error: the parenthesis or the expansion never closes.
 		{"unclosed parentheses", "echo $(( ( 1 ))", 0, "bssh: 1: Syntax error: Missing '))'\n"},
 		{"unclosed expansion", "echo $(( 1 + 2", 0, "bssh: 1: Syntax error: Missing '))'\n"},
+		// The expansion opened right after the command word: the span
+		// must not read before the `$`.
+		{"unclosed right after the word", "echo $((", 0, "bssh: 1: Syntax error: Missing '))'\n"},
+		{"unclosed assignment", "x=$((", 0, "bssh: 1: Syntax error: Missing '))'\n"},
 		// A parse error outside an arithmetic expansion keeps the parser's
 		// own message, which names the line and column.
 		{"outside arithmetic", "if true; then", 0, "bssh: bssh:1:10: `then` must be followed by a statement list\n"},
