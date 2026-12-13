@@ -67,7 +67,7 @@ keep each script's own details.
   `exit-trap-return.sh`, `export-f-functions.sh`,
   `export-p-format.sh`, `fd-dup-to-std.sh`,
   `getopts-function-optind.sh`, `hash-listing.sh`, `if-keyword-position.sh`,
-  `ifs-empty-field.sh`, `jobs-listing.sh`,
+  `ifs-empty-field.sh`,
   `kill-finished-job-message.sh`, `local-dash.sh`,
   `param-bad-substitution.sh`, `read-write-redirect.sh`,
   `set-u-redirect.sh`,
@@ -193,14 +193,6 @@ dash says `arithmetic expression: expecting EOF: "08"` (or `Illegal number:
 a bare parser error (`bssh:1:11: ...`) with no `arithmetic expression:`
 prefix; fixed since (it now says dash's `expecting primary: "1 +"`), and the
 file is the case `139-arith-error-wording.sh`. Found by breaker.
-Measured 2026-12-12 on `4e53cc9`: `jobs-listing.sh` -- the `jobs` line format
-and the job table's lifetime. dash prints `[1] + Running` with a space after
-`]`, the marker alone, the state padded to 25 columns and no command; bssh
-prints `[1]+  Running                    sleep 0.2 &` (command appended). After
-a second job starts, dash has dropped the finished first one (`[1] +
-Done(3)`) and bssh still lists it (`[2]+ Exit 3 (exit 3)`). busybox ash and
-bash --posix measured too; the README measurement above says which side each
-takes. Found by breaker.
 Measured 2026-12-12 on `4e53cc9`: `wait-terminated-message.sh` -- after
 `kill $p; wait $p`, dash and busybox ash print the job message `Terminated`
 on stderr (status 143 both); bssh prints nothing. bash --posix prints nothing

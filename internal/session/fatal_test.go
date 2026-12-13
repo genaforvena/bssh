@@ -1866,3 +1866,50 @@ func TestStrayKeywordMatchesDash(t *testing.T) {
 		})
 	}
 }
+
+// TestJobsListingMatchesDash: the jobs listing is dash's, not bash's: newest
+// first with + on the newest and - on the next, the state padded to 33
+// columns and no command text, and a finished job listed once then forgotten,
+// which shifts the marks up. bssh used to print `[1]+  Running ... sleep &`
+// with the command, oldest first, and kept finished jobs in the table.
+func TestJobsListingMatchesDash(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		command, out string
+	}{
+		{
+			"sleep 5 & sleep 5 & jobs",
+			"[2] + Running                    \n" +
+				"[1] - Running                    \n",
+		},
+		{
+			"(exit 3) & sleep 0.2; jobs; jobs",
+			"[1] + Done(3)                    \n",
+		},
+		{
+			"false & sleep 5 & sleep 0.2; jobs",
+			"[2] + Running                    \n" +
+				"[1] - Done(1)                    \n",
+		},
+		{
+			"sleep 5 & sleep 5 & sleep 5 & jobs",
+			"[3] + Running                    \n" +
+				"[2] - Running                    \n" +
+				"[1]   Running                    \n",
+		},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut syncBuffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			if err := s.shell(context.Background()); err != nil {
+				t.Fatalf("shell = %v", err)
+			}
+			if got := out.String(); got != tc.out {
+				t.Errorf("stdout = %q, want %q", got, tc.out)
+			}
+		})
+	}
+}

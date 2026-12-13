@@ -57,6 +57,33 @@ func signalName(n int) string {
 	return strconv.Itoa(n)
 }
 
+// signalWords are the descriptions dash's jobs listing gives a signal death,
+// as glibc's strsignal names them on Linux. Signals not listed (STOP, CONT,
+// CHLD, ...) never kill a process, so jobs never shows them.
+var signalWords = [...]string{
+	1: "Hangup", 2: "Interrupt", 3: "Quit", 4: "Illegal instruction",
+	5: "Trace/breakpoint trap", 6: "Aborted", 7: "Bus error",
+	8: "Floating point exception", 9: "Killed", 10: "User defined signal 1",
+	11: "Segmentation fault", 12: "User defined signal 2", 13: "Broken pipe",
+	14: "Alarm clock", 15: "Terminated", 24: "CPU time limit exceeded",
+	25: "File size limit exceeded", 26: "Virtual timer expired",
+	27: "Profiling timer expired", 28: "Window changed", 29: "I/O possible",
+	30: "Power failure", 31: "Bad system call",
+}
+
+// signalWord is strsignal for a signal number, as dash's jobs listing shows
+// it: the table's description, "Real-time signal n" in the real-time range,
+// or the number itself when it has no name.
+func signalWord(n int) string {
+	switch {
+	case n >= rtMin:
+		return "Real-time signal " + strconv.Itoa(n-rtMin)
+	case n > 0 && n < len(signalWords) && signalWords[n] != "":
+		return signalWords[n]
+	}
+	return strconv.Itoa(n)
+}
+
 // signalSpec is the sigspec kill -s or -SIG takes: a number up to the
 // real-time maximum, or a name as kill -l lists it (TERM, RTMIN+1, RTMAX-3),
 // any case and without the SIG prefix, as dash accepts them.
@@ -400,37 +427,52 @@ func (r *Runner) jobsBuiltin(args []string) exitStatus {
 	if specs := fp.args(); len(specs) > 0 {
 		jobs, exit = r.findJobs("jobs", specs)
 	}
-	for _, bg := range jobs {
+	// dash lists jobs newest first, + on the newest and - on the next,
+	// blank on the rest; -p lists the pids oldest first instead.
+	remaining := jobs
+	if form != "-p" {
+		remaining = slices.Clone(jobs)
+		slices.Reverse(remaining)
+	}
+	for i := 0; i < len(remaining); i++ {
+		bg := remaining[i]
 		done := isDone(bg.done)
 		if form == "-p" {
 			r.outf("%s\n", r.bgProcID(bg))
 			continue // like Bash, this does not count as reporting the job
 		}
-		mark, status, suffix := " ", "Running", " &"
-		if n := len(all); bg == all[n-1] {
+		mark := " "
+		switch i {
+		case 0:
 			mark = "+"
-		} else if n > 1 && bg == all[n-2] {
+		case 1:
 			mark = "-"
 		}
+		status := "Running"
 		if done {
-			suffix = ""
 			switch code := bg.exit.code; {
 			case code == 0:
 				status = "Done"
 			case validSignal(int(code) - 128):
-				status = "Terminated"
+				status = signalWord(int(code) - 128)
 			default:
-				status = fmt.Sprintf("Exit %d", code)
+				status = fmt.Sprintf("Done(%d)", code)
 			}
 		}
+		// dash prints "[N] + STATE" with no command text, padded to 33
+		// columns; -l puts the pid between the marker and the state.
+		line := fmt.Sprintf("[%d] %s ", bg.num, mark)
 		if long {
-			r.outf("[%d]%s %s %-27s%s%s\n", bg.num, mark, r.bgProcID(bg), status, jobText(bg), suffix)
-		} else {
-			r.outf("[%d]%s  %-27s%s%s\n", bg.num, mark, status, jobText(bg), suffix)
+			line += r.bgProcID(bg) + " "
 		}
+		r.outf("%-33s\n", line+status)
 		bg.notified = true
 		if done {
-			bg.hidden = true // like Bash, only report finished jobs once
+			// dash forgets a finished job once it has listed it, so the
+			// remaining lines shift their + and - marks up.
+			bg.hidden = true
+			remaining = slices.Delete(remaining, i, i+1)
+			i--
 		}
 	}
 	return exit
