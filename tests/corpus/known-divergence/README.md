@@ -331,12 +331,9 @@ evaluate in bssh. Only a half expression after an operator, `(1 + )`, keeps
 closing `)` it keeps the parser's message for anything but a measured word,
 so these stay unwritten rather than guessed. Found by breaker.
 
-Measured 2026-12-13 at HEAD `365c804` (dash 0.5.12):
-`arith-paren-octal.sh` -- `$(( (08) ))` is a fatal arithmetic error and
-exit 2 in both, worded `expecting ')': " (08) "` by dash (the `)` never
-closes) and `expecting EOF: " (08) "` by bssh (the number is unfinished).
-`$(( 1 , ))` is not in it: `arith-comma-bracket-wording.sh` already has it
-(dash `expecting EOF`, bssh `expecting primary`). Found by breaker.
+`$(( 1 , ))` is `arith-comma-bracket-wording.sh` (dash `expecting EOF`,
+bssh `expecting primary`). `$(( (08) ))` now matches dash and moved to
+`cases/164-arith-paren-octal.sh`. Found by breaker.
 
 Measured 2026-12-12 at HEAD `8ed52d8` (dash 0.5.12, bash --posix, ash
 1.38 in an alpine:3 container): `trap-kill-stop.sh` -- SIGSTOP cannot be
@@ -396,3 +393,11 @@ matched dash on `( @ )` and `( : )` before the `expecting ')'` change
 parentheses both still say `expecting primary`. The `expecting ')'`
 wording is right only once a value was read (`(08)`, `( 0x )`, `(x@)`).
 Found by breaker.
+
+Narrowed 2026-12-13 at HEAD `269be26`: `(@ 1)` and `( @ 1 )` now say
+`expecting primary` as dash does; `( @ )` and `( : )` still say
+`expecting ')'`. An extra `)` after a value (`(1))`, `(1 + 2))`) is
+`expecting EOF` again, as dash says, while a bracket mismatch
+(`(a[1)`) keeps the `')'`. Still open: `( : )`, `( : 1)` (dash wants
+primary), and accepted-where-dash-errors `(a ++)`, `(a --)`, `(a[1])`,
+`(1[2])`.
