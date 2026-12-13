@@ -6,10 +6,10 @@
 #   jobs
 #   dash: [2] + Done / [1] + Done     bssh: same, but [1] + Running in 4 of 40
 #
-# The race below is what remains: `wait %2` can return before job 1's exit
-# is recorded, so jobs (and a second `wait %1`-less run) may still see job 1
-# Running. A waited job stays listed once as Done (ce643d4) and a new job
-# takes the lowest free number (9c1cb93), both as in dash.
+# That first block is not bssh's alone: dash itself printed [1] + Running in
+# 1 of 20 runs, so it is a race in both. A waited job stays listed once as
+# Done (ce643d4) and a new job takes the lowest free number (9c1cb93), both
+# as in dash.
 #
 # The remaining race, measured at 01c3743 (40 runs each way): `wait %2`
 # returns before job 1's exit is recorded, because a job's done channel
