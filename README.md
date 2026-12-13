@@ -120,10 +120,11 @@ never holds file contents and never changes a run's output.
    `/<machine>` prefix being available; a case states the behaviour in its first comment lines.
    Scripts bssh does not yet match are kept in `tests/corpus/known-divergence/`, one per
    behaviour, each with what `sh` and bssh do: mostly bash extensions bssh still accepts (brace
-   differences such as the `set` options dash takes and bssh rejects, the `export -p`/
-   `set -o` listings, a builtin's lost write error, a parse error in `$(( ))` inside a
-   subshell ending the script in bssh where dash carries on, and an EXIT trap that runs in
-   bssh after a successful `exec` (dash and bash do not run it: the exec replaces the shell).
+   expansion, `$'...'`, `$[...]`, `${x:2}`, `**` arithmetic, `echo -e`/`-n`), plus status
+   differences such as the `export -p`/`set -o` listings, `shopt` (a bash builtin bssh keeps), a
+   builtin's lost write error, a parse error in `$(( ))` inside a subshell ending the script in
+   bssh where dash carries on, and an EXIT trap that runs in bssh after a successful `exec`
+   (dash and bash do not run it: the exec replaces the shell).
    The reference shells disagree with each other, and the cases are measured on dash (run.sh
    uses dash when it is installed, plain `sh` otherwise): some kept scripts match dash and
    differ only from `bash --posix`, and some match the alpine container's busybox ash but not
