@@ -8,8 +8,8 @@
 #   FILE: 1: wait: pid abc is not a child of this shell   127
 #   FILE: 1: kill: No such job: %%                         2
 #
-# wait-nonchild-message.sh covers a numeric pid that is not a child (both
-# 127, message differs). Measured 2026-12-12 with dash 0.5.12.
+# cases/156 covers a numeric pid that is not a child (127, silent in both).
+# Measured 2026-12-12 with dash 0.5.12.
 wait abc
 echo "wait st=$?"
 kill %%

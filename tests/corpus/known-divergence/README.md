@@ -65,7 +65,7 @@ keep each script's own details.
   `chld-subshell.sh`, `closed-fd-writes.sh`, `command-not-found.sh`,
   `dev-std-uses-saved-fd.sh`, `dollar-bang.sh`,
   `exec-noexec-status.sh`, `exit-trap-return.sh`, `export-f-functions.sh`,
-  `export-p-format.sh`, `fd-dup-to-std.sh`, `getopts-dashdash.sh`,
+  `export-p-format.sh`, `fd-dup-to-std.sh`,
   `getopts-function-optind.sh`, `hash-listing.sh`, `if-keyword-position.sh`,
   `ifs-empty-field.sh`, `job-number-reuse.sh`, `jobs-listing.sh`,
   `kill-finished-job-message.sh`, `local-dash.sh`,
@@ -210,10 +210,10 @@ all of those too (twice for a two-process pipeline). bssh fires it only for a
 real external child reaped through its job table (`sh -c true`, a background
 job). cases/132 covers a foreground child's status, not this. Found by
 breaker.
-Measured 2026-12-12 on `4e53cc9`: `getopts-dashdash.sh` -- after a `--`,
-dash, busybox ash and bash --posix all leave OPTIND past it (`shift
-$((OPTIND-1))` leaves `-b`); bssh leaves OPTIND on the `--`, so `rest` is
-`-- -b`. Found by breaker.
+Fixed 2026-12-13: `getopts-dashdash.sh` -- after a `--`, dash, busybox ash
+and bash --posix all leave OPTIND past it (`shift $((OPTIND-1))` leaves
+`-b`); bssh left OPTIND on the `--`, so `rest` was `-- -b`. It is now
+`cases/157-getopts-dashdash.sh`. Found by breaker.
 Measured 2026-12-12 on `4e53cc9`: `export-f-functions.sh` -- `export -f f`
 is rejected by dash and busybox ash (`Illegal option -f`, status 2, script
 stops) and accepted by bssh (prints the function, status 0) and bash. Found

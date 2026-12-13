@@ -1891,7 +1891,12 @@ func (g *getopts) next(optstr string, args []string) (opt rune, optarg string, d
 		return '?', "", true
 	}
 	arg := []rune(args[g.argidx])
-	if len(arg) < 2 || arg[0] != '-' || arg[1] == '-' {
+	if len(arg) < 2 || arg[0] != '-' {
+		return '?', "", true
+	}
+	if arg[1] == '-' {
+		// `--` ends the options; like dash, OPTIND points past it.
+		g.argidx++
 		return '?', "", true
 	}
 
