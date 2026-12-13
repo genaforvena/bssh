@@ -439,6 +439,13 @@ func TestArithmParseErrorMatchesDash(t *testing.T) {
 		// must not read before the `$`.
 		{"unclosed right after the word", "echo $((", 0, "bssh: 1: Syntax error: Missing '))'\n"},
 		{"unclosed assignment", "x=$((", 0, "bssh: 1: Syntax error: Missing '))'\n"},
+		// dash names the line one past the last input line for a missing
+		// "))": it reads to the end of the input, so trailing lines and a
+		// final line without a newline count. Measured with dash 0.5.12:
+		// `printf 'echo $(( (1))\n' | dash` says 2, two trailing lines 4.
+		{"unclosed with a trailing line", "echo hi\necho $(( (1))\necho after", 0, "bssh: 3: Syntax error: Missing '))'\n"},
+		{"unclosed with two trailing newlines", "echo $(( (1))\n\n", 0, "bssh: 3: Syntax error: Missing '))'\n"},
+		{"unclosed after a leading line", "echo hi\necho $(( (1))", 0, "bssh: 2: Syntax error: Missing '))'\n"},
 		// A parse error outside an arithmetic expansion keeps the parser's
 		// own message, which names the line and column.
 		{"outside arithmetic", "if true; then", 0, "bssh: bssh:1:10: `then` must be followed by a statement list\n"},

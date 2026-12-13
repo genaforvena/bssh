@@ -959,15 +959,23 @@ func arithmParseMessage(err error, name, source string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	if unclosedParen(expr, off) && !strings.Contains(expr[off:], ")") && word != missingArithmEnd {
+	if unclosedParen(expr, off) && !strings.Contains(expr[off:], ")") {
 		// A `(` open at the error with no `)` left to close it: dash gives
 		// up with "Missing '))'".
-		return "", false
+		return fmt.Sprintf("%s: %d: Syntax error: Missing '))'", name, arithmMissingLine(source)), true
 	}
 	if word == missingArithmEnd {
-		return fmt.Sprintf("%s: %d: Syntax error: Missing '))'", name, perr.Pos.Line()), true
+		return fmt.Sprintf("%s: %d: Syntax error: Missing '))'", name, arithmMissingLine(source)), true
 	}
 	return fmt.Sprintf("%s: %d: arithmetic expression: %s: %q", name, perr.Pos.Line(), word, expr), true
+}
+
+// arithmMissingLine is the line dash names for "Syntax error: Missing '))'":
+// it reads to the end of the input, so it reports one past the last line
+// (a final line without a newline counts as a line). bssh's parser reports
+// the line the expansion is on.
+func arithmMissingLine(source string) int {
+	return strings.Count(source, "\n") + 1
 }
 
 // arithmTokenOffset moves off forward to the token a parser message names
