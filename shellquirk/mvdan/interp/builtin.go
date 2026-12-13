@@ -742,10 +742,17 @@ dispatch:
 		if err != nil {
 			// Like sh, a dot that cannot open its file is status 2, and
 			// names the file with the builtin the user typed: dash says
-			// ".: cannot open FILE: No such file", and so does this.
-			if errors.Is(err, fs.ErrNotExist) {
-				exit = failf(2, "%s: cannot open %s: No such file\n", name, path)
-			} else {
+			// ".: cannot open FILE: No such file", ".: cannot open FILE:
+			// Permission denied", and ".: NAME: not found" when NAME has
+			// no slash and is searched in PATH. A PathError carries Go's
+			// own reason text; dashOpenError words it as dash does.
+			var pe *os.PathError
+			switch {
+			case errors.Is(err, fs.ErrNotExist) && !strings.ContainsRune(args[0], '/'):
+				exit = failf(2, "%s: %s: not found\n", name, args[0])
+			case errors.As(err, &pe):
+				exit = failf(2, "%s: %s\n", name, dashOpenError(pe, true))
+			default:
 				exit = failf(2, "%s: %v\n", name, err)
 			}
 			r.specialErr(name, exit.code)

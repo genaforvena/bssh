@@ -124,6 +124,27 @@ func TestDotMissingFileMessage(t *testing.T) {
 	}
 }
 
+// TestDotNameNotFoundMessage: `. nosuch` searches PATH for a name without
+// a slash, and dash says ".: nosuch: not found" (status 2), not the open
+// error of the fallback path. bssh said ".: cannot open nosuch: No such
+// file".
+func TestDotNameNotFoundMessage(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	var out, errOut bytes.Buffer
+	s := &session{net: n, opts: Options{
+		In: strings.NewReader(""), Command: ". nosuch_xyz.sh; echo after",
+		Out: &out, Err: &errOut, Log: io.Discard,
+	}}
+	var status ExitStatus
+	err := s.shell(context.Background())
+	if !errors.As(err, &status) || status.ExitCode() != 2 {
+		t.Fatalf("shell = %v, want exit status 2", err)
+	}
+	if want := "bssh: 1: .: nosuch_xyz.sh: not found\n"; errOut.String() != want {
+		t.Errorf("stderr = %q, want %q", errOut.String(), want)
+	}
+}
+
 // TestScriptExitTrapOnce: a script's EXIT trap runs once, at its end, not
 // once per line: `trap 'echo bye' EXIT` then two lines prints bye once, as
 // dash does. It runs for a parse error too, with $? 2 (dash prints the
