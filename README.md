@@ -130,7 +130,9 @@ never holds file contents and never changes a run's output.
    comma operator, which bssh evaluates and dash rejects even inside a subshell
    (`$(( 1 , 2 ))` is 2 in bssh, a parse error in dash), and a literal past the int64 range
    (`$(( 9223372036854775808 ))` is `-9223372036854775808` in bssh and clamped to
-   `9223372036854775807` in dash, where every later operation works on the clamped value).
+   `9223372036854775807` in dash, where every later operation works on the clamped value), and a
+   job number bssh takes as max+1 where dash reuses the lowest free one (`sleep 0.1 & sleep 0.3 &
+   wait %1; sleep 0.1 & jobs` lists the new job as `[3]` in bssh, `[1]` in dash).
    A redirect that cannot open its file says why in dash's words (`cannot create FILE: File exists`,
    `cannot open FILE: No such file`), not Go's `open FILE: reason`.
    The reference shells disagree with each other, and the cases are measured on dash (run.sh
