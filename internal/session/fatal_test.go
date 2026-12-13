@@ -2048,7 +2048,7 @@ func TestJobsListingMatchesDash(t *testing.T) {
 		command, out string
 	}{
 		{
-			"sleep 5 & sleep 5 & jobs",
+			"sleep 3 & sleep 3 & jobs",
 			"[2] + Running                    \n" +
 				"[1] - Running                    \n",
 		},
@@ -2057,12 +2057,12 @@ func TestJobsListingMatchesDash(t *testing.T) {
 			"[1] + Done(3)                    \n",
 		},
 		{
-			"false & sleep 5 & sleep 0.2; jobs",
+			"false & sleep 3 & sleep 0.2; jobs",
 			"[2] + Running                    \n" +
 				"[1] - Done(1)                    \n",
 		},
 		{
-			"sleep 5 & sleep 5 & sleep 5 & jobs",
+			"sleep 3 & sleep 3 & sleep 3 & jobs",
 			"[3] + Running                    \n" +
 				"[2] - Running                    \n" +
 				"[1]   Running                    \n",
@@ -2130,7 +2130,9 @@ func TestJobsAfterWaitMatchesDash(t *testing.T) {
 				"[1] + Running                    \n",
 		},
 		{
-			"(exit 3) & (exit 4) & wait %2; jobs",
+			// Both explicit waits first: a sleep would run dash's SIGCHLD
+			// handler, which forgets the finished job before jobs lists it.
+			"(exit 3) & (exit 4) & wait %2; wait %1; jobs; jobs",
 			"[2] + Done(4)                    \n" +
 				"[1] + Done(3)                    \n",
 		},
