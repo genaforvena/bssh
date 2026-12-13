@@ -887,6 +887,50 @@ func TestWaitNoSuchJob(t *testing.T) {
 	}
 }
 
+// TestWaitIllegalNumber: dash reads a wait pid operand as a number (blanks,
+// one '+', decimal digits, int32 range) and says "Illegal number", status 2,
+// stopping the operand list, for anything else. bssh treated the word as a
+// pid that is not a child: silent, 127, and the rest of the list still waited
+// for. A word that IS a number ("+5", "5 ") stays silent 127 in both.
+func TestWaitIllegalNumber(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		command, out, errOut string
+	}{
+		{"wait abc; echo rc=$?", "rc=2\n", "bssh: 1: wait: Illegal number: abc\n"},
+		{"wait 5x; echo rc=$?", "rc=2\n", "bssh: 1: wait: Illegal number: 5x\n"},
+		{`wait ""; echo rc=$?`, "rc=2\n", "bssh: 1: wait: Illegal number: \n"},
+		{"wait 0x10; echo rc=$?", "rc=2\n", "bssh: 1: wait: Illegal number: 0x10\n"},
+		{"wait 2147483648; echo rc=$?", "rc=2\n", "bssh: 1: wait: Illegal number: 2147483648\n"},
+		{"wait '+ 5'; echo rc=$?", "rc=2\n", "bssh: 1: wait: Illegal number: + 5\n"},
+		// dash stops at the bad word, whichever side the good pid is on.
+		{"wait abc 999999; echo rc=$?", "rc=2\n", "bssh: 1: wait: Illegal number: abc\n"},
+		{"wait 999999 abc; echo rc=$?", "rc=2\n", "bssh: 1: wait: Illegal number: abc\n"},
+		{"(exit 3) & wait abc %1; echo rc=$?", "rc=2\n", "bssh: 1: wait: Illegal number: abc\n"},
+		// A number, even oddly written, is a pid that is not a child.
+		{"wait +5; echo rc=$?", "rc=127\n", ""},
+		{"wait '5 '; echo rc=$?", "rc=127\n", ""},
+		{"wait 2147483647; echo rc=$?", "rc=127\n", ""},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			if err := s.shell(context.Background()); err != nil {
+				t.Fatalf("shell = %v, want nil", err)
+			}
+			if out.String() != tc.out {
+				t.Errorf("stdout = %q, want %q", out.String(), tc.out)
+			}
+			if errOut.String() != tc.errOut {
+				t.Errorf("stderr = %q, want %q", errOut.String(), tc.errOut)
+			}
+		})
+	}
+}
+
 // TestJobNumberReuse: after a wait collects a job, sh forgets it and the
 // next background job gets %1 again, so the second `wait %1` returns the
 // second job's status. bssh kept the finished job listed and numbered the

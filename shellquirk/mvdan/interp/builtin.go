@@ -203,6 +203,28 @@ func statusNumber(s string) (uint8, bool) {
 	return uint8(n), true
 }
 
+// waitNumber parses a wait pid operand as dash does: blanks around, one
+// optional '+', then decimal digits in the int32 range. Anything else is an
+// "Illegal number". Unlike [statusNumber] the value is a real pid, not a
+// status, so it does not wrap to 8 bits: 300 is a pid, 2147483648 is not.
+func waitNumber(s string) (int, bool) {
+	s = strings.TrimSpace(s)
+	s = strings.TrimPrefix(s, "+")
+	if s == "" {
+		return 0, false
+	}
+	for i := range len(s) {
+		if s[i] < '0' || s[i] > '9' {
+			return 0, false
+		}
+	}
+	n, err := strconv.ParseUint(s, 10, 64)
+	if err != nil || n > 2147483647 {
+		return 0, false
+	}
+	return int(n), true
+}
+
 type errBuiltinExitStatus exitStatus
 
 func (e errBuiltinExitStatus) Error() string {
@@ -603,11 +625,23 @@ dispatch:
 					exit.code = 2
 					break
 				}
-			} else if bg, _ = r.lookupBgProc(arg); bg == nil {
-				// sh and bash say so and return 127, carrying on; dash
-				// says nothing for a pid (only a %job gets a message).
-				exit.code = 127
-				continue
+			} else {
+				// dash reads a pid operand as a number first: blanks, one
+				// optional '+', then decimal digits in int32 range. Anything
+				// else is "Illegal number", status 2, and the rest of the
+				// list is not waited for.
+				num, ok := waitNumber(arg)
+				if !ok {
+					r.errf("wait: Illegal number: %s\n", arg)
+					exit.code = 2
+					break
+				}
+				if bg, _ = r.lookupBgProc(strconv.Itoa(num)); bg == nil {
+					// A numeric pid that is not a child is silent, as in dash;
+					// 127 stays unless a job was waited for.
+					exit.code = 127
+					continue
+				}
 			}
 			if !waitDone(ctx, bg.done, &exit) {
 				return exit
