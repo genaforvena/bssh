@@ -532,9 +532,17 @@ type bgProc struct {
 }
 
 // newBgProc returns a background job with the next fake PID.
+//
+// Like dash's makejob, a job a wait has collected is dropped here, reusing
+// its number: it is listed by jobs until then, but the next background job
+// takes its place, so `wait %1` twice waits on two different jobs.
 func (r *Runner) newBgProc() bgProc {
 	num := 1
-	for _, bg := range r.jobsTable() {
+	for _, bg := range r.jobList() {
+		if bg.waited {
+			bg.hidden = true
+			continue
+		}
 		if !bg.procSubst && bg.num >= num {
 			num = bg.num + 1
 		}

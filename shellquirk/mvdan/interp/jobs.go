@@ -396,7 +396,7 @@ func (r *Runner) jobsTable() []*bgProc {
 	jobs := r.jobList()
 	kept := jobs[:0]
 	for _, bg := range jobs {
-		if bg.waited {
+		if bg.waited && bg.notified {
 			bg.hidden = true
 			continue
 		}

@@ -2115,3 +2115,42 @@ func TestDollarBangIsAPid(t *testing.T) {
 		})
 	}
 }
+
+// TestJobsAfterWaitMatchesDash: a job a wait has collected is still listed
+// once, as Done, and dropped by the next listing or by the next background
+// job; jobs -p lists it without consuming it. bssh dropped a waited job from
+// the listing before printing it, so dash's one Done line was missing.
+func TestJobsAfterWaitMatchesDash(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct{ command, out string }{
+		{
+			"sleep 0.3 & (exit 3) & wait %2; jobs; jobs",
+			"[2] + Done(3)                    \n" +
+				"[1] + Running                    \n" +
+				"[1] + Running                    \n",
+		},
+		{
+			"(exit 3) & (exit 4) & wait %2; jobs",
+			"[2] + Done(4)                    \n" +
+				"[1] + Done(3)                    \n",
+		},
+		{
+			"sleep 0.1 & p=$!; wait $p; jobs; jobs",
+			"[1] + Done                       \n",
+		},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut syncBuffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			if err := s.shell(context.Background()); err != nil {
+				t.Fatalf("shell = %v", err)
+			}
+			if got := out.String(); got != tc.out {
+				t.Errorf("stdout = %q, want %q", got, tc.out)
+			}
+		})
+	}
+}
