@@ -738,6 +738,13 @@ dispatch:
 			// it to look for the sourced script in the current directory.
 			path = args[0]
 		}
+		// dash opens a directory successfully and then ignores the read
+		// error: `. DIR` runs nothing, prints nothing and succeeds, for a
+		// path with a slash and for a bare name that names a directory.
+		// Parsing it instead would report "read DIR: is a directory".
+		if st, serr := os.Stat(path); serr == nil && st.IsDir() {
+			return exit
+		}
 		f, err := r.open(ctx, path, os.O_RDONLY, 0, false)
 		if err != nil {
 			// Like sh, a dot that cannot open its file is status 2, and

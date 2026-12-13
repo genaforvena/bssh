@@ -145,6 +145,36 @@ func TestDotNameNotFoundMessage(t *testing.T) {
 	}
 }
 
+// TestDotDirectoryIsSilent: dash opens a directory for `.` and ignores the
+// read error, so `. /tmp` runs nothing, prints nothing and succeeds, and the
+// line after it runs. bssh parsed the directory and said "source: read /tmp:
+// is a directory" with status 1.
+func TestDotDirectoryIsSilent(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	dir := t.TempDir()
+	for _, tc := range []struct{ name, command string }{
+		{"path with slash", ". " + dir + `; echo status=$?`},
+		{"dot slash", ". ./; echo status=$?"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			if err := s.shell(context.Background()); err != nil {
+				t.Fatalf("shell = %v (stderr %q)", err, errOut.String())
+			}
+			if want := "status=0\n"; out.String() != want {
+				t.Errorf("stdout = %q, want %q", out.String(), want)
+			}
+			if errOut.Len() != 0 {
+				t.Errorf("stderr = %q, want nothing", errOut.String())
+			}
+		})
+	}
+}
+
 // TestScriptExitTrapOnce: a script's EXIT trap runs once, at its end, not
 // once per line: `trap 'echo bye' EXIT` then two lines prints bye once, as
 // dash does. It runs for a parse error too, with $? 2 (dash prints the
