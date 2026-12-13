@@ -124,6 +124,50 @@ func TestDotMissingFileMessage(t *testing.T) {
 	}
 }
 
+// TestScriptExitTrapOnce: a script's EXIT trap runs once, at its end, not
+// once per line: `trap 'echo bye' EXIT` then two lines prints bye once, as
+// dash does. It runs for a parse error too, with $? 2 (dash prints the
+// syntax error, then runs the trap and exits 2), and an exit in it decides
+// the status. bssh used to run it at the end of every line.
+func TestScriptExitTrapOnce(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		name, script, out string
+		code              int
+	}{
+		{"two lines", "trap 'echo bye' EXIT\necho one\necho two\n", "one\ntwo\nbye\n", 0},
+		{"false line", "trap 'echo bye-$?' EXIT\nfalse\n", "bye-1\n", 1},
+		{"exit keeps its status", "trap 'echo bye' EXIT\necho one\nexit 3\n", "one\nbye\n", 3},
+		{"trap exit wins", "trap 'exit 7' EXIT\necho one\n", "one\n", 7},
+		{"parse error", "trap 'echo bye-$?' EXIT\necho one\nfi\n", "one\nbye-2\n", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "trap.sh")
+			if err := os.WriteFile(path, []byte(tc.script), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Script: path,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			err := s.shell(context.Background())
+			var status ExitStatus
+			switch {
+			case tc.code == 0:
+				if err != nil {
+					t.Fatalf("shell = %v (stderr %q), want nil", err, errOut.String())
+				}
+			case !errors.As(err, &status) || status.ExitCode() != tc.code:
+				t.Fatalf("shell = %v, want exit status %d", err, tc.code)
+			}
+			if got := out.String(); got != tc.out {
+				t.Errorf("stdout = %q, want %q", got, tc.out)
+			}
+		})
+	}
+}
+
 // TestScriptParseErrorExits2: a script that does not parse exits 2 with the
 // message on stderr, as sh and bash --posix do (dash: 2, "Syntax error").
 // sh reads and runs a script a line at a time, so the complete lines before

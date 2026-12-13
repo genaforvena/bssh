@@ -192,7 +192,12 @@ type Runner struct {
 	// non-interactive shell to exit on a special-builtin error, an
 	// expansion error, or a failed assignment. Interactive runners
 	// leave it false and resume at the next line, like Bash.
-	scriptMode   bool
+	scriptMode bool
+	// incremental is set while a caller runs a program in pieces, one
+	// statement sequence at a time: the EXIT trap and the files kept by
+	// exec belong to the program's end, not to each piece's. See
+	// [Runner.Incremental] and [Runner.EndProgram].
+	incremental  bool
 	handlingTrap bool // whether we're currently in a trap callback
 
 	// inSubshell is set for a runner made by [Runner.subshell], which runs
@@ -386,8 +391,8 @@ type exitStatus struct {
 	// sourced is set with returning when a sourced file returned, so
 	// script mode does not treat the return's status as a special
 	// builtin error; the dot builtin clears it.
-	sourced   bool
-	exiting   bool // whether the current shell is exiting
+	sourced bool
+	exiting bool // whether the current shell is exiting
 	// shellExiting is set with exiting when the whole shell exits, rather
 	// than only a subshell: a subshell runs its EXIT trap, the shell does
 	// not run it twice.
@@ -1298,13 +1303,17 @@ func (r *Runner) Reset() {
 		// These can be set by functions like [Dir] or [Params], but
 		// builtins can overwrite them; reset the fields to whatever the
 		// constructor set up.
-		Dir:        r.origDir,
-		Params:     r.origParams,
-		opts:       r.origOpts,
-		scriptMode: r.origScriptMode,
-		stdin:      r.origStdin,
-		stdout:     r.origStdout,
-		stderr:     r.origStderr,
+		Dir:    r.origDir,
+		Params: r.origParams,
+		opts:   r.origOpts,
+		// A caller sets incremental before the first Run, which resets
+		// the shell state: it describes how the program is run, not
+		// state a program's commands change.
+		incremental: r.incremental,
+		scriptMode:  r.origScriptMode,
+		stdin:       r.origStdin,
+		stdout:      r.origStdout,
+		stderr:      r.origStderr,
 
 		origDir:        r.origDir,
 		origParams:     r.origParams,
@@ -1503,7 +1512,10 @@ func (r *Runner) Run(ctx context.Context, node syntax.Node) error {
 	r.lastExit = r.exit
 	// Running an entire file implies an exit; a statement or command
 	// only exits the shell via the exit builtin, errexit, and so on.
-	if _, ok := node.(*syntax.File); ok || r.exit.exiting {
+	// A program run in pieces is not over with one piece: the caller
+	// ends it with [Runner.EndProgram], which runs the EXIT trap.
+	_, isFile := node.(*syntax.File)
+	if (isFile && !r.incremental) || r.exit.exiting {
 		r.pollChld(ctx)
 		r.exit.shellExiting = true
 		r.trapCallback(ctx, r.callbackExit, "exit")
@@ -1521,6 +1533,39 @@ func (r *Runner) Run(ctx context.Context, node syntax.Node) error {
 	}
 	if code := r.exit.code; code != 0 {
 		return ExitStatus(code)
+	}
+	return nil
+}
+
+// Incremental says the program is run in pieces, one statement sequence at a
+// time (see [Runner.Run]): the EXIT trap and the files kept by exec run at the
+// program's end, not at the end of each piece, as sh keeps them for a script it
+// reads line by line. The caller ends the program with [Runner.EndProgram].
+func (r *Runner) Incremental(enabled bool) {
+	r.incremental = enabled
+}
+
+// EndProgram ends a program run in pieces: it sets the shell's status to
+// code, as the last line left it, runs the EXIT trap if one is set, and
+// closes the files kept by exec. The trap may exit with a status of its own;
+// it returns the shell's status as Run does.
+func (r *Runner) EndProgram(ctx context.Context, code uint8) error {
+	// An `exit` already ran the EXIT trap in Run: sh runs it once.
+	exited := r.exit.exiting
+	if !exited {
+		r.exit = exitStatus{code: code}
+		r.lastExit = r.exit
+		r.pollChld(ctx)
+		r.exit.shellExiting = true
+		r.trapCallback(ctx, r.callbackExit, "exit")
+	}
+	r.closeKeptFiles()
+	r.stdin, r.stdout, r.stderr = r.origStdin, r.origStdout, r.origStderr
+	if err := r.exit.err; err != nil {
+		return err
+	}
+	if c := r.exit.code; c != 0 {
+		return ExitStatus(c)
 	}
 	return nil
 }

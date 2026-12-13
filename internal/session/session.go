@@ -816,6 +816,9 @@ func (s *session) shell(ctx context.Context) error {
 func (s *session) script(ctx context.Context, runner *interp.Runner, parser *syntax.Parser, src io.Reader, name, source string) error {
 	var lastErr error
 	lastLineFailed := false
+	// The program runs in pieces, one line's statements at a time, but its
+	// EXIT trap and exec's files belong to its end: see runner.EndProgram.
+	runner.Incremental(true)
 	for stmts, err := range parser.InteractiveSeq(src) {
 		// A statement still open at the end of the line, or one the parser
 		// could not build, waits for the rest: only the complete ones
@@ -825,7 +828,7 @@ func (s *session) script(ctx context.Context, runner *interp.Runner, parser *syn
 			prog := &syntax.File{Name: name, Stmts: stmts}
 			if runErr := s.run(ctx, runner, prog, false); runErr != nil {
 				if runner.Exited() {
-					return runErr
+					return s.endProgram(ctx, runner, runErr)
 				}
 				// sh runs the rest of the line after a failed statement
 				// (a special builtin's error or a signal to the shell end
@@ -836,7 +839,7 @@ func (s *session) script(ctx context.Context, runner *interp.Runner, parser *syn
 				lastLineFailed = false
 			}
 			if runner.Exited() {
-				return nil
+				return s.endProgram(ctx, runner, nil)
 			}
 		}
 		if err == nil {
@@ -855,16 +858,46 @@ func (s *session) script(ctx context.Context, runner *interp.Runner, parser *syn
 			err = perr
 		}
 		s.printParseError(err, name, source)
-		return ExitStatus(2)
+		return s.endProgram(ctx, runner, ExitStatus(2))
 	}
 	// The status of the last line run is the shell's, as one File's would
 	// be: a script ending in `false` exits 1, and one whose last line ends
 	// with a failed statement exits with its status (dash exits 2 after
 	// `cat <&9` on a bad descriptor).
 	if lastErr != nil && !runner.Exited() && lastLineFailed {
-		return lastErr
+		return s.endProgram(ctx, runner, lastErr)
 	}
-	return nil
+	return s.endProgram(ctx, runner, nil)
+}
+
+// endProgram ends a script run line by line: the EXIT trap runs with the
+// shell's status, as sh runs it at the script's end, and its own exit (or a
+// change of status it makes) is the script's. The parse error's status 2 is
+// the trap's `$?` but not the script's own (dash exits 2 with no trap, and a
+// trap which keeps 2 leaves it): err is the status the lines left.
+func (s *session) endProgram(ctx context.Context, runner *interp.Runner, err error) error {
+	var code uint8
+	var own ExitStatus
+	if errors.As(err, &own) {
+		code = uint8(own)
+	}
+	endErr := runner.EndProgram(ctx, code)
+	var status interp.ExitStatus
+	switch {
+	case endErr == nil:
+		return nil
+	case errors.As(endErr, &status):
+		if status == 0 {
+			return nil
+		}
+		return ExitStatus(status)
+	default:
+		if ctx.Err() != nil {
+			return nil //nolint:nilerr // the cancel is not the user's error; the exit status carries it
+		}
+		fmt.Fprintf(s.opts.Err, "bssh: %v\n", endErr)
+		return err
+	}
 }
 
 // completeStmts cuts a line's statements at the first one which is not
