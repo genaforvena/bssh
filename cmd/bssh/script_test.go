@@ -92,6 +92,31 @@ func TestTextFileIsAScript(t *testing.T) {
 	}
 }
 
+// TestScriptArgs: `bssh home FILE a b` is `sh FILE a b`: the arguments after
+// the script are its $1, $2 and $#, not dropped. A program reported ARG1=[]
+// ARG2=[] for a script that echoes them.
+func TestScriptArgs(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("BSSH_CONFIG_DIR", dir)
+	t.Setenv("BSSH_STATE_DIR", t.TempDir()) // runMain records every run; never the real log
+	if err := os.WriteFile(filepath.Join(dir, "home.net"), []byte("alpha local\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := filepath.Join(t.TempDir(), "args.sh")
+	body := "echo \"ARG1=[$1] ARG2=[$2] N=$#\"\n"
+	if err := os.WriteFile(script, []byte(body), 0o644); err != nil { //nolint:gosec // a plain text file that is not executable
+		t.Fatal(err)
+	}
+	out := captureStdout(t, func() {
+		if code := runMain([]string{"home", script, "hello", "world"}); code != 0 {
+			t.Errorf("bssh home %s hello world exited %d, want 0", script, code)
+		}
+	})
+	if want := "ARG1=[hello] ARG2=[world] N=2"; !strings.Contains(out, want) {
+		t.Errorf("script arguments: got %q, want %q", out, want)
+	}
+}
+
 // TestLateInvalidUTF8IsNotAScript: the text test reads the whole file, not
 // just its first block. A file that starts like a script but holds a byte
 // sh cannot read further in is a command word, like a binary: read as a
