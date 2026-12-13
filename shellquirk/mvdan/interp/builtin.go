@@ -596,12 +596,14 @@ dispatch:
 		}
 		if len(args) == 0 {
 			// Note that "wait" without arguments always returns exit status zero.
+			// Like dash, a job it collects stays listed once as Done: the
+			// job is marked waited, not hidden, and the next listing drops it.
 			for i := range r.bgProcs {
 				if bg := &r.bgProcs[i]; !bg.hidden {
 					if !waitDone(ctx, bg.done, &exit) {
 						return exit
 					}
-					bg.hidden, bg.waited = true, true
+					bg.waited = true
 				}
 			}
 			for _, done := range r.pipeProcSubsts {

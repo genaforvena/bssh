@@ -2164,6 +2164,12 @@ func TestJobsAfterWaitMatchesDash(t *testing.T) {
 			"sleep 0.1 & p=$!; wait $p; jobs; jobs",
 			"[1] + Done                       \n",
 		},
+		{
+			// A bare wait collects every job and lists each once as Done,
+			// then drops it; before, it hid the job and listed nothing.
+			"sleep 0.1 & wait; jobs; jobs",
+			"[1] + Done                       \n",
+		},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut syncBuffer
