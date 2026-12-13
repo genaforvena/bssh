@@ -976,6 +976,30 @@ func TestJobNumberReuse(t *testing.T) {
 	}
 }
 
+// TestJobNumberLowestFree: dash numbers a new background job with the lowest
+// free number, not one past the highest in use. After `wait %1` collects job
+// 1 while job 2 still runs, the next job is %1 again; bssh took max+1 and
+// made it %3, so `jobs` listed [3] where dash lists [1].
+func TestJobNumberLowestFree(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	command := "(exit 3) & sleep 0.4 & wait %1; sleep 0.4 & jobs"
+	// The last sleep outlives the shell, so its writer must be safe to read
+	// while it still runs.
+	var out syncBuffer
+	var errOut syncBuffer
+	s := &session{net: n, opts: Options{
+		In: strings.NewReader(""), Command: command,
+		Out: &out, Err: &errOut, Log: io.Discard,
+	}}
+	if err := s.shell(context.Background()); err != nil {
+		t.Fatalf("shell = %v, want nil", err)
+	}
+	want := "[1] + Running                    \n[2] - Running                    \n"
+	if got := out.String(); got != want {
+		t.Errorf("stdout = %q, want %q", got, want)
+	}
+}
+
 // TestSignalFromSubshellReachesShell: a signal sent to the shell's own $$ from
 // a subshell or background job reaches the shell, which is one process: its
 // trap runs at the statement boundary, and an untrapped TERM ends it with

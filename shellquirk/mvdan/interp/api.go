@@ -535,17 +535,21 @@ type bgProc struct {
 //
 // Like dash's makejob, a job a wait has collected is dropped here, reusing
 // its number: it is listed by jobs until then, but the next background job
-// takes its place, so `wait %1` twice waits on two different jobs.
+// takes its place, so `wait %1` twice waits on two different jobs. dash
+// takes the lowest free number, not one past the highest in use, so after
+// `wait %1` the next job is %1 again, not %3.
 func (r *Runner) newBgProc() bgProc {
-	num := 1
+	used := make(map[int]bool)
 	for _, bg := range r.jobList() {
 		if bg.waited {
 			bg.hidden = true
 			continue
 		}
-		if !bg.procSubst && bg.num >= num {
-			num = bg.num + 1
-		}
+		used[bg.num] = true
+	}
+	num := 1
+	for used[num] {
+		num++
 	}
 	return bgProc{
 		done: make(chan struct{}),
