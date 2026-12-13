@@ -145,6 +145,11 @@ cmdPaths map[string]string
 
 	// openHandler is a function responsible for opening files. It must not be nil.
 	openHandler OpenHandlerFunc
+	// offlineIsPathError, when set, tells whether a PathError from the open
+	// handler is the caller's own message (an offline member, a lazy mount)
+	// rather than an OS error: its text is printed as given, not worded as
+	// dash words a redirect's open error.
+	offlineIsPathError func(*os.PathError) bool
 
 	// readDirHandler is a function responsible for reading directories during
 	// glob expansion. It must be non-nil.
@@ -953,6 +958,15 @@ func ExecHandlers(middlewares ...func(next ExecHandlerFunc) ExecHandlerFunc) Run
 func OpenHandler(f OpenHandlerFunc) RunnerOption {
 	return func(r *Runner) error {
 		r.openHandler = f
+		return nil
+	}
+}
+// OfflinePathError marks a PathError from the open handler as the caller's
+// own message (an offline member, a lazy mount): a redirect prints it as
+// given instead of wording it as dash words an OS open error.
+func OfflinePathError(f func(*os.PathError) bool) RunnerOption {
+	return func(r *Runner) error {
+		r.offlineIsPathError = f
 		return nil
 	}
 }

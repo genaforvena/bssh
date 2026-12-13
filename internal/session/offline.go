@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"mvdan.cc/sh/v3/interp"
 )
@@ -119,6 +120,12 @@ func (s *session) offlineHandlers() []interp.RunnerOption {
 				return nil, &os.PathError{Op: "open", Path: path, Err: err}
 			}
 			return nextOpen(ctx, path, flag, perm)
+		}),
+		// The open handler's own messages for an offline member or a lazy
+		// mount are printed as given: dash's "cannot open FILE: ..." wording
+		// is for OS errors, not for a sleeping machine.
+		interp.OfflinePathError(func(pe *os.PathError) bool {
+			return strings.Contains(pe.Err.Error(), " is offline")
 		}),
 		interp.ReadDirHandler2(func(ctx context.Context, path string) ([]fs.DirEntry, error) {
 			if err := s.offlineMember(path); err != nil {

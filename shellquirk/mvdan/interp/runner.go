@@ -684,7 +684,14 @@ func (r *Runner) stmtSync(ctx context.Context, st *syntax.Stmt) {
 			if !r.exit.fatalExit && !errors.Is(err, errRedirReported) {
 				// A fatal error from a handler is reported by [Runner.Run],
 				// and redir prints its own message for some failures.
-				r.errf("%v\n", err)
+				if pe, ok := errors.AsType[*os.PathError](err); ok &&
+					(r.offlineIsPathError == nil || !r.offlineIsPathError(pe)) {
+					// dash words a redirect's open error with its own verb
+					// and reason text; bssh printed Go's `open FILE: reason`.
+					r.errf("%s\n", dashOpenError(pe, rd.Op == syntax.RdrIn))
+				} else {
+					r.errf("%v\n", err)
+				}
 			}
 			// A failed open, or a bad descriptor number, fails the
 			// statement with status 2 as dash does; the other unhandled
@@ -2396,12 +2403,46 @@ func (r *Runner) open(ctx context.Context, path string, flags int, mode os.FileM
 		return f, nil
 	case *os.PathError:
 		if print {
-			r.errf("%v\n", err)
+			// dash words a redirect's open error as `cannot open FILE:
+			// REASON` for input and `cannot create FILE: REASON` for
+			// output, with its own short reason text. bssh printed Go's
+			// `open FILE: reason`, which the owner's usage log kept
+			// failing on. `$(<file)` reads, as dash's `cannot open` shows.
+			r.errf("%s\n", dashOpenError(err.(*os.PathError), flags&(os.O_WRONLY|os.O_RDWR) == 0))
 		}
 	default: // handler's custom fatal error
 		r.exit.fatal(err)
 	}
 	return nil, err
+}
+
+// dashOpenError words a failed redirect open as dash does: "cannot open" for
+// an input redirection, "cannot create" otherwise, and dash's reason text
+// ("No such file", "Directory nonexistent", "File exists", ...) instead of
+// Go's errno string.
+func dashOpenError(pe *os.PathError, in bool) string {
+	verb := "cannot create"
+	if in {
+		verb = "cannot open"
+	}
+	reason := pe.Err
+	switch {
+	case errors.Is(reason, fs.ErrNotExist):
+		if in {
+			reason = errors.New("No such file")
+		} else {
+			reason = errors.New("Directory nonexistent")
+		}
+	case errors.Is(reason, fs.ErrExist):
+		reason = errors.New("File exists")
+	case errors.Is(reason, fs.ErrPermission):
+		reason = errors.New("Permission denied")
+	case strings.Contains(reason.Error(), "is a directory"):
+		// EISDIR has no portable errors.Is target (it is a syscall.Errno
+		// on unix); its text is the only cross-platform handle.
+		reason = errors.New("Is a directory")
+	}
+	return fmt.Sprintf("%s %s: %s", verb, pe.Path, reason)
 }
 
 func (r *Runner) stat(ctx context.Context, name string) (fs.FileInfo, error) {
