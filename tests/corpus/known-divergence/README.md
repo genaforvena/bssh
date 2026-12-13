@@ -388,11 +388,13 @@ references (`cases/146-trap-kill-uncatchable.sh`). Found by breaker.
 Measured 2026-12-12 at HEAD `c76311e` (dash 0.5.12):
 `subshell-paren-syntax.sh` -- `echo ( a )` is a parse error in both (exit 2,
 nothing runs), with different wording: dash says `Syntax error: word
-unexpected (expecting ")")`, bssh says `` `foo(` must be followed by `)` ``
+unexpected (expecting ")")`, bssh said `` `foo(` must be followed by `)` ``
 at column 1 whatever the command was. A "(" after a command name is a word
 in dash, not a subshell. Found by breaker. It moved to
 `cases/170-subshell-paren-syntax.sh` on 2026-12-13 (`7332bcc`): stdout and
-status (2) agree and the corpus compares only those.
+status (2) agree and the corpus compares only those. Fixed 2026-12-13:
+bssh now says `Syntax error: word unexpected (expecting ")")` at the word,
+as dash does (test: `TestArithmParseErrorMatchesDash`).
 
 Measured 2026-12-13 at HEAD `0984696` (dash 0.5.12, bash --posix, ash 1.38
 from the host's busybox): `exec-success-exit-trap.sh` -- a successful `exec`

@@ -507,6 +507,17 @@ func TestArithmParseErrorMatchesDash(t *testing.T) {
 		// A parse error outside an arithmetic expansion keeps the parser's
 		// own message, which names the line and column.
 		{"outside arithmetic", "if true; then", 0, "bssh: bssh:1:10: `then` must be followed by a statement list\n"},
+		// A word where a function's "(" wants its ")": dash words it as a
+		// syntax error naming the word, not the paren. Measured with dash
+		// 0.5.12: `foo ( a )` and `test ( 1` both say
+		// `Syntax error: word unexpected (expecting ")")`.
+		{"word in function parens", "foo ( a )", 0, "bssh: bssh:1:7: Syntax error: word unexpected (expecting \")\")\n"},
+		{"test paren", "test ( 1", 0, "bssh: bssh:1:8: Syntax error: word unexpected (expecting \")\")\n"},
+		// An operator, a redirect or the end of the input is named as dash
+		// names it.
+		{"operator in function parens", "foo ( ; )", 0, "bssh: bssh:1:7: Syntax error: \";\" unexpected (expecting \")\")\n"},
+		{"redirect in function parens", "foo ( >f )", 0, "bssh: bssh:1:7: Syntax error: redirection unexpected (expecting \")\")\n"},
+		{"empty function parens", "foo ( )", 0, "bssh: bssh:1:7: Syntax error: end of file unexpected\n"},
 		// A COMMAND line joined from several words still says how to pass
 		// it whole, as it does for any other parse error.
 		{"joined words", "echo $(( 1 + ))", 3, "bssh: 1: arithmetic expression: expecting primary: \" 1 + \"\nquote the whole line: bssh home 'sh -c \"...\"'\n"},

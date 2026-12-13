@@ -1333,6 +1333,45 @@ loop:
 	return true
 }
 
+// wordUnexpected words a token dash cannot read where a ")" is open, as
+// dash does after `foo (`: `Syntax error: word unexpected (expecting ")")`,
+// `";" unexpected` for an operator, `redirection unexpected` for a redirect
+// and `newline` or `end of file unexpected` at the end of the input.
+func (p *Parser) wordUnexpected() {
+	word := "word"
+	switch {
+	case p.tok == _Newl:
+		word = "newline"
+	case p.tok == _EOF:
+		word = "end of file"
+	case p.tok.isLit():
+	case p.peekRedir():
+		word = "redirection"
+	default:
+		word = fmt.Sprintf("%q", p.tok.String())
+	}
+	p.curErr("Syntax error: %s unexpected (expecting %q)", word, ")")
+}
+
+// bareUnexpected words a token dash cannot read where nothing more is
+// wanted, as after `foo ( )` at the end of the input: dash says
+// `end of file unexpected`, `";" unexpected`, with no "(expecting ...)".
+func (p *Parser) bareUnexpected() {
+	word := "word"
+	switch {
+	case p.tok == _Newl:
+		word = "newline"
+	case p.tok == _EOF:
+		word = "end of file"
+	case p.tok.isLit():
+	case p.peekRedir():
+		word = "redirection"
+	default:
+		word = fmt.Sprintf("%q", p.tok.String())
+	}
+	p.curErr("Syntax error: %s unexpected", word)
+}
+
 // strayKeyword words a closing word or token which no open construct
 // wants as dash does: `Syntax error: "fi" unexpected`, with
 // `(expecting "...")` when something is open and the innermost end it
@@ -2640,7 +2679,10 @@ func (p *Parser) gotStmtPipe(s *Stmt, binCmd bool) *Stmt {
 		// immediately by ), which is the func declaration syntax.
 		if p.tok == leftParen && (!p.lang.in(LangZsh) || p.r == ')') {
 			p.next()
-			p.follow(name.ValuePos, "foo(", rightParen)
+			if p.tok != rightParen {
+				p.wordUnexpected()
+			}
+			p.next()
 			if !p.validFuncName(name.Value) {
 				p.posErr(name.Pos(), "invalid func name")
 			}
@@ -3607,7 +3649,7 @@ func (p *Parser) funcDecl(s *Stmt, pos Pos, long, withParens bool, names ...*Lit
 	p.got(_Newl)
 	// TODO: reject any body which isn't a compound command, like a quoted word
 	if fd.Body = p.getStmt(false, false, true); fd.Body == nil {
-		p.followErr(fd.Pos(), "foo()", noQuote("a statement"))
+		p.bareUnexpected()
 	} else if tc, ok := fd.Body.Cmd.(*TryClause); ok {
 		// Zsh only allows `always` after a block which is a statement by itself.
 		p.posErr(tc.AlwaysPos, "`always` cannot follow a function body")
