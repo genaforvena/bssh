@@ -341,3 +341,12 @@ nothing runs), with different wording: dash says `Syntax error: word
 unexpected (expecting ")")`, bssh says `` `foo(` must be followed by `)` ``
 at column 1 whatever the command was. A "(" after a command name is a word
 in dash, not a subshell. Found by breaker.
+
+Measured 2026-12-13 at HEAD `0984696` (dash 0.5.12, bash --posix, ash 1.38
+from the host's busybox): `exec-success-exit-trap.sh` -- a successful `exec`
+replaces the shell, so the EXIT trap does not run: `trap 'echo bye' EXIT` then
+`exec /bin/true` prints nothing in dash, ash and bash --posix, and `bye` in
+bssh. It is the same for an exec'd script or a child that exits non-zero
+(`exec /bin/sh -c 'exit 3'`: nothing in dash, `bye` in bssh), and the lines
+after the exec do not run in either. An exec that fails, or one with only
+redirections, is an ordinary command: the trap runs in both. Found by builder.
