@@ -385,3 +385,14 @@ as dash does: a bare `hash` lists the remembered paths sorted by name,
 `hash -r` clears it, `hash NAME` remembers one, and `type`/`command -V` say
 `NAME is a tracked alias for PATH` once a name is in it. It is now
 `cases/163-hash-listing.sh`.
+
+Measured 2026-12-13 at HEAD `5a8e98c` (dash 0.5.12):
+`arith-paren-primary.sh` -- a token that starts no primary inside
+parentheses: dash's grammar has not read a value, so it wants a primary,
+`expecting primary: " ( @ ) "`; bssh now says `expecting ')': " ( @ ) "`.
+Same for `:`, and with more after the token (`( @ 1 )`, `(@ 1)`). bssh
+matched dash on `( @ )` and `( : )` before the `expecting ')'` change
+(commit 5a8e98c); `(@ 1)` was already `expecting ')'` in bssh. Outside
+parentheses both still say `expecting primary`. The `expecting ')'`
+wording is right only once a value was read (`(08)`, `( 0x )`, `(x@)`).
+Found by breaker.
