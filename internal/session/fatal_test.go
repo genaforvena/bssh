@@ -402,6 +402,16 @@ func TestArithmParseErrorMatchesDash(t *testing.T) {
 		{"missing operand in parentheses", "echo $(( (1 +) ))", 0, "bssh: 1: arithmetic expression: expecting primary: \" (1 +) \"\n"},
 		{"missing assign right side in parentheses", "echo $(( (1 =) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (1 =) \"\n"},
 		{"missing comma right side in parentheses", "echo $(( (1,) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (1,) \"\n"},
+		// An eval-time error inside parentheses: dash's grammar waits for
+		// the `)` there, whatever the failing token.
+		{"bad number in parentheses", "echo $(( (08) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (08) \"\n"},
+		{"bad hex in parentheses", "echo $(( ( 0x ) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" ( 0x ) \"\n"},
+		{"junk after a name in parentheses", "echo $(( (x@) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (x@) \"\n"},
+		{"bad subscript in parentheses", "echo $(( (a[08]) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (a[08]) \"\n"},
+		{"double parenthesized number", "echo $(( ((08)) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" ((08)) \"\n"},
+		// A colon where no `?` opened a ternary: dash has read a value and
+		// wants the `)`.
+		{"stray colon in parentheses", "echo $(( (1 : 2) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (1 : 2) \"\n"},
 		// dash reports these as a plain syntax error, not an arithmetic
 		// expression error: the parenthesis or the expansion never closes.
 		{"unclosed parentheses", "echo $(( ( 1 ))", 0, "bssh: 1: Syntax error: Missing '))'\n"},

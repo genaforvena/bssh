@@ -147,6 +147,10 @@ type expander struct {
 	// arithmRecursion counts the variables whose values are being
 	// evaluated as nested arithmetic expressions; see [expander.arithmValue].
 	arithmRecursion int
+	// arithmParens counts the parentheses open around the arithmetic
+	// expression being evaluated: dash words an error inside them against
+	// the `)` its grammar waits for.
+	arithmParens int
 	// arithmParser parses those values and the subscripts of indirect
 	// expansions via [expander.parseArithm]. It is only allocated when
 	// needed, and kept across [expander.release].

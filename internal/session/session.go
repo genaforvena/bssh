@@ -951,6 +951,10 @@ func arithmParseMessage(err error, name, source string) (string, bool) {
 	if !ok {
 		return "", false
 	}
+	// The parser's position can be the whole inner expression rather than
+	// the failing token (`(1 !)` reports at the `(`), so the parenthesis
+	// depth is taken at the token the message names.
+	off = arithmTokenOffset(perr.Text, expr, off)
 	word, ok := dashArithmParseWord(perr.Text, expr, off, closed)
 	if !ok {
 		return "", false
@@ -964,6 +968,36 @@ func arithmParseMessage(err error, name, source string) (string, bool) {
 		return fmt.Sprintf("%s: %d: Syntax error: Missing '))'", name, perr.Pos.Line()), true
 	}
 	return fmt.Sprintf("%s: %d: arithmetic expression: %s: %q", name, perr.Pos.Line(), word, expr), true
+}
+
+// arithmTokenOffset moves off forward to the token a parser message names
+// ("reached `!` without matching..."), when the token appears later in the
+// expression: the position of that message is the start of the construct it
+// was parsing, not the token. The token is in backquotes, except for a
+// LitWord, found by its first character. off is kept when it is not found.
+func arithmTokenOffset(msg, expr string, off int) int {
+	tok := ""
+	if i := strings.IndexByte(msg, '`'); i >= 0 {
+		if j := strings.IndexByte(msg[i+1:], '`'); j >= 0 {
+			tok = msg[i+1 : i+1+j]
+		}
+	} else if strings.Contains(msg, "LitWord") {
+		tok = ""
+	} else {
+		return off
+	}
+	for k := off; k <= len(expr); k++ {
+		if tok == "" {
+			if c := expr[k]; c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' {
+				return k
+			}
+			continue
+		}
+		if strings.HasPrefix(expr[k:], tok) {
+			return k
+		}
+	}
+	return off
 }
 
 // missingArithmEnd is what dash says when an arithmetic expansion or a
@@ -1070,17 +1104,7 @@ func parenDepth(expr string, off int) int {
 // primary makes it expect one ("expecting primary"), and inside
 // parentheses it expects "')'" where it would expect EOF outside.
 func dashArithmParseWord(msg, expr string, off int, closed bool) (string, bool) {
-	parens := 0
-	for _, r := range expr[:off] {
-		switch r {
-		case '(':
-			parens++
-		case ')':
-			if parens > 0 {
-				parens--
-			}
-		}
-	}
+	parens := parenDepth(expr, off)
 	switch {
 	case strings.Contains(msg, "reached EOF without matching"), !closed:
 		// sh reads the whole expression first: nothing closed it.
@@ -1089,8 +1113,19 @@ func dashArithmParseWord(msg, expr string, off int, closed bool) (string, bool) 
 		// A `)` the parser did not expect: dash had read a value there
 		// and wanted an operator.
 		return "expecting EOF", true
-	case strings.Contains(msg, "reached LitWord without matching"), strings.Contains(msg, "reached `#` without matching"):
-		return "expecting ')'", true
+	case strings.Contains(msg, "reached LitWord without matching"), strings.Contains(msg, "reached `#` without matching"),
+		strings.Contains(msg, "without matching `(` with `)`"):
+		// Junk where dash had read a value: inside a parenthesis its
+		// grammar is waiting for the `)` (`$(( (1 : 2) ))`), outside for
+		// an operator. The error may name the `(` itself, which is open.
+		at := parens
+		if off < len(expr) && expr[off] == '(' {
+			at++
+		}
+		if at > 0 {
+			return "expecting ')'", true
+		}
+		return "expecting EOF", true
 	case strings.Contains(msg, "not a valid arithmetic operator"):
 		if parens > 0 {
 			return "expecting ')'", true
@@ -1113,7 +1148,10 @@ func dashArithmParseWord(msg, expr string, off int, closed bool) (string, bool) 
 	case strings.Contains(msg, "must be followed by an expression"):
 		return arithmWantedAfterOperator(msg, parens), true
 	case strings.Contains(msg, "must follow a name"):
-		return arithmWantedAfterName(msg, parens), true
+		return arithmWantedAfterName(msg, expr, off, parens), true
+	case strings.Contains(msg, "must be followed by a literal"):
+		// `++` or `--` with no name after it: dash wants a primary.
+		return "expecting primary", true
 	}
 	return "", false
 }
@@ -1138,15 +1176,20 @@ func arithmWantedAfterOperator(msg string, parens int) string {
 }
 
 // arithmWantedAfterName is dash's word for an assignment operator after
-// something it cannot assign to. Inside an open parenthesis dash wants the
-// `)` first. Outside it, an assignment after a value leaves it expecting an
-// operator ("expecting EOF"); ++ and -- there leave it expecting a primary.
-func arithmWantedAfterName(msg string, parens int) string {
-	if parens > 0 {
-		return "expecting ')'"
-	}
+// something it cannot assign to. `++` and `--` there leave it expecting a
+// primary. After a value it wants the `)` inside parentheses
+// (`$(( (1 =) ))`) and the next operator outside ("expecting EOF"); with no
+// value before the operator (`$(( (=) ))`) it wants a primary.
+func arithmWantedAfterName(msg, expr string, off, parens int) string {
 	if strings.Contains(msg, "`++`") || strings.Contains(msg, "`--`") {
 		return "expecting primary"
+	}
+	before := strings.TrimRight(expr[:off], " \t")
+	if before == "" || before[len(before)-1] == '(' {
+		return "expecting primary"
+	}
+	if parens > 0 {
+		return "expecting ')'"
 	}
 	return "expecting EOF"
 }

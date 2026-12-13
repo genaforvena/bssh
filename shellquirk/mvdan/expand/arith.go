@@ -79,7 +79,10 @@ func (e *expander) arithmExpr(expr syntax.ArithmExpr) (int, error) {
 		}
 		return e.arithmValue(str)
 	case *syntax.ParenArithm:
-		return e.arithm(expr.X)
+		e.arithmParens++
+		n, err := e.arithm(expr.X)
+		e.arithmParens--
+		return n, err
 	case *syntax.UnaryArithm:
 		switch expr.Op {
 		case syntax.Inc, syntax.Dec:
@@ -243,8 +246,12 @@ func (e *expander) arithmString(str, token string) (int, error) {
 		// tokenizes a number only as far as its digits are valid (`08`
 		// is `0` then `8`), so junk after a primary makes it expect an
 		// operator, and a token that starts nothing a primary can be
-		// makes it expect one.
+		// makes it expect one. Inside parentheses its grammar is waiting
+		// for the `)` instead (`$(( (08) ))`).
 		// The expansion names and quotes the expression as written.
+		if e.arithmParens > 0 {
+			return 0, fmt.Errorf("expecting ')'")
+		}
 		if dashArithmStarts(str) {
 			return 0, fmt.Errorf("expecting EOF")
 		}
