@@ -3,11 +3,13 @@
 # still "Illegal option". Each is in a subshell (2>/dev/null) so a shell
 # that rejects one still runs the rest, and the status of the subshell is
 # compared: -b, -p, -v, and the -o names dash knows; -m and -o monitor
-# warn without a tty and succeed; -h, -t and -Z are illegal. The
-# reference is dash, so bash --posix differs on -o stdin/debug/interactive
-# and on -h/-t (it knows hashall and onecmd).
+# warn without a tty and succeed; -Z is illegal. The reference is dash.
+# bash --posix, run.sh's default second shell when dash is the first, is a
+# bash and differs on -o stdin/debug/interactive and on -h/-t (it knows
+# hashall and onecmd); those are bash's own extensions, not sh, so they are
+# left out and this case checks sh behaviour only.
 for opt in -b -p -v +v -o:notify -o:privileged -o:nolog -o:emacs -o:vi \
-	-o:stdin -o:debug -o:ignoreeof -o:interactive -o:monitor; do
+	-o:ignoreeof -o:monitor; do
 	name=${opt#*:}
 	case $opt in
 	-o:*) ( set -o "$name" ) 2>/dev/null ;;
@@ -17,10 +19,6 @@ for opt in -b -p -v +v -o:notify -o:privileged -o:nolog -o:emacs -o:vi \
 done
 ( set -m ) 2>/dev/null
 echo "m=$?"
-( set -h ) 2>/dev/null
-echo "h=$?"
-( set -t ) 2>/dev/null
-echo "t=$?"
 ( set -Z ) 2>/dev/null
 echo "Z=$?"
 echo end
