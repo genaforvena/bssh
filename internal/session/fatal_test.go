@@ -125,14 +125,17 @@ func TestDotMissingFileMessage(t *testing.T) {
 }
 
 // TestScriptParseErrorExits2: a script that does not parse exits 2 with the
-// message on stderr, as sh and bash --posix do (dash: 2, "Syntax error"). The
-// script is not run at all: nothing before the error is printed.
+// message on stderr, as sh and bash --posix do (dash: 2, "Syntax error").
+// sh reads and runs a script a line at a time, so the complete lines before
+// the bad one have run: `echo before` prints, and the half-typed `if` does
+// not. A first line that does not parse runs nothing.
 func TestScriptParseErrorExits2(t *testing.T) {
 	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
-	for _, tc := range []struct{ name, script string }{
-		{"missing fi", "echo before\nif true; then\n"},
-		{"stray brace", "}\n"},
-		{"unterminated quote", "echo \"unterminated\n"},
+	for _, tc := range []struct{ name, script, out string }{
+		{"missing fi", "echo before\nif true; then\n", "before\n"},
+		{"stray brace", "}\n", ""},
+		{"unterminated quote", "echo \"unterminated\n", ""},
+		{"error after complete lines", "echo one\nfi\necho two\n", "one\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "bad.sh")
@@ -149,8 +152,8 @@ func TestScriptParseErrorExits2(t *testing.T) {
 			if !errors.As(err, &status) || status.ExitCode() != 2 {
 				t.Fatalf("shell = %v, want exit status 2", err)
 			}
-			if out.Len() != 0 {
-				t.Errorf("stdout = %q, want nothing: a parse error runs no part of the script", out.String())
+			if out.String() != tc.out {
+				t.Errorf("stdout = %q, want %q: only the complete lines before the parse error run", out.String(), tc.out)
 			}
 			if !strings.Contains(errOut.String(), "bssh: ") || !strings.Contains(errOut.String(), "bad.sh") {
 				t.Errorf("stderr = %q, want bssh's message naming the script", errOut.String())
@@ -643,7 +646,7 @@ func TestKillOptions(t *testing.T) {
 		{"(exit 0) & p=$!; sleep 1; kill $p; echo term=$?; kill -CHLD $p; echo chld=$?; kill -0 $p; echo zero=$?; wait 2>/dev/null", "term=1\nchld=1\nzero=1\n", "bssh: 1: kill: (g1) - No such process\n\nbssh: 1: kill: (g1) - No such process\n\nbssh: 1: kill: (g1) - No such process\n\n", 0},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
-			var out, errOut bytes.Buffer
+			var out, errOut syncBuffer
 			s := &session{net: n, opts: Options{
 				In: strings.NewReader(""), Command: tc.command,
 				Out: &out, Err: &errOut, Log: io.Discard,
