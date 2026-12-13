@@ -1107,6 +1107,32 @@ func TestPrintfErrorMessages(t *testing.T) {
 	}
 }
 
+// TestPrintfFloatUnderflowWarns: a nonzero float that is too small to be
+// normal is "Numerical result out of range" on stderr and status 1, as C's
+// strtod sets ERANGE, and the value still prints (1e-308 -> 0.000000).
+// Go's ParseFloat reports no error for the subnormal range, so bssh used
+// to print the value silently. A zero mantissa (0e999) and a value that is
+// normal (1e-307) do not warn.
+func TestPrintfFloatUnderflowWarns(t *testing.T) {
+	var out, errOut bytes.Buffer
+	s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
+		In: strings.NewReader(""), Command: "printf '%f' 1e-308; echo rc=$?; " +
+			"printf '%f' 1e-999; echo rc=$?; printf '%f' 0e999; echo rc=$?; " +
+			"printf '%f' 1e-307; echo rc=$?",
+		Out: &out, Err: &errOut, Log: io.Discard,
+	}}
+	if err := s.shell(context.Background()); err != nil {
+		t.Fatalf("shell = %v (stderr %q)", err, errOut.String())
+	}
+	want := "0.000000rc=1\n0.000000rc=1\n0.000000rc=0\n0.000000rc=0\n"
+	if got := out.String(); got != want {
+		t.Errorf("stdout = %q, want %q (stderr %q)", got, want, errOut.String())
+	}
+	if n := strings.Count(errOut.String(), "Numerical result out of range"); n != 2 {
+		t.Errorf("stderr = %q, want two warnings", errOut.String())
+	}
+}
+
 // TestTestAndOrLikeSh: [ evaluates -a and -o left to right with equal
 // precedence, and ! negates one primary, as dash and bash --posix do. bssh
 // used to give -a higher precedence and let ! extend over a following -a/-o

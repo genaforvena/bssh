@@ -624,7 +624,28 @@ func parsePrintfFloat(arg string) (float64, error) {
 		}
 		return 0, badPrintfArg{arg: arg, why: "expected numeric value"}
 	}
+	if math.Abs(f) < math.Float64frombits(1<<52) && (f != 0 || nonzeroFloat(s)) {
+		// Underflow: strtod sets ERANGE when a nonzero value is too small
+		// to be normal (below 2.2e-308, the subnormal range), so sh warns
+		// and prints it, even when it rounds to zero (1e-999). Go's
+		// ParseFloat reports no error there; it does below the smallest
+		// subnormal, which the err branch already warns about.
+		return f, badPrintfArg{arg: arg, why: "Numerical result out of range"}
+	}
 	return f, nil
+}
+
+// nonzeroFloat reports whether a numeric string has a nonzero mantissa: a
+// digit other than 0 (1e-999 is nonzero even though it rounds to zero, and
+// 0e999 is zero). strtod sets ERANGE for a nonzero value that underflows.
+func nonzeroFloat(s string) bool {
+	mant, _, _ := strings.Cut(strings.ToLower(s), "e")
+	for _, c := range mant {
+		if c >= '1' && c <= '9' {
+			return true
+		}
+	}
+	return false
 }
 
 // signedSpecial reports whether s is an optionally signed "nan", returning
