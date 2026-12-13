@@ -506,11 +506,14 @@ type bgProc struct {
 
 	// The fields below are only set for jobs; see jobs.go.
 
-	num      int                     // the job number, starting at 1
-	stmt     *syntax.Stmt            // the statement run in the background
-	cancel   context.CancelCauseFunc // used by kill, as a job is a goroutine
-	hidden   bool                    // disowned, or finished and reported
-	notified bool                    // listed as running; see jobs -n
+	num    int                     // the job number, starting at 1
+	stmt   *syntax.Stmt            // the statement run in the background
+	cancel context.CancelCauseFunc // used by kill, as a job is a goroutine
+	hidden bool                    // disowned, or finished and reported
+	// waited is set once the wait builtin has collected this job: sh
+	// forgets it then, freeing its number for the next background job.
+	waited   bool
+	notified bool // listed as running; see jobs -n
 	// chldSeen reports that a CHLD trap has run for this job's completion,
 	// so a batch of finishes coalesces into one trap run like the signal.
 	chldSeen bool
@@ -518,10 +521,17 @@ type bgProc struct {
 
 // newBgProc returns a background job with the next fake PID.
 func (r *Runner) newBgProc() bgProc {
+	num := 1
+	for _, bg := range r.jobsTable() {
+		if !bg.procSubst && bg.num >= num {
+			num = bg.num + 1
+		}
+	}
 	return bgProc{
 		done: make(chan struct{}),
 		exit: new(exitStatus),
 		id:   "g" + strconv.Itoa(len(r.bgProcs)+1),
+		num:  num,
 	}
 }
 

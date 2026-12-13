@@ -579,7 +579,7 @@ dispatch:
 					if !waitDone(ctx, bg.done, &exit) {
 						return exit
 					}
-					bg.hidden = true
+					bg.hidden, bg.waited = true, true
 				}
 			}
 			for _, done := range r.pipeProcSubsts {
@@ -613,8 +613,9 @@ dispatch:
 				return exit
 			}
 			exit = *bg.exit
-			// Like sh, a waited job stays waitable by name: dash forgets it
-			// only once another child is reaped, not on the wait itself.
+			// A waited job keeps its status for `wait $!` again, but sh
+			// drops it from the job table: its number is free for reuse.
+			bg.waited = true
 			r.pollChld(ctx)
 		}
 	case "builtin":

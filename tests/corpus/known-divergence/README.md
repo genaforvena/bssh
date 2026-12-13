@@ -32,7 +32,7 @@ and `exit-blanks-ash.sh` came after the first measurement:
 - every other script differs from both (`brace-expansion.sh`,
   `builtin-option-wording.sh`, `chld-subshell.sh`, `dollar-bang.sh`,
   `dollar-bracket.sh`, `fatal-status.sh`, `if-keyword-position.sh`,
-  `interleaved-stdout-stderr.sh`, `job-number-reuse.sh`,
+  `interleaved-stdout-stderr.sh`,
   `kill-finished-job-message.sh`, `kill-jobspec-setu.sh`, `printf-errors.sh`,
   `time-keyword.sh`, `trap-chld-status.sh`).
 
@@ -67,7 +67,7 @@ keep each script's own details.
   `exit-trap-return.sh`, `export-f-functions.sh`,
   `export-p-format.sh`, `fd-dup-to-std.sh`,
   `getopts-function-optind.sh`, `hash-listing.sh`, `if-keyword-position.sh`,
-  `ifs-empty-field.sh`, `job-number-reuse.sh`, `jobs-listing.sh`,
+  `ifs-empty-field.sh`, `jobs-listing.sh`,
   `kill-finished-job-message.sh`, `local-dash.sh`,
   `param-bad-substitution.sh`, `read-write-redirect.sh`,
   `set-u-redirect.sh`,
@@ -377,3 +377,9 @@ output: `trap 'echo bye' EXIT`, `exec > out`, `echo in` writes `in` to `out`
 and prints `bye` on the terminal. In bssh the EXIT trap also runs but its
 output goes to the redirected file: `out` holds `in` and `bye`, and nothing
 is printed. Not yet a corpus case (no script for it).
+
+Fixed 2026-12-13: `job-number-reuse.sh` -- after `wait %1` collected a job,
+dash forgot it and gave the next background job %1 again (`wait %1` then
+returned the new job's 4); bssh kept the waited job listed and numbered the
+new one %2, so `wait %1` returned the old 3. It is now
+`cases/161-job-number-reuse.sh`.

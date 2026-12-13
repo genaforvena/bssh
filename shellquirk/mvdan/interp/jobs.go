@@ -364,6 +364,22 @@ func (r *Runner) findJobs(name string, specs []string) (jobs []*bgProc, exit exi
 	return jobs, exit
 }
 
+// jobsTable is jobList for numbering and the jobs builtin: like dash, a job
+// a wait has collected is listed as Done until the next call, which then
+// drops it, freeing its number for the next background job.
+func (r *Runner) jobsTable() []*bgProc {
+	jobs := r.jobList()
+	kept := jobs[:0]
+	for _, bg := range jobs {
+		if bg.waited {
+			bg.hidden = true
+			continue
+		}
+		kept = append(kept, bg)
+	}
+	return kept
+}
+
 func (r *Runner) jobsBuiltin(args []string) exitStatus {
 	// dash takes -l and -p only; -l adds the pid to each line.
 	form, long := "", false
@@ -379,7 +395,7 @@ func (r *Runner) jobsBuiltin(args []string) exitStatus {
 			return exitStatus{code: 2}
 		}
 	}
-	all := r.jobList()
+	all := r.jobsTable()
 	jobs, exit := all, exitStatus{}
 	if specs := fp.args(); len(specs) > 0 {
 		jobs, exit = r.findJobs("jobs", specs)

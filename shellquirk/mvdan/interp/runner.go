@@ -471,13 +471,7 @@ func (r *Runner) stmt(ctx context.Context, st *syntax.Stmt) {
 			r2.jobsCtx = nil // nested jobs follow the job which started them
 		}
 		bg.stmt, bg.cancel = &st2, cancel
-		bg.num = 1
-		for _, prev := range slices.Backward(r.bgProcs) {
-			if !prev.procSubst {
-				bg.num = prev.num + 1
-				break
-			}
-		}
+		// bg.num comes from newBgProc, which reuses a number freed by wait.
 		// A plain command call may amount to starting exactly one external
 		// program, in which case $! expands to its real PID like in other
 		// shells, which fork background statements as child processes.

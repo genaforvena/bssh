@@ -787,6 +787,32 @@ func TestWaitNoSuchJob(t *testing.T) {
 	}
 }
 
+// TestJobNumberReuse: after a wait collects a job, sh forgets it and the
+// next background job gets %1 again, so the second `wait %1` returns the
+// second job's status. bssh kept the finished job listed and numbered the
+// new one %2, so `wait %1` returned the old status.
+func TestJobNumberReuse(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct{ command, out string }{
+		{"(sleep 0.05; exit 3) & wait %1; (sleep 0.05; exit 4) & wait %1; echo rc=$?", "rc=4\n"},
+		{"(sleep 0.05; exit 3) & wait %1; (sleep 0.05; exit 5) & wait %1; echo rc=$?", "rc=5\n"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			if err := s.shell(context.Background()); err != nil {
+				t.Fatalf("shell = %v, want nil", err)
+			}
+			if out.String() != tc.out {
+				t.Errorf("stdout = %q, want %q", out.String(), tc.out)
+			}
+		})
+	}
+}
+
 // TestSignalFromSubshellReachesShell: a signal sent to the shell's own $$ from
 // a subshell or background job reaches the shell, which is one process: its
 // trap runs at the statement boundary, and an untrapped TERM ends it with
