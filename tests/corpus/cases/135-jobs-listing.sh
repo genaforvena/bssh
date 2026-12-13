@@ -1,11 +1,12 @@
-# The jobs listing, normalized: every job once by number with its state
-# (Running or Done(n)). Which end is newest, where the + / - marks sit and
-# the command text differ between dash and bash --posix, so only the set is
-# compared here; the exact dash format is pinned in
-# TestJobsListingMatchesDash. A finished job is listed once then forgotten.
+# The jobs listing, normalized: one line per job with only its state
+# (Running or Done(n)), sorted. Job numbers are reused once a shell reaps a
+# killed job, and dash reaps at a different moment than bash --posix, so the
+# numbers themselves are not portable; which end is newest, where the + / -
+# marks sit and the command text also differ. The exact dash format is pinned
+# in TestJobsListingMatchesDash. A finished job is listed once then forgotten.
 norm() {
 	jobs > jobs.out
-	sed -n 's/^\[\([0-9]*\)\][^A-Za-z]*\(Running\|Done([0-9]*)\).*/\1 \2/p' jobs.out | sort
+	sed -n 's/^\[[0-9]*\][^A-Za-z]*\(Running\|Done([0-9]*)\).*/\1/p' jobs.out | sort
 }
 sleep 5 &
 norm
