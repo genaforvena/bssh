@@ -125,6 +125,8 @@ never holds file contents and never changes a run's output.
    builtin's lost write error, a parse error in `$(( ))` inside a subshell ending the script in
    bssh where dash carries on, and an EXIT trap that runs in bssh after a successful `exec`
    (dash and bash do not run it: the exec replaces the shell).
+   A redirect that cannot open its file says why in dash's words (`cannot create FILE: File exists`,
+   `cannot open FILE: No such file`), not Go's `open FILE: reason`.
    The reference shells disagree with each other, and the cases are measured on dash (run.sh
    uses dash when it is installed, plain `sh` otherwise): some kept scripts match dash and
    differ only from `bash --posix`, and some match the alpine container's busybox ash but not
