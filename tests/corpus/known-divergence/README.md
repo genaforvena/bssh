@@ -107,10 +107,9 @@ now list in dash's shape (header, padded columns, dash's order), so
 `set-o-listing.sh` matches dash 0.5.12 byte for byte; it stays out of `cases/` only
 because the references disagree on the listing itself (bash --posix's set and format,
 and alpine dash 0.5.13's pipefail instead of privileged). The portable part is
-`cases/152-set-o-state.sh`. What remains in `set-options.sh` is
-`pipefail`, which bssh accepts and dash rejects (`set: Illegal option -o
-pipefail`). A bare `set` now lists as dash does (`cases/153-set-listing.sh`).
-`shopt` is bssh's own bash-style list.
+`cases/152-set-o-state.sh`. `set -o pipefail` is dash's `Illegal option` too now
+(`445b96f`), and a bare `set` lists as dash does (`cases/153-set-listing.sh`).
+`set-options.sh` keeps only `shopt` (bssh's own bash-style list, `not found` in dash).
 And on `29aa991`: `closed-fd-writes.sh` -- a write to a closed descriptor
 fails in dash (`echo: I/O error`, `Bad file descriptor`, status 1 or 2) and
 succeeds silently in bssh (status 0); a closed extra descriptor is
