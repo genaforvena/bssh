@@ -625,11 +625,13 @@ dispatch:
 					exit.code = 2
 					break
 				}
-			} else {
+			} else if bg, _ = r.lookupBgProc(arg); bg == nil {
 				// dash reads a pid operand as a number first: blanks, one
 				// optional '+', then decimal digits in int32 range. Anything
 				// else is "Illegal number", status 2, and the rest of the
-				// list is not waited for.
+				// list is not waited for. A word bssh itself printed as $!
+				// (a job id such as g2 when the member has no real pid) is a
+				// job, not a number.
 				num, ok := waitNumber(arg)
 				if !ok {
 					r.errf("wait: Illegal number: %s\n", arg)

@@ -925,6 +925,11 @@ func TestWaitIllegalNumber(t *testing.T) {
 		{"wait +5; echo rc=$?", "rc=127\n", ""},
 		{"wait '5 '; echo rc=$?", "rc=127\n", ""},
 		{"wait 2147483647; echo rc=$?", "rc=127\n", ""},
+		// $! of a job bssh names itself (a subshell has no real pid at
+		// start) is a job id such as g1, and waiting on it is not an
+		// "Illegal number": the number rule is for words that name no job.
+		{"(exit 3) & wait $!; echo rc=$?", "rc=3\n", ""},
+		{"(exit 3) & p=$!; wait $p; wait $p; echo rc=$?", "rc=3\n", ""},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer
