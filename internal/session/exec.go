@@ -113,6 +113,13 @@ func (s *session) execHandler(next interp.ExecHandlerFunc) interp.ExecHandlerFun
 			// shell would run is the one in this machine's PATH: run it here,
 			// and when there is none, name it as a plain shell would.
 			if _, err := exec.LookPath(args[0]); err != nil {
+				// A file that exists but cannot be run is dash's
+				// `NAME: Permission denied` with 126 (a directory and a
+				// non-executable file alike); only a missing one is 127.
+				if permissionDenied(args[0]) {
+					fmt.Fprintf(hc.Stderr, "bssh: %q: Permission denied\n", args[0])
+					return interp.ExitStatus(126)
+				}
 				// "bssh:" like every other line bssh prints, so the usage log
 				// keeps it as the run's error (design.md, "Usage log").
 				fmt.Fprintf(hc.Stderr, "bssh: %q: no command%s\n", args[0], s.noCommandHint(args[0]))
@@ -274,6 +281,31 @@ func hasExecFile(path string) bool {
 	}
 	tinfo, terr := os.Stat(target)
 	return terr == nil && !tinfo.IsDir() && tinfo.Mode()&0o111 != 0
+}
+
+// permissionDenied reports whether name, which the shell could not run,
+// exists anyway: a directory or a file without the execute bit, which dash
+// calls `NAME: Permission denied` with 126. A name with a slash is checked as
+// it is; a bare name in each PATH entry.
+func permissionDenied(name string) bool {
+	if strings.ContainsRune(name, '/') {
+		return notRunnable(name)
+	}
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		if dir == "" {
+			dir = "."
+		}
+		if notRunnable(filepath.Join(dir, name)) {
+			return true
+		}
+	}
+	return false
+}
+
+// notRunnable is permissionDenied for one path.
+func notRunnable(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && (info.IsDir() || info.Mode()&0o111 == 0)
 }
 
 // runOn runs args on m over SSH, from the interpreter's directory, with its

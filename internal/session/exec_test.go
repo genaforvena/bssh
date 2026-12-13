@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -335,6 +336,42 @@ func TestElsewhereHint(t *testing.T) {
 	// A bare name is found through PATH already; there is no path to name.
 	if got := s.elsewhereHint("tool"); got != "" {
 		t.Errorf("elsewhereHint for a bare name = %q, want none", got)
+	}
+}
+
+// A command that exists but cannot be run is dash's `Permission denied`
+// with 126: a directory, a file without the execute bit. It used to be the
+// same `no command` with 127 as a missing one, which matters to scripts
+// that tell 126 from 127.
+func TestPermissionDeniedIs126(t *testing.T) {
+	dir := t.TempDir()
+	noexec := filepath.Join(dir, "noexec")
+	if err := os.WriteFile(noexec, []byte("#!/bin/sh\necho ran\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		command, wantErr string
+		want             int
+	}{
+		{dir + "; echo st=$?", fmt.Sprintf("bssh: %q: Permission denied\n", dir), 126},
+		{noexec + "; echo st=$?", fmt.Sprintf("bssh: %q: Permission denied\n", noexec), 126},
+		// A missing name keeps `no command` and 127 for the started shell.
+		{"nosuch_xyz; echo st=$?", `bssh: "nosuch_xyz": no command`, 127},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			_ = s.shell(context.Background())
+			if !strings.Contains(errOut.String(), tc.wantErr) {
+				t.Errorf("stderr = %q, want %q", errOut.String(), tc.wantErr)
+			}
+			if want := fmt.Sprintf("st=%d\n", tc.want); out.String() != want {
+				t.Errorf("stdout = %q, want %q", out.String(), want)
+			}
+		})
 	}
 }
 
