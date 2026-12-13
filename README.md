@@ -183,7 +183,9 @@ fine *client* to log in from), peer discovery, using a machine as an internet ex
   rights, once per machine, and the owner runs it in their own shell: from a
   mind's wake (`BSSH_NO_JOIN=1`) `join` refuses with one line and exit 2, and
   so do `new`, `add` and `remove` outside a scratch `BSSH_CONFIG_DIR`, because
-  a wake cannot type your password and must not change your real network.
+  a wake cannot type your password and must not change your real network (a
+  scratch directory or network file that is a symlink into your config
+  directory counts as your network).
 - Everything your account can read on a machine is readable at `/<name>` during
   your session, so join only machines you would let that account log in to anyway.
 
