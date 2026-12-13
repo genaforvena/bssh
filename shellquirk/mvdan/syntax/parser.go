@@ -3605,12 +3605,18 @@ loop:
 				ce.Args = append(ce.Args, p.wordAnyNumber())
 				break
 			}
-			p.unexpectedInCallExpr(ce)
+			// After a word a `(` is dash's unexpected token; the
+			// funcdef lookahead only reads it after the first word.
+			p.strayKeyword(leftParen)
 		case rightParen:
 			if p.quote == subCmd {
 				break loop
 			}
-			p.unexpectedInCallExpr(ce)
+			// dash's grammar has no `)` after a word in a command: it
+			// says `Syntax error: ")" unexpected`, with `(expecting
+			// "...")` for the construct still open, if any. Measured
+			// with dash 0.5.12: `echo a )` and `{ echo a ) }`.
+			p.strayKeyword(rightParen)
 		default:
 			if p.peekRedir() {
 				p.doRedirect(s)

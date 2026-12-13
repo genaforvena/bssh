@@ -518,6 +518,11 @@ func TestArithmParseErrorMatchesDash(t *testing.T) {
 		{"operator in function parens", "foo ( ; )", 0, "bssh: bssh:1:7: Syntax error: \";\" unexpected (expecting \")\")\n"},
 		{"redirect in function parens", "foo ( >f )", 0, "bssh: bssh:1:7: Syntax error: redirection unexpected (expecting \")\")\n"},
 		{"empty function parens", "foo ( )", 0, "bssh: bssh:1:7: Syntax error: end of file unexpected\n"},
+		// A paren where a command word is expected words it as dash's
+		// grammar does: unexpected, naming what is open. Measured with
+		// dash 0.5.12: `echo a )`, `echo a ( b`.
+		{"close paren after a word", "echo a )", 0, "bssh: bssh:1:8: Syntax error: \")\" unexpected\n"},
+		{"open paren after a word", "echo a ( b", 0, "bssh: bssh:1:8: Syntax error: \"(\" unexpected\n"},
 		// A COMMAND line joined from several words still says how to pass
 		// it whole, as it does for any other parse error.
 		{"joined words", "echo $(( 1 + ))", 3, "bssh: 1: arithmetic expression: expecting primary: \" 1 + \"\nquote the whole line: bssh home 'sh -c \"...\"'\n"},
