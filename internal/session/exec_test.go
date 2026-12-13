@@ -1116,6 +1116,11 @@ func TestTestLikeDash(t *testing.T) {
 		{`[ ! -a x ]; echo rc=$?`, "rc=2\n", "[: -a: unexpected operator"},
 		{`[ ! ! a = b ]; echo rc=$?`, "rc=1\n", ""},
 		{`[ ! ! a = a ]; echo rc=$?`, "rc=0\n", ""},
+		// No expression is false: dash's res starts at 1, and a leading
+		// "!" clears it. [ ] and bare test used to be true.
+		{`[ ]; echo rc=$?`, "rc=1\n", ""},
+		{`test; echo rc=$?`, "rc=1\n", ""},
+		{`[ ! ! ]; echo rc=$?`, "rc=1\n", ""},
 	} {
 		var out, errOut bytes.Buffer
 		s := &session{net: &netfile.Network{Name: "home"}, opts: Options{

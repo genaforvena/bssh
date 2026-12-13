@@ -72,7 +72,11 @@ func (p *testParser) classicTest() syntax.TestExpr {
 		p.i = start
 		argc := len(p.args) - start
 		if argc < 1 {
-			return boolExpr(res)
+			// dash: argv++ with argc 0 returns res, which starts at
+			// 1 (failure) and a leading "!" clears: [ ] and bare
+			// test are false. res here is the opposite of dash's,
+			// true meaning success.
+			return boolExpr(!res)
 		}
 		switch argc {
 		case 3:
