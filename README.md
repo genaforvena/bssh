@@ -124,7 +124,9 @@ never holds file contents and never changes a run's output.
    differences such as the `export -p`/`set -o` listings, `shopt` (a bash builtin bssh keeps), a
    builtin's lost write error, a parse error in `$(( ))` inside a subshell ending the script in
    bssh where dash carries on, and an EXIT trap that runs in bssh after a successful `exec`
-   (dash and bash do not run it: the exec replaces the shell).
+   (dash and bash do not run it: the exec replaces the shell), and a syntax error in the branch
+   of `&&`, `||` or `?:` that is not taken: dash parses the whole arithmetic expression and
+   exits 2, bssh short-circuits and prints a value (`$(( 0 && @ ))`).
    A redirect that cannot open its file says why in dash's words (`cannot create FILE: File exists`,
    `cannot open FILE: No such file`), not Go's `open FILE: reason`.
    The reference shells disagree with each other, and the cases are measured on dash (run.sh

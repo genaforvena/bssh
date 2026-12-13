@@ -315,6 +315,15 @@ syntax error in the untaken side of `&&`, `||` or `?:` is still exit 2
 (`$(( 0 && @ ))`, `$(( 0 ? @ : 2 ))`, `$(( 1 ? 1 : x[1] ))`); bssh
 short-circuits and never parses that side, so it prints a value and exits 0.
 A runtime error there (`1/0`) is no error in either. Found by breaker.
+Measured 2026-12-13 at HEAD `1b9dadd` (dash 0.5.12): `arith-literal-saturation-use.sh`
+-- operations on an out-of-range literal, which dash clamps at the int64 bounds
+and bssh wraps modulo 2^64: `- -9223372036854775808` is MAX in dash and MIN in
+bssh, `9223372036854775808 - 1` is ...806 and ...807, `0x8000000000000000 & 1`
+is 1 and 0, `0x8000000000000000 >> 1` is 4611686018427387903 and
+-4611686018427387904. The literal itself is the older
+`arith-literal-saturation.sh`; this is every later operation on it. Found by
+breaker.
+
 
 
 Measured 2026-12-12 at HEAD `05449d3` (dash 0.5.12):
@@ -329,14 +338,15 @@ keeps dash's `expecting primary` only at top level; inside parentheses bssh
 prints its own parser message (`+ must be followed by an expression`).
 
 Measured 2026-12-12 at HEAD `f2f91c5` (dash 0.5.12), the same gap inside
-parentheses: dash words every error inside an open `(` as `expecting ')'`
-when its grammar already has something to close -- `(a[ )`, `(1 = )`,
-`(x[1] + )` are all `expecting ')': " ... "` -- while bssh prints its own
-parser message. `(1 , 2)` and `(1 , + 2)` are `expecting ')'` in dash but
-evaluate in bssh. Only a half expression after an operator, `(1 + )`, keeps
-`expecting primary` in both. Note the gate in `arithmParseMessage`: at the
-closing `)` it keeps the parser's message for anything but a measured word,
-so these stay unwritten rather than guessed. Found by breaker.
+parentheses. Re-measured 2026-12-13 at HEAD `a6b1b3d`: `(a[ )` and `(1 = )`
+now word every error inside an open `(` as dash does, `expecting ')': " ... "`
+-- while a bracket followed by an operator (`(x[1] + )`) still gets bssh's
+own parser message (`expecting primary`) where dash wants the `)`. `(1 , 2)`
+and `(1 , + 2)` are `expecting ')'` in dash but evaluate to `2` in bssh. A
+half expression after an operator, `(1 + )`, says `expecting primary` in
+both. Note the gate in `arithmParseMessage`: at the closing `)` it keeps the
+parser's message for anything but a measured word, so these stay unwritten
+rather than guessed. Found by breaker.
 
 `$(( 1 , ))` is `arith-comma-bracket-wording.sh` (dash `expecting EOF`,
 bssh `expecting primary`). `$(( (08) ))` matches dash (and bssh) but is not
@@ -406,9 +416,11 @@ wording is right only once a value was read (`(08)`, `( 0x )`, `(x@)`).
 Found by breaker.
 
 Narrowed 2026-12-13 at HEAD `269be26`: `(@ 1)` and `( @ 1 )` now say
-`expecting primary` as dash does; `( @ )` and `( : )` still say
-`expecting ')'`. An extra `)` after a value (`(1))`, `(1 + 2))`) is
-`expecting EOF` again, as dash says, while a bracket mismatch
-(`(a[1)`) keeps the `')'`. Still open: `( : )`, `( : 1)` (dash wants
-primary), and accepted-where-dash-errors `(a ++)`, `(a --)`, `(a[1])`,
-`(1[2])`.
+`expecting primary` as dash does. An extra `)` after a value (`(1))`,
+`(1 + 2))`) is `expecting EOF` again, as dash says, while a bracket mismatch
+(`(a[1)`) keeps the `')'`. Re-measured 2026-12-13 at HEAD `a6b1b3d`:
+`( @ )`, `( : )`, `( : 1)` and `(: 1)` now match dash (all `expecting
+primary`), and a comma before a bad token (`(1, @)`, `((1, @))`) still
+wants the primary in bssh where dash wants the `)`. Still open, and
+accepted where dash errors: `(a ++)`, `(a --)`, `(a[1])`, `(1[2])` print a
+value with exit 0 in bssh and exit 2 in dash.
