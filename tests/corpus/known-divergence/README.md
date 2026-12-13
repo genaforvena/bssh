@@ -309,6 +309,13 @@ out) -- the references disagree on the exit status of a fatal arithmetic
 error (dash 2, bash --posix 1), which run.sh's portability check compares.
 They still record dash's exact wording; run them under dash or bssh to
 compare.
+Measured 2026-12-13 at HEAD `00f9db1` (dash 0.5.12): `arith-lazy-branch.sh`
+-- dash parses the whole arithmetic expression before evaluating it, so a
+syntax error in the untaken side of `&&`, `||` or `?:` is still exit 2
+(`$(( 0 && @ ))`, `$(( 0 ? @ : 2 ))`, `$(( 1 ? 1 : x[1] ))`); bssh
+short-circuits and never parses that side, so it prints a value and exits 0.
+A runtime error there (`1/0`) is no error in either. Found by breaker.
+
 
 Measured 2026-12-12 at HEAD `05449d3` (dash 0.5.12):
 `arith-comma-bracket-wording.sh` -- more arithmetic errors where bssh's
