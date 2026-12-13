@@ -75,11 +75,11 @@ keep each script's own details.
   `ulimit-args.sh`, `ulimit-subshell.sh`,
   `write-errors-lost.sh`.
 Four added while this was measured (`8ed1533`, `1b60596`) were run after:
-`exit-multiple-args.sh` (bssh reads only exit's first operand, as dash and
-ash do; it stayed here because bash --posix, run.sh's default reference,
-still refuses `exit 1 2` with `too many arguments` -- it was
-`cases/138-exit-args.sh` for a while and failed the portable check in CI),
-`export-array-name.sh` and `for-readonly-var.sh` match none.
+`export-array-name.sh` and `for-readonly-var.sh` match none of the three.
+`exit-multiple-args.sh` is now `cases/166-exit-multiple-args.sh`: on
+2026-12-13 at `7332bcc` bssh, dash and bash --posix print `a` and exit 1
+(bash --posix also writes `too many arguments` to stderr, which `run.sh`
+does not compare), so the portable check passes.
 
 Another, measured 2026-12-12 at `bd3282c`: `declare-builtin.sh` -- dash and
 ash have no `declare`/`typeset` (`not found`, 127, script carries on); bssh
@@ -251,9 +251,9 @@ and `readonly b[1]=2` are accepted (0) by bssh, making variables named
 bash --posix too (`not a valid identifier`, 1). `unset "x[1]"` on a plain
 `x` is `x: not an array variable` (1) in bssh and bash, `bad variable name`
 (2) in dash and ash. `exit-multiple-args.sh` -- `exit 1 2`: dash and ash
-exit 1 silently; bssh printed `exit cannot take multiple arguments` (bash
---posix prints `exit: too many arguments`) -- fixed, now
-`cases/138-exit-args.sh`. `arith-literal-wording.sh` --
+exit 1 silently; bssh once printed `exit cannot take multiple arguments`
+(bash --posix prints `exit: too many arguments`) -- fixed, and it is now
+`cases/166-exit-multiple-args.sh`. `arith-literal-wording.sh` --
 `$((08))`: bssh now says dash's `expecting EOF` too (re-measured on
 `938f90e`); ash says `arithmetic syntax error`. Its `$((1 +))` line is fixed
 too, and the file is now the case `140-arith-literal-wording.sh`.
