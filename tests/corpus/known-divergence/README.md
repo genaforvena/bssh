@@ -350,3 +350,11 @@ bssh. It is the same for an exec'd script or a child that exits non-zero
 (`exec /bin/sh -c 'exit 3'`: nothing in dash, `bye` in bssh), and the lines
 after the exec do not run in either. An exec that fails, or one with only
 redirections, is an ordinary command: the trap runs in both. Found by builder.
+
+Measured 2026-12-13 at HEAD `da53235` (dash 0.5.12): `exec > FILE` with no
+command, followed by more lines. In dash the redirection stays in effect for
+the rest of the script and the EXIT trap runs with the script's normal
+output: `trap 'echo bye' EXIT`, `exec > out`, `echo in` writes `in` to `out`
+and prints `bye` on the terminal. In bssh the EXIT trap also runs but its
+output goes to the redirected file: `out` holds `in` and `bye`, and nothing
+is printed. Not yet a corpus case (no script for it).
