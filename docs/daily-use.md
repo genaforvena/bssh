@@ -110,6 +110,13 @@ $ cat local.txt | bssh home 'cat > /alpha/tmp/local.txt'
 $ bssh home 'cat /alpha/tmp/local.txt' > back.txt
 ```
 
+If a member is offline, a path under it fails at once with `<name> is
+offline`, so a copy to or from it cannot start: use the member that is up.
+On a one-member network there is no `/<name>` before `join` (you are on the
+machine already), so copy with ordinary paths, or between it and your own
+filesystem. When the missing member returns, start a new session and move
+the file across.
+
 ## Edit a file on another machine
 
 ```console
