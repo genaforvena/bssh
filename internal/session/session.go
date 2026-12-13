@@ -986,7 +986,7 @@ func arithmTokenOffset(msg, expr string, off int) int {
 	} else {
 		return off
 	}
-	for k := off; k <= len(expr); k++ {
+	for k := off; k < len(expr); k++ {
 		if tok == "" {
 			if c := expr[k]; c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' {
 				return k
@@ -1140,7 +1140,7 @@ func dashArithmParseWord(msg, expr string, off int, closed bool) (string, bool) 
 		}
 		return "expecting EOF", true
 	case strings.Contains(msg, "ternary operator missing `?` before"):
-		if strings.TrimSpace(expr[:off]) == "" {
+		if strings.TrimSpace(expr[:off]) == "" || afterBareParen(expr, off) {
 			return "expecting primary", true
 		}
 		if parens > 0 {
@@ -1200,6 +1200,15 @@ func arithmWantedAfterName(msg, expr string, off, parens int) string {
 		return "expecting ')'"
 	}
 	return "expecting EOF"
+}
+
+// afterBareParen reports whether only blanks stand between the last open
+// parenthesis before off and off: dash has read no primary there, so it
+// wants one rather than the `)`.
+func afterBareParen(expr string, off int) bool {
+	before := strings.TrimRight(expr[:off], " \t")
+	k := strings.LastIndexByte(before, '(')
+	return k >= 0 && strings.TrimSpace(before[k+1:]) == ""
 }
 
 // commandParseError is a parse error in a COMMAND line. When the line was

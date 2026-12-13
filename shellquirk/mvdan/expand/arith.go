@@ -246,16 +246,15 @@ func (e *expander) arithmString(str, token string) (int, error) {
 		// tokenizes a number only as far as its digits are valid (`08`
 		// is `0` then `8`), so junk after a primary makes it expect an
 		// operator, and a token that starts nothing a primary can be
-		// makes it expect one. Inside parentheses its grammar is waiting
-		// for the `)` instead (`$(( (08) ))`).
-		// The expansion names and quotes the expression as written.
+		// makes it expect one, in parentheses too. Only a token that
+		// starts a primary leaves it waiting for the `)` there.
+		if !dashArithmStarts(str) {
+			return 0, fmt.Errorf("expecting primary")
+		}
 		if e.arithmParens > 0 {
 			return 0, fmt.Errorf("expecting ')'")
 		}
-		if dashArithmStarts(str) {
-			return 0, fmt.Errorf("expecting EOF")
-		}
-		return 0, fmt.Errorf("expecting primary")
+		return 0, fmt.Errorf("expecting EOF")
 	}
 	return e.arithm(expr)
 }
