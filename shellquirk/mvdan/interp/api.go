@@ -212,6 +212,10 @@ type Runner struct {
 	curLine uint
 	curStmt syntax.Pos
 
+	// verboseLine is the last line scriptStmts echoed for `set -v`, so that
+	// a statement spanning lines is echoed once; see [Runner.verboseEcho].
+	verboseLine uint
+
 	// hasTTY says the shell's input is a terminal, which job control
 	// (`set -m`) needs; see [Runner.SetMonitor].
 	hasTTY bool

@@ -1737,6 +1737,7 @@ func (r *Runner) scriptStmts(ctx context.Context, stmts []*syntax.Stmt) {
 			r.aliasParse, r.aliasExec = r.aliasSeq, r.aliasSeq
 		}
 		prevEnd = st.End()
+		r.verboseEcho(st.End().Line())
 		r.stmt(ctx, st)
 		if !r.endDiscard() {
 			continue
@@ -1749,6 +1750,51 @@ func (r *Runner) scriptStmts(ctx context.Context, stmts []*syntax.Stmt) {
 		}
 	}
 	r.aliasParse, r.aliasExec = oldParse, oldExec
+	r.verboseEchoRest()
+}
+
+// verboseEcho prints source lines up to line upto to stderr while `set -v`
+// is on, as sh does when it reads them: one line at a time, so a blank line
+// or a comment between statements is echoed too, and a line is echoed only
+// if -v was already on when it was read (the state before the statement
+// ending on it runs). Only a script's own input is echoed: not a function
+// body, eval string, sourced file or trap callback, whose text is not
+// r.source.
+func (r *Runner) verboseEcho(upto uint) {
+	if r.source == "" || upto <= r.verboseLine {
+		return
+	}
+	if r.inFunc || r.inSource || r.handlingTrap || r.evalDepth > 0 {
+		return
+	}
+	// A trailing newline ends the last line rather than starting an empty one.
+	lines := strings.Split(strings.TrimSuffix(r.source, "\n"), "\n")
+	for n := r.verboseLine + 1; n <= upto && int(n) <= len(lines); n++ {
+		if r.opts[optVerbose] {
+			fmt.Fprintln(r.stderr, lines[n-1])
+		}
+		r.verboseLine = n
+	}
+}
+
+// verboseEchoRest echoes what sh reads after the last statement of a piece
+// while `set -v` is on: the blank and comment lines up to the next command,
+// and that command's line itself, which sh echoes when it reads it, before
+// running it. The command's own effect on -v (a `set +v`) applies to the
+// lines read after it, which is the next piece.
+func (r *Runner) verboseEchoRest() {
+	if r.source == "" || !r.opts[optVerbose] {
+		return
+	}
+	// A trailing newline ends the last line rather than starting an empty one.
+	lines := strings.Split(strings.TrimSuffix(r.source, "\n"), "\n")
+	for n := r.verboseLine + 1; n <= uint(len(lines)); n++ {
+		r.verboseLine = n
+		fmt.Fprintln(r.stderr, lines[n-1])
+		if t := strings.TrimSpace(lines[n-1]); t != "" && !strings.HasPrefix(t, "#") {
+			return
+		}
+	}
 }
 
 // endDiscard stops abandoning commands after an error, reporting whether

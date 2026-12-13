@@ -1186,6 +1186,34 @@ func TestSetTrapErrorsMatchDash(t *testing.T) {
 	}
 }
 
+// TestSetVerboseEchoesLines: `set -v` echoes each line sh reads, to stderr,
+// from the line after the one that turned it on until the line that turns it
+// off: comments, blank lines and a statement's continuation lines included.
+// It used to be accepted and do nothing.
+func TestSetVerboseEchoesLines(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct{ command, out, errOut string }{
+		{"set -v\necho one\nset +v\necho two", "one\ntwo\n", "echo one\nset +v\n"},
+		{"set -v\n# c\n\necho a \\\n  b\nset +v", "a b\n", "# c\n\necho a \\\n  b\nset +v\n"},
+		{"set -v\nfor x in a b; do\n echo $x\ndone\nset +v", "a\nb\n", "for x in a b; do\n echo $x\ndone\nset +v\n"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			_ = s.shell(context.Background())
+			if out.String() != tc.out {
+				t.Errorf("stdout = %q, want %q (stderr %q)", out.String(), tc.out, errOut.String())
+			}
+			if errOut.String() != tc.errOut {
+				t.Errorf("stderr = %q, want %q", errOut.String(), tc.errOut)
+			}
+		})
+	}
+}
+
 // TestSetOptionsDashAccepts: every set option dash accepts is accepted
 // (it used to be "Illegal option" for -b, -m, -p, -v and the -o names
 // monitor, vi, emacs, notify, privileged, nolog, stdin, ignoreeof,
