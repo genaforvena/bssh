@@ -367,6 +367,13 @@ func (r *Runner) findJob(spec string) (*bgProc, error) {
 		}
 	}
 	if match == nil {
+		// dash names the missing current or previous job, not the spec.
+		switch rest {
+		case "", "%", "+", ";":
+			return nil, fmt.Errorf("No current job")
+		case "-":
+			return nil, fmt.Errorf("No previous job")
+		}
 		return nil, fmt.Errorf("No such job: %s", spec)
 	}
 	return match, nil
@@ -641,7 +648,7 @@ options:
 			// and the rest are not sent.
 			bg, err := r.findJob(spec)
 			if err != nil {
-				r.errf("kill: No such job: %s\n", spec)
+				r.errf("kill: %v\n", err)
 				return exitStatus{code: 2}
 			}
 			killJob(bg)

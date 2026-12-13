@@ -731,9 +731,11 @@ func TestType(t *testing.T) {
 }
 
 // TestKillNoSuchJob: a job spec that names no job follows dash, the reference
-// sh: a %job is a usage error with status 2 ("No such job"), a bare pid which
-// cannot be signalled is a plain failure (1, "No such process" and a blank
-// line), and either way the next line runs.
+// sh: a %job is a usage error with status 2, a bare pid which cannot be
+// signalled is a plain failure (1, "No such process" and a blank line), and
+// either way the next line runs. dash names the missing current or previous
+// job ("No current job" for %%, %+, % and %;) rather than echoing the spec,
+// and bssh echoed "No such job: %%" instead.
 func TestKillNoSuchJob(t *testing.T) {
 	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
 	for _, tc := range []struct {
@@ -742,6 +744,10 @@ func TestKillNoSuchJob(t *testing.T) {
 	}{
 		{"kill %99", "", "bssh: 1: kill: No such job: %99\n", 2},
 		{"kill %99; echo rc=$?", "rc=2\n", "bssh: 1: kill: No such job: %99\n", 0},
+		{"kill %%", "", "bssh: 1: kill: No current job\n", 2},
+		{"kill %+", "", "bssh: 1: kill: No current job\n", 2},
+		{"kill %-", "", "bssh: 1: kill: No previous job\n", 2},
+		{"wait %%; echo rc=$?", "rc=2\n", "bssh: 1: wait: No current job\n", 0},
 		{"kill 999999; echo rc=$?", "rc=1\n", "bssh: 1: kill: No such process\n\n", 0},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
