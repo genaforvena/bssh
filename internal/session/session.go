@@ -955,13 +955,9 @@ func arithmParseMessage(err error, name, source string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	if unclosedParen(expr, off) && word != missingArithmEnd {
-		return "", false
-	}
-	if atClosing(expr, off) && (word == "expecting primary" || word == "expecting ':'") {
-		// dash's parser sees the `)` as a token: after a complete
-		// expression it wants `)` there, and a half one is another word
-		// I have not measured.
+	if unclosedParen(expr, off) && !strings.Contains(expr[off:], ")") && word != missingArithmEnd {
+		// A `(` open at the error with no `)` left to close it: dash gives
+		// up with "Missing '))'".
 		return "", false
 	}
 	if word == missingArithmEnd {
@@ -1048,6 +1044,11 @@ func arithmClose(source string, start int, closer string) int {
 // on an expression with an unclosed parenthesis ("Missing '))'"), so its
 // word for a later error is not known from one measurement.
 func unclosedParen(expr string, off int) bool {
+	return parenDepth(expr, off) > 0
+}
+
+// parenDepth counts the parentheses open at off in expr.
+func parenDepth(expr string, off int) int {
 	depth := 0
 	for _, r := range expr[:off] {
 		switch r {
@@ -1059,13 +1060,7 @@ func unclosedParen(expr string, off int) bool {
 			}
 		}
 	}
-	return depth > 0
-}
-
-// atClosing reports whether off is at the end of expr, where the closing
-// token follows.
-func atClosing(expr string, off int) bool {
-	return off >= len(expr)
+	return depth
 }
 
 // dashArithmParseWord words one arithmetic parse error as dash does, from
@@ -1101,8 +1096,6 @@ func dashArithmParseWord(msg, expr string, off int, closed bool) (string, bool) 
 			return "expecting ')'", true
 		}
 		return "expecting EOF", true
-	case strings.Contains(msg, "ternary operator missing `:` after"):
-		return "expecting ':'", true
 	case strings.Contains(msg, "ternary operator missing `?` before"):
 		if strings.TrimSpace(expr[:off]) == "" {
 			return "expecting primary", true
@@ -1111,26 +1104,51 @@ func dashArithmParseWord(msg, expr string, off int, closed bool) (string, bool) 
 			return "expecting ')'", true
 		}
 		return "expecting EOF", true
+	case strings.Contains(msg, "ternary operator missing `:` after"):
+		// `1 ? 2` with no `:`: dash wants the `:`, in parentheses too.
+		return "expecting ':'", true
 	case strings.Contains(msg, "must follow an expression"):
+		// An operator with no value before it: dash wants a primary.
 		return "expecting primary", true
-	case strings.Contains(msg, "must follow a name"):
-		// An assignment operator after a value dash cannot assign to
-		// leaves it with a value and expecting an operator; ++ and --
-		// there leave it expecting a primary.
-		if strings.Contains(msg, "`++`") || strings.Contains(msg, "`--`") {
-			return "expecting primary", true
-		}
-		return "expecting EOF", true
 	case strings.Contains(msg, "must be followed by an expression"):
-		// `[` after a name starts a subscript in bssh, which dash's
-		// arithmetic tokenizer does not know: it reads the name, then
-		// the bracket as junk.
-		if strings.Contains(msg, "`[`") {
-			return "expecting EOF", true
-		}
-		return "expecting primary", true
+		return arithmWantedAfterOperator(msg, parens), true
+	case strings.Contains(msg, "must follow a name"):
+		return arithmWantedAfterName(msg, parens), true
 	}
 	return "", false
+}
+
+// arithmWantedAfterOperator is dash's word for an operator with no value
+// after it. Inside a parenthesis dash's grammar is waiting for its `)` where
+// the token is a comma or a bracket (`$(( (1,) ))`, `$(( (a[) ))`) and words
+// the error against it; for a plain operator it wants the primary first
+// (`$(( (1 +) ))`).
+func arithmWantedAfterOperator(msg string, parens int) string {
+	commaOrBracket := strings.Contains(msg, "`,`") || strings.Contains(msg, "`[`")
+	if parens > 0 {
+		if commaOrBracket {
+			return "expecting ')'"
+		}
+		return "expecting primary"
+	}
+	if strings.Contains(msg, "`[`") {
+		return "expecting EOF"
+	}
+	return "expecting primary"
+}
+
+// arithmWantedAfterName is dash's word for an assignment operator after
+// something it cannot assign to. Inside an open parenthesis dash wants the
+// `)` first. Outside it, an assignment after a value leaves it expecting an
+// operator ("expecting EOF"); ++ and -- there leave it expecting a primary.
+func arithmWantedAfterName(msg string, parens int) string {
+	if parens > 0 {
+		return "expecting ')'"
+	}
+	if strings.Contains(msg, "`++`") || strings.Contains(msg, "`--`") {
+		return "expecting primary"
+	}
+	return "expecting EOF"
 }
 
 // commandParseError is a parse error in a COMMAND line. When the line was

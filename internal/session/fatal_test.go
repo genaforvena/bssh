@@ -396,6 +396,12 @@ func TestArithmParseErrorMatchesDash(t *testing.T) {
 		{"stray bracket", "echo $(( a[ ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" a[ \"\n"},
 		{"inside parentheses", "echo $(( (1 2) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (1 2) \"\n"},
 		{"junk inside parentheses", "echo $(( (1 # 2) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (1 # 2) \"\n"},
+		// An error inside a parenthesis: dash words it against the `)`,
+		// which its grammar is then waiting for, or the primary it
+		// wanted in there. Measured with dash 0.5.12.
+		{"missing operand in parentheses", "echo $(( (1 +) ))", 0, "bssh: 1: arithmetic expression: expecting primary: \" (1 +) \"\n"},
+		{"missing assign right side in parentheses", "echo $(( (1 =) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (1 =) \"\n"},
+		{"missing comma right side in parentheses", "echo $(( (1,) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (1,) \"\n"},
 		// dash reports these as a plain syntax error, not an arithmetic
 		// expression error: the parenthesis or the expansion never closes.
 		{"unclosed parentheses", "echo $(( ( 1 ))", 0, "bssh: 1: Syntax error: Missing '))'\n"},
