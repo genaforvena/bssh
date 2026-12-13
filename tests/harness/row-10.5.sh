@@ -60,12 +60,15 @@ EOF
 	# A session on alpha that lists the stalled member, then keeps going.
 	# The kernel shows only "I/O error", so the member name and the stall
 	# must be in the holder log; it is deleted when the session ends, so the
-	# command reads it while the mount is still up.
+	# command reads it while the mount is still up. stderr is merged into
+	# stdout inside the session: docker demuxes the two streams and can glue a
+	# later line onto an unterminated stderr line (`afterls: ...`), which is
+	# not what a user sees on one terminal.
 	alpha=$(docker exec "$node1" hostname)
 	start=$(date +%s)
 	set +e
 	docker exec -u mesh -e HOME=/home/mesh -e TERM=dumb \
-		"$node1" timeout 90 /bssh /home.net "ls /beta; echo after; cat /etc/hostname; cat /tmp/bssh-mounts-\$(id -u)/beta.log" \
+		"$node1" timeout 90 /bssh /home.net "exec 2>&1; ls /beta; echo after; cat /etc/hostname; cat /tmp/bssh-mounts-\$(id -u)/beta.log" \
 		</dev/null > /tmp/10.5.log 2>&1
 	status=$?
 	set -e
