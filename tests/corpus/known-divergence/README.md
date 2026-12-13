@@ -293,6 +293,12 @@ Measured 2026-12-12 at HEAD `045c85d` (dash 0.5.12): `arith-subshell-fatal.sh`
 script carries on and exits 0). A runtime error, `1/0`, is not fatal in
 either, and at top level both are fatal. Found by builder; the same
 difference is noted in `arith-parse-error-subshell.sh` from breaker.
+Re-measured 2026-12-13 at `70f27d8` (dash 0.5.12): `arith-parse-error-subshell.sh`
+still diverges, and so does `arith-subshell-fatal.sh`. dash prints the error for
+each `$(( ))` unit and carries on (`st=2 after`, and the script exits 0); bssh
+exits 2 at the first one (line 17), so the rest never runs. An unclosed `$((
+at a line's end no longer panics: `echo $((` is dash's `Syntax error: Missing
+'))'`, exit 2, in both, also inside a subshell.
 Measured 2026-12-12 at HEAD `f50d0fe`: `arith-error-wording.sh` and
 `arith-literal-wording.sh` (cases 139 and 140 until `05449d3` moved them
 out) -- the references disagree on the exit status of a fatal arithmetic
