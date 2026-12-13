@@ -263,7 +263,7 @@ func TestCommandParseErrorSaysQuoteTheLine(t *testing.T) {
 		t.Fatal("the joined line parsed; the test needs a line it cannot")
 	}
 	err := s.commandParseError(parseErr)
-	if !strings.Contains(err.Error(), "`then` can only be used in an `if`") {
+	if !strings.Contains(err.Error(), `Syntax error: "then" unexpected`) {
 		t.Errorf("error %q lost the parser's own message", err)
 	}
 	if !strings.Contains(err.Error(), `quote the whole line: bssh home 'sh -c "..."'`) {

@@ -603,10 +603,10 @@ type Parser struct {
 	accComs []Comment
 	curComs *[]Comment
 
-	// stops holds the reserved words which end the statement list
-	// being parsed, such as "fi", "elif", and "else" in an if body.
-	// An array, unlike a slice, does not make the stop words escape.
-	stops [3]string
+	// stops is the context of the statement list being parsed: the
+	// reserved words which end it, such as "fi", "elif", and "else" in
+	// an if body, and whether it is the inside of a subshell or $( ).
+	stops stopWords
 
 	// unsepEnds is set before parsing a statement list which ends at
 	// a statement not followed by a separator, like zsh's loop conditions.
@@ -1263,11 +1263,18 @@ func (p *Parser) checkLang(pos Pos, langSet LangVariant, format string, a ...any
 	})
 }
 
+// stopWords is the context of one statement list: the words which end
+// it, and whether it is the inside of a subshell or $( ), where dash
+// says a stray word is unexpected "(expecting ")")".
+type stopWords struct {
+	words []string
+	sub   bool
+}
+
 // stmts reports false if yield stopped it.
 func (p *Parser) stmts(yield func(*Stmt, error) bool, stops ...string) bool {
-	defer func(old [3]string) { p.stops = old }(p.stops)
-	p.stops = [3]string{}
-	copy(p.stops[:], stops)
+	defer func(old stopWords) { p.stops = old }(p.stops)
+	p.stops = stopWords{words: stops, sub: p.quote == subCmd}
 	unsepEnds := p.unsepEnds
 	p.unsepEnds = false
 	gotEnd := true
@@ -1285,12 +1292,13 @@ loop:
 				}
 			}
 			if p.val == "}" {
-				p.curErr(`%#q can only be used to close a block`, rightBrace)
+				p.strayKeyword(rightBrace)
 			}
 		case rightParen:
 			if p.quote == subCmd {
 				break loop
 			}
+			p.strayKeyword(rightParen)
 		case bckQuote:
 			if p.backquoteEnd() {
 				break loop
@@ -1302,6 +1310,11 @@ loop:
 			p.curErr("%#q can only be used in a case clause", p.tok)
 		}
 		if !newLine && !gotEnd {
+			if p.tok == _LitWord && isKeyword(p.val, p.lang, true) {
+				// dash reads the word as a new statement and words it
+				// as the keyword it is.
+				p.strayKeyword(p.val)
+			}
 			p.curErr("statements must be separated by &, ; or a newline")
 		}
 		if p.tok == _EOF {
@@ -1318,6 +1331,44 @@ loop:
 		}
 	}
 	return true
+}
+
+// strayKeyword words a closing word or token which no open construct
+// wants as dash does: `Syntax error: "fi" unexpected`, with
+// `(expecting "...")` when something is open and the innermost end it
+// wants is not the word's own kind. dash says nothing more when the word
+// could end the innermost open construct, as with a second `fi`
+// (`if true; then :; fi fi`) or a `fi` where an if body is open
+// (`if true; then fi`). dash quotes with plain double quotes, where %#q
+// would use backquotes.
+func (p *Parser) strayKeyword(tok any) {
+	word := p.val
+	if p.tok != _LitWord {
+		word = p.tok.String()
+	}
+	var expecting string
+	if len(p.stops.words) > 0 {
+		want := p.stops.words[0]
+		if !p.stops.ends(word) {
+			expecting = want
+		}
+	} else if p.stops.sub {
+		expecting = ")"
+	}
+	if expecting != "" {
+		p.curErr("Syntax error: %q unexpected (expecting %q)", word, expecting)
+		return
+	}
+	p.curErr("Syntax error: %q unexpected", word)
+}
+
+// ends reports whether word could end the statement list, as any of its
+// stop words, or as the `)` which ends a subshell.
+func (s stopWords) ends(word string) bool {
+	if s.sub && word == ")" {
+		return true
+	}
+	return slices.Contains(s.words, word)
 }
 
 func (p *Parser) stmtList(stops ...string) ([]*Stmt, []Comment) {
@@ -1365,7 +1416,7 @@ func (p *Parser) invalidStmtStart() {
 	case semicolon, and, or, andAnd, orOr, andPipe, andBang:
 		p.curErr("%#q can only immediately follow a statement", p.tok)
 	case rightParen:
-		p.curErr("%#q can only be used to close a subshell", p.tok)
+		p.strayKeyword(rightParen)
 	default:
 		p.curErr("%#q is not a valid start for a statement", p.tok)
 	}
@@ -2525,18 +2576,10 @@ func (p *Parser) gotStmtPipe(s *Stmt, binCmd bool) *Stmt {
 				break
 			}
 			switch p.val {
+			case "then", "elif", "else", "fi", "do", "done", "esac":
+				p.strayKeyword(p.val)
 			case "}":
-				p.curErr(`%#q can only be used to close a block`, rightBrace)
-			case "then", "elif", "else":
-				p.curErr("%#q can only be used in an `if`", p.val)
-			case "fi":
-				p.curErr("%#q can only be used to end an `if`", p.val)
-			case "do":
-				p.curErr(`%#q can only be used in a loop`, p.val)
-			case "done":
-				p.curErr(`%#q can only be used to end a loop`, p.val)
-			case "esac":
-				p.curErr("%#q can only be used to end a `case`", p.val)
+				p.strayKeyword(rightBrace)
 			case "!":
 				if !s.Negated {
 					p.curErr(`%#q can only be used in full statements`, exclMark)
@@ -2918,6 +2961,10 @@ func (p *Parser) loopBody(s *Stmt, n Node, rsrv string) (doPos Pos, end string, 
 		if _, ok := n.(*WhileClause); ok {
 			header = rsrv + " <cond>"
 		}
+		if p.tok == _LitWord && isKeyword(p.val, p.lang, true) {
+			// dash names the keyword it found where the do should be.
+			p.strayKeyword(p.val)
+		}
 		doPos = p.followRsrv(n.Pos(), header, "do")
 	} else if rsrv == "foreach" {
 		start, end = "foreach", "end"
@@ -2928,7 +2975,7 @@ func (p *Parser) loopBody(s *Stmt, n Node, rsrv string) (doPos Pos, end string, 
 	case end != "":
 		body, last = p.followStmts(start, doPos, end)
 		donePos = p.stmtEnd(n, rsrv, end)
-	case p.tok == _LitWord && slices.Contains(p.stops[:], p.val):
+	case p.tok == _LitWord && p.stops.ends(p.val):
 		// The short form, allowed by zsh's SHORT_LOOPS option, which is on by default.
 		// Like zsh, allow an empty body, such as before the enclosing list's closing word.
 		// Any comments are left for the enclosing list.
@@ -3019,7 +3066,9 @@ func (p *Parser) wordIter(ftok string, fpos Pos) *WordIter {
 		// With zsh, the body can also follow in braces or in the short form,
 		// like `for i\n echo $i` or `for i () echo $i` with an anonymous function.
 		zshBody := zsh && (newLine || p.tok == leftParen || (p.tok == _LitWord && p.val == "{"))
-		if !do && !zshBody {
+		switch {
+		case do, zshBody:
+		default:
 			want := "`in`, `do`, `;`, or a newline"
 			if zsh {
 				want = "`in`, `(`, `do`, `{`, `;`, or a newline"
@@ -3095,7 +3144,7 @@ func (p *Parser) caseItems(stop string) (items []*CaseItem) {
 		}
 		old := p.preNested(switchCase)
 		p.next()
-		ci.Stmts, ci.Last = p.stmtList(stop)
+		ci.Stmts, ci.Last = p.stmtList(";;", stop)
 		p.postNested(old)
 		switch p.tok {
 		case dblSemicolon, semiAnd, dblSemiAnd, semiOr:

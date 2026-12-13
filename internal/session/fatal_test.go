@@ -1610,3 +1610,60 @@ func TestTestEqualEqualMatchesDash(t *testing.T) {
 		})
 	}
 }
+
+// TestStrayKeywordMatchesDash: a closing word or ) where no construct is
+// open says dash's `Syntax error: "fi" unexpected`, with
+// `(expecting "...")` naming what the innermost open construct wants,
+// and exits 2. bssh said "`fi` can only be used to end an `if`". Every
+// line was measured against /bin/dash; the prefix is bssh's own
+// (`bssh: LINE:COL: `) where dash has `dash: N: `.
+func TestStrayKeywordMatchesDash(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		command string
+		want    string
+	}{
+		{"echo hi; fi", `bssh: bssh:1:10: Syntax error: "fi" unexpected` + "\n"},
+		{"if true; fi", `bssh: bssh:1:10: Syntax error: "fi" unexpected (expecting "then")` + "\n"},
+		{"if true; then :; done", `bssh: bssh:1:18: Syntax error: "done" unexpected (expecting "fi")` + "\n"},
+		{"if true; then :; else :; done", `bssh: bssh:1:26: Syntax error: "done" unexpected (expecting "fi")` + "\n"},
+		{"while true; fi", `bssh: bssh:1:13: Syntax error: "fi" unexpected (expecting "do")` + "\n"},
+		{"while true; esac", `bssh: bssh:1:13: Syntax error: "esac" unexpected (expecting "do")` + "\n"},
+		{"while true; do :; fi", `bssh: bssh:1:19: Syntax error: "fi" unexpected (expecting "done")` + "\n"},
+		{"for i in a; do :; fi", `bssh: bssh:1:19: Syntax error: "fi" unexpected (expecting "done")` + "\n"},
+		{"case x in x) :; fi", `bssh: bssh:1:17: Syntax error: "fi" unexpected (expecting ";;")` + "\n"},
+		{"case x in x) :; done", `bssh: bssh:1:17: Syntax error: "done" unexpected (expecting ";;")` + "\n"},
+		{`{ echo hi; fi }`, `bssh: bssh:1:12: Syntax error: "fi" unexpected (expecting "}")` + "\n"},
+		{`( echo hi; fi`, `bssh: bssh:1:12: Syntax error: "fi" unexpected (expecting ")")` + "\n"},
+		{`echo $(fi)`, `bssh: bssh:1:8: Syntax error: "fi" unexpected (expecting ")")` + "\n"},
+		{`( echo hi; esac`, `bssh: bssh:1:12: Syntax error: "esac" unexpected (expecting ")")` + "\n"},
+		{"if true; then :; esac", `bssh: bssh:1:18: Syntax error: "esac" unexpected (expecting "fi")` + "\n"},
+		// No open construct: dash names the word alone.
+		{"echo hi; esac", `bssh: bssh:1:10: Syntax error: "esac" unexpected` + "\n"},
+		{"echo hi; }", `bssh: bssh:1:10: Syntax error: "}" unexpected` + "\n"},
+		{"echo hi; )", `bssh: bssh:1:10: Syntax error: ")" unexpected` + "\n"},
+		{"echo hi; then", `bssh: bssh:1:10: Syntax error: "then" unexpected` + "\n"},
+		{"echo hi; do", `bssh: bssh:1:10: Syntax error: "do" unexpected` + "\n"},
+		{"echo hi; done", `bssh: bssh:1:10: Syntax error: "done" unexpected` + "\n"},
+		{"echo hi; else", `bssh: bssh:1:10: Syntax error: "else" unexpected` + "\n"},
+		{"echo hi; elif", `bssh: bssh:1:10: Syntax error: "elif" unexpected` + "\n"},
+		// The word could end the innermost construct: dash says nothing
+		// more, as after a second fi.
+		{"if true; then :; fi fi", `bssh: bssh:1:21: Syntax error: "fi" unexpected` + "\n"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			var status ExitStatus
+			if err := s.shell(context.Background()); !errors.As(err, &status) || status.ExitCode() != 2 {
+				t.Fatalf("shell = %v, want exit status 2", err)
+			}
+			if got := errOut.String(); got != tc.want {
+				t.Errorf("stderr = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
