@@ -204,7 +204,7 @@ type ExecHandlerFunc func(ctx context.Context, args []string) error
 func DefaultExecHandler(killTimeout time.Duration) ExecHandlerFunc {
 	return func(ctx context.Context, args []string) error {
 		hc := HandlerCtx(ctx)
-		path, err := LookPathDir(hc.Dir, hc.Env, args[0])
+		path, err := hc.runner.lookPathEnv(args[0], hc.Env)
 		if err != nil {
 			fmt.Fprintln(hc.Stderr, err)
 			return ExitStatus(127)

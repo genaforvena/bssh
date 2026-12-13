@@ -136,6 +136,13 @@ type Runner struct {
 	// to report a started process via [Runner.reportBgStart].
 	execHandlerIsDefault bool
 
+	// cmdPaths remembers where each bare command name was found, as sh's
+	// hash table does: the hash and type builtins list it, and a command
+	// runs from there until the entry is dropped. A nil map means no
+	// lookup has happened yet. reset mutates it in place, as subshells
+	// share it with their parent.
+cmdPaths map[string]string
+
 	// openHandler is a function responsible for opening files. It must not be nil.
 	openHandler OpenHandlerFunc
 
@@ -1352,6 +1359,9 @@ func (r *Runner) Reset() {
 		r.tempDir = filepath.Clean(r.tempDir)
 	}
 	// reset the internal state
+	if r.cmdPaths == nil {
+		r.cmdPaths = make(map[string]string)
+	}
 	*r = Runner{
 		Env:                  r.Env,
 		tempDir:              r.tempDir,
@@ -1360,6 +1370,7 @@ func (r *Runner) Reset() {
 		callHandler:          r.callHandler,
 		execHandler:          r.execHandler,
 		execHandlerIsDefault: r.execHandlerIsDefault,
+		cmdPaths:             r.cmdPaths,
 		openHandler:          r.openHandler,
 		readDirHandler:       r.readDirHandler,
 		statHandler:          r.statHandler,
@@ -1727,6 +1738,7 @@ func (r *Runner) subshell(background bool) *Runner {
 		callHandler:          r.callHandler,
 		execHandler:          r.execHandler,
 		execHandlerIsDefault: r.execHandlerIsDefault,
+		cmdPaths:             maps.Clone(r.cmdPaths),
 		openHandler:          r.openHandler,
 		readDirHandler:       r.readDirHandler,
 		statHandler:          r.statHandler,

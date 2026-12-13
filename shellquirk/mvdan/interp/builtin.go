@@ -657,8 +657,15 @@ dispatch:
 				}
 				continue
 			}
-			if path, err := LookPathDir(r.Dir, r.writeEnv, arg); err == nil {
-				r.outf("%s is %s\n", arg, path)
+			// The first lookup describes the path; it remembers it for
+			// the next one, which dash then calls a tracked alias.
+			_, remembered := r.cmdPaths[arg]
+			if path, err := r.lookPath(arg); err == nil {
+				if remembered {
+					r.outf("%s is a tracked alias for %s\n", arg, path)
+				} else {
+					r.outf("%s is %s\n", arg, path)
+				}
 				continue
 			}
 			r.outf("%s: not found\n", arg)
@@ -668,24 +675,33 @@ dispatch:
 			exit.code = 127
 		}
 	case "hash":
-		// dash has no table to print and no -t/-p: -r clears (nothing
-		// to clear here), bare hash is silent, and a name it does not
-		// know is "not found" with status 1, continuing with the rest.
+		// dash has no -t/-p: -r clears the table, a bare hash lists it
+		// sorted by name, and a name it does not know is "not found"
+		// with status 1, continuing with the rest.
 		fp := flagParser{remaining: args}
 		for fp.more() {
 			switch flag := fp.flag(); flag {
 			case "-r":
+				clear(r.cmdPaths)
 			default:
 				r.errf("hash: Illegal option %s\n", flag)
 				exit.code = 2
 				return exit
 			}
 		}
-		for _, arg := range fp.args() {
+		names := fp.args()
+		if len(names) == 0 {
+			keys := slices.Sorted(maps.Keys(r.cmdPaths))
+			for _, name := range keys {
+				r.outf("%s\n", r.cmdPaths[name])
+			}
+			break
+		}
+		for _, arg := range names {
 			if _, ok := r.Funcs[arg]; ok || r.isBuiltin(arg) {
 				continue
 			}
-			if _, err := LookPathDir(r.Dir, r.writeEnv, arg); err == nil {
+			if _, err := r.lookPath(arg); err == nil {
 				continue
 			}
 			r.errf("hash: %s: not found\n", arg)
@@ -940,7 +956,10 @@ dispatch:
 				}
 				continue
 			}
-			path, err := LookPathDir(r.Dir, env, arg)
+			// With the default path the table does not apply: the
+			// lookup is of another PATH, not the shell's.
+			_, remembered := r.cmdPaths[arg]
+			path, err := r.lookPathEnv(arg, env)
 			if err != nil {
 				// -v is silent about a miss, as dash is; -V names it.
 				if verbose {
@@ -949,10 +968,13 @@ dispatch:
 				exit.code = 127
 				return exit
 			}
-			if verbose {
-				r.outf("%s is %s\n", arg, path)
-			} else {
+			switch {
+			case !verbose:
 				r.outf("%s\n", path)
+			case remembered:
+				r.outf("%s is a tracked alias for %s\n", arg, path)
+			default:
+				r.outf("%s is %s\n", arg, path)
 			}
 		}
 	case "dirs":

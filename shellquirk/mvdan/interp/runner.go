@@ -385,6 +385,43 @@ func (r *Runner) shellName() string {
 	return "bssh"
 }
 
+// hashPath remembers a bare name's path in the command table, as running
+// or looking up a command does in sh; a name with a slash names one file,
+// not a search, and is not remembered.
+func (r *Runner) hashPath(name, path string) {
+	if !strings.ContainsRune(name, '/') {
+		r.cmdPaths[name] = path
+	}
+}
+
+// lookPath finds a command as sh does, remembering a bare name's path in
+// the command table: a later lookup, or a `hash` or `type` listing, uses
+// the remembered path until `hash -r` or a changed PATH drops it. A lookup
+// of another PATH, as `command -p` does, neither uses nor fills the table:
+// the remembered path was found on the shell's own PATH.
+func (r *Runner) lookPath(name string) (string, error) {
+	return r.lookPathEnv(name, r.writeEnv)
+}
+
+// lookPathEnv is lookPath searching env. The table applies only when env's
+// PATH is the shell's.
+func (r *Runner) lookPathEnv(name string, env expand.Environ) (string, error) {
+	table := env.Get("PATH").String() == r.writeEnv.Get("PATH").String()
+	if table && !strings.ContainsRune(name, '/') {
+		if path, ok := r.cmdPaths[name]; ok {
+			return path, nil
+		}
+	}
+	path, err := LookPathDir(r.Dir, env, name)
+	if err != nil {
+		return "", err
+	}
+	if table {
+		r.hashPath(name, path)
+	}
+	return path, nil
+}
+
 // specialErr reports an error of the POSIX special builtin name. In script
 // mode it is fatal, as POSIX requires of a non-interactive shell: the shell
 // exits with the error's status instead of abandoning the line and carrying

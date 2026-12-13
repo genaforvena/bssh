@@ -1536,6 +1536,13 @@ func TestHash(t *testing.T) {
 		{"hash echo nosuchcmd cd; echo rc=$?", "rc=1\n", "bssh: 1: hash: nosuchcmd: not found\n", 0},
 		{"hash -r; echo rc=$?", "rc=0\n", "", 0},
 		{"hash", "", "", 0},
+		// The table lists sorted by name, and -r clears it.
+		{"hash ls; hash cat; hash", "/usr/bin/cat\n/usr/bin/ls\n", "", 0},
+		{"hash ls; hash -r; hash; echo rc=$?", "rc=0\n", "", 0},
+		// A name in the table is a tracked alias.
+		{"ls >/dev/null; type ls", "ls is a tracked alias for /usr/bin/ls\n", "", 0},
+		{"hash ls; command -V ls", "ls is a tracked alias for /usr/bin/ls\n", "", 0},
+		{"command -V ls", "ls is /usr/bin/ls\n", "", 0},
 		{"hash -t", "", "bssh: 1: hash: Illegal option -t\n", 2},
 	} {
 		t.Run(tc.command, func(t *testing.T) {

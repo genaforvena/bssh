@@ -66,7 +66,7 @@ keep each script's own details.
   `dev-std-uses-saved-fd.sh`,
   `exit-trap-return.sh`, `export-f-functions.sh`,
   `export-p-format.sh`, `fd-dup-to-std.sh`,
-  `getopts-function-optind.sh`, `hash-listing.sh`, `if-keyword-position.sh`,
+  `getopts-function-optind.sh`, `if-keyword-position.sh`,
   `ifs-empty-field.sh`,
   `kill-finished-job-message.sh`, `local-dash.sh`,
   `param-bad-substitution.sh`, `read-write-redirect.sh`,
@@ -380,3 +380,8 @@ starts one external program is its real pid now, as in dash, not the job id
 `g1`: bssh's exec handler is a middleware, and the shell only asked the
 default handler for the pid. It is now `cases/162-dollar-bang.sh`; a
 background builtin or subshell still has no pid of its own and keeps `g1`.
+Fixed 2026-12-13: `hash-listing.sh` -- the shell keeps a command table now,
+as dash does: a bare `hash` lists the remembered paths sorted by name,
+`hash -r` clears it, `hash NAME` remembers one, and `type`/`command -V` say
+`NAME is a tracked alias for PATH` once a name is in it. It is now
+`cases/163-hash-listing.sh`.
