@@ -726,12 +726,7 @@ func (s *session) shell(ctx context.Context) error {
 	}
 	parser := syntax.NewParser()
 	if !terminal {
-		prog, err := parser.Parse(src, name)
-		if err != nil {
-			s.printParseError(err, name, source)
-			return ExitStatus(2)
-		}
-		return s.run(ctx, runner, prog, false)
+		return s.script(ctx, runner, parser, src, name, source)
 	}
 	// A terminal is edited line by line: the line editor handles the keys,
 	// and the parser only sees a finished line. The prompt is bssh's own, so
@@ -809,6 +804,80 @@ func (s *session) shell(ctx context.Context) error {
 			return nil
 		}
 	}
+}
+
+// script runs a non-terminal program. sh parses and runs it a line at a time,
+// not as a whole: a line that is complete when its newline arrives runs
+// before a later line fails to parse, so `echo one` prints and then a stray
+// `fi` is an error (dash: `one`, then `Syntax error: "fi" unexpected`,
+// status 2). Lines stay together while a statement is incomplete, so an `if`
+// block or a heredoc runs as one. The last line's status is the shell's (a
+// script ending in `false` exits 1).
+func (s *session) script(ctx context.Context, runner *interp.Runner, parser *syntax.Parser, src io.Reader, name, source string) error {
+	var lastErr error
+	lastLineFailed := false
+	for stmts, err := range parser.InteractiveSeq(src) {
+		// A statement still open at the end of the line, or one the parser
+		// could not build, waits for the rest: only the complete ones
+		// before it run now, as sh runs them.
+		stmts = completeStmts(stmts)
+		if len(stmts) > 0 {
+			prog := &syntax.File{Name: name, Stmts: stmts}
+			if runErr := s.run(ctx, runner, prog, false); runErr != nil {
+				if runner.Exited() {
+					return runErr
+				}
+				// sh runs the rest of the line after a failed statement
+				// (a special builtin's error or a signal to the shell end
+				// it, and set Exited); the failure is kept for the line's
+				// end.
+				lastErr, lastLineFailed = runErr, true
+			} else {
+				lastLineFailed = false
+			}
+			if runner.Exited() {
+				return nil
+			}
+		}
+		if err == nil {
+			continue
+		}
+		// sh words an error in an arithmetic expansion its own way, naming
+		// what the expression lacked and not the line: the expansion is
+		// parsed while running, by the interpreter. Give the error the
+		// program's name and text first.
+		var perr syntax.ParseError
+		if errors.As(err, &perr) {
+			if perr.Filename == "" {
+				// InteractiveSeq builds its file without a name.
+				perr.Filename = name
+			}
+			err = perr
+		}
+		s.printParseError(err, name, source)
+		return ExitStatus(2)
+	}
+	// The status of the last line run is the shell's, as one File's would
+	// be: a script ending in `false` exits 1, and one whose last line ends
+	// with a failed statement exits with its status (dash exits 2 after
+	// `cat <&9` on a bad descriptor).
+	if lastErr != nil && !runner.Exited() && lastLineFailed {
+		return lastErr
+	}
+	return nil
+}
+
+// completeStmts cuts a line's statements at the first one which is not
+// complete: a nil statement (the parser's placeholder for what failed), or an
+// empty one with no command and no redirection, waiting for the rest of a
+// compound command.
+func completeStmts(stmts []*syntax.Stmt) []*syntax.Stmt {
+	for i, st := range stmts {
+		if st == nil || (st.Cmd == nil && len(st.Redirs) == 0) {
+			return stmts[:i]
+		}
+	}
+	return stmts
 }
 
 // printParseError prints a script parse error and exits 2, as sh and bash

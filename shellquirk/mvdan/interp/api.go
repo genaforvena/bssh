@@ -1507,10 +1507,6 @@ func (r *Runner) Run(ctx context.Context, node syntax.Node) error {
 		r.pollChld(ctx)
 		r.exit.shellExiting = true
 		r.trapCallback(ctx, r.callbackExit, "exit")
-		if len(r.keptFiles) > 0 {
-			r.closeKeptFiles()
-			r.stdin, r.stdout, r.stderr = r.origStdin, r.origStdout, r.origStderr
-		}
 	}
 	maps.Insert(r.Vars, r.writeEnv.Each)
 	// Return the first of: a fatal error, a non-fatal handler error, or the exit code.
