@@ -990,21 +990,32 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 			r.unsupported()
 			break
 		}
+		// A loop's status is its last body command's (the last
+		// condition's when the body never ran); break and continue
+		// leave 0. Unlike bash, the condition that ends the loop does
+		// not clear it.
+		last := uint8(0)
 		for !r.stop(ctx) {
 			oldNoErrExit := r.noErrExit
 			r.noErrExit = true
-			// Like in Bash, the condition is part of the loop.
 			broken := r.loopStmtsBroken(ctx, cm.Cond)
 			r.noErrExit = oldNoErrExit
 			if broken {
+				r.exit.clear()
 				break
 			}
-
 			stop := r.exit.ok() == cm.Until
-			r.exit.clear()
-			if stop || r.loopStmtsBroken(ctx, cm.Do) {
+			if stop {
+				r.exit.code = last
 				break
 			}
+			last = r.exit.code
+			r.exit.clear()
+			if r.loopStmtsBroken(ctx, cm.Do) {
+				r.exit.clear()
+				break
+			}
+			last = r.exit.code
 		}
 	case *syntax.ForClause:
 		if cm.Foreach || cm.Short { // zsh's alternate forms

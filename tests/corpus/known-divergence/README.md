@@ -72,7 +72,7 @@ keep each script's own details.
   `param-bad-substitution.sh`, `read-write-redirect.sh`,
   `set-u-redirect.sh`,
   `trap-chld-status.sh`, `trap-err-nested-fire.sh`, `trap-wait-status.sh`,
-  `ulimit-args.sh`, `ulimit-subshell.sh`, `while-status.sh`,
+  `ulimit-args.sh`, `ulimit-subshell.sh`,
   `write-errors-lost.sh`.
 Four added while this was measured (`8ed1533`, `1b60596`) were run after:
 `exit-multiple-args.sh` (bssh reads only exit's first operand, as dash and
@@ -118,9 +118,10 @@ succeeds silently in bssh (status 0); a closed extra descriptor is
 And on `22135a0`: `write-errors-lost.sh` -- a builtin's write that fails
 after the open succeeded (`> /dev/full`, also on a descriptor above 2) is
 `I/O error` with status 1 in dash, and silently succeeds (status 0) in bssh.
-And on `8bacb08`: `while-status.sh` -- a `while`/`until` loop's status is
-the last body command in dash (1 for `do false; done`); bssh clears it each
-iteration and reports 0. `getopts-status.sh` -- dash leaves OPTIND at 2
+Fixed 2026-12-13: `while-status.sh` -- a `while`/`until` loop's status is
+the last body command in dash (1 for `do false; done`), and bssh cleared it
+each iteration and reported 0. It is now `cases/155-loop-status.sh`.
+And on `8bacb08`: `getopts-status.sh` -- dash leaves OPTIND at 2
 inside a joined `-ab` group and returns 0 (o=?) for an unknown option,
 bssh reports OPTIND=1 then 2 and returns 1 at once. `cd-path.sh` -- dash
 searches CDPATH and, with HOME unset, still changes directory; bssh
