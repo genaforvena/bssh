@@ -102,8 +102,11 @@ dash's now. bssh accepts every `set` option dash does, `-b/-m/-p/-v` and the
 `-o` names `monitor`, `vi`, `emacs`, `notify`, `privileged`, `nolog`, `stdin`,
 `ignoreeof`, `interactive` and `debug` (`ae7e6e5`), `set -v` echoes the lines it
 reads (`421ad8a`), and `-h`, `-t`, `-Z` are `Illegal option` in both. `set -o`/`set +o`
-now list in dash's shape (header, padded columns, dash's order; the old
-`set-o-listing.sh` divergence is the case `151-set-o-listing.sh`). What remains in `set-options.sh` is
+now list in dash's shape (header, padded columns, dash's order), so
+`set-o-listing.sh` matches dash 0.5.12 byte for byte; it stays out of `cases/` only
+because the references disagree on the listing itself (bash --posix's set and format,
+and alpine dash 0.5.13's pipefail instead of privileged). The portable part is
+`cases/152-set-o-state.sh`. What remains in `set-options.sh` is
 `pipefail`, which bssh accepts and dash rejects (`set: Illegal option -o
 pipefail`). A bare `set` is
 still empty in bssh (`set-listing.sh`). `shopt` is bssh's own bash-style list.
