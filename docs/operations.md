@@ -152,16 +152,54 @@ and 1 CPU each, removed afterwards; the safety rules are in
   pane's; `stty size` follows a resize of the outer tmux window; `vi` draws
   UTF-8 text that reads back exact; detach keeps the session, re-attach runs a
   typed command, and bssh ends with status 0.
+- `tests/harness/row-9.7.sh` checks row 9.7 without containers: `tools/install.sh`
+  on a scratch clone, against a fake CI source, must install the newest commit
+  with a passing run (never a newer one), keep the previous copy as `bssh.prev`,
+  and the `installed` signal must say which commit and whether CI passed.
+- `tests/harness/row-10.1.sh` checks row 10.1 in one container: the network file
+  accepts `NAME DEST light` and `NAME adb:SERIAL`, `bssh show` marks them light
+  and says whether each answers, and a bad serial or destination is explained.
 - `tests/harness/row-10.4.sh` checks row 10.4: `BSSH_SKIP=beta` leaves beta out
   of a session silently until a command touches `/beta`, which names it once
   in the failing line, and there is no `/beta`, while the same session
   without the variable has `/beta`; `BSSH_SKIP=beta,gamma` reports the unknown
   gamma and still skips beta; join with `BSSH_SKIP=beta` names beta and creates
   nothing on it.
-- Every harness that runs `bssh` builds it first and runs inside
-  `two-containers.sh`; the ones needing mounts pass the FUSE arguments
-  AGENTS.md names. Harnesses exist for rows that are not yet `verified` too: they
-  prove what the code does when run, not that the row is accepted.
+- `tests/harness/row-10.2.sh` checks row 10.2 with a light ssh member whose
+  sshd has no sftp and no stat (dropbear and busybox): `ls`, `cat`, `find` and a
+  copy out of `/<name>/...` work, a write fails read-only, `bssh join` creates
+  nothing on it, and a program under it runs there. `row-10.3.sh` checks the
+  same behaviours for an `adb:` member, driven by a stand-in `adb` that
+  forwards to a container, including names with spaces and a 50 MB read.
+- `tests/harness/row-10.5.sh` checks row 10.5: a light member that answers but
+  stalls makes a listing or read give up within 30 s with a clear error,
+  without hanging the session or the other members.
+- `tests/harness/row-10.8.sh` checks row 10.8: a light member is mounted
+  lazily, on first access to `/<name>`, not at session start.
+- `tests/harness/row-10.9.sh` checks row 10.9: a directory listing of a light
+  member costs one command per directory and repeats none within a session,
+  counted on the member's own command log rather than by timing.
+- `tests/harness/row-10.10.sh` checks row 10.10 in one container with FUSE: a
+  light member whose address refuses connections is left out of the session
+  like any offline member, instead of failing it.
+- Every harness that runs `bssh` builds it first and runs it in throwaway
+  `bssh-*` containers: two-member tests use `two-containers.sh`, one-member
+  tests start their own node, and the ones needing mounts pass the FUSE
+  arguments AGENTS.md names. Harnesses exist for rows that are not yet
+  `verified` too: they prove what the code does when run, not that the row is
+  accepted.
+- `tests/harness/row-11.1.sh` checks row 11.1: every bssh run, including one
+  killed or failed before it starts, appends one line to
+  `$XDG_STATE_HOME/bssh/usage.jsonl` (time, who ran it, network, command words,
+  exit code, duration, first error line). `row-11.2.sh` checks that logging
+  never changes a run: an unwritable or missing log directory, a full disk or a
+  read-only home leave output, exit code and speed as they were, 20 runs at once
+  never interleave or cut a line, and the file holds no file contents.
+  `row-11.2-partial.sh` is the short-write case: a line cut by `ulimit -f` must
+  not leave a half line in the log.
+  `row-11.3-damaged.sh` is the damaged-log case: a junk line over 64 KiB
+  between whole records must not stop the summary (the runs around it still
+  count, exit 0), and an unreadable log must fail with a message naming it.
   `tests/harness/row-11.3.sh` checks row 11.3 (`bssh usage`) with a fixed,
   read-only log in one container. `tests/harness/row-11.4.sh` checks row 11.4:
   `checks/usage.py` reports a day of runs, the failure rate and each error not
@@ -181,6 +219,13 @@ and 1 CPU each, removed afterwards; the safety rules are in
   Many rows have none yet: 6.1 and 8.8 (real
   macOS hardware), and the owner-only 9.8 and 10.6-10.7 (6.0b is checked by
   row-6.0a.sh).
+- Named helpers that are not one row: `dead-mount.sh` checks that a member
+  mount which stops answering does not keep the holder or the next session
+  waiting; `remote-cwd.sh` checks that a command run on another member from a
+  directory outside every `/<machine>` tree starts in the same directory
+  there; `race-offline-notice.sh` keeps the offline-notice race covered: it
+  runs concurrent touches of `noteOffline` under `go test -race`, without
+  Docker, and fails if the guard is removed.
 - `tests/corpus/run.sh` runs every `tests/corpus/cases/*.sh` under `dash` (plain
   `sh` where dash is not installed) and under `bash --posix`, and compares
   stdout and exit status (corpus sanity, no bssh needed). The cases are written
