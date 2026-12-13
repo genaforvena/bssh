@@ -141,7 +141,9 @@ bssh and bash, dash 0.5.12 removes it (a dash bug, fixed in newer dash);
 the corpus reference is dash, so this is a reference divergence, not a
 bssh bug. Fixed 2026-12-13: `exec-noexec-status.sh` -- `exec` of an existing
 file that is not executable was `no command` with 127 in bssh; it is 126
-`Permission denied` now, as in dash and bash (`TestPermissionDeniedIs126`).
+`Permission denied` now, as in dash and bash (`TestPermissionDeniedIs126`). It
+is now `cases/160-exec-noexec-status.sh`, and a plain command word (a
+directory, a non-executable file) is `cases/159-exec-permission.sh`.
 `noclobber-status.sh` -- a noclobber `>`
 refusal is status 2 in both dash and bssh now, but the message differs
 (`cannot create FILE: File exists` vs `open FILE: file already exists`).
