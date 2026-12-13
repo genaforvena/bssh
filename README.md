@@ -90,6 +90,9 @@ alone.
 works in scripts, cron jobs and systemd units: no terminal, no prompts. The
 full walk-through, case by case, is [docs/daily-use.md](docs/daily-use.md).
 
+`bssh home FILE one two` runs FILE as a script with `one` and `two` as its
+`$1`, `$2` and `$#`, as `sh FILE one two` would.
+
 `bssh` takes no flags after the network (no `-c` like ssh: quote the whole
 line instead, and the error says so). A `--` after the network is fine and is
 dropped, as ssh does: `bssh home -- uname -s`.
