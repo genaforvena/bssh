@@ -795,18 +795,16 @@ func Params(args ...string) RunnerOption {
 			}
 			value := fp.value()
 			if value == "" && enable {
-				for i, opt := range &posixOptsTable {
-					r.printOptLine(opt.name, r.opts[i], true)
-				}
+				r.printOptsDash()
 				continue
 			}
 			if value == "" && !enable {
-				for i, opt := range &posixOptsTable {
+				for _, name := range dashOptOrder {
 					setFlag := "+o"
-					if r.opts[i] {
+					if *r.posixOptByName(name) {
 						setFlag = "-o"
 					}
-					r.outf("set %s %s\n", setFlag, opt.name)
+					r.outf("set %s %s\n", setFlag, name)
 				}
 				continue
 			}
@@ -1129,6 +1127,14 @@ var posixOptsTable = [...]posixOpt{
 	{' ', "ignoreeof"},
 	{' ', "interactive"},
 	{' ', "debug"},
+}
+
+// dashOptOrder is the order dash lists `set -o` in, which is neither the
+// order of posixOptsTable nor alphabetical.
+var dashOptOrder = [...]string{
+	"errexit", "noglob", "ignoreeof", "interactive", "monitor", "noexec",
+	"stdin", "xtrace", "verbose", "vi", "emacs", "noclobber", "allexport",
+	"notify", "nounset", "privileged", "nolog", "debug",
 }
 
 var bashOptsTable = [...]bashOpt{

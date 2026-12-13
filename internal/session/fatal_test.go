@@ -1226,7 +1226,7 @@ func TestSetOptionsDashAccepts(t *testing.T) {
 		{"set -p; echo ok", "ok\n", ""},
 		{"set -v; echo ok", "ok\n", ""},
 		{"set +v; echo ok", "ok\n", ""},
-		{"set -o monitor; echo st=$?; set -o | grep monitor", "st=0\nmonitor\toff\n", "bssh: 1: set: can't access tty; job control turned off\n"},
+		{"set -o monitor; echo st=$?; set -o | grep monitor", "st=0\nmonitor         off\n", "bssh: 1: set: can't access tty; job control turned off\n"},
 		{"set -m; echo st=$?", "st=0\n", "bssh: 1: set: can't access tty; job control turned off\n"},
 		{"set -o emacs; set -o vi; set -o notify; set -o privileged; set -o nolog; set -o stdin; set -o debug; echo ok", "ok\n", ""},
 		{"set -o pipefail; false | true; echo p=$?", "p=1\n", ""},

@@ -70,7 +70,7 @@ keep each script's own details.
   `ifs-empty-field.sh`, `job-number-reuse.sh`, `jobs-listing.sh`,
   `kill-finished-job-message.sh`, `local-dash.sh`,
   `param-bad-substitution.sh`, `read-write-redirect.sh`,
-  `set-listing.sh`, `set-o-listing.sh`,
+  `set-listing.sh`,
   `set-u-redirect.sh`,
   `trap-chld-status.sh`, `trap-err-nested-fire.sh`, `trap-wait-status.sh`,
   `ulimit-args.sh`, `ulimit-subshell.sh`, `while-status.sh`,
@@ -96,19 +96,16 @@ dash 0.5.12 (`export -p`/`readonly -p` print `declare -x` lines in bssh).
 
 Also on `bd11da5`: `set-listing.sh` -- a bare `set` lists every variable in
 dash and nothing in bssh.
-And on `1285eee`: `set-o-listing.sh` -- `set -o` prints dash's
-"Current option settings" header and fixed list in dash; bssh prints its own
-`name<TAB>state` set (no header, plus pipefail).
 
 Re-measured 2026-12-13 at HEAD `39c5ff3` (dash 0.5.12): the option set is
 dash's now. bssh accepts every `set` option dash does, `-b/-m/-p/-v` and the
 `-o` names `monitor`, `vi`, `emacs`, `notify`, `privileged`, `nolog`, `stdin`,
 `ignoreeof`, `interactive` and `debug` (`ae7e6e5`), `set -v` echoes the lines it
-reads (`421ad8a`), and `-h`, `-t`, `-Z` are `Illegal option` in both. What
-remains in `set-options.sh`/`set-o-listing.sh` is the listing's shape: dash
-prints a "Current option settings" header and pads `NAME` to a column, bssh
-prints `NAME<TAB>on|off` in its own order and has `pipefail` (dash rejects
-`set -o pipefail`), and `set +o vi` is `set -o vi` in bssh. A bare `set` is
+reads (`421ad8a`), and `-h`, `-t`, `-Z` are `Illegal option` in both. `set -o`/`set +o`
+now list in dash's shape (header, padded columns, dash's order; the old
+`set-o-listing.sh` divergence is the case `151-set-o-listing.sh`). What remains in `set-options.sh` is
+`pipefail`, which bssh accepts and dash rejects (`set: Illegal option -o
+pipefail`). A bare `set` is
 still empty in bssh (`set-listing.sh`). `shopt` is bssh's own bash-style list.
 And on `29aa991`: `closed-fd-writes.sh` -- a write to a closed descriptor
 fails in dash (`echo: I/O error`, `Bad file descriptor`, status 1 or 2) and

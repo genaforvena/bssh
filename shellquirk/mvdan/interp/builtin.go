@@ -1610,6 +1610,17 @@ func (r *Runner) printOptLine(name string, enabled, supported bool) {
 	r.outf("%s\t%s\t(%q not supported)\n", name, state, optStatusText(!enabled))
 }
 
+// printOptsDash lists the shell options the way dash's bare `set -o` does:
+// the "Current option settings" header, then NAME padded to 16 columns and
+// on|off, in dash's own order. Options bssh has beyond dash's (pipefail) are
+// left out, as dash has no such option.
+func (r *Runner) printOptsDash() {
+	r.out("Current option settings\n")
+	for _, name := range dashOptOrder {
+		r.outf("%-16s%s\n", name, optStatusText(*r.posixOptByName(name)))
+	}
+}
+
 // errReadTooLarge is like the size limit of an expansion,
 // for builtins which read input into variables.
 var errReadTooLarge = internal.Fatalf("input would exceed %d bytes", internal.MaxExpandSize)
