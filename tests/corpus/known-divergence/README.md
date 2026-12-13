@@ -339,8 +339,12 @@ closing `)` it keeps the parser's message for anything but a measured word,
 so these stay unwritten rather than guessed. Found by breaker.
 
 `$(( 1 , ))` is `arith-comma-bracket-wording.sh` (dash `expecting EOF`,
-bssh `expecting primary`). `$(( (08) ))` now matches dash and moved to
-`cases/164-arith-paren-octal.sh`. Found by breaker.
+bssh `expecting primary`). `$(( (08) ))` matches dash (and bssh) but is not
+portable against `bash --posix`, which is run.sh's second side when dash is
+the reference (`(08: value too great for base`, status 1): it is
+`164-arith-paren-octal.sh` here, and `tests/corpus/one-machine/run.sh
+--only 164-arith-paren-octal` passes. Found by breaker, moved back by
+builder after CI failed on the portable check.
 
 Measured 2026-12-12 at HEAD `8ed52d8` (dash 0.5.12, bash --posix, ash
 1.38 in an alpine:3 container): `trap-kill-stop.sh` -- SIGSTOP cannot be
