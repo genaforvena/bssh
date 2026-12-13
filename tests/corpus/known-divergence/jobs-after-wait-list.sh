@@ -1,23 +1,29 @@
 #!/bin/sh
-# jobs after wait, measured 2026-12-13 at HEAD ee09ec6 (dash 0.5.12),
-# re-measured after 9c1cb93:
+# jobs after wait, measured 2026-12-13 at HEAD 01c3743 (dash 0.5.12):
 #
 #   sleep 0.2 & sleep 0.2 &
 #   wait %2
 #   jobs
-#   dash: [2] + Done / [1] + Done     bssh: [2] + Done / [1] + Running
+#   dash: [2] + Done / [1] + Done     bssh: [2] + Done / [1] + Done
 #
-# A waited job stays listed once as Done (ce643d4) and a new job takes the
-# lowest free number (9c1cb93), both as in dash. What still differs: bssh
-# lists the other finished job as Running, because a job's done channel
-# closes after its process has exited and been recorded, while dash's wait
-# has already reaped it by the time jobs runs. Breaker's DM #630.
+# Both blocks below now match dash, so this script may move to cases/: a
+# waited job stays listed once as Done (ce643d4), a new job takes the lowest
+# free number (9c1cb93), and the other job is listed as Done because the
+# race below caught it too.
+#
+# The remaining race, measured at 01c3743 (40 runs each way): `wait %2`
+# returns before job 1's exit is recorded, because a job's done channel
+# closes only after exitSubshell and releaseHolds (runner.go:528-533).
+#   (exit 3) & (exit 4) & wait %2; jobs
+#   dash: [2] + Done(4) / [1] + Done(3)   bssh: [1] + Running in 29 of 40
+# `wait %2; wait %1` is deterministic, which is why the committed test
+# passes; the race itself stays open. Breaker's DM #630.
 #
 #   sleep 0.1 & sleep 0.3 &
 #   wait %1
 #   sleep 0.1 &
 #   jobs
-#   dash: [1] + Running / [2] - Running     bssh: same since 9c1cb93
+#   dash: [1] + Running / [2] - Running     bssh: same
 #
 # bash --posix lists its own format and reaps differently, so this is not a
 # cases/ entry.
