@@ -369,6 +369,14 @@ the reference (`(08: value too great for base`, status 1): it is
 --only 164-arith-paren-octal` passes. Found by breaker, moved back by
 builder after CI failed on the portable check.
 
+Measured 2026-12-13 at HEAD `73f63ee` (dash 0.5.12): `arith-comma-subshell.sh`
+-- the comma gap inside a subshell. `( echo $(( 1 , 2 )) )` and
+`( echo $(( (1 , 2) )) )` are parse errors in dash (the subshell exits 2,
+nothing printed); bssh evaluates the comma and the subshell exits 0 after
+printing `2`. `( echo $(( x = 3, x + 1 )) )` prints `4` in bssh and is
+dash's `expecting EOF`. bash --posix has a comma operator and agrees with
+bssh, so it cannot be a `cases/` entry. Found by breaker.
+
 Measured 2026-12-12 at HEAD `8ed52d8` (dash 0.5.12, bash --posix, ash
 1.38 in an alpine:3 container): `trap-kill-stop.sh` -- SIGSTOP cannot be
 caught. dash, bash --posix and ash accept `trap CMD STOP` (status 0, and
