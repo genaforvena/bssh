@@ -36,6 +36,12 @@ and `exit-blanks-ash.sh` came after the first measurement:
   `kill-finished-job-message.sh`, `kill-jobspec-setu.sh`, `printf-errors.sh`,
   `time-keyword.sh`, `trap-chld-status.sh`).
 
+Re-measured 2026-12-13 at `7332bcc`: `if-keyword-position.sh` differs from
+dash only in stderr -- dash says `Syntax error: "then" unexpected` on
+`x=1 if true; then ...`, bssh prints `"if": no command` first and then the
+same syntax error with its file:line prefix; stdout and status (2) agree.
+It still differs from bash --posix.
+
 Re-measured 2026-12-12 at HEAD (after `2f0f2a0`) on the host and in an
 alpine container (`alpine:3`: dash 0.5.13.5, busybox ash 1.38, bash 5.3),
 comparing stdout and exit status of each script under bssh, dash, busybox
