@@ -344,6 +344,11 @@ func TestArithmErrorSaysWhere(t *testing.T) {
 		{"bad hex", "", "echo $(( 0x ))", "bssh: 1: arithmetic expression: expecting EOF: \" 0x \"\n"},
 		{"junk after a name", "", "echo $((x@))", "bssh: 1: arithmetic expression: expecting EOF: \"x@\"\n"},
 		{"no primary", "", "echo $(( @ ))", "bssh: 1: arithmetic expression: expecting primary: \" @ \"\n"},
+		// Inside parentheses a token that begins no primary still makes
+		// dash expect one; only a token that starts a primary leaves it
+		// waiting for the `)` (`$(( (08) ))`). Measured with dash 0.5.12.
+		{"no primary in parentheses", "", "echo $(( ( @ ) ))", "bssh: 1: arithmetic expression: expecting primary: \" ( @ ) \"\n"},
+		{"no primary in parentheses, spaced", "", "echo $(( (@@) ))", "bssh: 1: arithmetic expression: expecting primary: \" (@@) \"\n"},
 		// A number token dash rejects while reading it: a hex literal
 		// with a bad digit is still one token, so dash has read a value
 		// and expects an operator after it.
@@ -412,6 +417,12 @@ func TestArithmParseErrorMatchesDash(t *testing.T) {
 		// A colon where no `?` opened a ternary: dash has read a value and
 		// wants the `)`.
 		{"stray colon in parentheses", "echo $(( (1 : 2) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (1 : 2) \"\n"},
+		// A bare parenthesis before the token: dash has read no primary
+		// yet, so it wants one, not the `)`. Measured with dash 0.5.12.
+		{"bare parenthesis before a colon", "echo $(( ( : ) ))", 0, "bssh: 1: arithmetic expression: expecting primary: \" ( : ) \"\n"},
+		{"bare parenthesis before a colon and a value", "echo $(( ( : 1) ))", 0, "bssh: 1: arithmetic expression: expecting primary: \" ( : 1) \"\n"},
+		// This one already held: the operator follows a bare `(`.
+		{"bare parenthesis before an assignment", "echo $(( ( = ) ))", 0, "bssh: 1: arithmetic expression: expecting primary: \" ( = ) \"\n"},
 		// A `)` closing a bracket that was never closed: dash has read a
 		// value (the subscript) and, inside a parenthesis, wants its `)`.
 		{"unclosed subscript in parentheses", "echo $(( (a[1) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (a[1) \"\n"},
