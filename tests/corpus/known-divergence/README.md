@@ -336,6 +336,13 @@ evaluate in bssh. Only a half expression after an operator, `(1 + )`, keeps
 closing `)` it keeps the parser's message for anything but a measured word,
 so these stay unwritten rather than guessed. Found by breaker.
 
+Measured 2026-12-13 at HEAD `365c804` (dash 0.5.12):
+`arith-paren-octal.sh` -- `$(( (08) ))` is a fatal arithmetic error and
+exit 2 in both, worded `expecting ')': " (08) "` by dash (the `)` never
+closes) and `expecting EOF: " (08) "` by bssh (the number is unfinished).
+`$(( 1 , ))` is not in it: `arith-comma-bracket-wording.sh` already has it
+(dash `expecting EOF`, bssh `expecting primary`). Found by breaker.
+
 Measured 2026-12-12 at HEAD `8ed52d8` (dash 0.5.12, bash --posix, ash
 1.38 in an alpine:3 container): `trap-kill-stop.sh` -- SIGSTOP cannot be
 caught. dash, bash --posix and ash accept `trap CMD STOP` (status 0, and
