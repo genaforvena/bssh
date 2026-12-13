@@ -31,7 +31,7 @@ and `exit-blanks-ash.sh` came after the first measurement:
 - match dash 0.5.12 but not ash: `exit-blanks-ash.sh`;
 - every other script differs from both (`brace-expansion.sh`,
   `builtin-option-wording.sh`, `chld-subshell.sh`,
-  `dollar-bracket.sh`, `fatal-status.sh`, `if-keyword-position.sh`,
+  `dollar-bracket.sh`, `fatal-status.sh`,
   `interleaved-stdout-stderr.sh`,
   `kill-finished-job-message.sh`, `kill-jobspec-setu.sh`, `printf-errors.sh`,
   `time-keyword.sh`, `trap-chld-status.sh`).
@@ -40,7 +40,8 @@ Re-measured 2026-12-13 at `7332bcc`: `if-keyword-position.sh` differs from
 dash only in stderr -- dash says `Syntax error: "then" unexpected` on
 `x=1 if true; then ...`, bssh prints `"if": no command` first and then the
 same syntax error with its file:line prefix; stdout and status (2) agree.
-It still differs from bash --posix.
+It moved to `cases/172-if-keyword-position.sh`; the reserved-word handling
+after a `;` still needs the fix.
 
 Re-measured 2026-12-12 at HEAD (after `2f0f2a0`) on the host and in an
 alpine container (`alpine:3`: dash 0.5.13.5, busybox ash 1.38, bash 5.3),
@@ -63,16 +64,15 @@ keep each script's own details.
   `getopts-status.sh`, `param-len-at.sh`, `time-keyword.sh`,
   `trap-during-read.sh`, `local-naked-value.sh`, `kill-live-job-status.sh`,
   `lineno-random.sh`, `ansi-quote.sh`, `printf-b-hex.sh`, `exit-blanks-ash.sh`,
-  `set-bad-option-name.sh`, `interleaved-stdout-stderr.sh`,
-  `wait-terminated-message.sh`,
-  `xtrace-format.sh`;
+  `set-bad-option-name.sh`, `interleaved-stdout-stderr.sh`;
+
 - match none of the three: every other script: `alias.sh`,
   `arith-shift-overflow.sh`, `cd-path.sh`, `chld-subshell-fire.sh`,
-  `chld-subshell.sh`, `closed-fd-writes.sh`, `command-not-found.sh`,
+  `chld-subshell.sh`, `closed-fd-writes.sh`,
   `dev-std-uses-saved-fd.sh`,
   `exit-trap-return.sh`, `export-f-functions.sh`,
   `export-p-format.sh`, `fd-dup-to-std.sh`,
-  `getopts-function-optind.sh`, `if-keyword-position.sh`,
+  `getopts-function-optind.sh`,
   `ifs-empty-field.sh`,
   `kill-finished-job-message.sh`, `local-dash.sh`,
   `param-bad-substitution.sh`, `read-write-redirect.sh`,
@@ -203,7 +203,9 @@ Measured 2026-12-12 on `4e53cc9`: `wait-terminated-message.sh` -- after
 `kill $p; wait $p`, dash and busybox ash print the job message `Terminated`
 on stderr (status 143 both); bssh prints nothing. bash --posix prints nothing
 either, so the bash reference sides with bssh; the aim is sh. Found by
-breaker.
+breaker. It is now `cases/168-wait-terminated-message.sh`: on 2026-12-13 at
+`7332bcc` the status and stdout agree with both references, and the corpus
+compares only those; the missing `Terminated` line stays a documented gap.
 Measured 2026-12-12 on `4e53cc9`: `chld-subshell-fire.sh` -- a CHLD trap
 fires in dash and busybox ash when any subshell ends, builtins-only included
 (`(true)`, `(sleep ...)`, `x=$(true)`, a pipeline). bash --posix fires it for
@@ -243,7 +245,9 @@ headers, and traces `export V=1`; bssh prints `+ echo 'a b' c` (quoting
 kept), traces the `for` header each iteration and the `case` line, and does
 not trace `export`. busybox ash and bash --posix measured too: ash quotes
 like bssh but traces neither header; bash traces both headers and
-`export`. Found by breaker.
+`export`. Found by breaker. It is now `cases/169-xtrace-format.sh` (stdout
+and status agree with bash --posix; the trace text is stderr, which the
+corpus does not compare).
 Measured 2026-12-12 on `4e53cc9`: `arith-shift-overflow.sh` -- a shift count
 of 64 or more gives 1, 2, -1, 8 (the count masked to 6 bits) in dash, busybox
 ash and bash --posix; bssh gives 0 for all four. Found by breaker.
@@ -375,7 +379,9 @@ Measured 2026-12-12 at HEAD `c76311e` (dash 0.5.12):
 nothing runs), with different wording: dash says `Syntax error: word
 unexpected (expecting ")")`, bssh says `` `foo(` must be followed by `)` ``
 at column 1 whatever the command was. A "(" after a command name is a word
-in dash, not a subshell. Found by breaker.
+in dash, not a subshell. Found by breaker. It moved to
+`cases/170-subshell-paren-syntax.sh` on 2026-12-13 (`7332bcc`): stdout and
+status (2) agree and the corpus compares only those.
 
 Measured 2026-12-13 at HEAD `0984696` (dash 0.5.12, bash --posix, ash 1.38
 from the host's busybox): `exec-success-exit-trap.sh` -- a successful `exec`
