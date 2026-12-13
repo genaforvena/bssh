@@ -963,9 +963,6 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 				r.pipeProcSubsts = append(r.pipeProcSubsts, r3.pipeProcSubsts...)
 			}
 			wg.Wait()
-			if r.opts[optPipeFail] && !r2.exit.ok() && r.exit.ok() {
-				r.exit = r2.exit
-			}
 			if r2.exit.fatalExit {
 				r.exit.fatal(r2.exit.err) // surface fatal errors immediately
 			}

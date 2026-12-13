@@ -1229,7 +1229,9 @@ func TestSetOptionsDashAccepts(t *testing.T) {
 		{"set -o monitor; echo st=$?; set -o | grep monitor", "st=0\nmonitor         off\n", "bssh: 1: set: can't access tty; job control turned off\n"},
 		{"set -m; echo st=$?", "st=0\n", "bssh: 1: set: can't access tty; job control turned off\n"},
 		{"set -o emacs; set -o vi; set -o notify; set -o privileged; set -o nolog; set -o stdin; set -o debug; echo ok", "ok\n", ""},
-		{"set -o pipefail; false | true; echo p=$?", "p=1\n", ""},
+		// dash has no pipefail: `set -o pipefail` is an illegal option,
+		// status 2 (bssh used to accept it and change a pipeline's status).
+		{"set -o pipefail; echo after", "", "bssh: 1: set: Illegal option -o pipefail\n"},
 		// The editor option shares nothing with alias expansion: bssh
 		// used to read vi's slot for it, so `set +o vi` stopped aliases.
 		{"alias hi='echo HI'\nhi\nset +o vi\nhi\nset -o emacs\nhi", "HI\nHI\nHI\n", ""},

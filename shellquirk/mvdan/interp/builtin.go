@@ -1619,8 +1619,7 @@ func (r *Runner) printOptLine(name string, enabled, supported bool) {
 
 // printOptsDash lists the shell options the way dash's bare `set -o` does:
 // the "Current option settings" header, then NAME padded to 16 columns and
-// on|off, in dash's own order. Options bssh has beyond dash's (pipefail) are
-// left out, as dash has no such option.
+// on|off, in dash's own order.
 func (r *Runner) printOptsDash() {
 	r.out("Current option settings\n")
 	for _, name := range dashOptOrder {

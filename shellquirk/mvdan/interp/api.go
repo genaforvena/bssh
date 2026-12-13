@@ -1119,7 +1119,6 @@ var posixOptsTable = [...]posixOpt{
 	{'u', "nounset"},
 	{'v', "verbose"},
 	{'x', "xtrace"},
-	{' ', "pipefail"},
 	{' ', "emacs"},
 	{' ', "vi"},
 	{' ', "nolog"},
@@ -1272,7 +1271,6 @@ const (
 	optNoUnset
 	optVerbose
 	optXTrace
-	optPipeFail
 	optEmacs
 	optVi
 	optNolog
