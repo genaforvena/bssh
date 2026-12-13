@@ -720,6 +720,10 @@ func (s *session) shell(ctx context.Context) error {
 		runnerOpts = append(runnerOpts, interp.PendingSignals(s.signals))
 	}
 	runnerOpts = append(runnerOpts, s.offlineHandlers()...)
+	// Background jobs belong to the shell, not to the line that started
+	// them: a script runs line by line, each line in its own Run, and a
+	// later line's `wait` must still see `sleep 1 &` from an earlier one.
+	runnerOpts = append(runnerOpts, interp.BackgroundContext(ctx))
 	runner, err := interp.New(runnerOpts...)
 	if err != nil {
 		return err

@@ -1489,6 +1489,10 @@ func (r *Runner) Run(ctx context.Context, node syntax.Node) error {
 		r.shellSignal.cancelRun.Store(&cancel)
 	}
 	r.fillExpandConfig(ctx)
+	// A child that finished during the previous Run is reported now, while
+	// its status is still $?: zeroing the exit first made a CHLD trap run
+	// across lines see c-0 where sh sees the child's status.
+	r.pollChld(ctx)
 	r.exit = exitStatus{}
 	r.filename = ""
 	r.bindShellSignal()

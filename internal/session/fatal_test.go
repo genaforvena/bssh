@@ -206,6 +206,39 @@ func TestScriptParseErrorExits2(t *testing.T) {
 	}
 }
 
+// TestScriptBackgroundSurvivesLine: a background job belongs to the shell,
+// not to the line that started it. A script runs line by line, each line in
+// its own Run, and the job must outlive that Run: a later line's `wait`
+// waits for it and sees its file, as in dash. bssh cancelled the job when
+// its line ended, so `wait` returned at once with "context canceled".
+// Only a process-signal channel makes Run give each line a cancellable
+// context, so the channel is registered as Run does: without it the bug
+// cannot show.
+func TestScriptBackgroundSurvivesLine(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	signals := make(chan os.Signal, 8)
+	signal.Notify(signals, interp.ProcessSignals...)
+	defer signal.Stop(signals)
+	dir := t.TempDir()
+	out := filepath.Join(dir, "out")
+	script := "( echo hi > " + out + " ) &\nwait\ncat " + out + "\n"
+	path := filepath.Join(dir, "bg.sh")
+	if err := os.WriteFile(path, []byte(script), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, errOut bytes.Buffer
+	s := &session{net: n, signals: signals, opts: Options{
+		In: strings.NewReader(""), Script: path,
+		Out: &stdout, Err: &errOut, Log: io.Discard,
+	}}
+	if err := s.shell(context.Background()); err != nil {
+		t.Fatalf("shell = %v (stderr %q)", err, errOut.String())
+	}
+	if got := stdout.String(); got != "hi\n" {
+		t.Errorf("stdout = %q, want %q: wait must cover the earlier line's job", got, "hi\n")
+	}
+}
+
 // TestBuiltinErrorPrefix: a builtin's error names the script and the line of
 // the statement that failed, as sh does ("FILE: 2: shift: ..."), not the line
 // of a function's caller: a function body and a sourced file report their own
@@ -1060,6 +1093,31 @@ func TestChldTrapForeground(t *testing.T) {
 				t.Errorf("stdout = %q, want %q", out.String(), tc.out)
 			}
 		})
+	}
+}
+
+// TestChldTrapAcrossLines: a script runs line by line, each line in its own
+// Run. The CHLD trap for a child which finished on the previous line must
+// still see that child's status in $?: Run zeroed the exit before polling,
+// so bssh printed c-0 where sh prints c-3.
+func TestChldTrapAcrossLines(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "chld.sh")
+	script := "trap 'echo c-$?' CHLD\nsh -c 'exit 3'\necho a\n"
+	if err := os.WriteFile(path, []byte(script), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	s := &session{net: n, opts: Options{
+		In: strings.NewReader(""), Script: path,
+		Out: &out, Err: io.Discard, Log: io.Discard,
+	}}
+	if err := s.shell(context.Background()); err != nil {
+		t.Fatalf("shell = %v, want nil", err)
+	}
+	if want := "c-3\na\n"; out.String() != want {
+		t.Errorf("stdout = %q, want %q", out.String(), want)
 	}
 }
 
