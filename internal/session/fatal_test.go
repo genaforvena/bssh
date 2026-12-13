@@ -412,6 +412,10 @@ func TestArithmParseErrorMatchesDash(t *testing.T) {
 		// A colon where no `?` opened a ternary: dash has read a value and
 		// wants the `)`.
 		{"stray colon in parentheses", "echo $(( (1 : 2) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (1 : 2) \"\n"},
+		// A `)` closing a bracket that was never closed: dash has read a
+		// value (the subscript) and, inside a parenthesis, wants its `)`.
+		{"unclosed subscript in parentheses", "echo $(( (a[1) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (a[1) \"\n"},
+		{"unclosed subscript outside parentheses", "echo $(( a[1) ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" a[1) \"\n"},
 		// dash reports these as a plain syntax error, not an arithmetic
 		// expression error: the parenthesis or the expansion never closes.
 		{"unclosed parentheses", "echo $(( ( 1 ))", 0, "bssh: 1: Syntax error: Missing '))'\n"},

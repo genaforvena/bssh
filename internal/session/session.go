@@ -1111,7 +1111,11 @@ func dashArithmParseWord(msg, expr string, off int, closed bool) (string, bool) 
 		return missingArithmEnd, true
 	case strings.Contains(msg, "reached `)` without matching"):
 		// A `)` the parser did not expect: dash had read a value there
-		// and wanted an operator.
+		// and wanted an operator. Inside a parenthesis it is waiting for
+		// its own `)` instead (`$(( (a[1) ))`), as for any other value.
+		if parens > 0 {
+			return "expecting ')'", true
+		}
 		return "expecting EOF", true
 	case strings.Contains(msg, "reached LitWord without matching"), strings.Contains(msg, "reached `#` without matching"),
 		strings.Contains(msg, "without matching `(` with `)`"):
