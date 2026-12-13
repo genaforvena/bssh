@@ -1913,3 +1913,35 @@ func TestJobsListingMatchesDash(t *testing.T) {
 		})
 	}
 }
+
+// TestDollarBangIsAPid: $! of a background command that starts one external
+// program is its real process id, as in dash, not the job id g1; `wait $!`
+// and `jobs -p` use it too. bssh's exec handler is a middleware in front of
+// the default one, so the shell used to give up on the real pid whenever
+// bssh ran the program. A builtin or a function in the background still has
+// no pid of its own, and keeps the job id.
+func TestDollarBangIsAPid(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		command, out string
+	}{
+		{"sleep 0.1 & case $! in *[!0-9]*) echo notnum ;; *) echo num ;; esac; wait", "num\n"},
+		{"sleep 0.1 & p=$!; wait $p; echo wait=$?", "wait=0\n"},
+		{"sleep 0.1 & case $(jobs -p) in *[!0-9]*) echo notnum ;; *) echo num ;; esac; wait", "num\n"},
+		{"(exit 0) & case $! in *[!0-9]*) echo notnum ;; *) echo num ;; esac; wait", "notnum\n"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut syncBuffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			if err := s.shell(context.Background()); err != nil {
+				t.Fatalf("shell = %v", err)
+			}
+			if got := out.String(); got != tc.out {
+				t.Errorf("stdout = %q, want %q (stderr %q)", got, tc.out, errOut.String())
+			}
+		})
+	}
+}

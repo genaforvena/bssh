@@ -116,6 +116,15 @@ type HandlerContext struct {
 	LastExitStatus int
 }
 
+// ReportBgStart tells the runner that a command in a background subshell
+// started exactly one external program, with its process ID, so that $!
+// expands to it; or, with zero, that it did not, e.g. because it ran a
+// builtin, a function, or more than one program. An [ExecHandlerFunc]
+// middleware which runs a program itself, without calling next, should
+// report it here. It is a no-op outside a background subshell, and only
+// the first report counts.
+func (hc HandlerContext) ReportBgStart(pid int) { hc.runner.reportBgStart(pid) }
+
 // CallHandlerFunc is a handler which runs on every [syntax.CallExpr].
 // It is called once variable assignments and field expansion have occurred.
 // The context includes a [HandlerContext] value.

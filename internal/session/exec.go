@@ -349,6 +349,7 @@ func (s *session) runOn(ctx context.Context, hc interp.HandlerContext, m member,
 	// the connection is closed now, not after its keepalive bound, and the
 	// program on the far side is ended with it.
 	cmd.WaitDelay = 5 * time.Second
+	hc.ReportBgStart(0) // the ssh client is not the program the user asked for
 	err := cmd.Run()
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {

@@ -30,7 +30,7 @@ and `exit-blanks-ash.sh` came after the first measurement:
   `set-bad-option-name.sh`, `shift-out-of-range.sh`;
 - match dash 0.5.12 but not ash: `exit-blanks-ash.sh`;
 - every other script differs from both (`brace-expansion.sh`,
-  `builtin-option-wording.sh`, `chld-subshell.sh`, `dollar-bang.sh`,
+  `builtin-option-wording.sh`, `chld-subshell.sh`,
   `dollar-bracket.sh`, `fatal-status.sh`, `if-keyword-position.sh`,
   `interleaved-stdout-stderr.sh`,
   `kill-finished-job-message.sh`, `kill-jobspec-setu.sh`, `printf-errors.sh`,
@@ -63,7 +63,7 @@ keep each script's own details.
 - match none of the three: every other script: `alias.sh`,
   `arith-shift-overflow.sh`, `cd-path.sh`, `chld-subshell-fire.sh`,
   `chld-subshell.sh`, `closed-fd-writes.sh`, `command-not-found.sh`,
-  `dev-std-uses-saved-fd.sh`, `dollar-bang.sh`,
+  `dev-std-uses-saved-fd.sh`,
   `exit-trap-return.sh`, `export-f-functions.sh`,
   `export-p-format.sh`, `fd-dup-to-std.sh`,
   `getopts-function-optind.sh`, `hash-listing.sh`, `if-keyword-position.sh`,
@@ -375,3 +375,8 @@ dash forgot it and gave the next background job %1 again (`wait %1` then
 returned the new job's 4); bssh kept the waited job listed and numbered the
 new one %2, so `wait %1` returned the old 3. It is now
 `cases/161-job-number-reuse.sh`.
+Fixed 2026-12-13: `dollar-bang.sh` -- `$!` of a background command that
+starts one external program is its real pid now, as in dash, not the job id
+`g1`: bssh's exec handler is a middleware, and the shell only asked the
+default handler for the pid. It is now `cases/162-dollar-bang.sh`; a
+background builtin or subshell still has no pid of its own and keeps `g1`.

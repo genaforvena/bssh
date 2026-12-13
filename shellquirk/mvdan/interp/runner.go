@@ -475,10 +475,11 @@ func (r *Runner) stmt(ctx context.Context, st *syntax.Stmt) {
 		// A plain command call may amount to starting exactly one external
 		// program, in which case $! expands to its real PID like in other
 		// shells, which fork background statements as child processes.
-		// Only the default exec handler reports a started program; custom
-		// call or exec handlers may run commands in arbitrary ways.
+		// An exec handler reports the program it started through
+		// [HandlerContext.ReportBgStart]; a call handler may rewrite the
+		// command into something else, so only its absence is assumed.
 		if ce, ok := st.Cmd.(*syntax.CallExpr); ok && len(ce.Args) > 0 &&
-			r.execHandlerIsDefault && r.callHandler == nil {
+			r.callHandler == nil {
 			bg.started = make(chan int, 1)
 			r2.bgStarted = bg.started
 		}
