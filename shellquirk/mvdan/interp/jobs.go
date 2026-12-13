@@ -330,8 +330,8 @@ func (r *Runner) markChldSeen() {
 	r.pendingChld = nil
 }
 
-// findJob finds a job by a spec such as %1, %+, %-, or %prefix,
-// or by what $! expanded to.
+// findJob finds a job by a spec such as %1, %+, or %-, or by what $!
+// expanded to. Like dash, a %name never matches by command prefix.
 func (r *Runner) findJob(spec string) (*bgProc, error) {
 	rest, ok := strings.CutPrefix(spec, "%")
 	if !ok {
@@ -355,15 +355,6 @@ func (r *Runner) findJob(spec string) (*bgProc, error) {
 	case err == nil:
 		if i := slices.IndexFunc(jobs, func(bg *bgProc) bool { return bg.num == n }); i >= 0 {
 			match = jobs[i]
-		}
-	default:
-		for _, bg := range jobs {
-			if strings.HasPrefix(jobText(bg), rest) {
-				if match != nil {
-					return nil, fmt.Errorf("%s: ambiguous job spec", rest)
-				}
-				match = bg
-			}
 		}
 	}
 	if match == nil {

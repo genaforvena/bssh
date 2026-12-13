@@ -749,9 +749,17 @@ func TestKillNoSuchJob(t *testing.T) {
 		{"kill %-", "", "bssh: 1: kill: No previous job\n", 2},
 		{"wait %%; echo rc=$?", "rc=2\n", "bssh: 1: wait: No current job\n", 0},
 		{"kill 999999; echo rc=$?", "rc=1\n", "bssh: 1: kill: No such process\n\n", 0},
+		// Like dash, a %name is not a command prefix: only %N, %%, %+ and
+		// %- name a job. Before, %sle killed the sleep job and two matches
+		// said "ambiguous job spec".
+		{"sleep 5 & kill %sleep; echo rc=$?", "rc=2\n", "bssh: 1: kill: No such job: %sleep\n", 0},
+		{"sleep 5 & wait %sleep; echo rc=$?", "rc=2\n", "bssh: 1: wait: No such job: %sleep\n", 0},
+		// A subshell job, so no program writes to the test's buffers
+		// after the shell returns.
+		{"(exit 0) & kill %e; echo rc=$?", "rc=2\n", "bssh: 1: kill: No such job: %e\n", 0},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
-			var out, errOut bytes.Buffer
+			var out, errOut syncBuffer
 			s := &session{net: n, opts: Options{
 				In: strings.NewReader(""), Command: tc.command,
 				Out: &out, Err: &errOut, Log: io.Discard,
