@@ -577,19 +577,31 @@ dispatch:
 			}
 		}
 		// Like dash, only the first operand is used; later ones are
-		// ignored. An empty operand is a successful no-op.
+		// ignored. With no operand (or an empty one) the path is HOME, and
+		// when HOME is unset or empty it is still searched in CDPATH.
 		path := r.envGet("HOME")
 		if operands := fp.args(); len(operands) > 0 {
 			path = operands[0]
 		}
-		if path == "" {
-			break
-		}
 		// replicate the commonly implemented behavior of `cd -`
 		// ref: https://www.man7.org/linux/man-pages/man1/cd.1p.html#OPERANDS
+		// dash treats an unset OLDPWD like the current directory and
+		// never fails `cd -` on it alone.
 		if path == "-" {
 			path = r.envGet("OLDPWD")
+			if path == "" {
+				path = r.envGet("PWD")
+				if path == "" {
+					path = r.Dir
+				}
+			}
 			r.outf("%s\n", path)
+		} else if searched, ok := r.cdpathSearch(ctx, path); ok {
+			path = searched
+		}
+		if path == "" {
+			// No HOME and no CDPATH hit: dash stays put, status 0.
+			break
 		}
 		exit.code = r.changeDirTo(ctx, "cd", path, evalSymlinks)
 	case "wait":
@@ -1874,6 +1886,33 @@ func (r *Runner) checkDir(ctx context.Context, path string) (string, error) {
 	return apath, nil
 }
 
+// cdpathSearch looks a relative name up in CDPATH, as dash does: the search
+// applies unless the operand starts with "/", is ".", or starts with "./".
+// Each entry is tried in order (an empty entry is the current directory) and
+// the first directory hit wins, even over the current directory. dash echoes
+// the hit to stdout unless the entry is empty.
+func (r *Runner) cdpathSearch(ctx context.Context, path string) (string, bool) {
+	if path != "" && (path[0] == '/' || path == "." || strings.HasPrefix(path, "./")) {
+		return "", false
+	}
+	for _, entry := range strings.Split(r.envGet("CDPATH"), ":") {
+		full := absPath(r.Dir, entry+"/"+path)
+		if entry == "" {
+			full = path
+			if full == "" {
+				full = r.Dir
+			}
+		}
+		if info, err := r.stat(ctx, full); err != nil || !info.IsDir() {
+			continue
+		}
+		if entry != "" {
+			r.outf("%s\n", full)
+		}
+		return full, true
+	}
+	return "", false
+}
 func (r *Runner) setDir(path string) {
 	r.Dir = path
 	r.dirStack[len(r.dirStack)-1] = path // the top is the current directory

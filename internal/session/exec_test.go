@@ -1436,6 +1436,51 @@ func TestPwdCdUmaskOptionsMatchDash(t *testing.T) {
 	}
 }
 
+// cd searches CDPATH for a plain relative name, as dash does: the first
+// existing directory among the non-empty entries wins (even over the current
+// directory) and is printed unless the entry is "." or the current directory.
+// The search does not apply to names starting with "." or "/" or containing
+// "/". `cd -` with OLDPWD unset or empty goes to the current directory with
+// status 0 instead of failing, and a set but bad OLDPWD still fails. bssh
+// used to ignore CDPATH and fail `cd -` without OLDPWD.
+func TestCdPathAndDashMatchDash(t *testing.T) {
+	base := t.TempDir()
+	for _, dir := range []string{"cd/y", "cd/.hidden", "y", ".hidden"} {
+		if err := os.MkdirAll(filepath.Join(base, dir), 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct{ command, errOut, out string }{
+		{"CDPATH=cd; cd y >/dev/null; echo st=$? pwd=$(pwd)", "", "st=0 pwd=" + base + "/cd/y\n"},
+		{"CDPATH=cd; cd y; echo st=$?", "", base + "/cd/y\nst=0\n"},
+		{"CDPATH=:cd; cd y >/dev/null; echo st=$? pwd=$(pwd)", "", "st=0 pwd=" + base + "/y\n"},
+		{"CDPATH=cd; cd .hidden; echo st=$?", "", base + "/cd/.hidden\nst=0\n"},
+		{"CDPATH=cd; cd ./y >/dev/null; echo st=$? pwd=$(pwd)", "", "st=0 pwd=" + base + "/y\n"},
+		{"CDPATH=cd; cd nope; echo st=$?", "bssh: 2: cd: can't cd to nope\n", "st=2\n"},
+		{"unset OLDPWD; cd - >/dev/null; echo st=$?", "", "st=0\n"},
+		{"OLDPWD=; cd - >/dev/null; echo st=$?", "", "st=0\n"},
+		{"OLDPWD=/nosuchdir; cd -; echo st=$?", "bssh: 2: cd: can't cd to /nosuchdir\n", "/nosuchdir\nst=2\n"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: "cd " + base + "\n" + tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			if err := s.shell(context.Background()); err != nil {
+				t.Fatalf("shell = %v (stderr %q)", err, errOut.String())
+			}
+			if got := errOut.String(); got != tc.errOut {
+				t.Errorf("stderr = %q, want %q", got, tc.errOut)
+			}
+			if got := out.String(); got != tc.out {
+				t.Errorf("stdout = %q, want %q", got, tc.out)
+			}
+		})
+	}
+}
+
 // declare's bad option is bash's error: status 2, the builtin's name, and not
 // fatal, so the rest of the script runs (also inside a function, where it is
 // local). It used to exit 0.

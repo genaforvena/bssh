@@ -72,7 +72,7 @@ keep each script's own details.
   `set-bad-option-name.sh`, `interleaved-stdout-stderr.sh`;
 
 - match none of the three: every other script: `alias.sh`,
-  `arith-shift-overflow.sh`, `cd-path.sh`, `chld-subshell-fire.sh`,
+  `arith-shift-overflow.sh`, `chld-subshell-fire.sh`,
   `chld-subshell.sh`, `closed-fd-writes.sh`,
   `dev-std-uses-saved-fd.sh`,
   `exit-trap-return.sh`, `export-f-functions.sh`,
@@ -152,7 +152,9 @@ And on `8bacb08`: `getopts-status.sh` -- dash leaves OPTIND at 2
 inside a joined `-ab` group and returns 0 (o=?) for an unknown option,
 bssh reports OPTIND=1 then 2 and returns 1 at once. `cd-path.sh` -- dash
 searches CDPATH and, with HOME unset, still changes directory; bssh
-ignores CDPATH and fails with `empty directory path`.
+ignored CDPATH and failed with `empty directory path` -- is fixed
+2026-12-14 (bssh now searches CDPATH and echoes the hit as dash does, and
+`cd -` without OLDPWD stays put), and it is `cases/180-cd-path.sh`.
 And on `2690b45`: `sigpipe-kills-shell.sh` -- fixed at `aa1d240`: a builtin
 writing into a pipe whose reader exited no longer kills the shell. It is now
 `cases/144-sigpipe-keeps-shell.sh` (dash, ash and bash --posix all finish the
