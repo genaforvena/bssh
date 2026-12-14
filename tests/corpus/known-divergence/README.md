@@ -358,28 +358,28 @@ breaker.
 
 Measured 2026-12-12 at HEAD `05449d3` (dash 0.5.12):
 `arith-comma-bracket-wording.sh` -- more arithmetic errors where bssh's
-wording or result differs from dash. `$(( x[1] + ))` and `$(( 1 , ))` are
-`expecting EOF` in dash and `expecting primary` in bssh. `$(( 1.5 ))` and
-`$(( f(1) ))` are `expecting EOF` in dash (it reads `1` then `.5` as junk,
-`f` then `(1)`), and bssh says a zsh feature was tried as bash. `$(( (1 , 2) ))`
-is `expecting ')': " (1 , 2) "` with exit 2 in dash, and bssh prints `2`
-with exit 0: it evaluates a comma expression dash rejects. `$(( (1 + ) ))`
-keeps dash's `expecting primary` only at top level; inside parentheses bssh
-prints its own parser message (`+ must be followed by an expression`).
+wording or result differs from dash. Re-measured 2026-12-14 at HEAD
+`3820047`: `$(( x[1] + ))` and `$(( 1 , ))` now say `expecting EOF` in bssh
+too, as dash does (`fd6cd4c`). `$(( 1.5 ))` and `$(( f(1) ))` are
+`expecting EOF` in dash (it reads `1` then `.5` as junk, `f` then `(1)`), and
+bssh says a zsh feature was tried as bash. `$(( (1 , 2) ))` is
+`expecting ')': " (1 , 2) "` with exit 2 in dash, and bssh prints `2` with
+exit 0: it evaluates a comma expression dash rejects. `$(( (1 + ) ))` says
+`expecting primary` in both.
 
 Measured 2026-12-12 at HEAD `f2f91c5` (dash 0.5.12), the same gap inside
 parentheses. Re-measured 2026-12-13 at HEAD `a6b1b3d`: `(a[ )` and `(1 = )`
-now word every error inside an open `(` as dash does, `expecting ')': " ... "`
--- while a bracket followed by an operator (`(x[1] + )`) still gets bssh's
-own parser message (`expecting primary`) where dash wants the `)`. `(1 , 2)`
-and `(1 , + 2)` are `expecting ')'` in dash but evaluate to `2` in bssh. A
-half expression after an operator, `(1 + )`, says `expecting primary` in
-both. Note the gate in `arithmParseMessage`: at the closing `)` it keeps the
-parser's message for anything but a measured word, so these stay unwritten
-rather than guessed. Found by breaker.
+now word every error inside an open `(` as dash does, `expecting ')': " ... "`.
+Re-measured 2026-12-14 at HEAD `3820047`: `(x[1] + )` now gets dash's
+`expecting ')'` too (it was bssh's own `expecting primary`). `(1 , 2)` and
+`(1 , + 2)` are still `expecting ')'` in dash but evaluate to `2` in bssh,
+and a bad token after a comma (`1 , @`, `(1 , @)`) is `expecting EOF` /
+`expecting ')'` in dash and `expecting primary` in bssh. Note the gate in
+`arithmParseMessage`: at the closing `)` it keeps the parser's message for
+anything but a measured word, so these stay unwritten rather than guessed.
+Found by breaker.
 
-`$(( 1 , ))` is `arith-comma-bracket-wording.sh` (dash `expecting EOF`,
-bssh `expecting primary`). `$(( (08) ))` matches dash (and bssh) but is not
+`$(( (08) ))` matches dash (and bssh) but is not
 portable against `bash --posix`, which is run.sh's second side when dash is
 the reference (`(08: value too great for base`, status 1): it is
 `164-arith-paren-octal.sh` here, and `tests/corpus/one-machine/run.sh
