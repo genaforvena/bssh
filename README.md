@@ -33,6 +33,7 @@ $ bssh add home laptop local             # this machine
 $ bssh add home alpha me@alpha.lan       # another machine, reached over ssh
 $ bssh remove home alpha                 # take a machine out again
 $ bssh join home                         # one-time setup, the owner's act: admin rights and a password per machine
+$ bssh join home --sudo                  # same, forcing sudo even when started as root
 $ bssh home                              # you are in
 ```
 Rerun `tools/install.sh` to update: it installs the newest commit whose CI

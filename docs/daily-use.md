@@ -15,6 +15,10 @@ at all.
 $ bssh join home        # sets every machine up; asks for a password per machine
 ```
 
+Run as your ordinary user, `join` uses `sudo` (on a terminal, so the password
+prompt can be answered); started as root it needs no sudo, and `--sudo` forces
+it anyway, for a root shell where the files should stay the invoking user's.
+
 `join` needs admin rights on each machine once, and a password, so it is the
 owner's act, run in their own shell. In a mind's wake (an automated session,
 `BSSH_NO_JOIN=1`) `join` always refuses with one line and exit 2, and so do
