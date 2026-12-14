@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """The README keeps up with the code. Exit 2 when Go code committed over an hour ago is newer than
-the last change to README.md and has been waiting that long, 3 if undecidable. Other files under docs/ do not count: authors edit
-them as they go, which would hide a front page that no longer tells the truth."""
+the last change to README.md and has been waiting that long, 3 if undecidable. Other files under
+docs/ do not count: authors edit them as they go, which would hide a front page that no longer
+tells the truth. Only *.go counts as code, so a shell or docs change never turns this RED by
+itself."""
 import argparse
 import subprocess
 import sys

@@ -134,7 +134,10 @@ never holds file contents and never changes a run's output.
    (`$(( 9223372036854775808 ))` is `-9223372036854775808` in bssh and clamped to
    `9223372036854775807` in dash, where every later operation works on the clamped value),
    and a `1.5` or `f(1)` literal, which dash reads as junk and words `expecting EOF`
-   and bssh rejects as a zsh feature.
+   and bssh rejects as a zsh feature. An arithmetic error also quotes a different
+   text: dash quotes the expression as it expanded it (`y=7; $(( 1 + $y @ ))` is
+   `expecting EOF: " 1 + 7 @ "`) and bssh the source as you wrote it (`" 1 + $y @ "`),
+   the same line and status 2 in both.
    A redirect that cannot open its file says why in dash's words (`cannot create FILE: File exists`,
    `cannot open FILE: No such file`), not Go's `open FILE: reason`.
    A syntax error also exits 2 with dash's words: a script file is named as dash names it,
