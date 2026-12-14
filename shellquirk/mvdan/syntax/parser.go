@@ -1029,7 +1029,9 @@ func (p *Parser) followStmts(left string, lpos Pos, stops ...string) ([]*Stmt, [
 		if p.lang.in(LangZsh | LangMirBSDKorn) {
 			return nil, nil // allow an empty list
 		}
-		p.followErr(lpos, left, noQuote("a statement list"))
+		// A `;` where a statement list must start: dash names the
+		// operator, `Syntax error: ";" unexpected`.
+		p.curErr(`Syntax error: ";" unexpected`)
 		return nil, nil
 	}
 	stmts, last := p.stmtList(stops...)
@@ -1364,7 +1366,7 @@ loop:
 			if p.quote == switchCase {
 				break loop
 			}
-			p.curErr("%#q can only be used in a case clause", p.tok)
+			p.operatorUnexpected()
 		}
 		if !newLine && !gotEnd {
 			if p.tok == _LitWord && isKeyword(p.val, p.lang, true) {
@@ -1550,13 +1552,20 @@ func (p *Parser) alignedComsStart() int {
 
 func (p *Parser) invalidStmtStart() {
 	switch p.tok {
-	case semicolon, and, or, andAnd, orOr, andPipe, andBang:
-		p.curErr("%#q can only immediately follow a statement", p.tok)
+	case semicolon, and, or, andAnd, orOr, andPipe, andBang, orAnd:
+		p.operatorUnexpected()
 	case rightParen:
 		p.strayKeyword(rightParen)
 	default:
 		p.curErr("%#q is not a valid start for a statement", p.tok)
 	}
+}
+
+// operatorUnexpected words an operator where dash wants a statement as dash
+// does: `Syntax error: ";" unexpected`, with the longest prefix its lexer
+// knows (`dashOp`), so `|&` is `"|"` and `;;&` is `";;"`.
+func (p *Parser) operatorUnexpected() {
+	p.curErr("Syntax error: %q unexpected", dashOp(p.tok.String()))
 }
 
 func (p *Parser) getWord() *Word {
