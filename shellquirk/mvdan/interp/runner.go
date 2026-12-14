@@ -1330,19 +1330,22 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 			if fp := (flagParser{remaining: []string{as.Name.Value}, plus: true}); !flagsDone && fp.more() {
 				for fp.more() {
 					flag := fp.flag()
-					// dash's export and readonly know only -p (and -f
-					// for export, which names functions): every other
-					// flag is "Illegal option -X", status 2, fatal as a
-					// special builtin's error is. Its declare has more,
-					// but export and readonly are the POSIX ones, and
-					// bssh used to accept bash's -x, -r, -a, -g, -n
-					// there silently and to blame "declare" for a bad
-					// one. local, typeset and nameref are dash's
-					// "name: -X: bad variable name" (it has no such
-					// options: it reads them as names), status 2.
+					// dash's export and readonly know only -p: every
+					// other flag is "Illegal option -X", status 2,
+					// fatal as a special builtin's error is. -f (a
+					// bash extension, export a function) is no
+					// exception: dash rejects it and stops the
+					// script, so bssh does too. Its declare has
+					// more, but export and readonly are the POSIX
+					// ones, and bssh used to accept bash's -x, -r,
+					// -a, -g, -n there silently and to blame
+					// "declare" for a bad one. local, typeset and
+					// nameref are dash's "name: -X: bad variable
+					// name" (it has no such options: it reads them
+					// as names), status 2.
 					switch name := cm.Variant.Value; name {
 					case "export", "readonly":
-						if flag != "-p" && !(name == "export" && flag == "-f") {
+						if flag != "-p" {
 							r.errf("%s: Illegal option %s\n", name, flag)
 							r.specialErr(name, 2)
 							return

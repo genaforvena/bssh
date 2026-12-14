@@ -1797,18 +1797,21 @@ func TestSetOptionsDashAccepts(t *testing.T) {
 	}
 }
 
-// TestDeclOptionErrorsMatchDash: export and readonly take only -p (export
-// also -f), and local takes no options: a bad one is dash's wording, status
-// 2, and fatal in a script. dash's export/readonly say "Illegal option -Z";
-// its local says "-Z: bad variable name" because it has no options at all.
+// TestDeclOptionErrorsMatchDash: export and readonly take only -p, and
+// local takes no options: a bad one is dash's wording, status 2, and fatal
+// in a script. dash's export/readonly say "Illegal option -Z"; its local
+// says "-Z: bad variable name" because it has no options at all.
 // bssh used to accept bash's -x, -r, -a, -g and -n silently, and said
-// `declare: invalid option "-Z"` (not fatal) for a bad one.
+// `declare: invalid option "-Z"` (not fatal) for a bad one; -f, bash's
+// function export, was kept longer and is dash's error too.
 func TestDeclOptionErrorsMatchDash(t *testing.T) {
 	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
 	for _, tc := range []struct{ command, errOut string }{
 		{"export -Z x; echo after", "bssh: 1: export: Illegal option -Z\n"},
 		{"export -x x=1; echo after", "bssh: 1: export: Illegal option -x\n"},
 		{"export -n x; echo after", "bssh: 1: export: Illegal option -n\n"},
+		{"f() { echo fn; }; export -f f; echo after", "bssh: 1: export: Illegal option -f\n"},
+		{"export -f; echo after", "bssh: 1: export: Illegal option -f\n"},
 		{"readonly -Z x; echo after", "bssh: 1: readonly: Illegal option -Z\n"},
 		{"readonly -a x=1; echo after", "bssh: 1: readonly: Illegal option -a\n"},
 		{"f() { local -Z x; }; f; echo after", "bssh: 1: local: -Z: bad variable name\n"},

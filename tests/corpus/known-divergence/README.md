@@ -75,7 +75,7 @@ keep each script's own details.
   `arith-shift-overflow.sh`, `chld-subshell-fire.sh`,
   `chld-subshell.sh`, `closed-fd-writes.sh`,
   `dev-std-uses-saved-fd.sh`,
-  `exit-trap-return.sh`, `export-f-functions.sh`,
+  `exit-trap-return.sh`,
   `export-p-format.sh`, `fd-dup-to-std.sh`,
   `getopts-function-optind.sh`,
   `ifs-empty-field.sh`,
@@ -240,10 +240,10 @@ Fixed 2026-12-13: `getopts-dashdash.sh` -- after a `--`, dash, busybox ash
 and bash --posix all leave OPTIND past it (`shift $((OPTIND-1))` leaves
 `-b`); bssh left OPTIND on the `--`, so `rest` was `-- -b`. It is now
 `cases/157-getopts-dashdash.sh`. Found by breaker.
-Measured 2026-12-12 on `4e53cc9`: `export-f-functions.sh` -- `export -f f`
-is rejected by dash and busybox ash (`Illegal option -f`, status 2, script
-stops) and accepted by bssh (prints the function, status 0) and bash. Found
-by breaker.
+Fixed 2026-12-14: `export-f-functions.sh` -- bssh accepted `export -f` (a
+bash extension) and printed the function, status 0, where dash and busybox
+ash say `Illegal option -f`, status 2. It is now the same error in bssh, and
+the script is `cases/183-export-f-functions.sh`. Found by breaker.
 Measured 2026-12-12 on `4e53cc9`: `alias.sh` -- dash and busybox ash print
 `ll='ls -l'` and `unalias nosuch` is `unalias: nosuch not found`, status 1;
 bssh prints `alias ll='ls -l'` and `unalias nosuch` is silent, status 0.

@@ -53,7 +53,7 @@ var helpTable = map[string]builtinHelp{
 	"eval":   {"eval [arg ...]", "Concatenate arguments into a single command and execute it."},
 	"exec":   {"exec [-cl] [-a name] [command [argument ...]]", "Replace the shell with the given command."},
 	"exit":   {"exit [n]", "Exit the shell with status n; without n, the status of the last command."},
-	"export": {"export [-fn] [name[=value] ...] or export -p", "Mark names for automatic export to the environment."},
+	"export": {"export [-p] [name[=value] ...]", "Mark names for automatic export to the environment."},
 	"false":  {"false", "Return an unsuccessful result."},
 	"fc":     {"fc [-e ename] [-lnr] [first] [last]", "Display or re-execute commands from the history list."},
 	"fg":     {"fg [job_spec]", "Move a job to the foreground."},
