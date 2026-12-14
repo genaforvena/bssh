@@ -129,9 +129,8 @@ type session struct {
 	net     *netfile.Network
 	opts    Options
 	lazyMu  sync.Mutex             // guards lazy: paths touch a member from several goroutines
-	shared  []*sharedMount         // mounts this session uses (sshfs and NFS), in mount order
+	shared  []*sharedMount         // mounts this session uses (sshfs, NFS and the reverse view), in mount order
 	lazy    map[string]*lazyMember // light members mounted on first access (row 10.8)
-	back    []*backMount           // reverse mounts: remote members see this machine
 	offline map[string]bool        // members left out because they could not be reached
 	notedMu sync.Mutex             // guards noted: background jobs touch members at once
 	noted   map[string]bool        // offline members already named in one line
@@ -242,16 +241,6 @@ const (
 	reachWait = 4 * time.Second
 	probeWait = 1 * time.Second
 )
-
-// backMount is one remote member's view of this machine: ssh runs sshfs
-// there in passive mode, its SFTP channel served by this process.
-type backMount struct {
-	name   string
-	point  string
-	cmd    *exec.Cmd
-	cancel context.CancelFunc
-	err    *mountErrBuffer
-}
 
 func (s *session) logf(format string, args ...any) {
 	if s.opts.Log != nil {
@@ -408,13 +397,11 @@ func (s *session) mountBack() error {
 		return nil
 	}
 	point := "/" + local.Name
-	var hide []string
+	// The NFS view hides member names, the SFTP view absolute paths under /.
+	var hide, hidePaths []string
 	for _, m := range s.net.Machines {
 		hide = append(hide, m.Name)
-	}
-	var hidePaths hideList
-	for _, name := range hide {
-		hidePaths = append(hidePaths, "/"+name)
+		hidePaths = append(hidePaths, "/"+m.Name)
 	}
 	for _, m := range s.net.Machines {
 		if m.Local() || m.Light() || s.offline[m.Name] {
@@ -433,36 +420,18 @@ func (s *session) mountBack() error {
 			s.shared = append(s.shared, sm)
 			continue
 		}
-		ctx, cancel := context.WithCancel(context.Background())
-		// #nosec G204 -- m.Host is the network file's SSH destination, as above.
-		cmd := exec.CommandContext(ctx, "ssh", m.Host, "sshfs", "-o", "passive", "dummy:/", point)
-		cmd.SysProcAttr = childAttr()
-		toRemote, err := cmd.StdinPipe()
-		if err != nil {
-			cancel()
-			return fmt.Errorf("%s: %w", m.Host, err)
-		}
-		fromRemote, err := cmd.StdoutPipe()
-		if err != nil {
-			cancel()
-			return fmt.Errorf("%s: %w", m.Host, err)
-		}
-		errBuf := &mountErrBuffer{out: s.opts.Err}
-		cmd.Stderr = errBuf
+		// The reverse mount is shared with any other session on this
+		// network, as the forward ones are (row 9.2): the holder runs the
+		// one ssh and sshfs on the member, serves the SFTP end from inside
+		// itself, and the last session out unmounts it. Two sessions each
+		// running their own sshfs on the same remote point raced for it,
+		// and the loser's start failed with "failed to access mountpoint".
 		s.logf("mounting this machine at %s on %s", point, m.Name)
-		if err := cmd.Start(); err != nil {
-			cancel()
-			return fmt.Errorf("ssh %s: %w", m.Host, err)
+		sm, err := acquireMount(point, append([]string{"back", m.Host}, hidePaths...))
+		if err != nil {
+			return fmt.Errorf("%s: %w", m.Host, err)
 		}
-		s.back = append(s.back, &backMount{name: m.Name, point: point, cmd: cmd, cancel: cancel, err: errBuf})
-		go func() {
-			// The member's sshfs ends when its mount does or the channel
-			// closes; a server error is not a reason to end the session.
-			_ = serveSFTP(channel{r: fromRemote, w: toRemote}, hidePaths)
-		}()
-		if err := waitMount(ctx, m.Host, point, errBuf); err != nil {
-			return err
-		}
+		s.shared = append(s.shared, sm)
 	}
 	return nil
 }
@@ -513,25 +482,11 @@ func waitMount(ctx context.Context, host, point string, errBuf *mountErrBuffer) 
 	}
 }
 
-// unmountAll unmounts in reverse order, reporting but not hiding failures.
-// The reverse mounts are stopped first: ssh exits and its sshfs there
-// unmounts when the channel closes.
+// unmountAll drops every mount this session uses, in reverse order, reporting
+// but not hiding failures. The reverse mount is a shared one like the forward
+// mounts: its holder closes the ssh channel and the member's sshfs unmounts
+// when the last session drops it.
 func (s *session) unmountAll() {
-	var wg sync.WaitGroup
-	for i := len(s.back) - 1; i >= 0; i-- {
-		b := s.back[i]
-		b.cancel()
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			_ = b.cmd.Wait()
-
-			// The remote sshfs unmounts on channel close; if it is slow the
-			// remote mountpoint stays busy, which the harness detects.
-		}()
-	}
-	wg.Wait()
-	s.back = nil
 	// A light member's mount was taken on first access (row 10.8) and is
 	// closed with the rest: its holder unmounts when this reference drops.
 	s.lazyMu.Lock()

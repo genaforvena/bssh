@@ -12,6 +12,7 @@ package session
 // nothing stays mounted after the last one, killed or not.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -45,7 +46,8 @@ func mountStateDir() string {
 	return filepath.Join(os.TempDir(), "bssh-mounts-"+strconv.Itoa(os.Getuid()))
 }
 
-// mountPaths are the files of one mount point's holder.
+// mountPaths are the files of one mount's holder. key names the mount: a mount
+// point, or a point and its member for a reverse mount.
 type mountPaths struct {
 	lock  string
 	state string
@@ -53,8 +55,8 @@ type mountPaths struct {
 	log   string
 }
 
-func pathsFor(point string) mountPaths {
-	name := strings.TrimPrefix(point, "/")
+func pathsFor(key string) mountPaths {
+	name := strings.TrimPrefix(key, "/")
 	name = strings.ReplaceAll(name, "/", "_")
 	dir := mountStateDir()
 	return mountPaths{
@@ -148,11 +150,22 @@ type sharedMount struct {
 	conn  net.Conn
 }
 
+// mountKey names one mount's holder state: the mount point, and for a reverse
+// mount the member it is on, since /alpha on beta and /alpha on gamma are two
+// mounts.
+func mountKey(point string, args []string) string {
+	if len(args) > 1 && args[0] == "back" {
+		return point + "@" + args[1]
+	}
+	return point
+}
+
 // acquireMount takes a reference to point's mount, starting a holder with
 // args (the mount kind followed by its own arguments) when none is running.
 func acquireMount(point string, args []string) (*sharedMount, error) {
-	p := pathsFor(point)
-	refs, err := openMountRefs(point)
+	key := mountKey(point, args)
+	p := pathsFor(key)
+	refs, err := openMountRefs(key)
 	if err != nil {
 		return nil, err
 	}
@@ -291,16 +304,19 @@ func (m *sharedMount) close() error {
 //
 //	POINT sshfs SSHFS-ARGS...
 //	POINT nfs HOST HIDE...
+//	POINT back HOST HIDE...
 //
-// The NFS kind gives HOST this machine at POINT; HIDE is the member names left
-// out of the served tree.
+// The NFS kind gives HOST this machine at POINT over NFS. The back kind gives
+// it at POINT through sshfs -o passive on HOST, whose SFTP end this holder
+// serves itself. HIDE is the member names left out of the served tree.
 func RunHolder(args []string) error {
 	if len(args) < 3 {
 		return errors.New(HolderCommand + ": mount point, kind and its arguments are required")
 	}
 	point, kind, rest := args[0], args[1], args[2:]
-	p := pathsFor(point)
-	refs, err := openMountRefs(point)
+	key := mountKey(point, args[1:])
+	p := pathsFor(key)
+	refs, err := openMountRefs(key)
 	if err != nil {
 		return err
 	}
@@ -343,6 +359,12 @@ func RunHolder(args []string) error {
 		} else {
 			stop, err = startNFS(rest[0], point, rest[1:])
 		}
+	case "back":
+		if len(rest) < 1 {
+			err = errors.New(HolderCommand + ": back needs a host")
+		} else {
+			stop, err = startBack(rest[0], point, rest[1:])
+		}
 	default:
 		err = fmt.Errorf("%s: unknown mount kind %q", HolderCommand, kind)
 	}
@@ -370,6 +392,49 @@ func startSSHFS(args []string) (func(), error) {
 		return nil, err
 	}
 	return func() { _ = sshfs.Wait() }, nil
+}
+
+// startBack gives host this machine at point: ssh runs sshfs -o passive there,
+// and this side serves its channel as an SFTP server over /. hide is the member
+// names left out of the served tree (row 4.4: a member must not see itself
+// through the driver). It returns the wait for the mount to end after it is
+// unmounted.
+func startBack(host, point string, hide []string) (func(), error) {
+	ctx, cancel := context.WithCancel(context.Background())
+	// #nosec G204 -- host is the network file's SSH destination; point is a validated member name.
+	cmd := exec.CommandContext(ctx, "ssh", host, "sshfs", "-o", "passive", "dummy:/", point)
+	cmd.SysProcAttr = childAttr()
+	toRemote, err := cmd.StdinPipe()
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	fromRemote, err := cmd.StdoutPipe()
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	errBuf := &mountErrBuffer{out: os.Stderr}
+	cmd.Stderr = errBuf
+	if err := cmd.Start(); err != nil {
+		cancel()
+		return nil, fmt.Errorf("ssh %s: %w", host, err)
+	}
+	go func() {
+		// The member's sshfs ends when its mount does or the channel
+		// closes; a server error is not a reason to end anything here.
+		_ = serveSFTP(channel{r: fromRemote, w: toRemote}, hideList(hide))
+	}()
+	if err := waitMount(ctx, host, point, errBuf); err != nil {
+		cancel()
+		_ = cmd.Wait()
+		return nil, err
+	}
+	return func() {
+		// Closing the channel unmounts the member's sshfs; ssh then ends.
+		cancel()
+		_ = cmd.Wait()
+	}, nil
 }
 
 // holder owns one mount: it serves the sessions attached to it and unmounts
