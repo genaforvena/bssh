@@ -2440,6 +2440,8 @@ func TestUnclosedConstructWordingMatchesDash(t *testing.T) {
 		{"backquote at eof", "echo `a\n", `Syntax error: EOF in backquote substitution`},
 		{"backquote inside double quote at eof", "echo \"`a\n", `Syntax error: EOF in backquote substitution`},
 		{"double quote inside parameter expansion at eof", "echo ${a:-\"x\n", `Syntax error: Unterminated quoted string`},
+		{"double quote inside backquote at eof", "echo `\"a\n", `Syntax error: EOF in backquote substitution`},
+		{"single quote inside backquote at eof", "echo `'a\n", `Syntax error: EOF in backquote substitution`},
 		{"command substitution", "echo $(\n", `Syntax error: end of file unexpected (expecting ")")`},
 		{"if body", "if true; then\n", `Syntax error: end of file unexpected (expecting "fi")`},
 		{"while body", "while true; do\n", `Syntax error: end of file unexpected (expecting "done")`},

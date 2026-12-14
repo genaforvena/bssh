@@ -1104,8 +1104,9 @@ func (p *Parser) quoteErr(lpos Pos, quote token) {
 		// dash words an unclosed quote at the end of the input by the
 		// construct, not the pair: `Syntax error: Unterminated quoted
 		// string` for either quote, `EOF in backquote substitution` for
-		// a backquote.
-		if quote == bckQuote {
+		// a backquote. A backquote still open wins over a quote opened
+		// inside it (`echo `"a` and `echo `a'` both name the backquote).
+		if quote == bckQuote || p.openBquotes > 0 {
 			p.curErr("Syntax error: EOF in backquote substitution")
 		} else {
 			p.curErr("Syntax error: Unterminated quoted string")
