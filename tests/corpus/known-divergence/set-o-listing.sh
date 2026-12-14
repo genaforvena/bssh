@@ -12,5 +12,8 @@
 #   bssh net set-o-listing.sh
 #
 # Measured 2026-12-13 at HEAD 445b96f with dash 0.5.12: identical output.
+# Moved back from cases/ on 2026-12-14: row 2.1 in CI runs alpine's dash
+# 0.5.13.5, which lists pipefail, so it failed there against bssh's 0.5.12-shaped
+# listing. It is a reference disagreement, not a bssh bug.
 set -o
 set +o

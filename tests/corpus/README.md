@@ -17,6 +17,11 @@ in each side's directory before its shell, and `cases/NAME.no-sanity` skips the
 case in the sanity run only: use it when `bash --posix` disagrees with dash on
 purpose (the case header says how). It still runs against bssh with `--bssh`.
 
+The reference is whichever dash the run uses: row 2.1 installs alpine's dash
+(0.5.13.5 as of 2026-12-14), while the host's may be 0.5.12 (privileged vs
+pipefail, `0b101`, `ulimit -f`'s SIGXFSZ). A case where those two dashes
+disagree cannot live in `cases/`: check it under the container's dash (row 2.1
+does) before moving it from `known-divergence/`, or CI fails on it.
 A case must be deterministic: no absolute paths, hostnames, dates, `$$`, or
 directory-listing order. Under the design's rule 5, bssh on a one-machine
 network must give the same output and exit code as `sh`; a failing case is a

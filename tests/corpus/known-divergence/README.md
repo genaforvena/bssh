@@ -64,6 +64,12 @@ commit in this history ever held it). `exit-multiple-args.sh` still matches
 dash but stays here: `bash --posix` refuses it, and the status after that is
 1 in bash 5.2 and 2 in bash 5.3 (the CI runner), so the sanity run would
 depend on the host's bash.
+Corrected 2026-12-14: `arith-binary.sh`, `set-o-listing.sh` and
+`ulimit-args.sh` moved back here from `cases/`. Row 2.1 in CI runs in
+`alpine:latest`, whose dash is 0.5.13.5, and it failed on all three: that dash
+rejects `0b101`, lists `pipefail` where 0.5.12 lists `privileged`, and is killed
+by SIGXFSZ (exit 153) on `ulimit -f 99999999999999999999`. They are reference
+disagreements between the two dashes, not bssh bugs; each header now says so.
 
 Re-measured 2026-12-12 at HEAD (after `2f0f2a0`) on the host and in an
 alpine container (`alpine:3`: dash 0.5.13.5, busybox ash 1.38, bash 5.3),
