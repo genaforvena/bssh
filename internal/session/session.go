@@ -1114,7 +1114,7 @@ func parenDepth(expr string, off int) int {
 func dashArithmParseWord(msg, expr string, off int, closed bool) (string, bool) {
 	parens := parenDepth(expr, off)
 	switch {
-	case strings.Contains(msg, "reached EOF without matching"), !closed:
+	case !closed:
 		// sh reads the whole expression first: nothing closed it.
 		return missingArithmEnd, true
 	case strings.Contains(msg, "reached `)` without matching `[` with `]`"):
@@ -1148,11 +1148,8 @@ func dashArithmParseWord(msg, expr string, off int, closed bool) (string, bool) 
 	case strings.Contains(msg, "ternary operator missing `:` after"):
 		// `1 ? 2` with no `:`: dash wants the `:`, in parentheses too.
 		return "expecting ':'", true
-	case strings.Contains(msg, "must follow an expression"):
-		// An operator with no value before it: dash wants a primary.
-		return "expecting primary", true
-	case strings.Contains(msg, "must be followed by an expression"):
-		return arithmWantedAfterOperator(msg, parens), true
+	case strings.Contains(msg, "must be followed by an expression"), strings.Contains(msg, "must follow an expression"):
+		return arithmWantedAfterMissingValue(msg, expr, off, parens), true
 	case strings.Contains(msg, "must follow a name"):
 		return arithmWantedAfterName(msg, expr, off, parens), true
 	case strings.Contains(msg, "must be followed by a literal"):
@@ -1179,6 +1176,57 @@ func arithmWantedAfterOperator(msg string, parens int) string {
 		return "expecting EOF"
 	}
 	return "expecting primary"
+}
+
+// arithmWantedAfterMissingValue words a parser error about a missing value
+// when a comma or a subscript already read one. dash's grammar has no comma
+// operator and reads `a[...]` as one token, so it has a value and wants an
+// operator. Measured with dash 0.5.12: `$(( 1 , ))`, `$(( x[1] + ))` and
+// `$(( 1 , @ ))` are `expecting EOF`, and `$(( (1 ,) ))` is `expecting ')'`.
+// A `[` with no name before it starts no subscript: `$(( 1 + [ ))` is primary.
+func arithmWantedAfterMissingValue(msg, expr string, off, parens int) string {
+	if !commaBefore(expr, off) && !subscriptNameBefore(expr, off) {
+		if strings.Contains(msg, "`[`") || strings.Contains(msg, "must follow an expression") {
+			// An operator with no value before it, or a bare `[`: dash
+			// wants a primary.
+			return "expecting primary"
+		}
+		return arithmWantedAfterOperator(msg, parens)
+	}
+	if parens > 0 {
+		return "expecting ')'"
+	}
+	return "expecting EOF"
+}
+
+// commaBefore reports whether a comma after a value stands at or before off
+// in expr: dash's grammar has no comma operator, so it then expects one. The
+// error's offset is on the comma itself; a leading comma has no value before
+// it and leaves dash expecting a primary.
+func commaBefore(expr string, off int) bool {
+	before := expr[:min(off+1, len(expr))]
+	k := strings.IndexByte(before, ',')
+	return k >= 0 && strings.TrimSpace(before[:k]) != ""
+}
+
+// subscriptNameBefore reports whether the last `[` at or before off in expr
+// follows a name: dash reads `a[...]` as one token, so it has read a value by
+// then. A `[` after an operator or with nothing before it starts no subscript.
+func subscriptNameBefore(expr string, off int) bool {
+	before := expr[:min(off+1, len(expr))]
+	k := strings.LastIndexByte(before, '[')
+	if k < 0 {
+		return false
+	}
+	j := k - 1
+	for j >= 0 && (before[j] == ' ' || before[j] == '\t') {
+		j--
+	}
+	if j < 0 {
+		return false
+	}
+	c := before[j]
+	return c == ']' || c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
 }
 
 // arithmWantedAfterName is dash's word for an assignment operator after

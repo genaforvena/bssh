@@ -630,6 +630,12 @@ func TestArithmParseErrorMatchesDash(t *testing.T) {
 		{"missing operand in parentheses", "echo $(( (1 +) ))", 0, "bssh: 1: arithmetic expression: expecting primary: \" (1 +) \"\n"},
 		{"missing assign right side in parentheses", "echo $(( (1 =) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (1 =) \"\n"},
 		{"missing comma right side in parentheses", "echo $(( (1,) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (1,) \"\n"},
+		// A comma or a subscript before the error: dash's grammar has no
+		// comma operator and reads `a[...]` as one token, so it has read a
+		// value and wants an operator. Measured with dash 0.5.12.
+		{"comma with no right side", "echo $(( 1 , ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" 1 , \"\n"},
+		{"subscript then operator", "echo $(( x[1] + ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" x[1] + \"\n"},
+		{"open subscript at EOF", "echo $(( a[ ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" a[ \"\n"},
 		// An eval-time error inside parentheses: dash's grammar waits for
 		// the `)` there, whatever the failing token.
 		{"bad number in parentheses", "echo $(( (08) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (08) \"\n"},
