@@ -1390,11 +1390,11 @@ loop:
 	return true
 }
 
-// wordUnexpected words a token dash cannot read where a ")" is open, as
-// dash does after `foo (`: `Syntax error: word unexpected (expecting ")")`,
-// `";" unexpected` for an operator, `redirection unexpected` for a redirect
-// and `newline` or `end of file unexpected` at the end of the input.
-func (p *Parser) wordUnexpected() {
+// unexpectedExpecting words a token dash cannot read as it does: `word
+// unexpected (expecting ")")` for a literal word, `newline`, `end of file`,
+// `redirection` for a redirect and the operator quoted as written, with
+// whatever dash was waiting for.
+func (p *Parser) unexpectedExpecting(expecting string) {
 	word := "word"
 	switch {
 	case p.tok == _Newl:
@@ -1407,7 +1407,15 @@ func (p *Parser) wordUnexpected() {
 	default:
 		word = fmt.Sprintf("%q", p.tok.String())
 	}
-	p.curErr("Syntax error: %s unexpected (expecting %q)", word, ")")
+	p.curErr("Syntax error: %s unexpected (expecting %q)", word, expecting)
+}
+
+// wordUnexpected words a token dash cannot read where a ")" is open, as
+// dash does after `foo (`: `Syntax error: word unexpected (expecting ")")`,
+// `";" unexpected` for an operator, `redirection unexpected` for a redirect
+// and `newline` or `end of file unexpected` at the end of the input.
+func (p *Parser) wordUnexpected() {
+	p.unexpectedExpecting(")")
 }
 
 // bareUnexpected words a token dash cannot read where nothing more is
@@ -3231,17 +3239,31 @@ func (p *Parser) caseClause(s *Stmt) {
 	p.next()
 	cc.Word = p.getWord()
 	if cc.Word == nil {
-		p.followErr(cc.Case, "case", noQuote("a word"))
+		// dash words a missing header word by the token it found: `case`
+		// then a newline is `newline unexpected (expecting word)`, at the
+		// end of the input `end of file unexpected (expecting word)`.
+		p.curErr("Syntax error: %s unexpected (expecting word)", p.bareWord())
 	}
 	end := "esac"
-	p.got(_Newl)
+	for p.got(_Newl) {
+	}
 	if pos, ok := p.gotRsrv("{"); ok {
 		cc.In = pos
 		cc.Braces = true
 		p.checkLang(cc.Pos(), LangMirBSDKorn, "`case i {`")
 		end = "}"
 	} else {
-		cc.In = p.followRsrv(cc.Case, "case x", "in")
+		// dash skips newlines before `in` and names `in` when something
+		// else follows: `case a ;` is `";" unexpected (expecting "in")`,
+		// `case a b` is `word unexpected (expecting "in")`.
+		if p.tok == _EOF {
+			p.eofExpecting([]string{"in"})
+		}
+		if p.tok != _LitWord || p.val != "in" {
+			p.unexpectedExpecting("in")
+		}
+		cc.In = p.pos
+		p.next()
 	}
 	cc.Items = p.caseItems(end)
 	cc.Last, p.accComs = p.accComs, nil
@@ -3261,7 +3283,10 @@ func (p *Parser) caseItems(stop string) (items []*CaseItem) {
 		}
 		for p.tok != _EOF {
 			if w := p.getWord(); w == nil {
-				p.curErr("case patterns must consist of words")
+				// A newline or an operator where dash wants a pattern
+				// word: `case a in` + newline is `newline unexpected
+				// (expecting ")")`, `case a in ;` the same.
+				p.unexpectedExpecting(")")
 			} else {
 				ci.Patterns = append(ci.Patterns, w)
 			}
@@ -3273,10 +3298,12 @@ func (p *Parser) caseItems(stop string) (items []*CaseItem) {
 			}
 			if p.tok == dblSemicolon || p.tok == semiAnd || p.tok == dblSemiAnd || p.tok == semiOr {
 				// `case a in b;;`: dash wants the `)` of the pattern.
-				p.curErr("Syntax error: %s unexpected (expecting %q)", p.bareWord(), ")")
+				p.unexpectedExpecting(")")
 			}
 			if !p.got(or) {
-				p.curErr("case patterns must be separated with %#q", or)
+				// A second word without `|`: `case a in b c` is
+				// `word unexpected (expecting ")")`.
+				p.wordUnexpected()
 			}
 		}
 		if p.tok != rightParen {

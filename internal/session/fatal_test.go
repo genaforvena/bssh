@@ -2454,3 +2454,57 @@ func TestUnclosedConstructWordingMatchesDash(t *testing.T) {
 		})
 	}
 }
+
+// TestCaseWordingMatchesDash: the case header and pattern errors are worded
+// by dash as the token it found and what it was waiting for, not by the
+// construct: `case` + newline is `newline unexpected (expecting word)`,
+// `case a ;` is `";" unexpected (expecting "in")`, `case a in b` + newline
+// is `newline unexpected (expecting ")")`, `case a in b c` is `word
+// unexpected (expecting ")")`. bssh said "`case` must be followed by a
+// word", "`case x` must be followed by `in`" and "case patterns must be
+// separated with `|`". Measured with dash 0.5.12.
+func TestCaseWordingMatchesDash(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct{ name, script, out, want string }{
+		{"word newline", "case\n", "", `Syntax error: newline unexpected (expecting word)`},
+		{"word semicolon", "case ;\n", "", `Syntax error: ";" unexpected (expecting word)`},
+		{"word end of file", "case", "", `Syntax error: end of file unexpected (expecting word)`},
+		{"word redirection", "case > a\n", "", `Syntax error: redirection unexpected (expecting word)`},
+		{"in word", "case a b\n", "", `Syntax error: word unexpected (expecting "in")`},
+		{"in semicolon", "case a ;\n", "", `Syntax error: ";" unexpected (expecting "in")`},
+		{"in end of file", "case a", "", `Syntax error: end of file unexpected (expecting "in")`},
+		{"in after newline", "case a\nin a) echo hi;; esac\n", "hi\n", ""},
+		{"pattern newline", "case a in b\n", "", `Syntax error: newline unexpected (expecting ")")`},
+		{"pattern semicolon", "case a in b;\n", "", `Syntax error: ";" unexpected (expecting ")")`},
+		{"pattern word", "case a in b c\n", "", `Syntax error: word unexpected (expecting ")")`},
+		{"pattern left paren", "case a in b(\n", "", `Syntax error: "(" unexpected (expecting ")")`},
+		{"pattern dbl semicolon", "case a in b;;\n", "", `Syntax error: ";;" unexpected (expecting ")")`},
+		{"pattern pipe end of file", "case a in b|", "", `Syntax error: end of file unexpected (expecting ")")`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "case.sh")
+			if err := os.WriteFile(path, []byte(tc.script), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Script: path,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			err := s.shell(context.Background())
+			if tc.want == "" {
+				if err != nil || out.String() != tc.out {
+					t.Fatalf("shell = %v, stdout = %q, want %q", err, out.String(), tc.out)
+				}
+				return
+			}
+			var status ExitStatus
+			if !errors.As(err, &status) || status.ExitCode() != 2 {
+				t.Fatalf("shell = %v, want exit status 2", err)
+			}
+			if !strings.Contains(errOut.String(), tc.want) {
+				t.Errorf("stderr = %q, want %q", errOut.String(), tc.want)
+			}
+		})
+	}
+}
