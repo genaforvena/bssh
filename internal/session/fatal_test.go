@@ -2371,6 +2371,48 @@ func TestArithmSubscriptRejected(t *testing.T) {
 	}
 }
 
+// TestArithmIncrementMatchesDash: dash's arithmetic lexer has no `++`/`--`
+// token, so a doubled sign is two unary signs (`5--2` is 5 - -2) and a
+// postfix `x++` is a primary followed by junk, an error. bssh had a `++`/`--`
+// token and evaluated both as bash does.
+func TestArithmIncrementMatchesDash(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		command, out, errOut string
+		code                 int
+	}{
+		{"echo $(( 5--2 )) $(( 5++2 ))", "7 7\n", "", 0},
+		{`a=3; y=2; echo $(( a -- y ))`, "5\n", "", 0},
+		{"x=5; echo $(( ++x )) $x", "5 5\n", "", 0},
+		{"x=5; echo $(( x++ + 1 )) $x", "6 5\n", "", 0},
+		{"x=5; echo $(( x++ ))", "", "bssh: 1: arithmetic expression: expecting primary: \" x++ \"\n", 2},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			err := s.shell(context.Background())
+			var status ExitStatus
+			switch {
+			case tc.code == 0:
+				if err != nil {
+					t.Fatalf("shell = %v, want nil", err)
+				}
+			case !errors.As(err, &status) || status.ExitCode() != tc.code:
+				t.Fatalf("shell = %v, want exit status %d", err, tc.code)
+			}
+			if out.String() != tc.out {
+				t.Errorf("stdout = %q, want %q", out.String(), tc.out)
+			}
+			if errOut.String() != tc.errOut {
+				t.Errorf("stderr = %q, want %q", errOut.String(), tc.errOut)
+			}
+		})
+	}
+}
+
 // TestTestEqualEqualMatchesDash: dash's [ and test have no == operator, so
 // `[ x == x ]` is "[: x: unexpected operator", status 2, and the script
 // carries on; `=` and `!=` still compare. bssh, following bash, accepted

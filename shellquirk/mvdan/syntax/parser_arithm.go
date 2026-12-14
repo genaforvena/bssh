@@ -182,14 +182,6 @@ func (p *Parser) arithmExprUnary(compact bool) ArithmExpr {
 func (p *Parser) arithmExprValue(compact bool) ArithmExpr {
 	var x ArithmExpr
 	switch p.tok {
-	case addAdd, subSub:
-		ue := &UnaryArithm{OpPos: p.pos, Op: UnAritOperator(p.tok)}
-		p.nextArith(compact)
-		if p.tok != _LitWord {
-			p.followErr(ue.OpPos, ue.Op, noQuote("a literal"))
-		}
-		ue.X = p.arithmExprValue(compact)
-		return ue
 	case leftParen:
 		pe := &ParenArithm{Lparen: p.pos}
 		p.nextArithOp(compact)
@@ -232,22 +224,6 @@ func (p *Parser) arithmExprValue(compact bool) ArithmExpr {
 	}
 	if !compact {
 		p.got(_Newl)
-	}
-
-	// we want real nil, not (*Word)(nil) as that
-	// sets the type to non-nil and then x != nil
-	if p.tok == addAdd || p.tok == subSub {
-		if !isArithName(x) {
-			p.curErr("%#q must follow a name", p.tok)
-		}
-		u := &UnaryArithm{
-			Post:  true,
-			OpPos: p.pos,
-			Op:    UnAritOperator(p.tok),
-			X:     x,
-		}
-		p.nextArith(compact)
-		return u
 	}
 	return x
 }

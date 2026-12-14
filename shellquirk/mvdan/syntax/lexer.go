@@ -946,24 +946,19 @@ func (p *Parser) arithmToken(r rune) token {
 		}
 		return rdrOut
 	case '+':
-		switch p.rune() {
-		case '+':
-			p.rune()
-			return addAdd
-		case '=':
+		if p.rune() == '=' {
 			p.rune()
 			return addAssgn
 		}
+		// dash's arithmetic lexer has no `++` token: `5++2` is 5 + +2
+		// and `++x` is +(+x), so a doubled sign stays two tokens.
 		return plus
 	case '-':
-		switch p.rune() {
-		case '-':
-			p.rune()
-			return subSub
-		case '=':
+		if p.rune() == '=' {
 			p.rune()
 			return subAssgn
 		}
+		// Likewise `--`: `5--2` is 5 - -2, `a -- y` is a - (-y).
 		return minus
 	case '%':
 		if p.rune() == '=' {
