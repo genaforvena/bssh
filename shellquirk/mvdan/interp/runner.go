@@ -1045,7 +1045,14 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 			}
 			stop := r.exit.ok() == cm.Until
 			if stop {
-				r.exit.code = last
+				// A `return` or `exit` in the condition is leaving the
+				// function or shell, not ending a loop whose status was
+				// the last body's: dash keeps its status (`while return
+				// 3; do :; done` leaves 3). Clearing it also left an err
+				// with code 0, which Run panics on.
+				if !r.exit.returning && !r.exit.exiting {
+					r.exit = exitStatus{code: last}
+				}
 				break
 			}
 			last = r.exit.code

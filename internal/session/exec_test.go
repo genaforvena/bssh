@@ -501,6 +501,50 @@ func TestBreakCount(t *testing.T) {
 	}
 }
 
+// TestWhileLeavesOnReturnAndExit: a `return` or `exit` in a while loop's
+// condition or body leaves the function or shell with its own status, as
+// dash does; only an ordinary failing condition ends the loop with the
+// last body status, and break leaves 0. bssh set the loop's status to the
+// last body's, so `f() { while :; do return 3; done; }` left 0, and a
+// condition returning an error with code 0 made Run panic
+// ("non-nil exitStatus.err but a zero exitStatus.code"). Measured with
+// dash 0.5.12.
+func TestWhileLeavesOnReturnAndExit(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		name, command, out string
+		code               int
+	}{
+		{"return in body", "f() { while :; do return 3; done; }; f; echo st=$?", "st=3\n", 0},
+		{"return in condition", "while return 3; do :; done\necho st=$?", "", 3},
+		{"exit in body", "while :; do exit 4; done\necho after", "", 4},
+		{"failing condition", "while nosuchcmd; do :; done\necho st=$?", "st=0\n", 0},
+		{"break", "while :; do break; done\necho st=$?", "st=0\n", 0},
+		{"last body status", "i=0; while [ $i -lt 1 ]; do i=1; false; done; echo st=$?", "st=1\n", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			err := s.shell(context.Background())
+			var status ExitStatus
+			switch {
+			case tc.code == 0:
+				if err != nil {
+					t.Fatalf("shell = %v, want nil", err)
+				}
+			case !errors.As(err, &status) || status.ExitCode() != tc.code:
+				t.Fatalf("shell = %v, want exit status %d", err, tc.code)
+			}
+			if got := out.String(); got != tc.out {
+				t.Errorf("stdout = %q, want %q", got, tc.out)
+			}
+		})
+	}
+}
+
 // A read-only variable and `local` outside a function say what dash says
 // ("x: is read only", "local: not in a function"), and, as in a script,
 // the error is fatal with status 2: the rest of the program does not run.
