@@ -482,10 +482,3 @@ job table, so `(exit 3) & p=$!; wait $p; sleep 0.1; wait $p` is st=127 (silent)
 in dash and bash --posix, and st=3 in bssh; `sleep 0.1 & p=$!; wait $p;
 sleep 0.1; wait $p` is 127 there and 0 in bssh. The bssh job keeps its exit
 status in `r.bgProcs` and `lookupBgProc` matches it again by id. Found by breaker.
-
-Measured 2026-12-14 at HEAD `590d6a1` (dash 0.5.12, bash 5.2.21 --posix):
-`bang-after-pipe.sh` -- `!` as the right side of `|` (or after `||`).
-dash says `Syntax error: "!" unexpected` and bash --posix `syntax error near
-unexpected token '!'`; bssh says `` `!` can only be used in full statements ``.
-The status (2) and the fact of the parse error agree in all three, so it is the
-wording only. `echo a && ! true` runs in both. Found by breaker.
