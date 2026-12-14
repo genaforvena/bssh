@@ -558,7 +558,8 @@ func TestArithmErrorSaysWhere(t *testing.T) {
 	}{
 		{"division", "", "echo $((1/0))", "bssh: 1: arithmetic expression: division by zero: \"1/0\"\n"},
 		{"spacing kept", "", "echo $(( 1 % 0 ))", "bssh: 1: arithmetic expression: division by zero: \" 1 % 0 \"\n"},
-		{"bad exponent", "", "echo $((2**-1))", "bssh: 1: arithmetic expression: exponent less than 0: \"2**-1\"\n"},
+		// dash has no `**` token: it is two stars, so `2**-1` has no primary after the second.
+		{"no power", "", "echo $((2**-1))", "bssh: 1: arithmetic expression: expecting primary: \"2**-1\"\n"},
 		{"in a script", script, "", script + ": 2: arithmetic expression: division by zero: \" 1 % 0 \"\n"},
 		// A single bad token: dash stops a number at its first bad digit
 		// ("08" is "0" then "8") and expects an operator, while a token
@@ -2385,6 +2386,7 @@ func TestArithmIncrementMatchesDash(t *testing.T) {
 		{`a=3; y=2; echo $(( a -- y ))`, "5\n", "", 0},
 		{"x=5; echo $(( ++x )) $x", "5 5\n", "", 0},
 		{"x=5; echo $(( x++ + 1 )) $x", "6 5\n", "", 0},
+		{`echo $(( 2**3 ))`, "", "bssh: 1: arithmetic expression: expecting primary: \" 2**3 \"\n", 2},
 		{"x=5; echo $(( x++ ))", "", "bssh: 1: arithmetic expression: expecting primary: \" x++ \"\n", 2},
 	} {
 		t.Run(tc.command, func(t *testing.T) {

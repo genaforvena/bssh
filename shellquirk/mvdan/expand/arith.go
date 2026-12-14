@@ -743,18 +743,6 @@ func assgnBinOp(op syntax.BinAritOperator) syntax.BinAritOperator {
 	panic(fmt.Sprintf("unexpected assignment operator: %q", op))
 }
 
-func intPow(a, b int64) int64 {
-	p := int64(1)
-	for b > 0 {
-		if b&1 != 0 {
-			p *= a
-		}
-		b >>= 1
-		a *= a
-	}
-	return p
-}
-
 // binArit evaluates a binary operator in int64, as assignments store
 // the full result even where int is 32 bits wide.
 func binArit(op syntax.BinAritOperator, x, y int64) (int64, error) {
@@ -775,11 +763,6 @@ func binArit(op syntax.BinAritOperator, x, y int64) (int64, error) {
 			return 0, fmt.Errorf("division by zero")
 		}
 		return x % y, nil
-	case syntax.Pow:
-		if y < 0 {
-			return 0, fmt.Errorf("exponent less than 0")
-		}
-		return intPow(x, y), nil
 	case syntax.Eql:
 		return int64(oneIf(x == y)), nil
 	case syntax.Gtr:

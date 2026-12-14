@@ -967,17 +967,12 @@ func (p *Parser) arithmToken(r rune) token {
 		}
 		return perc
 	case '*':
-		switch p.rune() {
-		case '*':
-			if p.rune() == '=' && p.lang.in(LangZsh) {
-				p.rune()
-				return powAssgn
-			}
-			return power
-		case '=':
+		if p.rune() == '=' {
 			p.rune()
 			return mulAssgn
 		}
+		// dash's arithmetic lexer has no `**` token either: `2**3` is
+		// 2 * *3, which its grammar rejects where a primary is expected.
 		return star
 	case '/':
 		if p.rune() == '=' {
