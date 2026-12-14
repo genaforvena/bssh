@@ -13,7 +13,9 @@ byte for byte. Stderr is shown only when a case fails.
 - `--only NAME` runs one case; `--keep` keeps the work directory; `-h` prints usage.
 
 Optional per case: `cases/NAME.stdin` is fed to both runs, `cases/NAME.setup` runs
-in each side's directory before its shell.
+in each side's directory before its shell, and `cases/NAME.no-sanity` skips the
+case in the sanity run only: use it when `bash --posix` disagrees with dash on
+purpose (the case header says how). It still runs against bssh with `--bssh`.
 
 A case must be deterministic: no absolute paths, hostnames, dates, `$$`, or
 directory-listing order. Under the design's rule 5, bssh on a one-machine

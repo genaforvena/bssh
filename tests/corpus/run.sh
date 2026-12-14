@@ -14,6 +14,8 @@
 # The --bssh command must behave like a shell that accepts a script path as its
 # next argument: `bssh home.net FILE` runs FILE. A case is cases/NAME.sh.
 # cases/NAME.stdin feeds its stdin; cases/NAME.setup pre-creates files.
+# cases/NAME.no-sanity skips the case in the sanity run only, when bash
+# --posix disagrees with dash on purpose (the case header says why).
 # Cases must be deterministic and must not print absolute paths, hostnames,
 # dates or $$: the two runs use different directories.
 set -u
@@ -24,6 +26,10 @@ cases=$root/cases
 ref='sh'
 command -v dash >/dev/null 2>&1 && ref='dash'
 other='bash --posix'
+# The second side is bash --posix unless --bssh replaces it; a case with
+# cases/NAME.no-sanity is skipped in the sanity run only, where a reference
+# shell disagrees with dash on purpose (see its header).
+sanity=1
 only=
 keep=0
 while [ $# -gt 0 ]; do
@@ -31,10 +37,12 @@ while [ $# -gt 0 ]; do
 	--bssh)
 		[ $# -ge 2 ] || { echo "run.sh: --bssh needs a command" >&2; exit 2; }
 		other=$2
+		sanity=0
 		shift 2
 		;;
 	--sh-only)
 		other='bash --posix'
+		sanity=1
 		shift
 		;;
 	--only)
@@ -71,6 +79,12 @@ for script in "$cases"/*.sh; do
 	name=${script##*/}
 	name=${name%.sh}
 	[ -z "$only" ] || [ "$name" = "$only" ] || continue
+	# A case may opt out of the sanity run: cases/NAME.no-sanity, when the
+	# bash --posix reference disagrees with dash on purpose. It still runs
+	# against bssh with --bssh.
+	if [ "$sanity" = 1 ] && [ -f "$cases/$name.no-sanity" ]; then
+		continue
+	fi
 	work=$tmp/$name
 	mkdir -p "$work/home" "$work/tmp" "$work/sh" "$work/other"
 	if [ -f "$cases/$name.setup" ]; then
