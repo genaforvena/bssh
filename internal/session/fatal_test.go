@@ -676,6 +676,15 @@ func TestArithmParseErrorMatchesDash(t *testing.T) {
 		{"bad number after a comma in parentheses", "echo $(( 1 , (08) ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" 1 , (08) \"\n"},
 		{"bad number after a subscript in parentheses", "echo $(( x[1] + (08) ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" x[1] + (08) \"\n"},
 		{"bad number after a closed comma parenthesis", "echo $(( (1 , 2) 08 ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (1 , 2) 08 \"\n"},
+		// ... and est() decides the word even for a token right after a
+		// bare `(`, for `=` and `:`, which without a comma or subscript
+		// want a primary (` ( = ) `, ` ( : ) `). Measured with dash 0.5.12.
+		{"assign after a comma in a parenthesis", "echo $(( 1 , ( = ) ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" 1 , ( = ) \"\n"},
+		{"colon after a comma in a parenthesis", "echo $(( 1 , ( : ) ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" 1 , ( : ) \"\n"},
+		{"assign after a comma at its level", "echo $(( (1 , (=)) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (1 , (=)) \"\n"},
+		{"colon after a comma at its level", "echo $(( (1 , (:)) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (1 , (:)) \"\n"},
+		{"assign after a subscript in a parenthesis", "echo $(( x[1] + ( = ) ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" x[1] + ( = ) \"\n"},
+		{"missing question after a comma", "echo $(( 1 , 2 : 3 ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" 1 , 2 : 3 \"\n"},
 		// A colon where no `?` opened a ternary: dash has read a value and
 		// wants the `)`.
 		{"stray colon in parentheses", "echo $(( (1 : 2) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (1 : 2) \"\n"},

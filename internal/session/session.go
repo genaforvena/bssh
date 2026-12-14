@@ -1142,6 +1142,16 @@ func dashArithmParseWord(msg, expr string, off int, closed bool) (string, bool) 
 		}
 		return valueLevelWord(expr, off, fallback), true
 	case strings.Contains(msg, "ternary operator missing `?` before"):
+		// A comma or subscript read a value: dash's est() is at that
+		// level and it wants an operator or the `)` there, whatever
+		// parenthesis was opened since (`$(( 1 , ( : ) ))` is EOF,
+		// `$(( (1 , : ) ))` is `)`).
+		if depth, ok := valueDepth(expr, off); ok {
+			if depth > 0 {
+				return "expecting ')'", true
+			}
+			return "expecting EOF", true
+		}
 		if strings.TrimSpace(expr[:off]) == "" || afterBareParen(expr, off) {
 			return "expecting primary", true
 		}
@@ -1313,15 +1323,19 @@ func arithmWantedAfterName(msg, expr string, off, parens int) string {
 		// wants an operator, not a primary (`$(( x[1] ++ ))` is EOF).
 		return wantedAfterValue(expr, off)
 	}
+	// A comma or subscript read a value first: dash's est() is at that
+	// level and words the error there even right after a bare `(`
+	// (`$(( 1 , ( = ) ))` is EOF, `$(( (1 , = ) ))` is `)`), while
+	// without one a bare `(` still wants a primary.
 	before := strings.TrimRight(expr[:off], " \t")
-	if before == "" || before[len(before)-1] == '(' {
-		return "expecting primary"
-	}
 	if depth, ok := valueDepth(expr, off); ok {
 		if depth > 0 {
 			return "expecting ')'"
 		}
 		return "expecting EOF"
+	}
+	if before == "" || before[len(before)-1] == '(' {
+		return "expecting primary"
 	}
 	if parens > 0 {
 		return "expecting ')'"
