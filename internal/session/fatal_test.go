@@ -889,8 +889,11 @@ func TestKillOptions(t *testing.T) {
 		// kill resolves it as a job, as it did before kill read
 		// options, and dash kills the real pid.
 		{"sleep 5 & p=$!; kill -0 $p; echo zero=$?; kill $p; echo term=$?; wait $p; echo gone=$?", "zero=0\nterm=0\ngone=143\n", "", 0},
-		// A %job operand is looked up in the job table: it used to be
-		// read as a number first, so a live job was "No such job".
+		// kill %N: measured against dash 0.5.12, dash's table gives %N the
+		// pid of the shell that started the job, not the job's own pid, so
+		// killing a live job by %N fails with "No such process" (1) while
+		// $! kills it, and the job is still there for wait %1. bssh kills
+		// the job itself (job=0), which bash does; see breaker's wall.
 		{"sleep 5 & kill %1; echo job=$?; wait %1; echo gone=$?", "job=0\ngone=143\n", "", 0},
 		// A finished, un-waited job is gone: like dash, every signal
 		// to it fails with 1, CHLD and -0 included, not only TERM. A
