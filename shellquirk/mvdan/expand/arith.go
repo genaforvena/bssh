@@ -42,7 +42,7 @@ func (e *expander) arithmExp(expr syntax.ArithmExpr) (int, error) {
 func (e *expander) subscript(idx syntax.ArithmExpr) (int, error) {
 	n, err := e.arithm(idx)
 	// dash reads `a[...]` as one token: est() is then at the level the
-	// subscript left it, as after a comma (and never moved back).
+	// subscript left it (and never moved back).
 	if !e.estSet {
 		e.estLevel, e.estSet = e.arithmParens, true
 	}
@@ -74,6 +74,7 @@ func (e *expander) arithm(expr syntax.ArithmExpr) (int, error) {
 	// value) come back through arithm, so only depth 0 resets it.
 	if e.depth == 0 {
 		e.estLevel, e.estSet = 0, false
+		e.arithmFrames = e.arithmFrames[:0]
 	}
 	e.depth++
 	n, err := e.arithmExpr(expr)
@@ -91,7 +92,9 @@ func (e *expander) arithmExpr(expr syntax.ArithmExpr) (int, error) {
 		return e.arithmValue(str)
 	case *syntax.ParenArithm:
 		e.arithmParens++
+		e.arithmFrames = append(e.arithmFrames, frameParen)
 		n, err := e.arithm(expr.X)
+		e.arithmFrames = e.arithmFrames[:len(e.arithmFrames)-1]
 		e.arithmParens--
 		return n, err
 	case *syntax.UnaryArithm:
@@ -153,7 +156,13 @@ func (e *expander) arithmExpr(expr syntax.ArithmExpr) (int, error) {
 			}
 			b2 := expr.Y.(*syntax.BinaryArithm) // must have Op==TernColon
 			if cond != 0 {
-				return e.arithm(b2.X)
+				// dash reads the true arm with assignment(), then
+				// checks for the `:`; a comma there is worded
+				// against that check.
+				e.arithmFrames = append(e.arithmFrames, frameTrueArm)
+				n, err := e.arithm(b2.X)
+				e.arithmFrames = e.arithmFrames[:len(e.arithmFrames)-1]
+				return n, err
 			}
 			return e.arithm(b2.Y)
 		case syntax.AndArit, syntax.OrArit:
@@ -178,10 +187,10 @@ func (e *expander) arithmExpr(expr syntax.ArithmExpr) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		// dash's est() is where the first comma (or subscript) that read a
-		// value left it, and it is never moved back after that.
-		if expr.Op == syntax.Comma && !e.estSet {
-			e.estLevel, e.estSet = e.arithmParens, true
+		// dash has no comma operator: it stops at the comma, after the
+		// left side was evaluated.
+		if expr.Op == syntax.Comma {
+			return 0, e.arithmContextError()
 		}
 		right, err := e.arithm(expr.Y)
 		if err != nil {
@@ -194,6 +203,30 @@ func (e *expander) arithmExpr(expr syntax.ArithmExpr) (int, error) {
 	default:
 		panic(fmt.Sprintf("unexpected arithm expr: %T", expr))
 	}
+}
+
+// arithmFrame is one enclosing construct of the arithmetic grammar while
+// it is being evaluated: a parenthesis, or the true arm of a `?:` whose
+// `:` has not been read yet. dash's grammar words an error at a comma by
+// the innermost one: a parenthesis wants its `)`, the true arm wants the
+// `:`, and at the top level it wants the end of the expression.
+type arithmFrame int
+
+const (
+	frameParen arithmFrame = iota
+	frameTrueArm
+)
+
+// arithmContextError is dash's word for the token it could not read as an
+// operator: what the innermost enclosing construct expects after a value.
+func (e *expander) arithmContextError() error {
+	if n := len(e.arithmFrames); n > 0 {
+		if e.arithmFrames[n-1] == frameTrueArm {
+			return errors.New("expecting ':'")
+		}
+		return errors.New("expecting ')'")
+	}
+	return errors.New("expecting EOF")
 }
 
 func oneIf(b bool) int {
@@ -264,9 +297,9 @@ func (e *expander) arithmString(str, token string) (int, error) {
 		// operator, and a token that starts nothing a primary can be
 		// makes it expect one, in parentheses too. A token that starts
 		// a primary leaves it waiting for the `)` there -- unless a
-		// comma or subscript already read a value: dash's est() is then
-		// at that level whatever parenthesis was opened since
-		// (`$(( 1 , (08) ))` is EOF, `$(( (1 , 2) 08 ))` is `)`).
+		// subscript already read a value: dash's est() is then at that
+		// level whatever parenthesis was opened since
+		// (`$(( x[1] + (08) ))` is EOF).
 		if e.estSet {
 			if e.estLevel > 0 {
 				return 0, fmt.Errorf("expecting ')'")

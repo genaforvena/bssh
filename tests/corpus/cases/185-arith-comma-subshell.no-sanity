@@ -1,0 +1,2 @@
+bash --posix has a comma operator and evaluates these, so the sanity
+run is skipped; the dash side is the reference.

@@ -151,10 +151,10 @@ type expander struct {
 	// expression being evaluated: dash words an error inside them against
 	// the `)` its grammar waits for.
 	arithmParens int
-	// estLevel is dash's est() parenthesis level after a comma or a
-	// subscript read a value: an error after it words what that level
-	// expects (the `)` inside it, an operator outside) rather than a
-	// bare `expecting primary`. estSet is false until one is read.
+	// estLevel is dash's est() parenthesis level after a subscript read
+	// a value: an error after it words what that level expects (the `)`
+	// inside it, an operator outside) rather than a bare `expecting
+	// primary`. estSet is false until one is read.
 	estLevel int
 	estSet   bool
 	// arithmParser parses those values and the subscripts of indirect
@@ -165,6 +165,12 @@ type expander struct {
 	// depth counts the levels of recursion in the expansion,
 	// reported to [Config.CmdSubst] via [internal.NestingWriter].
 	depth int
+
+	// arithmFrames is the stack of the arithmetic grammar's enclosing
+	// constructs being evaluated: a parenthesis, or the true arm of a
+	// `?:` whose `:` is still to be read. dash words an error after a
+	// comma against the innermost one; see [expander.arithmContextError].
+	arithmFrames []arithmFrame
 
 	// fields counts the fields produced so far, including glob matches,
 	// which may not exceed [internal.MaxExpandFields].

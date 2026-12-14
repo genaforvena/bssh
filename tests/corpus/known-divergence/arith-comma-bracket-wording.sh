@@ -7,11 +7,11 @@
 #   $(( f(1) ))    dash: expecting EOF: " f(1) "
 #                  bssh: math function calls are a zsh feature
 #   $(( (1 , 2) )) dash: expecting ')': " (1 , 2) ", exit 2
-#                  bssh: prints 2, exit 0 -- it evaluates the comma
+#                  bssh: the same, exit 2 -- the comma stops the expression
 #   $(( x = 3, x + 1 )) dash: expecting EOF: " x = 3, x + 1 ", exit 2
-#                  bssh: prints 4 and sets x=3 -- the comma has a side effect
+#                  bssh: the same, exit 2 -- x is assigned by the left side
 #
-# A comma expression dash rejects is evaluated by bssh.
+# The comma lines now agree; they stay as the running record.
 
 # Each line exits 2 under dash, so only the first runs: run them one at a
 # time to compare.

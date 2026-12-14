@@ -7,9 +7,9 @@
 # evaluates only the arm it takes and words errors from the evaluator.
 #
 #   $(( 1 ? 2 , (3) : 4 ))   dash: expecting ':': " 1 ? 2 , (3) : 4 "  (2)
-#                           bssh: prints 3 (0)
+#                           bssh: the same (2) -- a comma in the true arm
 #   $(( 1 ? 2 , 3 : @ ))     dash: expecting ':': " 1 ? 2 , 3 : @ "  (2)
-#                           bssh: prints 3 (0)
+#                           bssh: the same (2)
 #   $(( 1 ? 2 : @ ))        dash: expecting primary: " 1 ? 2 : @ "  (2)
 #                           bssh: prints 2 (0)
 #   $(( x[1] ? @ : 2 ))     dash: expecting EOF: " x[1] ? @ : 2 "  (2)

@@ -658,6 +658,16 @@ func TestArithmParseErrorMatchesDash(t *testing.T) {
 		{"invalid operator after a subscript parenthesis", "echo $(( (x[1]) @ ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (x[1]) @ \"\n"},
 		{"assign after a comma in parentheses", "echo $(( (1 , = ) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (1 , = ) \"\n"},
 		{"increment with no name after a comma", "echo $(( 1 , ++ ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" 1 , ++ \"\n"},
+		// A comma is no operator in dash: it stops there, and the error is
+		// worded by the innermost construct still waiting for something --
+		// a `)` in parentheses, the `:` after a true arm, else the end of
+		// the expression. The left side is evaluated first, so its own error
+		// wins. Measured with dash 0.5.12.
+		{"comma at top level", "echo $(( 1 , 2 ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" 1 , 2 \"\n"},
+		{"comma in parentheses", "echo $(( (1 , 2) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (1 , 2) \"\n"},
+		{"comma in the true arm", "echo $(( 1 ? 2 , 3 : 4 ))", 0, "bssh: 1: arithmetic expression: expecting ':': \" 1 ? 2 , 3 : 4 \"\n"},
+		{"comma after a ternary", "echo $(( 1 ? 2 : 3 , 4 ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" 1 ? 2 : 3 , 4 \"\n"},
+		{"left side error before a comma", "echo $(( 1/0 , 2 ))", 0, "bssh: 1: arithmetic expression: division by zero: \" 1/0 , 2 \"\n"},
 		// A bare `[` where a value could start reads no subscript, so dash
 		// wants a primary wherever it stands, parentheses or not.
 		{"bare bracket after an operator", "echo $(( 1 + [ ))", 0, "bssh: 1: arithmetic expression: expecting primary: \" 1 + [ \"\n"},
