@@ -361,6 +361,29 @@ func TestPipeAndAndWordingMatchesDash(t *testing.T) {
 		{"and paren", "a && )\n", `Syntax error: ")" unexpected`},
 		{"and blank lines end", "a &&\n\n", `Syntax error: end of file unexpected`},
 		{"pipe in block", "{ a | ; }\n", `Syntax error: ";" unexpected`},
+		// A missing word after a redirect: dash names the token it found,
+		// and a newline right after the operator is its own error (the
+		// redirect never continues on the next line). Measured with dash
+		// 0.5.12: `a >` is `end of file unexpected`, `a > ;` is
+		// `";" unexpected`, `a >\n;` is `2: Syntax error: newline
+		// unexpected`.
+		{"redirect semicolon", "a > ;\n", `Syntax error: ";" unexpected`},
+		{"redirect pipe", "a > |\n", `Syntax error: "|" unexpected`},
+		{"redirect paren", "a > )\n", `Syntax error: ")" unexpected`},
+		{"redirect and", "a > &&\n", `Syntax error: "&&" unexpected`},
+		{"redirect end of file", "a >\n", `Syntax error: newline unexpected`},
+		{"redirect fd end of file", "echo >&\n", `Syntax error: newline unexpected`},
+		{"redirect newline then semicolon", "a >\n;\n", `1:3: Syntax error: newline unexpected`},
+		{"heredoc semicolon", "a << ;\n", `Syntax error: ";" unexpected`},
+		// A bare `!` where dash wants a command next: dash reads it as an
+		// ordinary word and fails on what follows, except in a pipeline
+		// where it names the `!` itself. Measured with dash 0.5.12.
+		{"pipe bang", "echo a | !\n", `Syntax error: "!" unexpected`},
+		{"pipe bang command", "echo a | ! cat\n", `Syntax error: "!" unexpected`},
+		{"pipe bang semicolon", "echo a | ! ;\n", `Syntax error: "!" unexpected`},
+		{"double bang", "! !\n", `Syntax error: "!" unexpected`},
+		{"and bang semicolon", "a && ! ;\n", `Syntax error: ";" unexpected`},
+		{"and bang end of file", "a && !\n", `Syntax error: newline unexpected`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "op.sh")

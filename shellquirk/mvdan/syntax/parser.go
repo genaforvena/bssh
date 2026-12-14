@@ -1031,7 +1031,16 @@ func (p *Parser) followWordTok(tok any, pos Pos) *Word {
 		if p.recoverError() {
 			return p.wordOne(&Lit{ValuePos: recoveredPos})
 		}
-		p.followErr(pos, tok, noQuote("a word"))
+		// dash words a missing word by the token it found, as it does
+		// after a binary operator: `a >` is `end of file unexpected`,
+		// `a > ;` is `";" unexpected`, `a > |` is `"|" unexpected`, and a
+		// newline after the operator is `newline unexpected` (the
+		// redirect never continues on the next line).
+		if p.tok == _Newl {
+			p.curErr("Syntax error: newline unexpected")
+		} else {
+			p.notAlone()
+		}
 	}
 	return w
 }
@@ -2651,7 +2660,10 @@ func (p *Parser) gotStmtPipe(s *Stmt, binCmd bool) *Stmt {
 				p.strayKeyword(rightBrace)
 			case "!":
 				if !s.Negated {
-					p.curErr(`%#q can only be used in full statements`, exclMark)
+					// dash reads `!` as an ordinary word and only fails
+					// where it wants a command next, so `a | !` is
+					// `"!" unexpected`, not bssh's own message.
+					p.notAlone()
 				}
 			}
 		case "[[", "]]":
