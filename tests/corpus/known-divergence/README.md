@@ -24,7 +24,7 @@ dash when comparing:
   `break-count.sh`);
 - match dash 0.5.13.5 and ash: `ansi-quote.sh`;
 - match dash 0.5.13.5 only: `ulimit-args.sh`;
-- match ash but not dash: `arith-bash-extensions.sh`, `dot-exec-fallback.sh`,
+- match ash but not dash: `dot-exec-fallback.sh`,
   `echo-flags.sh`, `param-substring.sh`;
 - match dash 0.5.13.5 but not ash: `builtin-error-prefix-context.sh`,
   `kill-args-status.sh`, `kill-finished-job-status.sh`, `kill-option-status.sh`,
@@ -86,7 +86,7 @@ keep each script's own details.
   `kill-option-status.sh`, `shift-out-of-range.sh`;
 - match ash only (dash differs): `dot-exec-fallback.sh`,
   `kill-jobspec-setu.sh`, `source-failure-status.sh`,
-  `arith-bash-extensions.sh`, `echo-flags.sh`, `param-substring.sh`,
+  `echo-flags.sh`, `param-substring.sh`,
   `read-r-backslash.sh`, `trap-err.sh`;
 - match bash --posix only: `assign-append.sh`, `bash-syntax.sh`,
   `brace-expansion.sh`, `builtin-word.sh`, `dollar-bracket.sh`,
@@ -320,11 +320,10 @@ Measured 2026-12-12 on `8837302`: `for-readonly-var.sh` -- a readonly `for`
 variable ends the script in dash and ash (2) and bash --posix (1); bssh
 prints the same message but skips the body, runs on and exits 0. Found by
 breaker.
-Measured 2026-12-12 at HEAD `045c85d` (dash 0.5.12): `arith-dash-rejects.sh`
--- `$((1,2))`, `$((a[1]))`, `$((a[0]=1))`, `$((x++))` and `$((2**3))` are
-bash-only syntax dash rejects (exit 2, `expecting EOF` or `expecting
-primary`) and bssh evaluates; `++x` is the old value (5) in dash and the new
-one (6) in bssh. `arith-parse-error-subshell.sh` -- a parse error in `$(( ))`
+Measured 2026-12-12 at HEAD `045c85d` (dash 0.5.12), resolved 2026-12-14: `arith-dash-rejects.sh`
+-- `$((1,2))`, `$((a[1]))`, `$((a[0]=1))`, `$((x++))`, `$((2**3))` and the prefix `++x` now
+match dash (bssh rejected the subscripts, the doubled signs and `**`, and the file was re-measured).
+`arith-parse-error-subshell.sh` -- a parse error in `$(( ))`
 inside a subshell is fatal in bssh (the rest of the script does not run) and
 not in dash (`st=2 after`); a runtime error, `1/0`, is not fatal in either.
 Found by breaker.
