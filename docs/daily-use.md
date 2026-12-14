@@ -211,6 +211,7 @@ keeps only the last day. An empty or missing log says so in one line.
   run: a directory, or a file without the execute bit. A missing name is
   `no command` with 127 instead.
 - `bssh: "-c": no command (quote the command line: bssh home 'sh -c "..."')` - bssh takes no flags after the network (no `-c` like ssh); quote the whole line instead. A `--` after the network is fine and is dropped, as ssh does.
+- `bssh: no network --; known networks: ...` - the leading `--` was read as a network name. It is now dropped, as ssh does, so `bssh -- home` is `bssh home`; a build older than that fix says this. A `--` after the network is dropped too.
 - `bssh: add: "bad/name" is not a machine name: use letters, digits, '.', '_' or '-'`
   - machine names cannot contain `/`.
 - `bssh: new: /home/me/.config/bssh/home.net already exists; pick another name or edit it with bssh show`.
