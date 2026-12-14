@@ -47,6 +47,23 @@ dash only in stderr -- dash says `Syntax error: "then" unexpected` on
 same syntax error with its file:line prefix; stdout and status (2) agree.
 It moved to `cases/172-if-keyword-position.sh`; the reserved-word handling
 after a `;` still needs the fix.
+Re-measured 2026-12-14 at `ea94b74` (dash 0.5.12, bash --posix 5.2 on this
+host), each script in its own directory under bssh on a one-machine network,
+dash and `bash --posix`, comparing stdout and exit status: these now match
+dash and can move to `cases/`:
+`164-arith-paren-octal.sh`, `arith-binary.sh`, `arith-comma-bracket-wording.sh`,
+`arith-cond-true-arm.sh`, `arith-error-wording.sh`, `arith-literal-wording.sh`,
+`arith-nonnumeric-var.sh`, `arith-paren-primary.sh`, `arith-subscript-wording.sh`,
+`break-count.sh`, `builtin-error-prefix-context.sh`, `builtin-p-options.sh`,
+`cd-path.sh`, `exit-multiple-args.sh` (matching bash --posix too; it stays
+here, see the version note above), `fatal-status.sh`, `kill-args-status.sh`,
+`kill-finished-job-message.sh`, `kill-finished-job-status.sh`,
+`kill-job-status.sh`, `kill-option-status.sh`, `printf-errors.sh`,
+`redirect-open-write-errors.sh`, `set-o-listing.sh`, `shift-out-of-range.sh`,
+`ulimit-args.sh`, `wait-job-status.sh`;
+- also matching bash --posix, and dash on stdout and status:
+  `fd-dup-to-std.sh`, `unclosed-wording.sh`, `write-errors-lost.sh` (for the
+  last two the stderr wording the notes record may still differ).
 
 Re-measured 2026-12-12 at HEAD (after `2f0f2a0`) on the host and in an
 alpine container (`alpine:3`: dash 0.5.13.5, busybox ash 1.38, bash 5.3),
