@@ -488,14 +488,20 @@ in dash and bash --posix, and st=3 in bssh; `sleep 0.1 & p=$!; wait $p;
 sleep 0.1; wait $p` is 127 there and 0 in bssh. The bssh job keeps its exit
 status in `r.bgProcs` and `lookupBgProc` matches it again by id. Found by breaker.
 
-Measured 2026-12-14 at HEAD `2d851cd` (dash 0.5.12): `unclosed-wording.sh`
--- an unclosed construct at the end of the input: no construct in the corpus
-still differs. After `efc76fc` named what dash waits for, `5baf61f` worded
-case headers and patterns by dash's token, `f3cb1e3` named the `)` an empty
-subshell waits for, and `2d851cd` worded a leading operator by dash's token
-(`;` `&` `;;` `&&` `||` `|` `|&` `;&` `;;&`, also after `then`, `{`, `(` and
-`while`), bssh matches dash for `echo ${a`, `echo ${`, backquote and quote
-at EOF, `((1+`, `((1+2)`, a lone operator, `( ;`, `{ ;`, `( }`, `if }` and
-`case a in b|` too. The table in `unclosed-wording.sh` is now empty; the
-script keeps printing dash's line per construct so a future regression is
-seen by comparing it with `bssh net FILE` by hand. Found by breaker.
+Measured 2026-12-14 at HEAD `8ca3d28` (dash 0.5.12): `unclosed-wording.sh`
+-- an unclosed construct at the end of the input. Some still differ, so this
+correction replaces the earlier note that said none did (that note was made
+without comparing bssh at HEAD, only dash's output):
+`echo ${a` and `echo ${` (`not a valid parameter expansion operator: "\n"` and
+`end of file unexpected (expecting "}")`, where dash says
+`Syntax error: Missing '}'`), backquote and single/double quote at EOF
+(`reached EOF without closing quote ...`, where dash says
+`Syntax error: EOF in backquote substitution` or `Unterminated quoted string`),
+`((1+` and `((1+2)` (dash: `end of file unexpected (expecting ")")`),
+`case a in b|` with a newline (bssh says `newline unexpected`, dash says
+`end of file unexpected`), `( }` and `if }` (bssh adds `(expecting ...)`,
+dash does not). These now match, after `efc76fc`, `5baf61f`, `f3cb1e3` and
+`2d851cd`: a lone operator (`;` `&` `;;` `&&` `||` `|` `|&` `;&`), `( ;`,
+`{ ;`, `(`, `( `, `( # c`, `a | (`, `! (`, `case a in b) (`, `( a`, `( )`,
+`{ a`, `echo $(`, `echo $((1+`. The script lists both sets; to see bssh's
+line for one, run `bssh net FILE` by hand. Found by breaker.
