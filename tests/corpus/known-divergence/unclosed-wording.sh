@@ -45,8 +45,7 @@
 # where an opener wants its closer, `( fi`, `{ fi`, `if fi`, `while }`, is
 # `"X" unexpected` in dash and `"X" unexpected (expecting ...)` in bssh.
 # `for )`: dash `Bad for loop variable`, bssh `` `for` must be followed by a
-# literal ``. `a & b |`: dash reports the parse error and runs nothing; bssh
-# runs `a` and prints its error around the syntax error.
+# literal ``.
 #
 # These now match, after efc76fc, 5baf61f, f3cb1e3, 2d851cd, d4ec16c and
 # 0da4361: a lone `;` `&` `;;` `&&` `||` `|` `|&` `;&`, `( ;`, `{ ;`, `(` (empty
