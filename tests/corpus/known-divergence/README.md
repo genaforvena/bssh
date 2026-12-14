@@ -594,3 +594,16 @@ to the error: `if\n` is `2:`, `if\necho q\n` is `3:`,
 while bssh names the dot's own line (`1:`, `10:`). Reproduce:
 `printf 'if\n' > /tmp/i.sh; printf '. /tmp/i.sh\n' > /tmp/c.sh;
 dash /tmp/c.sh; bssh net /tmp/c.sh` (dash `2:`, bssh `1:`). Found by breaker.
+
+Measured 2026-12-14 at HEAD `139571c` (dash 0.5.12): `arith-error-quotes-expanded.sh`
+-- the expression an arithmetic parse error quotes. dash quotes it as it
+evaluated it, with expansions replaced (`y=7; echo $(( 1 + $y @ ))` is
+`expecting EOF: " 1 + 7 @ "`), bssh quotes the source as written
+(`" 1 + $y @ "`). Same line and status 2 in both; `${y}`, `x[$y]` and
+`x[$(echo 3)]` differ the same way, an unset name agrees. The text comes from
+`arithmSource` in `shellquirk/mvdan/expand/arith.go`, which slices the
+program source instead of the evaluated string. Found by breaker while
+attacking `139571c` (subscripts reject as dash does); subscripts inside
+`${x:...}` offsets, `let`, `for ((...))` and nested `$(( ... $((x[1])) ... ))`
+all agree with dash in line and status, only the quoted text differs when an
+expansion sits in the failing expression.
