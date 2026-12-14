@@ -121,7 +121,7 @@ never holds file contents and never changes a run's output.
    `/<machine>` prefix being available; a case states the behaviour in its first comment lines.
    Scripts bssh does not yet match are kept in `tests/corpus/known-divergence/`, one per
    behaviour, each with what `sh` and bssh do: mostly bash extensions bssh still accepts (brace
-   expansion, `$'...'`, `$[...]`, `${x:2}`, `**` arithmetic, `echo -e`/`-n`), plus status
+   expansion, `$'...'`, `$[...]`, `${x:2}`, `echo -e`/`-n`), plus status
    differences such as the `export -p`/`set -o` listings, `shopt` (a bash builtin bssh keeps), a
    builtin's write-error wording on stderr (the builtin's name once in bssh, twice in dash), a parse
    error in `$(( ))` inside a subshell ending the script in
