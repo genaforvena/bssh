@@ -487,3 +487,19 @@ job table, so `(exit 3) & p=$!; wait $p; sleep 0.1; wait $p` is st=127 (silent)
 in dash and bash --posix, and st=3 in bssh; `sleep 0.1 & p=$!; wait $p;
 sleep 0.1; wait $p` is 127 there and 0 in bssh. The bssh job keeps its exit
 status in `r.bgProcs` and `lookupBgProc` matches it again by id. Found by breaker.
+
+Measured 2026-12-14 at HEAD `f3cb1e3` (dash 0.5.12): `unclosed-wording.sh`
+-- an unclosed construct at the end of the input, after `efc76fc` named what
+dash waits for, `5baf61f` worded case headers and patterns by dash's token,
+and `f3cb1e3` named the `)` an empty subshell waits for (`printf '(\n'`, `( `,
+`( # c`, `a | (`, `! (` now match; `{ a` too). What still differs, bssh vs
+dash: `echo ${a` (`not a valid parameter expansion operator: "\n"` vs
+`Missing '}'`), `echo ${` (`end of file unexpected (expecting "}")` vs
+`Missing '}'`), backquote and quote at EOF (`reached EOF without closing
+quote` vs `EOF in backquote substitution` / `Unterminated quoted string`),
+`((1+` and `((1+2)`, a lone `;`, `&`, `;;` or `&&` (bssh says what the token
+may follow, dash `"X" unexpected`), `( ;` and `{ ;` (bssh `must be followed by
+a statement list`, dash `";" unexpected`), `( }` and `if }` (bssh adds
+`(expecting ")")` / `(expecting "then")`), and `case a in b|` (bssh `newline
+unexpected (expecting ")")` vs dash `end of file unexpected`). Found by
+breaker.
