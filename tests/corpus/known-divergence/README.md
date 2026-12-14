@@ -12,12 +12,13 @@ keep their order.
 
 
 The reference matters: bssh aims at plain `sh` (design rule 5), and the
-reference shells disagree with each other. Measured 2026-12-11 with bssh
-`bb08e0c` and re-checked 2026-12-12 with `2a210f1`, running each script under
-bssh, dash and alpine's busybox ash (ash 1.38, container). The two dashes
-disagree: `ansi-quote.sh` and `ulimit-args.sh` match dash 0.5.13.5 but not the
-host's 0.5.12, so say which dash when comparing. `builtin-option-wording.sh`
-and `exit-blanks-ash.sh` came after the first measurement:
+reference shells disagree with each other, so say which dash when comparing.
+The list below was measured 2026-12-11 with bssh `bb08e0c` and re-checked
+2026-12-12 with `2a210f1`, running each script under bssh, dash and alpine's
+busybox ash (ash 1.38, container): it names scripts that were here then, so
+read it against the files that are still here. The two dashes disagree:
+`ansi-quote.sh` matches dash 0.5.13.5 but not the host's 0.5.12, so say which
+dash when comparing:
 - match dash (both versions) and ash: `break-count.sh`, `kill-job-status.sh`,
   `wait-job-status.sh` (`bash --posix` is the odd one for the last two, and for
   `break-count.sh`);
@@ -26,7 +27,7 @@ and `exit-blanks-ash.sh` came after the first measurement:
 - match ash but not dash: `arith-bash-extensions.sh`, `dot-exec-fallback.sh`,
   `echo-flags.sh`, `param-substring.sh`;
 - match dash 0.5.13.5 but not ash: `builtin-error-prefix-context.sh`,
-  `kill-args-status.sh`, `kill-job-finished-status.sh`, `kill-option-status.sh`,
+  `kill-args-status.sh`, `kill-finished-job-status.sh`, `kill-option-status.sh`,
   `set-bad-option-name.sh`, `shift-out-of-range.sh`;
 - match dash 0.5.12 but not ash: `exit-blanks-ash.sh`;
 - added 2026-12-14, each matching one reference: `test-nt-missing.sh` and
@@ -49,27 +50,26 @@ It moved to `cases/172-if-keyword-position.sh`; the reserved-word handling
 after a `;` still needs the fix.
 Re-measured 2026-12-14 at `ea94b74` (dash 0.5.12, bash --posix 5.2 on this
 host), each script in its own directory under bssh on a one-machine network,
-dash and `bash --posix`, comparing stdout and exit status: these now match
-dash and can move to `cases/`:
-`164-arith-paren-octal.sh`, `arith-binary.sh`, `arith-comma-bracket-wording.sh`,
-`arith-cond-true-arm.sh` (moved to `cases/186-arith-untaken-arm.sh`; two
-wordings still differ, see its note), `arith-error-wording.sh`, `arith-literal-wording.sh`,
-`arith-nonnumeric-var.sh`, `arith-paren-primary.sh`, `arith-subscript-wording.sh`,
-`break-count.sh`, `builtin-error-prefix-context.sh`, `builtin-p-options.sh`,
-`cd-path.sh`, `exit-multiple-args.sh` (matching bash --posix too; it stays
-here, see the version note above), `fatal-status.sh`, `kill-args-status.sh`,
-`kill-finished-job-message.sh`, `kill-finished-job-status.sh`,
-`kill-job-status.sh`, `kill-option-status.sh`, `printf-errors.sh`,
-`redirect-open-write-errors.sh`, `set-o-listing.sh`, `shift-out-of-range.sh`,
-`ulimit-args.sh`, `wait-job-status.sh`;
-- also matching bash --posix, and dash on stdout and status:
-  `fd-dup-to-std.sh`, `unclosed-wording.sh`, `write-errors-lost.sh` (for the
-  last two the stderr wording the notes record may still differ).
+dash and `bash --posix`, comparing stdout and exit status: 26 scripts matched
+dash and are now in `cases/`, moved at HEAD `eeb9f05` after a second
+measurement (dash and bssh on a one-machine network, plus `run.sh --bssh`
+passing them). 23 needed a `.no-sanity` marker because `bash --posix` 5.2
+disagrees with dash on them; `fd-dup-to-std.sh`, `unclosed-wording.sh` and
+`write-errors-lost.sh` pass the sanity run too (for the last two the stderr
+wording the notes record may still differ). Two names in the old list were
+stale: `arith-cond-true-arm.sh` had already moved to
+`cases/186-arith-untaken-arm.sh` (two `?:` wordings still differ, see its
+note), and `kill-finished-job-status.sh` is gone from the repository (no
+commit in this history ever held it). `exit-multiple-args.sh` still matches
+dash but stays here: `bash --posix` refuses it, and the status after that is
+1 in bash 5.2 and 2 in bash 5.3 (the CI runner), so the sanity run would
+depend on the host's bash.
 
 Re-measured 2026-12-12 at HEAD (after `2f0f2a0`) on the host and in an
 alpine container (`alpine:3`: dash 0.5.13.5, busybox ash 1.38, bash 5.3),
 comparing stdout and exit status of each script under bssh, dash, busybox
-ash and `bash --posix`. Read this as the current list; the dated notes below
+ash and `bash --posix`. This is a dated snapshot, not the current list: some
+of the scripts it names have since moved to `cases/`. The dated notes below
 keep each script's own details.
 - match dash and ash (bash --posix, run.sh's default reference, differs):
   `break-count.sh`, `builtin-option-wording.sh`,
@@ -135,11 +135,13 @@ dash's now. bssh accepts every `set` option dash does, `-b/-m/-p/-v` and the
 `ignoreeof`, `interactive` and `debug` (`ae7e6e5`), `set -v` echoes the lines it
 reads (`421ad8a`), and `-h`, `-t`, `-Z` are `Illegal option` in both. `set -o`/`set +o`
 now list in dash's shape (header, padded columns, dash's order), so
-`set-o-listing.sh` matches dash 0.5.12 byte for byte; it stays out of `cases/` only
-because the references disagree on the listing itself (bash --posix's set and format,
-and alpine dash 0.5.13's pipefail instead of privileged). The portable part is
-`cases/152-set-o-state.sh`. `set -o pipefail` is dash's `Illegal option` too now
-(`445b96f`), and a bare `set` lists as dash does (`cases/153-set-listing.sh`).
+`set-o-listing.sh` matches dash 0.5.12 byte for byte; it was kept here only
+because the references disagree on the listing itself (bash --posix's set and
+format, and alpine dash 0.5.13's pipefail instead of privileged), and is now
+`cases/set-o-listing.sh` with a `.no-sanity` marker for that reason. The
+portable part is `cases/152-set-o-state.sh`.
+`set -o pipefail` is dash's `Illegal option` too now (`445b96f`), and a bare `set`
+lists as dash does (`cases/153-set-listing.sh`).
 `set-options.sh` keeps only `shopt` (bssh's own bash-style list, `not found` in dash).
 And on `29aa991`: `closed-fd-writes.sh` -- a write to a closed descriptor
 fails in dash (`echo: I/O error`, `Bad file descriptor`, status 1 or 2) and

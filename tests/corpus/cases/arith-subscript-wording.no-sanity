@@ -1,0 +1,1 @@
+bash --posix disagrees with dash on this script (measured 2026-12-14), so the sanity run is skipped; dash is the reference.
