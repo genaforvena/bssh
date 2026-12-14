@@ -136,7 +136,7 @@ never holds file contents and never changes a run's output.
    The reference shells disagree with each other, and the cases are measured on dash (run.sh
    uses dash when it is installed, plain `sh` otherwise): some kept scripts match dash and
    differ only from `bash --posix`, and some match the alpine container's busybox ash but not
-   dash. The directory's README, re-measured against all three up to 2026-12-13, says which
+   dash. The directory's README, re-measured against all three up to 2026-12-14, says which
    before you compare.
    A FILE you name runs as a script when it is text (a shebang program, or a script without
    one); an executable binary like `/bin/uptime` is a command word, as with `ssh`.

@@ -29,6 +29,11 @@ and `exit-blanks-ash.sh` came after the first measurement:
   `kill-args-status.sh`, `kill-job-finished-status.sh`, `kill-option-status.sh`,
   `set-bad-option-name.sh`, `shift-out-of-range.sh`;
 - match dash 0.5.12 but not ash: `exit-blanks-ash.sh`;
+- added 2026-12-14, each matching one reference: `test-nt-missing.sh` and
+  `test-t-bad-number.sh` match `bash --posix` (dash and ash differ);
+  `wait-again-status.sh` matches ash (dash and `bash --posix` drop the job);
+  `jobs-specs.sh` differs from all three (it takes bash's argument forms, with
+  its own wording and status);
 - every other script differs from both (`brace-expansion.sh`,
   `builtin-option-wording.sh`, `chld-subshell.sh`,
   `dollar-bracket.sh`, `fatal-status.sh`,
