@@ -669,6 +669,13 @@ func TestArithmParseErrorMatchesDash(t *testing.T) {
 		{"junk after a name in parentheses", "echo $(( (x@) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (x@) \"\n"},
 		{"bad subscript in parentheses", "echo $(( (a[08]) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (a[08]) \"\n"},
 		{"double parenthesized number", "echo $(( ((08)) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" ((08)) \"\n"},
+		// A comma or subscript read a value before the bad token: dash's
+		// est() is at that level, not the parenthesis opened since, so a
+		// number it cannot finish tokenizing words there (`$(( 1 , (08) ))`
+		// is EOF, `$(( (1 , 2) 08 ))` is `)`). Measured with dash 0.5.12.
+		{"bad number after a comma in parentheses", "echo $(( 1 , (08) ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" 1 , (08) \"\n"},
+		{"bad number after a subscript in parentheses", "echo $(( x[1] + (08) ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" x[1] + (08) \"\n"},
+		{"bad number after a closed comma parenthesis", "echo $(( (1 , 2) 08 ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (1 , 2) 08 \"\n"},
 		// A colon where no `?` opened a ternary: dash has read a value and
 		// wants the `)`.
 		{"stray colon in parentheses", "echo $(( (1 : 2) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (1 : 2) \"\n"},
