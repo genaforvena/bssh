@@ -1133,10 +1133,14 @@ func dashArithmParseWord(msg, expr string, off int, closed bool) (string, bool) 
 		strings.Contains(msg, "without matching `(` with `)`"):
 		return arithmJunkWord(expr, off, parens), true
 	case strings.Contains(msg, "not a valid arithmetic operator"):
+		// A token that is no operator where dash had a value: it wants the
+		// next operator, or the `)` at the level a comma or subscript left
+		// (`$(( (1 , 2) @ ))` is `)` even though the `(` is closed).
+		fallback := "expecting EOF"
 		if parens > 0 {
-			return "expecting ')'", true
+			fallback = "expecting ')'"
 		}
-		return "expecting EOF", true
+		return valueLevelWord(expr, off, fallback), true
 	case strings.Contains(msg, "ternary operator missing `?` before"):
 		if strings.TrimSpace(expr[:off]) == "" || afterBareParen(expr, off) {
 			return "expecting primary", true
@@ -1146,18 +1150,11 @@ func dashArithmParseWord(msg, expr string, off int, closed bool) (string, bool) 
 		}
 		return "expecting EOF", true
 	case strings.Contains(msg, "ternary operator missing `:` after"):
-		// `1 ? 2` with no `:`: dash wants the `:`, in parentheses too.
-		if depth, ok := valueDepth(expr, off); ok {
-			// A comma or subscript already read a value: dash's est()
-			// is at the level of that value, so it wants an operator
-			// there, or the `)` inside a parenthesis
-			// (`$(( x[1] ? 2 ))` is EOF, `$(( (x[1] ? 2)) ))` is `)`).
-			if depth > 0 {
-				return "expecting ')'", true
-			}
-			return "expecting EOF", true
-		}
-		return "expecting ':'", true
+		// `1 ? 2` with no `:`: dash wants the `:`, in parentheses too,
+		// unless a comma or subscript read a value: its est() is then at
+		// that level and wants an operator or the `)`
+		// (`$(( x[1] ? 2 ))` is EOF, `$(( (x[1] ? 2)) ))` is `)`).
+		return valueLevelWord(expr, off, "expecting ':'"), true
 	case strings.Contains(msg, "must be followed by an expression"), strings.Contains(msg, "must follow an expression"):
 		return arithmWantedAfterMissingValue(msg, expr, off), true
 	case strings.Contains(msg, "must follow a name"):
@@ -1165,12 +1162,13 @@ func dashArithmParseWord(msg, expr string, off int, closed bool) (string, bool) 
 			// A `[` with no name before it: dash wants a primary unless a
 			// comma or subscript already read a value, and then it is
 			// where that value left est().
-			return wantedAfterValue(expr, off, "expecting primary"), true
+			return wantedAfterValue(expr, off), true
 		}
 		return arithmWantedAfterName(msg, expr, off, parens), true
 	case strings.Contains(msg, "must be followed by a literal"):
-		// `++` or `--` with no name after it: dash wants a primary.
-		return "expecting primary", true
+		// `++` or `--` with no name after it: dash wants a primary, unless
+		// a comma or subscript already read a value (`$(( 1 , ++ ))`).
+		return wantedAfterValue(expr, off), true
 	}
 	return "", false
 }
@@ -1184,7 +1182,7 @@ func dashArithmParseWord(msg, expr string, off int, closed bool) (string, bool) 
 // `)`) even when the failing token opens a parenthesis.
 func arithmWantedAfterMissingValue(msg, expr string, off int) string {
 	if strings.Contains(msg, "`[`") {
-		return wantedAfterValue(expr, off, "expecting primary")
+		return wantedAfterValue(expr, off)
 	}
 	if depth, ok := valueDepth(expr, off); ok {
 		if depth > 0 {
@@ -1201,7 +1199,15 @@ func arithmWantedAfterMissingValue(msg, expr string, off int) string {
 // is then at that value's parenthesis depth and wants the next operator, or
 // the `)` that closes the value's parenthesis. fallback is dash's word when
 // no value was read.
-func wantedAfterValue(expr string, off int, fallback string) string {
+func wantedAfterValue(expr string, off int) string {
+	return valueLevelWord(expr, off, "expecting primary")
+}
+
+// valueLevelWord is dash's word at the parenthesis level est() is at after
+// a comma or subscript read a value: the `)` of the parenthesis that level
+// sits in, or the next operator at top level. fallback is the word when no
+// value was read.
+func valueLevelWord(expr string, off int, fallback string) string {
 	depth, ok := valueDepth(expr, off)
 	if !ok {
 		return fallback
@@ -1303,11 +1309,19 @@ func arithmWantedAfterOperator(msg string, parens int) string {
 // value before the operator (`$(( (=) ))`) it wants a primary.
 func arithmWantedAfterName(msg, expr string, off, parens int) string {
 	if strings.Contains(msg, "`++`") || strings.Contains(msg, "`--`") {
-		return "expecting primary"
+		// A value read by a comma or subscript comes first: dash then
+		// wants an operator, not a primary (`$(( x[1] ++ ))` is EOF).
+		return wantedAfterValue(expr, off)
 	}
 	before := strings.TrimRight(expr[:off], " \t")
 	if before == "" || before[len(before)-1] == '(' {
 		return "expecting primary"
+	}
+	if depth, ok := valueDepth(expr, off); ok {
+		if depth > 0 {
+			return "expecting ')'"
+		}
+		return "expecting EOF"
 	}
 	if parens > 0 {
 		return "expecting ')'"
