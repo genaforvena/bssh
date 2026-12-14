@@ -8,9 +8,10 @@
 # bssh: after=0 (nothing from the dotted text)
 # sh:   sourced after=5
 #
-# With a pipe (`echo x | . /dev/stdin`) bssh reads nothing either, and the
-# writer's SIGPIPE then kills the shell (141): see sigpipe-kills-shell.sh.
-# Measured 2026-12-12 at HEAD 1b60596.
+# With a pipe (`echo x | . /dev/stdin`) bssh reads nothing either and says
+# `echo: I/O error` (after=0), while dash, ash and bash --posix run `x`
+# (not found, after=127); the shell itself survives, as in cases/144.
+# Measured 2026-12-14 at fc296c1; the here-document case at HEAD 1b60596.
 . /dev/stdin <<E
 echo sourced
 return 5
