@@ -1275,6 +1275,34 @@ func TestHeredocOnFdAndBadFd(t *testing.T) {
 	}
 }
 
+// A here-document cut short by EOF keeps exactly the bytes it read, as dash
+// writes them: no newline is added to a body whose last line has none. bssh
+// appended one ("Like Bash"), so `cat <<EOF` then `hi` printed "hi\n".
+func TestHeredocAtEOFKeepsItsBytes(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct{ command, out string }{
+		{"cat <<EOF\nhi", "hi"},
+		{"cat <<EOF\nhi\nthere", "hi\nthere"},
+		{"echo x\ncat <<EOF\nhi", "x\nhi"},
+		{"cat <<EOF\nhi\nEOF\n", "hi\n"},
+		{"cat <<-EOF\n\thi", "hi"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			if err := s.shell(context.Background()); err != nil {
+				t.Fatalf("shell = %v (stderr %q)", err, errOut.String())
+			}
+			if got := out.String(); got != tc.out {
+				t.Errorf("stdout = %q, want %q", got, tc.out)
+			}
+		})
+	}
+}
+
 // pwd, cd and umask take only the options dash has, and a bad one is dash's
 // "Illegal option -X" with status 2, not fatal. pwd ignores operands, cd
 // takes the first operand only and says "can't cd to PATH" on failure, an
