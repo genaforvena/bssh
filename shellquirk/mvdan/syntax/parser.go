@@ -994,9 +994,26 @@ func (p *Parser) followRsrv(lpos Pos, left, val string) Pos {
 		if p.recoverError() {
 			return recoveredPos
 		}
+		if p.tok == _EOF {
+			p.eofExpecting([]string{val})
+		}
 		p.followErr(lpos, left, val)
 	}
 	return pos
+}
+
+// eofExpecting words the end of the input where dash wants a token next: it
+// names the innermost thing it was waiting for, `end of file unexpected
+// (expecting "fi")`, or just `end of file unexpected` when nothing is open.
+func (p *Parser) eofExpecting(stops []string) {
+	switch {
+	case len(stops) > 0:
+		p.curErr("Syntax error: end of file unexpected (expecting %q)", stops[0])
+	case p.stops.sub:
+		p.curErr(`Syntax error: end of file unexpected (expecting ")")`)
+	default:
+		p.curErr("Syntax error: end of file unexpected")
+	}
 }
 
 func (p *Parser) followStmts(left string, lpos Pos, stops ...string) ([]*Stmt, []Comment) {
@@ -1019,6 +1036,21 @@ func (p *Parser) followStmts(left string, lpos Pos, stops ...string) ([]*Stmt, [
 	if len(stmts) < 1 && !p.lang.in(LangZsh|LangMirBSDKorn) {
 		if p.recoverError() {
 			return []*Stmt{{Position: recoveredPos}}, nil
+		}
+		if p.tok == _EOF {
+			// dash reaches the end of the input while reading a
+			// statement list and names what it was waiting for, as in
+			// `{ a` -> `end of file unexpected (expecting "}")`.
+			p.eofExpecting(stops)
+		}
+		if p.tok == _LitWord {
+			// Nothing to run before the word which would end the list:
+			// dash names it, `{ }` -> `"}" unexpected`, `if true; then
+			// fi` -> `"fi" unexpected`.
+			p.curErr("Syntax error: %q unexpected", p.val)
+		}
+		if !p.tok.isLit() {
+			p.bareUnexpected()
 		}
 		p.followErr(lpos, left, noQuote("a statement list"))
 	}
@@ -1051,6 +1083,15 @@ func (p *Parser) stmtEnd(n Node, start, end string) Pos {
 		if p.recoverError() {
 			return recoveredPos
 		}
+		if p.tok == _EOF {
+			// dash is still reading a case item at the end of the
+			// input: it wants the next pattern, `(expecting ")")`.
+			if _, isCase := n.(*CaseClause); isCase {
+				p.eofExpecting([]string{")"})
+			} else {
+				p.eofExpecting([]string{end})
+			}
+		}
 		p.posErr(n.Pos(), "%#q statement must end with %#q", start, end)
 	}
 	return pos
@@ -1061,6 +1102,13 @@ func (p *Parser) quoteErr(lpos Pos, quote token) {
 }
 
 func (p *Parser) matchingErr(lpos Pos, left, right token) {
+	if p.tok == _EOF {
+		// dash words an unclosed construct at the end of the input by
+		// what it was expecting: `end of file unexpected (expecting
+		// ")")`, not by the pair it never closed.
+		p.curErr("Syntax error: end of file unexpected (expecting %q)", right)
+		return
+	}
 	p.posErr(lpos, "reached %#q without matching %#q with %#q", p.tok, left, right)
 }
 
@@ -1366,19 +1414,25 @@ func (p *Parser) wordUnexpected() {
 // wanted, as after `foo ( )` at the end of the input: dash says
 // `end of file unexpected`, `";" unexpected`, with no "(expecting ...)".
 func (p *Parser) bareUnexpected() {
-	word := "word"
+	p.curErr("Syntax error: %s unexpected", p.bareWord())
+}
+
+// bareWord names the current token as dash does in an error: `newline`,
+// `end of file`, `redirection`, a literal word as itself, or an operator
+// quoted as written (`";;"`, `"&"`).
+func (p *Parser) bareWord() string {
 	switch {
 	case p.tok == _Newl:
-		word = "newline"
+		return "newline"
 	case p.tok == _EOF:
-		word = "end of file"
+		return "end of file"
 	case p.tok.isLit():
+		return p.tok.String()
 	case p.peekRedir():
-		word = "redirection"
+		return "redirection"
 	default:
-		word = fmt.Sprintf("%q", p.tok.String())
+		return fmt.Sprintf("%q", p.tok.String())
 	}
-	p.curErr("Syntax error: %s unexpected", word)
 }
 
 // strayKeyword words a closing word or token which no open construct
@@ -3217,15 +3271,18 @@ func (p *Parser) caseItems(stop string) (items []*CaseItem) {
 			if p.tok == rightParen {
 				break
 			}
+			if p.tok == dblSemicolon || p.tok == semiAnd || p.tok == dblSemiAnd || p.tok == semiOr {
+				// `case a in b;;`: dash wants the `)` of the pattern.
+				p.curErr("Syntax error: %s unexpected (expecting %q)", p.bareWord(), ")")
+			}
 			if !p.got(or) {
 				p.curErr("case patterns must be separated with %#q", or)
 			}
 		}
-		if len(ci.Patterns) == 0 { // reached EOF right after "("
-			if !p.recoverError() {
-				p.curErr("case patterns must consist of words")
-			}
-			ci.Patterns = append(ci.Patterns, p.wordOne(&Lit{ValuePos: recoveredPos}))
+		if p.tok != rightParen {
+			// The end of the input before the pattern's `)`: dash names
+			// what it is waiting for, `case a in` -> `(expecting ")")`.
+			p.eofExpecting([]string{")"})
 		}
 		old := p.preNested(switchCase)
 		p.next()
@@ -3234,6 +3291,9 @@ func (p *Parser) caseItems(stop string) (items []*CaseItem) {
 		switch p.tok {
 		case dblSemicolon, semiAnd, dblSemiAnd, semiOr:
 		default:
+			if p.tok == _EOF {
+				p.eofExpecting([]string{";;"})
+			}
 			ci.Op = Break
 			items = append(items, ci)
 			return items

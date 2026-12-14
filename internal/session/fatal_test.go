@@ -670,8 +670,11 @@ func TestArithmParseErrorMatchesDash(t *testing.T) {
 		{"unclosed with two trailing newlines", "echo $(( (1))\n\n", 0, "bssh: 3: Syntax error: Missing '))'\n"},
 		{"unclosed after a leading line", "echo hi\necho $(( (1))", 0, "bssh: 2: Syntax error: Missing '))'\n"},
 		// A parse error outside an arithmetic expansion keeps the parser's
-		// own message, which names the line and column.
-		{"outside arithmetic", "if true; then", 0, "bssh: bssh:1:10: `then` must be followed by a statement list\n"},
+		// own message, which names the line and column; at the end of the
+		// input dash names what it was waiting for. Measured with dash
+		// 0.5.12: `if true; then` is `end of file unexpected (expecting
+		// "fi")`.
+		{"outside arithmetic", "if true; then", 0, "bssh: bssh:1:10: Syntax error: end of file unexpected (expecting \"fi\")\n"},
 		// A word where a function's "(" wants its ")": dash words it as a
 		// syntax error naming the word, not the paren. Measured with dash
 		// 0.5.12: `foo ( a )` and `test ( 1` both say
@@ -2398,6 +2401,55 @@ func TestJobsAfterWaitMatchesDash(t *testing.T) {
 			}
 			if got := out.String(); got != tc.out {
 				t.Errorf("stdout = %q, want %q", got, tc.out)
+			}
+		})
+	}
+}
+
+// TestUnclosedConstructWordingMatchesDash: an open construct at the end of
+// the input is worded by dash as what it was still waiting for, not by the
+// pair it never closed: `{ a` is `end of file unexpected (expecting "}")`,
+// `if true; then` names `fi`. An empty list before the closing token names
+// the token instead: `{ }` is `"}" unexpected`. bssh said "reached EOF
+// without matching `{` with `}`" and "`then` must be followed by a
+// statement list". Measured with dash 0.5.12.
+func TestUnclosedConstructWordingMatchesDash(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct{ name, script, want string }{
+		{"block", "{ a\n", `Syntax error: end of file unexpected (expecting "}")`},
+		{"function block", "f() { a\n", `Syntax error: end of file unexpected (expecting "}")`},
+		{"subshell", "( a\n", `Syntax error: end of file unexpected (expecting ")")`},
+		{"command substitution", "echo $(\n", `Syntax error: end of file unexpected (expecting ")")`},
+		{"if body", "if true; then\n", `Syntax error: end of file unexpected (expecting "fi")`},
+		{"while body", "while true; do\n", `Syntax error: end of file unexpected (expecting "done")`},
+		{"for body", "for x in a; do\n", `Syntax error: end of file unexpected (expecting "done")`},
+		{"if condition", "if true\n", `Syntax error: end of file unexpected (expecting "then")`},
+		{"for header", "for x in a\n", `Syntax error: end of file unexpected (expecting "do")`},
+		{"case word", "case a\n", `Syntax error: end of file unexpected (expecting "in")`},
+		{"case pattern", "case a in\n", `Syntax error: end of file unexpected (expecting ")")`},
+		{"case item", "case a in b)\n", `Syntax error: end of file unexpected (expecting ";;")`},
+		{"empty block", "{ }\n", `Syntax error: "}" unexpected`},
+		{"empty subshell", "( )\n", `Syntax error: ")" unexpected`},
+		{"empty if body", "if true; then fi\n", `Syntax error: "fi" unexpected`},
+		{"fi where then", "if true; fi\n", `Syntax error: "fi" unexpected (expecting "then")`},
+		{"done where do", "while true; done\n", `Syntax error: "done" unexpected (expecting "do")`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "construct.sh")
+			if err := os.WriteFile(path, []byte(tc.script), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Script: path,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			var status ExitStatus
+			if err := s.shell(context.Background()); !errors.As(err, &status) || status.ExitCode() != 2 {
+				t.Fatalf("shell = %v, want exit status 2", err)
+			}
+			if !strings.Contains(errOut.String(), tc.want) {
+				t.Errorf("stderr = %q, want %q", errOut.String(), tc.want)
 			}
 		})
 	}
