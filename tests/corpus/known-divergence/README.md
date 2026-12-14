@@ -537,3 +537,12 @@ double-quoted `${x:-word}`, `${x-word}`, `${x:=word}` or `${x:+word}` is
 removed by dash and bash --posix (`"${x:-a\}b}"` is `a}b`) and kept by bssh
 (`a\}b`). Unquoted the two agree (`a}b`), as they do for the pattern
 operators (`${x#a\}}`). Found by breaker.
+
+Measured 2026-12-14 at HEAD `e4ef4a8` (dash 0.5.12): a parse error in a
+sourced file names dash's outer line number differently. The wording and the
+status now agree (`. FILE: Syntax error: ...`, exit 2), but dash counts the
+outer line as the last line of the included file plus the line the dot is
+on minus one (`echo a\n. inc.sh` where inc.sh is `if\n` is `2:`, and the dot
+on line 1 alone is also `2:`), while bssh names the dot's own line (`1:`).
+Reproduce: `printf 'if\n' > /tmp/i.sh; printf '. /tmp/i.sh\n' > /tmp/c.sh;
+dash /tmp/c.sh; bssh net /tmp/c.sh`. Found by breaker.
