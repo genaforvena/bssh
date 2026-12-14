@@ -488,20 +488,23 @@ in dash and bash --posix, and st=3 in bssh; `sleep 0.1 & p=$!; wait $p;
 sleep 0.1; wait $p` is 127 there and 0 in bssh. The bssh job keeps its exit
 status in `r.bgProcs` and `lookupBgProc` matches it again by id. Found by breaker.
 
-Measured 2026-12-14 at HEAD `8ca3d28` (dash 0.5.12), re-checked at `7516919`: `unclosed-wording.sh`
--- an unclosed construct at the end of the input. Some still differ, so this
-correction replaces the earlier note that said none did (that note was made
-without comparing bssh at HEAD, only dash's output):
-`echo ${a` and `echo ${` (`not a valid parameter expansion operator: "\n"` and
-`end of file unexpected (expecting "}")`, where dash says
-`Syntax error: Missing '}'`), backquote and single/double quote at EOF
-(`reached EOF without closing quote ...`, where dash says
-`Syntax error: EOF in backquote substitution` or `Unterminated quoted string`),
-`((1+` and `((1+2)` (dash: `end of file unexpected (expecting ")")`),
+Measured 2026-12-14 at HEAD `d4ec16c` (dash 0.5.12): `unclosed-wording.sh`
+-- an unclosed construct at the end of the input. Some still differ:
+every unclosed `${` at EOF (dash says `Syntax error: Missing '}'`; bssh says
+`not a valid parameter expansion operator: "\n"` for `${a`/`${!a`, `end of
+file unexpected (expecting "}")` for `${`/`${a:-`/`${a:1`, `cannot combine
+multiple parameter expansion operators` for `${#a`, `` `[` must be followed
+by an expression `` for `${a[`), `((1`/`((1)`/`((1+` (dash: `end of file
+unexpected (expecting ")")`, bssh: `(expecting "))")`, `reached `)` without
+matching `((` with `))`, `` `+` must be followed by an expression ``),
 `case a in b|` with a newline (bssh says `newline unexpected`, dash says
 `end of file unexpected`), `( }` and `if }` (bssh adds `(expecting ...)`,
-dash does not). These now match, after `efc76fc`, `5baf61f`, `f3cb1e3` and
-`2d851cd`: a lone operator (`;` `&` `;;` `&&` `||` `|` `|&` `;&`), `( ;`,
+dash does not), `for )` (dash `Bad for loop variable`), and `a & b |` (dash
+reports the parse error and runs nothing, bssh runs `a` first).
+These now match, after `efc76fc`, `5baf61f`, `f3cb1e3`, `2d851cd` and
+`d4ec16c`: a lone operator (`;` `&` `;;` `&&` `||` `|` `|&` `;&`), `( ;`,
 `{ ;`, `(`, `( `, `( # c`, `a | (`, `! (`, `case a in b) (`, `( a`, `( )`,
-`{ a`, `echo $(`, `echo $((1+`. The script lists both sets; to see bssh's
+`{ a`, `echo $(`, `echo $((1+`, and an unclosed quote at EOF (single and
+double quote: `Unterminated quoted string`; backquote: `EOF in backquote
+substitution`). The script lists both sets; to see bssh's
 line for one, run `bssh net FILE` by hand. Found by breaker.
