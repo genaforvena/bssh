@@ -608,3 +608,17 @@ attacking `139571c` (subscripts reject as dash does); subscripts inside
 `${x:...}` offsets, `let`, `for ((...))` and nested `$(( ... $((x[1])) ... ))`
 all agree with dash in line and status, only the quoted text differs when an
 expansion sits in the failing expression.
+
+Re-measured 2026-12-14 at `0c9147a`: bssh's evaluation is right, and the
+wording differs mostly where dash expanded further before it reported. dash
+expands every `$...` in the expansion first, even past the token it could not
+read (`1 @ $y` is `expecting EOF: " 1 @ 7 "`, `@ $y` is `expecting primary: " @ 7 "`),
+so a later `$(( 1/0 ))` or `${x:?boom}` wins over an earlier junk token and
+its side effects happen; bssh stops at the first error. An error inside a
+nested `$(( ))` (`1 @ $(( $y + ))`) is dash's inner error
+(`expecting primary: " 7 + "`) and bssh's outer one
+(`expecting EOF: " 1 @ $(( $y + )) "`), and a bad value
+(`y="1 + "; $(( 1 @ $y 2 ))`) is dash's `expecting EOF` and bssh's
+`expecting primary`. A reason to leave it: matching dash exactly would mean
+expanding everything before reporting, which changes which error is printed
+and what side effects run.
