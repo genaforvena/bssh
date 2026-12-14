@@ -128,9 +128,9 @@ never holds file contents and never changes a run's output.
    bssh where dash carries on, and an EXIT trap that runs in bssh after a successful `exec`
    (dash and bash do not run it: the exec replaces the shell), a syntax error in the branch
    of `&&`, `||` or `?:` that is not taken (dash parses the whole arithmetic expression and
-   exits 2, bssh short-circuits and prints a value, `$(( 0 && @ ))`), two integer gaps: the
-   comma operator, which bssh evaluates and dash rejects even inside a subshell
-   (`$(( 1 , 2 ))` is 2 in bssh, a parse error in dash), and a literal past the int64 range
+   exits 2, bssh short-circuits and prints a value, `$(( 0 && @ ))`; a comma there is the same,
+   `$(( 0 ? 1, 2 : 3 ))` is 3 in bssh and `expecting ':'` in dash), an integer gap: a
+   literal past the int64 range
    (`$(( 9223372036854775808 ))` is `-9223372036854775808` in bssh and clamped to
    `9223372036854775807` in dash, where every later operation works on the clamped value),
    and a `1.5` or `f(1)` literal, which dash reads as junk and words `expecting EOF`
@@ -141,8 +141,8 @@ never holds file contents and never changes a run's output.
    `FILE: LINE: Syntax error: ";" unexpected` (the line is where dash reports it, the line
    after the last one for an error at the end of the input), and a command line keeps bssh's
    own line and column (`bssh:1:8: Syntax error: end of file unexpected`). A construct left
-   unclosed at the end of the input can still be worded differently (see the
-   known-divergence README).
+   unclosed at the end of the input can still be worded differently, and a parse error in a
+   sourced file names a different line (see the known-divergence README).
    The reference shells disagree with each other, and the cases are measured on dash (run.sh
    uses dash when it is installed, plain `sh` otherwise): some kept scripts match dash and
    differ only from `bash --posix`, and some match the alpine container's busybox ash but not
