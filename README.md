@@ -123,7 +123,8 @@ never holds file contents and never changes a run's output.
    behaviour, each with what `sh` and bssh do: mostly bash extensions bssh still accepts (brace
    expansion, `$'...'`, `$[...]`, `${x:2}`, `**` arithmetic, `echo -e`/`-n`), plus status
    differences such as the `export -p`/`set -o` listings, `shopt` (a bash builtin bssh keeps), a
-   builtin's lost write error, a parse error in `$(( ))` inside a subshell ending the script in
+   builtin's write-error wording on stderr (the builtin's name once in bssh, twice in dash), a parse
+   error in `$(( ))` inside a subshell ending the script in
    bssh where dash carries on, and an EXIT trap that runs in bssh after a successful `exec`
    (dash and bash do not run it: the exec replaces the shell), a syntax error in the branch
    of `&&`, `||` or `?:` that is not taken (dash parses the whole arithmetic expression and
