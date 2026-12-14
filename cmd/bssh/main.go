@@ -138,6 +138,10 @@ func sessionRun(cmd []string) bool {
 	case "-v", "--version", "version", "join", "networks", "new", "add", "remove", "show",
 		"usage", "-h", "--help", "help", session.HolderCommand:
 		return false
+	case "--":
+		// `bssh -- NAME ...` is `bssh NAME ...`, as ssh's `--` is: the owner
+		// typed it, and without this the "--" was taken for a network.
+		return len(cmd) > 1
 	}
 	return true
 }
@@ -148,6 +152,11 @@ var terminating = []os.Signal{syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT}
 
 // do runs what was asked and returns its error.
 func (r *run) do(ctx context.Context) error {
+	// Drop one leading "--", as ssh and runSession do: `bssh -- home ...` is
+	// `bssh home ...`, not a network named "--".
+	if cmd := r.cmd; len(cmd) > 0 && cmd[0] == "--" {
+		r.cmd = cmd[1:]
+	}
 	if len(r.cmd) == 0 {
 		return runOverview()
 	}

@@ -133,6 +133,11 @@ func TestDoubleDashBeforeCommand(t *testing.T) {
 	if code := runMain([]string{"home", "--"}); code != 0 {
 		t.Errorf("bssh home -- exited %d, want 0", code)
 	}
+	// `bssh -- home ...` is `bssh home ...`: the owner typed the leading "--"
+	// and it was taken for a network named "--" (no network --; 347 runs).
+	if code := runMain([]string{"--", "home", "echo", "hi-after-leading-dashdash"}); code != 0 {
+		t.Errorf("bssh -- home echo ... exited %d, want 0", code)
+	}
 }
 
 // TestDashCommandSaysQuoteTheLine: `bssh home -c '...'` (ssh's flag copied
