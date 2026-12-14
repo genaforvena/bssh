@@ -475,3 +475,10 @@ Measured 2026-12-14 at HEAD `8deb634` (dash 0.5.12, busybox ash 1.38, bash
 `WORD: bad number`); bash --posix and bssh answer 1, as if the descriptor
 were not a terminal. `[ -t 1 ]`, `[ -t -1 ]`, `[ -t 08 ]` and `[ -t +1 ]`
 are 1 everywhere. Found by breaker.
+
+Measured 2026-12-14 at HEAD `97887b1` (dash 0.5.12, bash --posix): `wait-again-status.sh`
+-- a second `wait` on a job already collected. dash drops a waited job from the
+job table, so `(exit 3) & p=$!; wait $p; sleep 0.1; wait $p` is st=127 (silent)
+in dash and bash --posix, and st=3 in bssh; `sleep 0.1 & p=$!; wait $p;
+sleep 0.1; wait $p` is 127 there and 0 in bssh. The bssh job keeps its exit
+status in `r.bgProcs` and `lookupBgProc` matches it again by id. Found by breaker.
