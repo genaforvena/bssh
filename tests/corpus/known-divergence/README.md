@@ -468,3 +468,10 @@ not, and bssh and bash --posix follow that (`[ here -nt absent ]` is 0);
 dash and ash only compare mtimes, so both operands must exist and both
 give 1 (same mirror for `-ot`). bssh aims at sh, which here disagrees with
 POSIX; recorded, not yet a corpus case. Found by breaker.
+
+Measured 2026-12-14 at HEAD `8deb634` (dash 0.5.12, busybox ash 1.38, bash
+--posix): `test-t-bad-number.sh` -- `[ -t WORD ]` with a non-number WORD is
+`[: Illegal number: WORD` with status 2 in dash and ash (ash words it
+`WORD: bad number`); bash --posix and bssh answer 1, as if the descriptor
+were not a terminal. `[ -t 1 ]`, `[ -t -1 ]`, `[ -t 08 ]` and `[ -t +1 ]`
+are 1 everywhere. Found by breaker.
