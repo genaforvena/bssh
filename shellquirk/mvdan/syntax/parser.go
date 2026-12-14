@@ -2554,13 +2554,14 @@ func (p *Parser) getStmt(readEnd, binCmd, fnBody bool) *Stmt {
 			X:     s,
 		}
 		p.next()
-		p.got(_Newl)
+		for p.got(_Newl) {
+		}
 		b.Y = p.getStmt(false, true, false)
 		if b.Y == nil || p.err != nil {
 			if p.recoverError() {
 				b.Y = &Stmt{Position: recoveredPos}
 			} else {
-				p.followErr(b.OpPos, b.Op, noQuote("a statement"))
+				p.notAlone()
 				return nil
 			}
 		}
@@ -2791,12 +2792,13 @@ func (p *Parser) gotStmtPipe(s *Stmt, binCmd bool) *Stmt {
 		p.enterNode()
 		b := &BinaryCmd{OpPos: p.pos, Op: BinCmdOperator(p.tok), X: s}
 		p.next()
-		p.got(_Newl)
+		for p.got(_Newl) {
+		}
 		if b.Y = p.gotStmtPipe(&Stmt{Position: p.pos}, true); b.Y == nil || p.err != nil {
 			if p.recoverError() {
 				b.Y = &Stmt{Position: recoveredPos}
 			} else {
-				p.followErr(b.OpPos, b.Op, noQuote("a statement"))
+				p.notAlone()
 				break
 			}
 		}

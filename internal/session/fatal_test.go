@@ -341,6 +341,64 @@ func TestInKeywordMatchesDash(t *testing.T) {
 	}
 }
 
+// TestPipeAndAndWordingMatchesDash: a binary operator with no statement
+// after it is worded by dash as the token it found, not by naming the
+// operator: `a | ;` is `Syntax error: ";" unexpected`, `echo a |` is
+// `end of file unexpected`. bssh named the operator instead ("`|` must be
+// followed by a statement"). dash also skips blank lines after the operator, so
+// `a |\n\n;` fails at line 3 with the same wording, and
+// `echo hi |\n\ncat` runs. Measured with dash 0.5.12.
+func TestPipeAndAndWordingMatchesDash(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct{ name, script, want string }{
+		{"pipe semicolon", "a | ;\n", `Syntax error: ";" unexpected`},
+		{"pipe paren", "a | )\n", `Syntax error: ")" unexpected`},
+		{"pipe and", "a | &&\n", `Syntax error: "&&" unexpected`},
+		{"pipe background", "a | &\n", `Syntax error: "&" unexpected`},
+		{"pipe end of file", "echo a |\n", `Syntax error: end of file unexpected`},
+		{"pipe blank lines", "a |\n\n;\n", `3:1: Syntax error: ";" unexpected`},
+		{"and semicolons", "a && ;;\n", `Syntax error: ";;" unexpected`},
+		{"and paren", "a && )\n", `Syntax error: ")" unexpected`},
+		{"and blank lines end", "a &&\n\n", `Syntax error: end of file unexpected`},
+		{"pipe in block", "{ a | ; }\n", `Syntax error: ";" unexpected`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "op.sh")
+			if err := os.WriteFile(path, []byte(tc.script), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Script: path,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			var status ExitStatus
+			if err := s.shell(context.Background()); !errors.As(err, &status) || status.ExitCode() != 2 {
+				t.Fatalf("shell = %v, want exit status 2", err)
+			}
+			if !strings.Contains(errOut.String(), tc.want) {
+				t.Errorf("stderr = %q, want %q", errOut.String(), tc.want)
+			}
+		})
+	}
+	// Blank lines after the operator are not an error when a statement follows.
+	path := filepath.Join(t.TempDir(), "ok.sh")
+	if err := os.WriteFile(path, []byte("echo hi |\n\ncat\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut bytes.Buffer
+	s := &session{net: n, opts: Options{
+		In: strings.NewReader(""), Script: path,
+		Out: &out, Err: &errOut, Log: io.Discard,
+	}}
+	if err := s.shell(context.Background()); err != nil {
+		t.Fatalf("shell = %v, want success", err)
+	}
+	if got := out.String(); got != "hi\n" {
+		t.Errorf("stdout = %q, want %q", got, "hi\n")
+	}
+}
+
 // TestScriptBackgroundSurvivesLine: a background job belongs to the shell,
 // not to the line that started it. A script runs line by line, each line in
 // its own Run, and the job must outlive that Run: a later line's `wait`
