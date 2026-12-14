@@ -306,10 +306,11 @@ type wrappedReader struct {
 	p  *Parser
 	rd io.Reader
 
-	lastLine    int64
-	accumulated []*Stmt
-	yield       func([]*Stmt, error) bool
-	stopped     bool // yield returned false
+	lastLine int64
+	// line is the statements of the current line, run when it is whole.
+	line    []*Stmt
+	yield   func([]*Stmt, error) bool
+	stopped bool // yield returned false
 }
 
 // send calls yield, unless it already returned false.
@@ -324,11 +325,13 @@ func (w *wrappedReader) Read(p []byte) (n int, err error) {
 	// by [Parser.Stmts].
 	if (w.p.r == '\n' || w.p.r == escNewl) && w.p.line > w.lastLine {
 		if w.p.Incomplete() {
-			// Incomplete statement; call back to print "> ".
-			if !w.send(w.accumulated, w.p.err) {
+			// Incomplete statement; call back to print "> ". The statements
+			// parsed so far are not run: sh parses a whole line before
+			// running any of it, so they wait for the line's end or error.
+			if !w.send(nil, w.p.err) {
 				return 0, io.EOF
 			}
-		} else if len(w.accumulated) == 0 {
+		} else if len(w.line) == 0 {
 			// Nothing was parsed; call back to print another "$ ".
 			if !w.send(nil, w.p.err) {
 				return 0, io.EOF
@@ -387,33 +390,38 @@ func (p *Parser) InteractiveSeq(r io.Reader) iter.Seq2[[]*Stmt, error] {
 	return func(yield func([]*Stmt, error) bool) {
 		w := wrappedReader{p: p, rd: r, yield: yield}
 		for stmts, err := range p.StmtsSeq(&w) {
-			w.accumulated = append(w.accumulated, stmts)
-			if err != nil {
-				if !w.send(w.accumulated, err) {
+			if err == nil {
+				w.line = append(w.line, stmts)
+			} else {
+				// The line failed to parse: none of it runs, as sh runs a
+				// line only once it is whole. The error's statement, if any,
+				// carries the failed construct.
+				failed := make([]*Stmt, 0, 1)
+				if stmts != nil {
+					failed = append(failed, stmts)
+				}
+				if !w.send(failed, err) {
 					break
 				}
-				// If the caller wishes, they can continue in the presence of parse errors.
-				// TODO: does this even work? Write tests for it. This only came up
-				continue
 			}
 			// We finished parsing a statement and we're at a newline token,
 			// so we finished fully parsing a number of statements. Call
 			// back to run the statements and print "$ ".
 			if p.tok == _Newl {
-				if !w.send(w.accumulated, nil) {
+				if !w.send(w.line, nil) {
 					break
 				}
-				w.accumulated = w.accumulated[:0]
+				w.line = w.line[:0]
 				// The callback above would already print "$ ", so we
 				// don't want the subsequent wrappedReader.Read to cause
 				// another "$ " print thinking that nothing was parsed.
-				w.lastLine = w.p.line + 1
+				w.lastLine = p.line + 1
 			}
 		}
 		// Like Bash, run the statements on a last line without a newline,
 		// including any heredoc ended by EOF.
-		if p.err == nil && len(w.accumulated) > 0 {
-			w.send(w.accumulated, nil)
+		if p.err == nil && len(w.line) > 0 {
+			w.send(w.line, nil)
 		}
 	}
 }

@@ -231,6 +231,10 @@ func TestScriptParseErrorExits2(t *testing.T) {
 		{"stray brace", "}\n", ""},
 		{"unterminated quote", "echo \"unterminated\n", ""},
 		{"error after complete lines", "echo one\nfi\necho two\n", "one\n"},
+		// A line that ends incomplete and later fails runs nothing of it:
+		// sh parses the whole line before it runs any of it.
+		{"error after an incomplete line", "echo one; b |\n", ""},
+		{"error after an incomplete line, later", "echo one; if true\nthen echo two\n", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "bad.sh")
