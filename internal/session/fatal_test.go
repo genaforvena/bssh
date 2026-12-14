@@ -636,6 +636,16 @@ func TestArithmParseErrorMatchesDash(t *testing.T) {
 		{"comma with no right side", "echo $(( 1 , ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" 1 , \"\n"},
 		{"subscript then operator", "echo $(( x[1] + ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" x[1] + \"\n"},
 		{"open subscript at EOF", "echo $(( a[ ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" a[ \"\n"},
+		// A comma or subscript read as a value does not make dash wait for
+		// the `)` of a parenthesis opened after it: dash's est() is still
+		// at its top level there and wants the next operator (`EOF`).
+		// Measured with dash 0.5.12.
+		{"comma then an error in parentheses", "echo $(( 1 , (2 +) ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" 1 , (2 +) \"\n"},
+		{"subscript then an error in parentheses", "echo $(( x[1] + (2 +) ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" x[1] + (2 +) \"\n"},
+		// A bare `[` where a value could start reads no subscript, so dash
+		// wants a primary wherever it stands, parentheses or not.
+		{"bare bracket after an operator", "echo $(( 1 + [ ))", 0, "bssh: 1: arithmetic expression: expecting primary: \" 1 + [ \"\n"},
+		{"bare bracket in parentheses", "echo $(( (1 + [) ))", 0, "bssh: 1: arithmetic expression: expecting primary: \" (1 + [) \"\n"},
 		// An eval-time error inside parentheses: dash's grammar waits for
 		// the `)` there, whatever the failing token.
 		{"bad number in parentheses", "echo $(( (08) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (08) \"\n"},

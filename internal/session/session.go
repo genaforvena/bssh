@@ -1147,10 +1147,22 @@ func dashArithmParseWord(msg, expr string, off int, closed bool) (string, bool) 
 		return "expecting EOF", true
 	case strings.Contains(msg, "ternary operator missing `:` after"):
 		// `1 ? 2` with no `:`: dash wants the `:`, in parentheses too.
+		if depth, ok := valueDepth(expr, off); ok && depth > 0 {
+			// A comma or subscript already read a value: dash's est()
+			// is at the level of that value, so inside a parenthesis it
+			// wants the `)` (`$(( (x[1] ? 2)) ))`).
+			return "expecting ')'", true
+		}
 		return "expecting ':'", true
 	case strings.Contains(msg, "must be followed by an expression"), strings.Contains(msg, "must follow an expression"):
-		return arithmWantedAfterMissingValue(msg, expr, off, parens), true
+		return arithmWantedAfterMissingValue(msg, expr, off), true
 	case strings.Contains(msg, "must follow a name"):
+		if strings.Contains(msg, "`[`") {
+			// A `[` with no name before it: dash wants a primary unless a
+			// comma or subscript already read a value, and then it is
+			// where that value left est().
+			return wantedAfterValue(expr, off, "expecting primary"), true
+		}
 		return arithmWantedAfterName(msg, expr, off, parens), true
 	case strings.Contains(msg, "must be followed by a literal"):
 		// `++` or `--` with no name after it: dash wants a primary.
@@ -1159,74 +1171,125 @@ func dashArithmParseWord(msg, expr string, off int, closed bool) (string, bool) 
 	return "", false
 }
 
-// arithmWantedAfterOperator is dash's word for an operator with no value
-// after it. Inside a parenthesis dash's grammar is waiting for its `)` where
-// the token is a comma or a bracket (`$(( (1,) ))`, `$(( (a[) ))`) and words
-// the error against it; for a plain operator it wants the primary first
-// (`$(( (1 +) ))`).
-func arithmWantedAfterOperator(msg string, parens int) string {
-	commaOrBracket := strings.Contains(msg, "`,`") || strings.Contains(msg, "`[`")
-	if parens > 0 {
-		if commaOrBracket {
+// arithmWantedAfterMissingValue words a parser error about a missing value.
+// A `[` with no name before it starts no subscript, so dash wants a primary
+// (`$(( 1 + [ ))`); a comma still leaves it waiting for its `)` inside a
+// parenthesis (`$(( (1 ,) ))`); anything else wants the primary first
+// (`$(( (1 +) ))`). A comma or subscript already read as a value keeps
+// dash where that value left it (`$(( 1 , ))` is EOF, `$(( (1 , @) ))` is
+// `)`) even when the failing token opens a parenthesis.
+func arithmWantedAfterMissingValue(msg, expr string, off int) string {
+	if strings.Contains(msg, "`[`") {
+		return wantedAfterValue(expr, off, "expecting primary")
+	}
+	if depth, ok := valueDepth(expr, off); ok {
+		if depth > 0 {
 			return "expecting ')'"
 		}
-		return "expecting primary"
-	}
-	if strings.Contains(msg, "`[`") {
 		return "expecting EOF"
 	}
-	return "expecting primary"
+	return arithmWantedAfterOperator(msg, parenDepthWithin(expr, off))
 }
 
-// arithmWantedAfterMissingValue words a parser error about a missing value
-// when a comma or a subscript already read one. dash's grammar has no comma
-// operator and reads `a[...]` as one token, so it has a value and wants an
-// operator. Measured with dash 0.5.12: `$(( 1 , ))`, `$(( x[1] + ))` and
-// `$(( 1 , @ ))` are `expecting EOF`, and `$(( (1 ,) ))` is `expecting ')'`.
-// A `[` with no name before it starts no subscript: `$(( 1 + [ ))` is primary.
-func arithmWantedAfterMissingValue(msg, expr string, off, parens int) string {
-	if !commaBefore(expr, off) && !subscriptNameBefore(expr, off) {
-		if strings.Contains(msg, "`[`") || strings.Contains(msg, "must follow an expression") {
-			// An operator with no value before it, or a bare `[`: dash
-			// wants a primary.
-			return "expecting primary"
-		}
-		return arithmWantedAfterOperator(msg, parens)
+// wantedAfterValue words the error at off for a token that starts no value,
+// when a comma or a subscript before it may already have read one. dash's
+// grammar has no comma operator and reads `a[...]` as one token, so est()
+// is then at that value's parenthesis depth and wants the next operator, or
+// the `)` that closes the value's parenthesis. fallback is dash's word when
+// no value was read.
+func wantedAfterValue(expr string, off int, fallback string) string {
+	depth, ok := valueDepth(expr, off)
+	if !ok {
+		return fallback
 	}
-	if parens > 0 {
+	if depth > 0 {
 		return "expecting ')'"
 	}
 	return "expecting EOF"
 }
 
-// commaBefore reports whether a comma after a value stands at or before off
-// in expr: dash's grammar has no comma operator, so it then expects one. The
-// error's offset is on the comma itself; a leading comma has no value before
-// it and leaves dash expecting a primary.
-func commaBefore(expr string, off int) bool {
+// valueDepth is the parenthesis depth dash's est() is at after it read a
+// value: the depth at the first comma or name-subscript at or before off in
+// expr, since dash's grammar reads a comma there as the end of a value and
+// never returns to the enclosing level. ok is false when there is none.
+// Measured with dash 0.5.12: `$(( (1 , @) ))` and `$(( (x[1] + [) ))` are
+// `expecting ')'`, `$(( 1 , (2 +) ))` is `expecting EOF`.
+func valueDepth(expr string, off int) (depth int, ok bool) {
 	before := expr[:min(off+1, len(expr))]
-	k := strings.IndexByte(before, ',')
-	return k >= 0 && strings.TrimSpace(before[:k]) != ""
+	k := valueComma(before)
+	if k >= 0 {
+		depth, ok = parenDepth(before, k), true
+	}
+	if j := firstSubscriptName(before); j >= 0 && (k < 0 || j < k) {
+		depth, ok = parenDepth(before, j), true
+	}
+	return depth, ok
 }
 
-// subscriptNameBefore reports whether the last `[` at or before off in expr
-// follows a name: dash reads `a[...]` as one token, so it has read a value by
-// then. A `[` after an operator or with nothing before it starts no subscript.
-func subscriptNameBefore(expr string, off int) bool {
-	before := expr[:min(off+1, len(expr))]
-	k := strings.LastIndexByte(before, '[')
-	if k < 0 {
-		return false
+// valueComma is the position of the first comma in before that ends a
+// value, or -1: dash's grammar has no comma operator, so a comma after a
+// value is where est() stops, while one with no value before it (`$(( , 1 ))`
+// or `$(( 1 + , ))`) leaves it expecting a primary.
+func valueComma(before string) int {
+	for k := range len(before) {
+		if before[k] != ',' {
+			continue
+		}
+		j := k - 1
+		for j >= 0 && (before[j] == ' ' || before[j] == '\t') {
+			j--
+		}
+		if j < 0 {
+			return -1
+		}
+		c := before[j]
+		if c == ']' || c == ')' || c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' {
+			return k
+		}
 	}
-	j := k - 1
-	for j >= 0 && (before[j] == ' ' || before[j] == '\t') {
-		j--
+	return -1
+}
+
+// firstSubscriptName is the position of the first `[` at or before the end
+// of before that follows a name, or -1. dash reads `a[...]` as one token; a
+// `[` after an operator or with nothing before it starts no subscript.
+func firstSubscriptName(before string) int {
+	for k := range len(before) {
+		if before[k] != '[' {
+			continue
+		}
+		j := k - 1
+		for j >= 0 && (before[j] == ' ' || before[j] == '\t') {
+			j--
+		}
+		if j < 0 {
+			continue
+		}
+		c := before[j]
+		if c == ']' || c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' {
+			return k
+		}
 	}
-	if j < 0 {
-		return false
+	return -1
+}
+
+// parenDepthWithin is parenDepth counting a `(` at off itself.
+func parenDepthWithin(expr string, off int) int {
+	if off < len(expr) && expr[off] == '(' {
+		return parenDepth(expr, off+1)
 	}
-	c := before[j]
-	return c == ']' || c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
+	return parenDepth(expr, off)
+}
+
+// arithmWantedAfterOperator is dash's word for an operator with no value
+// after it. Inside a parenthesis dash's grammar is waiting for its `)` where
+// the token is a comma (`$(( (1,) ))`) and words the error against it; for a
+// plain operator it wants the primary first (`$(( (1 +) ))`).
+func arithmWantedAfterOperator(msg string, parens int) string {
+	if parens > 0 && strings.Contains(msg, "`,`") {
+		return "expecting ')'"
+	}
+	return "expecting primary"
 }
 
 // arithmWantedAfterName is dash's word for an assignment operator after
@@ -1261,8 +1324,16 @@ func afterBareParen(expr string, off int) bool {
 // inside a parenthesis its grammar waits for the `)` (`$(( (1 : 2) ))`),
 // outside for an operator. A token that can start no primary is different:
 // with no value read yet in that parenthesis dash wants one
-// (`$(( ( @ 1 ) ))`). The error may name the `(` itself, which is open.
+// (`$(( ( @ 1 ) ))`). A comma or subscript read earlier decides the level
+// dash's est() is at, even past a `(` opened afterwards (`$(( 1 , (@) ))`
+// is `expecting EOF`). The error may name the `(` itself, which is open.
 func arithmJunkWord(expr string, off, parens int) string {
+	if depth, ok := valueDepth(expr, off); ok {
+		if depth > 0 {
+			return "expecting ')'"
+		}
+		return "expecting EOF"
+	}
 	if off < len(expr) && expr[off] == '(' {
 		parens++
 	}
