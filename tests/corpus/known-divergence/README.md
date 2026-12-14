@@ -488,7 +488,7 @@ in dash and bash --posix, and st=3 in bssh; `sleep 0.1 & p=$!; wait $p;
 sleep 0.1; wait $p` is 127 there and 0 in bssh. The bssh job keeps its exit
 status in `r.bgProcs` and `lookupBgProc` matches it again by id. Found by breaker.
 
-Measured 2026-12-14 at HEAD `8ca3d28` (dash 0.5.12): `unclosed-wording.sh`
+Measured 2026-12-14 at HEAD `8ca3d28` (dash 0.5.12), re-checked at `7516919`: `unclosed-wording.sh`
 -- an unclosed construct at the end of the input. Some still differ, so this
 correction replaces the earlier note that said none did (that note was made
 without comparing bssh at HEAD, only dash's output):
