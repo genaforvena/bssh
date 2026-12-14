@@ -698,6 +698,14 @@ func TestArithmParseErrorMatchesDash(t *testing.T) {
 		// A colon where no `?` opened a ternary: dash has read a value and
 		// wants the `)`.
 		{"stray colon in parentheses", "echo $(( (1 : 2) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (1 : 2) \"\n"},
+		// A bad number token in the true arm of a `?:`: dash checks for the
+		// `:` before it looks at what follows the value, so the word is the
+		// `:` even though the token starts a primary (`$(( 1 ? 08 : 2 ))`).
+		// A subscript read first keeps est()'s word instead. Measured with
+		// dash 0.5.12.
+		{"bad number in the true arm", "echo $(( 1 ? 08 : 2 ))", 0, "bssh: 1: arithmetic expression: expecting ':': \" 1 ? 08 : 2 \"\n"},
+		{"bad number after an operator in the true arm", "echo $(( 1 ? 1 + 08 : 2 ))", 0, "bssh: 1: arithmetic expression: expecting ':': \" 1 ? 1 + 08 : 2 \"\n"},
+		{"bad number in the true arm in parentheses", "echo $(( (1 ? 08 : 2) ))", 0, "bssh: 1: arithmetic expression: expecting ':': \" (1 ? 08 : 2) \"\n"},
 		// A bare parenthesis before the token: dash has read no primary
 		// yet, so it wants one, not the `)`. Measured with dash 0.5.12.
 		{"bare parenthesis before a colon", "echo $(( ( : ) ))", 0, "bssh: 1: arithmetic expression: expecting primary: \" ( : ) \"\n"},

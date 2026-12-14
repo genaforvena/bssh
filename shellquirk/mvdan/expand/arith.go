@@ -306,6 +306,14 @@ func (e *expander) arithmString(str, token string) (int, error) {
 			}
 			return 0, fmt.Errorf("expecting EOF")
 		}
+		// In the true arm of a `?:` dash checks for the `:` before it
+		// looks at what follows the value, so a bad token there is
+		// worded against that check (`$(( 1 ? 08 : 2 ))`). A subscript
+		// read first keeps est()'s wording, measured: `x[1] ? 08 : 2`
+		// is EOF.
+		if n := len(e.arithmFrames); n > 0 && e.arithmFrames[n-1] == frameTrueArm {
+			return 0, errors.New("expecting ':'")
+		}
 		if !dashArithmStarts(str) {
 			return 0, fmt.Errorf("expecting primary")
 		}
