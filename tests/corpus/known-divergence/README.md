@@ -202,8 +202,9 @@ Fixed 2026-12-14 at `1eac5c1`: `noclobber-status.sh` -- the refusal message is
 dash's `cannot create FILE: File exists` now (it was `open FILE: file already
 exists`), so it is `cases/178-noclobber-status.sh`.
 `lineno-random.sh` -- LINENO and RANDOM are set in
-bssh and empty in dash. `bash-syntax.sh` -- arrays, `[[ ]]`, `(( ))` run in
-bssh and are syntax errors in dash.
+bssh and empty in dash. `bash-syntax.sh` -- arrays, `[[ ]]` and `${a[1]}` run in
+bssh and are syntax errors in dash; re-measured 2026-12-14 at `f2e32fe`, `((x++))`
+is now an error in bssh too (`+` must be followed by an expression).
 And on `9453af9`: `hash-listing.sh` -- a bare `hash` prints the remembered
 command paths in dash once a command was looked up or run, and nothing in bssh.
 Also on `9453af9`: `param-bad-substitution.sh` -- `${!x}`, `${x@Q}`,
@@ -489,8 +490,9 @@ Narrowed 2026-12-13 at HEAD `269be26`: `(@ 1)` and `( @ 1 )` now say
 `( @ )`, `( : )`, `( : 1)` and `(: 1)` now match dash (all `expecting
 primary`), and a bad token after a comma (`(1, @)`, `((1, @))`) now wants
 the `)` in bssh too, as dash does.
-Still open, and accepted where dash errors: `(a ++)`, `(a --)`, `(a[1])`, `(1[2])` print a
-value with exit 0 in bssh and exit 2 in dash.
+Re-measured 2026-12-14 at HEAD `f2e32fe`: the four that were open here now
+match dash -- `(a ++)`, `(a --)`, `(a[1])` and `(1[2])` are all exit 2 in both
+(`expecting primary` for the first two, `expecting ')'` for the subscripts).
 
 Measured 2026-12-14 at HEAD `8deb634` (dash 0.5.12): `jobs-specs.sh` --
 `jobs` arguments. dash reads a spec as a `%jobspec` only, so `jobs 1`,

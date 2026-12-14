@@ -3,22 +3,18 @@
 # 045c85d (dash 0.5.12). Each line is a separate `$(( ))`, and dash's error
 # exits 2, so each one runs in its own subshell to reach the next.
 #
-#   dash: arithmetic expression: expecting EOF: "1,2"        (2)
-#   bssh: the same (2) -- now kept as a running record
-#   dash: arithmetic expression: expecting EOF: "a[1]"      (2)
-#   bssh: 0
-#   dash: arithmetic expression: expecting EOF: "a[0]=1"    (2)
-#   bssh: 1
-#   dash: arithmetic expression: expecting primary: "x++"   (2)
-#   bssh: 5  (and x becomes 6)
-#   dash: arithmetic expression: expecting primary: "2**3"  (2)
-#   bssh: 8
+# Re-measured 2026-12-14 at HEAD f2e32fe (dash 0.5.12):
 #
-# Pre-increment evaluates to the old value in dash (`++x` is 5) and the new
-# one in bssh (6); post-increment, `**` and array subscripts are bash-only
-# syntax bssh keeps. The comma now stops the expression as in dash. Under
-# design rule 5 (bssh follows sh) the rest stay divergences until bssh
-# rejects them or the reference is chosen.
+#   $((1,2))       dash: expecting EOF: "1,2"      (2); bssh: the same (2)
+#   $((a[1]))      dash: expecting EOF: "a[1]"     (2); bssh: the same (2)
+#   $((a[0]=1))    dash: expecting EOF: "a[0]=1"   (2); bssh: the same (2)
+#   $((x++))       dash: expecting primary: "x++"  (2); bssh: the same (2)
+#   $((2**3))      dash: expecting primary: "2**3" (2); bssh: 8
+#   $((++x)) $x    dash: 5 5; bssh: 5 5
+#
+# Only `**` still differs: bssh keeps bash's power operator. The rest match
+# dash now and stay as the running record. Under design rule 5 (bssh follows
+# sh) `**` stays a divergence until bssh rejects it or the reference is chosen.
 #
 #   sh arith-dash-rejects.sh
 #   bssh net arith-dash-rejects.sh
