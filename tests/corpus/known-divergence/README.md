@@ -460,3 +460,11 @@ bssh lists in table order and marks by line (`[1] +`, `[2] -`). For a
 background subshell, which has no pid of its own in bssh, `jobs -p %1` and
 `jobs -l %1` print the job id `g1` where dash prints a pid. The bare-number,
 word and pid forms are bash/ash behaviour, not sh's. Found by breaker.
+
+Measured 2026-12-14 at HEAD `8deb634` (dash 0.5.12, busybox ash 1.38, bash
+--posix): `test-nt-missing.sh` -- `[ FILE1 -nt FILE2 ]` with a missing
+second operand. POSIX says -nt is true when FILE1 exists and FILE2 does
+not, and bssh and bash --posix follow that (`[ here -nt absent ]` is 0);
+dash and ash only compare mtimes, so both operands must exist and both
+give 1 (same mirror for `-ot`). bssh aims at sh, which here disagrees with
+POSIX; recorded, not yet a corpus case. Found by breaker.
