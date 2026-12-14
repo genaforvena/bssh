@@ -2890,7 +2890,7 @@ func (p *Parser) subshell(s *Stmt) {
 	sub := &Subshell{Lparen: p.pos}
 	old := p.preNested(subCmd)
 	p.next()
-	sub.Stmts, sub.Last = p.followStmts("(", sub.Lparen)
+	sub.Stmts, sub.Last = p.followStmts("(", sub.Lparen, ")")
 	p.postNested(old)
 	sub.Rparen = p.matched(sub.Lparen, leftParen, rightParen)
 	s.Cmd = sub

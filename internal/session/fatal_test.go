@@ -2419,6 +2419,8 @@ func TestUnclosedConstructWordingMatchesDash(t *testing.T) {
 		{"block", "{ a\n", `Syntax error: end of file unexpected (expecting "}")`},
 		{"function block", "f() { a\n", `Syntax error: end of file unexpected (expecting "}")`},
 		{"subshell", "( a\n", `Syntax error: end of file unexpected (expecting ")")`},
+		{"empty subshell at eof", "(\n", `Syntax error: end of file unexpected (expecting ")")`},
+		{"empty subshell after comment", "( # c\n", `Syntax error: end of file unexpected (expecting ")")`},
 		{"command substitution", "echo $(\n", `Syntax error: end of file unexpected (expecting ")")`},
 		{"if body", "if true; then\n", `Syntax error: end of file unexpected (expecting "fi")`},
 		{"while body", "while true; do\n", `Syntax error: end of file unexpected (expecting "done")`},
