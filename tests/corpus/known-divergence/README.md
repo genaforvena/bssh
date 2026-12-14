@@ -140,10 +140,11 @@ dash's now. bssh accepts every `set` option dash does, `-b/-m/-p/-v` and the
 `ignoreeof`, `interactive` and `debug` (`ae7e6e5`), `set -v` echoes the lines it
 reads (`421ad8a`), and `-h`, `-t`, `-Z` are `Illegal option` in both. `set -o`/`set +o`
 now list in dash's shape (header, padded columns, dash's order), so
-`set-o-listing.sh` matches dash 0.5.12 byte for byte; it was kept here only
+`set-o-listing.sh` matches dash 0.5.12 byte for byte; it stays here only
 because the references disagree on the listing itself (bash --posix's set and
-format, and alpine dash 0.5.13's pipefail instead of privileged), and is now
-`cases/set-o-listing.sh` with a `.no-sanity` marker for that reason. The
+format, and alpine dash 0.5.13's pipefail instead of privileged). It was
+`cases/set-o-listing.sh` for a while and moved back on 2026-12-14 (see the
+corrected note above): row 2.1 in CI runs alpine's dash. The
 portable part is `cases/152-set-o-state.sh`.
 `set -o pipefail` is dash's `Illegal option` too now (`445b96f`), and a bare `set`
 lists as dash does (`cases/153-set-listing.sh`).
