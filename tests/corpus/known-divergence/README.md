@@ -528,6 +528,15 @@ bssh; and `$(( 1 ? 2 , @ : 4 ))` words `expecting ':'` in dash but
 `expecting EOF` in bssh. The script lists them in an order where bssh's own
 fatal errors come last. Found by breaker.
 
+Measured 2026-12-14 at HEAD `b138c40` (dash 0.5.12):
+`arith-skipped-branch-comma.sh` -- a comma in a `?:` arm that is not taken.
+dash parses the whole expression before evaluating it (as
+`arith-lazy-branch.sh` records for junk), so the comma is an error in an arm
+it never evaluates: `$(( 0 ? 1, 2 : 3 ))` is `expecting ':'` and
+`$(( 0 ? (1, 2) : 3 ))` and `$(( 1 ? 2 : (3, 4) ))` are `expecting ')'`,
+exit 2; bssh prints 3, 3 and 2. Found by breaker while checking the comma
+fix of `1e4deef`.
+
 Measured 2026-12-14 at HEAD `4b9747d` (dash 0.5.12, bash --posix):
 `param-quoted-brace-backslash.sh` -- a backslash before `}` inside a
 double-quoted `${x:-word}`, `${x-word}`, `${x:=word}` or `${x:+word}` is
