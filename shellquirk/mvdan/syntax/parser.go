@@ -2637,14 +2637,14 @@ func (p *Parser) gotStmtPipe(s *Stmt, binCmd bool) *Stmt {
 			}
 		case "case":
 			p.caseClause(s)
-		case "}", "then", "elif", "else", "fi", "do", "done", "esac", "!":
+		case "}", "then", "elif", "else", "fi", "do", "done", "esac", "in", "!":
 			// Only reserved as the first word, so not after a redirect,
 			// except in zsh.
 			if redirsStart > 0 && !p.lang.in(LangZsh) {
 				break
 			}
 			switch p.val {
-			case "then", "elif", "else", "fi", "do", "done", "esac":
+			case "then", "elif", "else", "fi", "do", "done", "esac", "in":
 				p.strayKeyword(p.val)
 			case "}":
 				p.strayKeyword(rightBrace)

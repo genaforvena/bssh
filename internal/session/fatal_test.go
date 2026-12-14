@@ -303,6 +303,44 @@ func TestNotAloneMatchesDash(t *testing.T) {
 	}
 }
 
+// TestInKeywordMatchesDash: `in` in command position is a parse error in
+// dash, `Syntax error: "in" unexpected`, not a command to run. bssh ran it
+// as a command (`"in": no command`, status 127; and `! in` succeeded),
+// since only the parser's case/for clauses knew the word. It is a stray
+// keyword now, like `fi` or `do`. `echo in`, `in=1` and a case pattern
+// are not command position and still work.
+func TestInKeywordMatchesDash(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct{ name, script, want string }{
+		{"alone", "in\n", `Syntax error: "in" unexpected`},
+		{"with a word", "in x\n", `Syntax error: "in" unexpected`},
+		{"after a bang", "! in\n", `Syntax error: "in" unexpected`},
+		{"in a block", "{ in; }\n", `Syntax error: "in" unexpected`},
+		{"if condition", "if in; then :; fi\n", `Syntax error: "in" unexpected`},
+		{"function name", "in() { :; }\n", `Syntax error: "in" unexpected`},
+		{"after a pipe", "a | in\n", `Syntax error: "in" unexpected`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "in.sh")
+			if err := os.WriteFile(path, []byte(tc.script), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Script: path,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			var status ExitStatus
+			if err := s.shell(context.Background()); !errors.As(err, &status) || status.ExitCode() != 2 {
+				t.Fatalf("shell = %v, want exit status 2", err)
+			}
+			if !strings.Contains(errOut.String(), tc.want) {
+				t.Errorf("stderr = %q, want %q", errOut.String(), tc.want)
+			}
+		})
+	}
+}
+
 // TestScriptBackgroundSurvivesLine: a background job belongs to the shell,
 // not to the line that started it. A script runs line by line, each line in
 // its own Run, and the job must outlive that Run: a later line's `wait`
