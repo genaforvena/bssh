@@ -508,3 +508,13 @@ These now match, after `efc76fc`, `5baf61f`, `f3cb1e3`, `2d851cd` and
 double quote: `Unterminated quoted string`; backquote: `EOF in backquote
 substitution`). The script lists both sets; to see bssh's
 line for one, run `bssh net FILE` by hand. Found by breaker.
+
+Measured 2026-12-14 at HEAD `d4ec16c` (dash 0.5.12): `parse-error-runs-line-twice.sh`
+-- a parse error on a line that also holds complete statements. sh parses the
+whole line before it runs any of it, so `echo one; b |` prints nothing and
+exits 2 in dash; bssh prints `one` twice, then the syntax error, and runs the
+line's commands twice (a background job prints its error twice, and
+`printf run >> f; b |` writes twice). Cause: `InteractiveSeq` in
+`shellquirk/mvdan/syntax/parser.go` sends the accumulated statements once for
+the incomplete line and again, with the same pointers, when the error
+arrives. Found by breaker.
