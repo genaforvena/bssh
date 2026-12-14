@@ -52,7 +52,8 @@ host), each script in its own directory under bssh on a one-machine network,
 dash and `bash --posix`, comparing stdout and exit status: these now match
 dash and can move to `cases/`:
 `164-arith-paren-octal.sh`, `arith-binary.sh`, `arith-comma-bracket-wording.sh`,
-`arith-cond-true-arm.sh`, `arith-error-wording.sh`, `arith-literal-wording.sh`,
+`arith-cond-true-arm.sh` (moved to `cases/186-arith-untaken-arm.sh`; two
+wordings still differ, see its note), `arith-error-wording.sh`, `arith-literal-wording.sh`,
 `arith-nonnumeric-var.sh`, `arith-paren-primary.sh`, `arith-subscript-wording.sh`,
 `break-count.sh`, `builtin-error-prefix-context.sh`, `builtin-p-options.sh`,
 `cd-path.sh`, `exit-multiple-args.sh` (matching bash --posix too; it stays
@@ -362,6 +363,9 @@ syntax error in the untaken side of `&&`, `||` or `?:` is still exit 2
 (`$(( 0 && @ ))`, `$(( 0 ? @ : 2 ))`, `$(( 1 ? 1 : x[1] ))`); bssh
 short-circuits and never parses that side, so it prints a value and exits 0.
 A runtime error there (`1/0`) is no error in either. Found by breaker.
+Now fixed (`433f223`, 2026-12-14): bssh parses the untaken side too, and the
+script moved to `cases/186-arith-untaken-arm.sh`. One `?:` wording gap stays:
+`$(( 0 ? @ : 2 ))` is `expecting ':'` in bssh and `expecting primary` in dash.
 Measured 2026-12-13 at HEAD `1b9dadd` (dash 0.5.12): `arith-literal-saturation-use.sh`
 -- operations on an out-of-range literal, which dash clamps at the int64 bounds
 and bssh wraps modulo 2^64: `- -9223372036854775808` is MAX in dash and MIN in
@@ -547,6 +551,12 @@ now word `expecting ':'` in both (the comma entries were fixed since; see
 `expecting ':'` in bssh after `4af00b1`, which words a bad token in a true
 arm against the `:` check. The script lists them in an order where bssh's own
 fatal errors come last. Found by breaker.
+Now mostly fixed (`433f223`, 2026-12-14) and moved to
+`cases/186-arith-untaken-arm.sh`. What still differs at `433f223`:
+`$(( 0 ? @ : 2 ))` is `expecting ':'` in bssh and `expecting primary` in dash,
+and `$(( 1 ? 2 , 3 : 4 @ ))` is `expecting EOF` in bssh and `expecting ':'` in
+dash. `$(( 1 ? @ : 3 ))`, `$(( 1 ? 2 : @ ))` and `$(( 1 ? 2 , @ : 4 ))` word
+alike in both.
 
 Measured 2026-12-14 at HEAD `b138c40` (dash 0.5.12):
 `arith-skipped-branch-comma.sh` -- a comma in a `?:` arm that is not taken.
@@ -556,6 +566,8 @@ it never evaluates: `$(( 0 ? 1, 2 : 3 ))` is `expecting ':'` and
 `$(( 0 ? (1, 2) : 3 ))` and `$(( 1 ? 2 : (3, 4) ))` are `expecting ')'`,
 exit 2; bssh prints 3, 3 and 2. Found by breaker while checking the comma
 fix of `1e4deef`.
+Now fixed (`433f223`, 2026-12-14): all three word and exit as dash does, and
+the script moved to `cases/186-arith-untaken-arm.sh`.
 
 Measured 2026-12-14 at HEAD `4b9747d` (dash 0.5.12, bash --posix):
 `param-quoted-brace-backslash.sh` -- a backslash before `}` inside a
