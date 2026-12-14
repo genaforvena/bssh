@@ -6,11 +6,17 @@
 # "printf: I/O error" / "echo: I/O error" (quoted: `dash: 3: printf: printf:
 # I/O error`, the builtin's own name twice) and sets $? to 1, for stdout,
 # for a descriptor above 2, for a group redirect and inside $(...). bssh at
-# HEAD 8bacb08 drops the write error and reports success (status 0) in
-# every case; a command's own write error (ls) is kept. The same loss shows
-# on a closed descriptor (see closed-fd-writes.sh).
+# HEAD 8bacb08 dropped the write error and reported success (status 0) in
+# every case; a command's own write error (ls) is kept.
 #
-# bssh: printf-full=0 echo-full=0 exec3-full=0 group-full=0 cmdsub-full=0
+# Fixed 2026-12-14 (d8db34c): the status and stdout now match dash, and
+# cases/179-builtin-write-error.sh covers them. What is left is the stderr
+# wording: dash prints the builtin's name twice (`printf: printf: I/O
+# error`, once from the write error, once from the shell's prefix), and
+# bssh prints it once. The same loss shows on a closed descriptor (see
+# closed-fd-writes.sh).
+#
+# bssh: printf-full=1 echo-full=1 exec3-full=1 group-full=1 cmdsub-full=1
 # sh:   printf-full=1 echo-full=1 exec3-full=1 group-full=1 cmdsub-full=1
 printf x > /dev/full
 echo "printf-full=$?"
