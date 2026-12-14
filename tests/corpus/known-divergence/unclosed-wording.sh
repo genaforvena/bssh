@@ -11,7 +11,7 @@
 # The bssh and dash lines below are what each prints (file and line:col
 # prefixes left off; bssh's prefix is a separate, general format).
 #
-# Measured 2026-12-14 at HEAD d4ec16c, one-machine home, dash 0.5.12,
+# Measured 2026-12-14 at HEAD 0da4361, one-machine home, dash 0.5.12,
 # prefix left off. These still differ:
 #
 #   [echo ${a]     dash: Syntax error: Missing '}'
@@ -28,6 +28,10 @@
 #                  bssh: Syntax error: "}" unexpected (expecting ")")
 #   [if }]         dash: Syntax error: "}" unexpected
 #                  bssh: Syntax error: "}" unexpected (expecting "then")
+#   [echo `"x]    dash: Syntax error: EOF in backquote substitution
+#                  bssh: Syntax error: Unterminated quoted string
+#   [echo `"`a]   dash: Syntax error: Unterminated quoted string
+#                  bssh: reached "`" without closing quote `"`
 #
 # The same families, measured the same way (not all in the loop below):
 # every unclosed ${ at EOF is dash's `Syntax error: Missing '}'`; bssh says
@@ -44,12 +48,14 @@
 # literal ``. `a & b |`: dash reports the parse error and runs nothing; bssh
 # runs `a` and prints its error around the syntax error.
 #
-# These now match, after efc76fc, 5baf61f, f3cb1e3, 2d851cd and d4ec16c: a
-# lone `;` `&` `;;` `&&` `||` `|` `|&` `;&`, `( ;`, `{ ;`, `(` (empty
+# These now match, after efc76fc, 5baf61f, f3cb1e3, 2d851cd, d4ec16c and
+# 0da4361: a lone `;` `&` `;;` `&&` `||` `|` `|&` `;&`, `( ;`, `{ ;`, `(` (empty
 # subshell), `( `, `( # c`, `a | (`, `! (`, `case a in b) (`, `( a`, `( )`,
-# `{ a`, `echo $(`, `echo $((1+`, and an unclosed quote at EOF (`echo "a`,
+# `{ a`, `echo $(`, `echo $((1+`, an unclosed quote at EOF (`echo "a`,
 # `echo 'a` are `Unterminated quoted string`, `echo `a` and a backquote
-# inside "..." or ${...} are `EOF in backquote substitution`).
+# inside "..." or ${...} are `EOF in backquote substitution`), and a quote
+# opened inside a backquote at EOF (`echo `"a`, `echo `'a` are `EOF in
+# backquote substitution`, not the inner quote's wording).
 # The loop prints dash's line for each construct; to see bssh's, run
 # `bssh net FILE` by hand and compare.
 for c in 'echo ${a' 'echo ${' 'echo `a' 'echo "a' "echo 'a" '((1+' '((1+2)' ';' '&' ';;' '&&' '||' '|' '|&' ';&' 'case a in b|' '( ;' '{ ;' '( }' 'if }' '(' '( ' '( # c' 'a | (' '! (' 'case a in b) (' '( a' '( )' '{ a' 'echo $(' 'echo $((1+'; do
