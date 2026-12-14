@@ -626,11 +626,14 @@ and what side effects run.
 
 Measured 2026-12-14 at HEAD `64e8cd3` (dash 0.5.12): `arith-quoted-word.sh`
 -- a quoted word in an arithmetic expression. dash's arithmetic lexer reads
-the quote as a token that starts no primary, so `$(( '1' ))` is
-`arithmetic expression: expecting primary: " '1' "`, exit 2, whatever it
-holds (`'1 + 2'`, `'x'`); a double-quoted word already agrees with bssh
-(`$(( "1" ))` is the same error in both). bssh expands the word and evaluates
-the text: 1, 3, 0 (and x=7 gives 7). Found while sweeping arithmetic against
-dash. The fix would be to reject any quoted part of an arithmetic word before
-it is evaluated, in `arithmExpr`'s `*syntax.Word` case. Design rule 5 says
-bssh follows sh, so this is a divergence until then.
+the quote as a token that starts no primary, so `$(( '1' ))` and
+`$(( "1" ))` are `arithmetic expression: expecting primary: " ... "`, exit 2,
+whatever it holds (`'1 + 2'`, `'x'`, `''`) and wherever it stands
+(`1 + '2'`, `( '1' )`). bssh expands the word as plain text and evaluates it:
+1, 3, the variable's value (`'x'` is 0 unset, 7 with x=7) and 0 for `''`. In a
+COMMAND line (`bssh home 'sh -c ...'`) the double-quoted form agrees, since
+the outer quotes are gone by then; the single-quoted one still differs. Found
+while sweeping arithmetic against dash. The fix would be to reject any quoted
+part of an arithmetic word before it is evaluated, in `arithmExpr`'s
+`*syntax.Word` case. Design rule 5 says bssh follows sh, so this is a
+divergence until then.
