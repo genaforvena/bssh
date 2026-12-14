@@ -799,9 +799,11 @@ func binArit(op syntax.BinAritOperator, x, y int64) (int64, error) {
 	case syntax.Xor:
 		return x ^ y, nil
 	case syntax.Shr:
-		return x >> uint(y), nil
+		// dash shifts a C intmax_t: a count of 64 or more is masked to
+		// the low 6 bits (1 << 64 is 1, 1 >> 64 is 1), never saturated.
+		return x >> (uint(y) & 63), nil
 	case syntax.Shl:
-		return x << uint(y), nil
+		return x << (uint(y) & 63), nil
 	case syntax.Comma:
 		// x is executed but its result discarded
 		return y, nil

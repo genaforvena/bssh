@@ -90,8 +90,7 @@ keep each script's own details.
   `set-bad-option-name.sh`, `interleaved-stdout-stderr.sh`;
 
 - match none of the three: every other script: `alias.sh`,
-  `arith-shift-overflow.sh`, `chld-subshell-fire.sh`,
-  `chld-subshell.sh`, `closed-fd-writes.sh`,
+  `chld-subshell-fire.sh`, `chld-subshell.sh`, `closed-fd-writes.sh`,
   `dev-std-uses-saved-fd.sh`,
   `exit-trap-return.sh`,
   `export-p-format.sh`, `fd-dup-to-std.sh`,
@@ -289,7 +288,9 @@ and status agree with bash --posix; the trace text is stderr, which the
 corpus does not compare).
 Measured 2026-12-12 on `4e53cc9`: `arith-shift-overflow.sh` -- a shift count
 of 64 or more gives 1, 2, -1, 8 (the count masked to 6 bits) in dash, busybox
-ash and bash --posix; bssh gives 0 for all four. Found by breaker.
+ash and bash --posix; bssh gives 0 for all four. Found by breaker. Fixed
+2026-12-14 (the count is masked as dash's C intmax_t does) and moved to
+`cases/187-arith-shift-count.sh`.
 Measured 2026-12-12 on `4e53cc9`: `source-failure-status.sh` -- `source` (the
 bash spelling) of a missing file: dash has no such word (`source: not found`,
 127, script continues); bssh prints `source: cannot open ...` and stops with
