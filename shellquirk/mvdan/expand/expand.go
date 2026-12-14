@@ -151,6 +151,12 @@ type expander struct {
 	// expression being evaluated: dash words an error inside them against
 	// the `)` its grammar waits for.
 	arithmParens int
+	// estLevel is dash's est() parenthesis level after a comma or a
+	// subscript read a value: an error after it words what that level
+	// expects (the `)` inside it, an operator outside) rather than a
+	// bare `expecting primary`. estSet is false until one is read.
+	estLevel int
+	estSet   bool
 	// arithmParser parses those values and the subscripts of indirect
 	// expansions via [expander.parseArithm]. It is only allocated when
 	// needed, and kept across [expander.release].

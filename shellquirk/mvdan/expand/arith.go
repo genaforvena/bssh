@@ -41,6 +41,11 @@ func (e *expander) arithmExp(expr syntax.ArithmExpr) (int, error) {
 // Like in Bash, an error doing so is fatal, even in an arithmetic command.
 func (e *expander) subscript(idx syntax.ArithmExpr) (int, error) {
 	n, err := e.arithm(idx)
+	// dash reads `a[...]` as one token: est() is then at the level the
+	// subscript left it, as after a comma (and never moved back).
+	if !e.estSet {
+		e.estLevel, e.estSet = e.arithmParens, true
+	}
 	return n, internal.Fatal(err)
 }
 
@@ -64,6 +69,12 @@ func (e *expander) arithmSource(ae *syntax.ArithmExp) string {
 }
 
 func (e *expander) arithm(expr syntax.ArithmExpr) (int, error) {
+	// Each expansion is a fresh dash grammar: est() starts at its top
+	// level. Nested evaluations (an operand, a subscript, a variable's
+	// value) come back through arithm, so only depth 0 resets it.
+	if e.depth == 0 {
+		e.estLevel, e.estSet = 0, false
+	}
 	e.depth++
 	n, err := e.arithmExpr(expr)
 	e.depth--
@@ -167,6 +178,11 @@ func (e *expander) arithmExpr(expr syntax.ArithmExpr) (int, error) {
 		if err != nil {
 			return 0, err
 		}
+		// dash's est() is where the first comma (or subscript) that read a
+		// value left it, and it is never moved back after that.
+		if expr.Op == syntax.Comma && !e.estSet {
+			e.estLevel, e.estSet = e.arithmParens, true
+		}
 		right, err := e.arithm(expr.Y)
 		if err != nil {
 			return 0, err
@@ -249,6 +265,15 @@ func (e *expander) arithmString(str, token string) (int, error) {
 		// makes it expect one, in parentheses too. Only a token that
 		// starts a primary leaves it waiting for the `)` there.
 		if !dashArithmStarts(str) {
+			if e.estSet {
+				// dash's est() is at the level a comma or subscript left
+				// it: that level's `)` inside parentheses, an operator
+				// outside, whatever parenthesis was opened since.
+				if e.estLevel > 0 {
+					return 0, fmt.Errorf("expecting ')'")
+				}
+				return 0, fmt.Errorf("expecting EOF")
+			}
 			return 0, fmt.Errorf("expecting primary")
 		}
 		if e.arithmParens > 0 {
