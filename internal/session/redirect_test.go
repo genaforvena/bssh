@@ -86,3 +86,54 @@ func TestReadWriteRedirectOnStdFds(t *testing.T) {
 		})
 	}
 }
+
+// `>&N` and `<&N` name the standard descriptors too: `2>&0` points stderr
+// where stdin points, `>&0` points stdout there, and `0<&1` is accepted
+// even when stdout is not a readable descriptor (a later read then fails,
+// as under dash). bssh said `unhandled >& arg: "0"` and `unhandled <& arg:
+// "1"`, from tests/corpus/known-divergence/dup-std-fds.sh.
+func TestDupStdFds(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	dir := t.TempDir()
+	for _, tc := range []struct {
+		name, command string
+		in, out, err  string
+		file          string
+	}{
+		// stderr becomes a copy of stdin: a write to 2 lands in stdin's file.
+		{name: "2>&0", command: "exec 2>&0\necho e >&2", in: "", file: "e\n"},
+		// stdout becomes a copy of stdin: echo writes into stdin's file.
+		{name: ">&0", command: "echo hi >&0", in: "", file: "hi\n"},
+		// 0<&1 is accepted; a read then fails, as it does under dash.
+		{name: "0<&1", command: "exec 0<&1\nread x\necho st=$?", in: "abc\n", out: "st=1\n", file: "abc\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			file := filepath.Join(dir, "in")
+			if err := os.WriteFile(file, []byte(tc.in), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			in, err := os.OpenFile(file, os.O_RDWR, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = in.Close() }()
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: in, Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			if err := s.shell(context.Background()); err != nil {
+				t.Fatalf("shell = %v (stderr %q)", err, errOut.String())
+			}
+			if got := out.String(); got != tc.out {
+				t.Errorf("stdout = %q, want %q", got, tc.out)
+			}
+			if got := errOut.String(); got != tc.err {
+				t.Errorf("stderr = %q, want %q", got, tc.err)
+			}
+			if got, err := os.ReadFile(file); err != nil || string(got) != tc.file {
+				t.Errorf("file = %q, %v; want %q", got, err, tc.file)
+			}
+		})
+	}
+}

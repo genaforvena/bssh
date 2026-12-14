@@ -1986,17 +1986,36 @@ type fdUndo struct {
 }
 
 // fd returns the stream open on descriptor n: the shell's own standard
-// streams for 0, 1 and 2, else the table kept by "exec".
+// streams for 0, 1 and 2, else the table kept by "exec". A stream which is
+// a nil file is reported as closed (nil), not as a non-nil interface
+// holding a nil pointer: `exec 5>&-; echo x >&5` must fail, and a table
+// miss is the same nil pointer.
 func (r *Runner) fd(n int) any {
 	switch n {
 	case 0:
-		return r.stdin
+		return nilIfNilFile(r.stdin)
 	case 1:
-		return r.stdout
+		return nilIfNilFile(r.stdout)
 	case 2:
-		return r.stderr
+		return nilIfNilFile(r.stderr)
 	}
-	return r.fdTable[n]
+	return nilIfNilFile(r.fdTable[n])
+}
+
+// nilIfNilFile reports a closed stream as nil, for [Runner.fd]: an
+// interface holding a nil *os.File is not nil itself.
+func nilIfNilFile[T any](v T) any {
+	switch v := any(v).(type) {
+	case nil:
+		return nil
+	case *os.File:
+		if v == nil {
+			return nil
+		}
+		return v
+	default:
+		return v
+	}
 }
 
 // setFd opens f on descriptor n, remembering the old file for undo.
@@ -2084,44 +2103,53 @@ func (r *Runner) redir(ctx context.Context, rd *syntax.Redirect) (*stmtHold, err
 		}()
 		return r.hold(pr, pr), nil
 	case syntax.DplOut:
-		switch arg {
-		case "1":
-			*orig = r.stdout
-		case "2":
-			*orig = r.stderr
-		case "-":
+		if arg == "-" {
 			*orig = io.Discard // closing the output writer
-		default:
-			if n, err := strconv.Atoi(arg); err == nil && n > 2 {
-				if f, ok := r.fdTable[n]; ok {
-					*orig = f
-					return nil, nil
-				}
-				// A descriptor the shell does not have open, as in
-				// `echo x >&9`: dash names it and fails, status 2.
-				r.errf("%d: Bad file descriptor\n", n)
-				return nil, errRedirReported
-			}
+			return nil, nil
+		}
+		n, err := strconv.Atoi(arg)
+		if err != nil || n < 0 {
 			return nil, fmt.Errorf("unhandled %v arg: %q", rd.Op, arg)
 		}
-		return nil, nil
+		// A copy from any descriptor the shell has open, the standard
+		// ones included: `2>&0` sends stderr where stdin points, and
+		// `>&0` sends stdout there (dash, bash).
+		if f := r.fd(n); f != nil {
+			if w, ok := f.(io.Writer); ok {
+				*orig = w
+				return nil, nil
+			}
+		}
+		// A descriptor the shell does not have open, as in
+		// `echo x >&9`: dash names it and fails, status 2.
+		r.errf("%d: Bad file descriptor\n", n)
+		return nil, errRedirReported
 	case syntax.RdrIn, syntax.RdrInOut, syntax.RdrOut, syntax.AppOut,
 		syntax.RdrAll, syntax.AppAll, syntax.RdrClob, syntax.RdrAllClob:
 		// done further below
 	case syntax.DplIn:
 		if arg == "-" {
 			r.stdin = nil // closing the input file
-		} else if n, err := strconv.Atoi(arg); err == nil && n > 2 {
-			f, ok := r.fd(n).(*os.File)
-			if !ok || f == nil {
-				r.errf("%d: Bad file descriptor\n", n)
-				return nil, errRedirReported
-			}
-			r.stdin = f
-		} else {
+			return nil, nil
+		}
+		n, err := strconv.Atoi(arg)
+		if err != nil || n < 0 {
 			return nil, fmt.Errorf("unhandled %v arg: %q", rd.Op, arg)
 		}
-		return nil, nil
+		if f, ok := r.fd(n).(stdinFile); ok && f != nil {
+			r.stdin = f
+			return nil, nil
+		}
+		// A writer which is not a descriptor of this process, such as a
+		// session's output, and a descriptor the shell does not have
+		// open: dash still accepts `0<&1` (a later read then fails),
+		// but names a descriptor above 2 it does not have.
+		if n <= 2 {
+			r.stdin = nil
+			return nil, nil
+		}
+		r.errf("%d: Bad file descriptor\n", n)
+		return nil, errRedirReported
 	default:
 		return nil, fmt.Errorf("unhandled redirect op: %v", rd.Op)
 	}

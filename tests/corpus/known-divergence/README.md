@@ -505,13 +505,3 @@ double quote: `Unterminated quoted string`; backquote: `EOF in backquote
 substitution`). The script lists both sets; to see bssh's
 line for one, run `bssh net FILE` by hand. Found by breaker.
 
-Measured 2026-12-14 at HEAD `4bb400d` (dash 0.5.12, bash --posix): `dup-std-fds.sh`
--- `>&N` and `<&N` with N 0, 1 or 2. dash and bash accept `echo hi 2>&0`
-(writes through stdin), `echo hi >&0` (status 0), `exec 0<&1` (0 becomes a copy
-of 1), and `exec 3>&1` then a write through 3. bssh says `unhandled >& arg:
-"0"` and `unhandled <& arg: "1"` (status 1) because `redir` handles `DplOut`
-for 0/1/2 only as a destination, and `redirFd` reads 0/1/2 from the shell's
-streams, which a dup from a pipe or a TTY-backed writer cannot copy (3>&1 then
-works when stdout is a regular file, fails with `3: Bad file descriptor`
-otherwise). Found by breaker.
-
