@@ -530,3 +530,10 @@ bssh; `$(( 1 ? 2 : @ ))` is `expecting primary` in dash and prints 2 in bssh;
 bssh; and `$(( 1 ? 2 , @ : 4 ))` words `expecting ':'` in dash but
 `expecting EOF` in bssh. The script lists them in an order where bssh's own
 fatal errors come last. Found by breaker.
+
+Measured 2026-12-14 at HEAD `4b9747d` (dash 0.5.12, bash --posix):
+`param-quoted-brace-backslash.sh` -- a backslash before `}` inside a
+double-quoted `${x:-word}`, `${x-word}`, `${x:=word}` or `${x:+word}` is
+removed by dash and bash --posix (`"${x:-a\}b}"` is `a}b`) and kept by bssh
+(`a\}b`). Unquoted the two agree (`a}b`), as they do for the pattern
+operators (`${x#a\}}`). Found by breaker.
