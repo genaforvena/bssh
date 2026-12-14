@@ -11,30 +11,16 @@
 # The bssh and dash lines below are what each prints (file and line:col
 # prefixes left off; bssh's prefix is a separate, general format).
 #
-# Still differing constructs, bssh against dash 0.5.12 (measured 2026-12-14
-# at f3cb1e3, one-machine alpha.net, prefix left off):
-# echo ${a     not a valid parameter expansion operator: "\n"  vs  Missing '}'
-# echo ${      end of file unexpected (expecting "}")          vs  Missing '}'
-# echo `a      reached EOF without closing quote "`"           vs  EOF in backquote substitution
-# echo "a      reached EOF without closing quote `"`           vs  Unterminated quoted string
-# ((1+         `+` must be followed by an expression           vs  end of file unexpected (expecting ")")
-# ((1+2)       reached `)` without matching `((` with `))`     vs  end of file unexpected (expecting ")")
-# ;            `;` can only immediately follow a statement    vs  ";" unexpected
-# &            `&` can only immediately follow a statement    vs  "&" unexpected
-# ;;           `;;` can only be used in a case clause         vs  ";;" unexpected
-# &&           `&&` can only immediately follow a statement   vs  "&&" unexpected
-# case a in b| newline unexpected (expecting ")")              vs  end of file unexpected (expecting ")")
-# ( ;          `(` must be followed by a statement list       vs  ";" unexpected
-# { ;          `{` must be followed by a statement list       vs  ";" unexpected
-# ( }          "}" unexpected (expecting ")")                 vs  "}" unexpected
-# if }         "}" unexpected (expecting "then")              vs  "}" unexpected
-#
-# Now matching: `(` (empty subshell), `( `, `( # c`, `a | (`, `! (`,
-# `case a in b) (`, `( a`, `( )`, `{ a`, `echo $(`, `echo $((1+` (the prefix
-# apart), and `case a in b|` with no trailing newline.
+# No construct in this corpus still differs, bssh against dash 0.5.12
+# (measured 2026-12-14 at 2d851cd, one-machine alpha.net, prefix left off).
+# Earlier entries here -- `echo ${a`, `echo ${`, backquote and quote at EOF,
+# `((1+`, `((1+2)`, a lone `;` `&` `;;` `&&`, `case a in b|`, `( ;`, `{ ;`,
+# `( }`, `if }` -- now match, after efc76fc, 5baf61f, f3cb1e3 and 2d851cd.
+# Also matching: `(` (empty subshell), `( `, `( # c`, `a | (`, `! (`,
+# `case a in b) (`, `( a`, `( )`, `{ a`, `echo $(`, `echo $((1+`.
 # The loop prints dash's line for each construct; to see bssh's, run
-# `bssh net FILE` by hand (the table above is the recorded pair).
-for c in 'echo ${a' 'echo ${' 'echo `a' 'echo "a' '((1+' '((1+2)' ';' '&' ';;' '&&' 'case a in b|' '( ;' '{ ;' '( }' 'if }'; do
+# `bssh net FILE` by hand and compare.
+for c in 'echo ${a' 'echo ${' 'echo `a' 'echo "a' '((1+' '((1+2)' ';' '&' ';;' '&&' '||' '|' '|&' ';&' 'case a in b|' '( ;' '{ ;' '( }' 'if }'; do
   printf '%s\n' "$c" > /tmp/unclosed-wording.sh.$$
   dash /tmp/unclosed-wording.sh.$$ 2>&1 | sed -E 's/^[^ ]*: ?[0-9]+(:[0-9]+)?: //'
   echo "  <- [$c]"
