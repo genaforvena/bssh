@@ -362,10 +362,8 @@ wording or result differs from dash. Re-measured 2026-12-14 at HEAD
 `3820047`: `$(( x[1] + ))` and `$(( 1 , ))` now say `expecting EOF` in bssh
 too, as dash does (`fd6cd4c`). `$(( 1.5 ))` and `$(( f(1) ))` are
 `expecting EOF` in dash (it reads `1` then `.5` as junk, `f` then `(1)`), and
-bssh says a zsh feature was tried as bash. `$(( (1 , 2) ))` is
-`expecting ')': " (1 , 2) "` with exit 2 in dash, and bssh prints `2` with
-exit 0: it evaluates a comma expression dash rejects. `$(( (1 + ) ))` says
-`expecting primary` in both.
+bssh says a zsh feature was tried as bash. `$(( (1 , 2) ))` and `$(( (1 + ) ))`
+now agree with dash: `expecting ')'` and `expecting primary`.
 
 Measured 2026-12-12 at HEAD `f2f91c5` (dash 0.5.12), the same gap inside
 parentheses. Re-measured 2026-12-13 at HEAD `a6b1b3d`: `(a[ )` and `(1 = )`
@@ -373,8 +371,7 @@ now word every error inside an open `(` as dash does, `expecting ')': " ... "`.
 Re-measured 2026-12-14 at HEAD `15e62ee`: `(x[1] + )` gets dash's
 `expecting ')'` too, and a bad token after a comma (`1 , @`, `(1 , @)`) now
 says `expecting EOF` / `expecting ')'` as dash does. `(1 , 2)` and
-`(1 , + 2)` are still `expecting ')'` in dash but evaluate to `2` in bssh:
-the comma itself is evaluated where dash rejects it.
+`(1 , + 2)` are `expecting ')'` in both now: a comma stops the expression.
 Found by breaker.
 
 `$(( (08) ))` matches dash (and bssh) but is not
@@ -384,13 +381,13 @@ the reference (`(08: value too great for base`, status 1): it is
 --only 164-arith-paren-octal` passes. Found by breaker, moved back by
 builder after CI failed on the portable check.
 
-Measured 2026-12-13 at HEAD `73f63ee` (dash 0.5.12): `arith-comma-subshell.sh`
--- the comma gap inside a subshell. `( echo $(( 1 , 2 )) )` and
-`( echo $(( (1 , 2) )) )` are parse errors in dash (the subshell exits 2,
-nothing printed); bssh evaluates the comma and the subshell exits 0 after
-printing `2`. `( echo $(( x = 3, x + 1 )) )` prints `4` in bssh and is
-dash's `expecting EOF`. bash --posix has a comma operator and agrees with
-bssh, so it cannot be a `cases/` entry. Found by breaker.
+Measured 2026-12-13 at HEAD `73f63ee` (dash 0.5.12), re-measured 2026-12-14
+at HEAD `1e4deef`: the comma gap inside a subshell.
+`( echo $(( 1 , 2 )) )`, `( echo $(( (1 , 2) )) )` and
+`( echo $(( x = 3, x + 1 )) )` are parse errors in dash (the subshell exits
+2, nothing printed) and bssh now says the same words with the same status.
+bash --posix has a comma operator, so the sanity side is skipped and it is
+`cases/185-arith-comma-subshell.sh`. Found by breaker.
 
 Measured 2026-12-12 at HEAD `8ed52d8` (dash 0.5.12, bash --posix, ash
 1.38 in an alpine:3 container): `trap-kill-stop.sh` -- SIGSTOP cannot be
@@ -460,9 +457,9 @@ Narrowed 2026-12-13 at HEAD `269be26`: `(@ 1)` and `( @ 1 )` now say
 `(1 + 2))`) is `expecting EOF` again, as dash says, while a bracket mismatch
 (`(a[1)`) keeps the `')'`. Re-measured 2026-12-13 at HEAD `a6b1b3d`:
 `( @ )`, `( : )`, `( : 1)` and `(: 1)` now match dash (all `expecting
-primary`), and a comma before a bad token (`(1, @)`, `((1, @))`) still
-wants the primary in bssh where dash wants the `)`. Still open, and
-accepted where dash errors: `(a ++)`, `(a --)`, `(a[1])`, `(1[2])` print a
+primary`), and a bad token after a comma (`(1, @)`, `((1, @))`) now wants
+the `)` in bssh too, as dash does.
+Still open, and accepted where dash errors: `(a ++)`, `(a --)`, `(a[1])`, `(1[2])` print a
 value with exit 0 in bssh and exit 2 in dash.
 
 Measured 2026-12-14 at HEAD `8deb634` (dash 0.5.12): `jobs-specs.sh` --
