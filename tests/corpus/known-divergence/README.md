@@ -56,10 +56,10 @@ keep each script's own details.
 - match dash and ash (bash --posix, run.sh's default reference, differs):
   `break-count.sh`, `builtin-option-wording.sh`,
   `builtin-p-options.sh`, `fatal-status.sh`, `kill-job-status.sh`,
-  `noclobber-status.sh`, `wait-job-status.sh`;
+  `wait-job-status.sh`;
 - match dash only (ash differs): `builtin-error-prefix-context.sh`,
   `kill-args-status.sh`, `kill-job-finished-status.sh`,
-  `kill-option-status.sh`, `printf-errors.sh`, `shift-out-of-range.sh`;
+  `kill-option-status.sh`, `shift-out-of-range.sh`;
 - match ash only (dash differs): `dot-exec-fallback.sh`,
   `kill-jobspec-setu.sh`, `source-failure-status.sh`,
   `arith-bash-extensions.sh`, `echo-flags.sh`, `param-substring.sh`,
@@ -157,9 +157,9 @@ file that is not executable was `no command` with 127 in bssh; it is 126
 `Permission denied` now, as in dash and bash (`TestPermissionDeniedIs126`). It
 is now `cases/160-exec-noexec-status.sh`, and a plain command word (a
 directory, a non-executable file) is `cases/159-exec-permission.sh`.
-`noclobber-status.sh` -- a noclobber `>`
-refusal is status 2 in both dash and bssh now, but the message differs
-(`cannot create FILE: File exists` vs `open FILE: file already exists`).
+Fixed 2026-12-14 at `1eac5c1`: `noclobber-status.sh` -- the refusal message is
+dash's `cannot create FILE: File exists` now (it was `open FILE: file already
+exists`), so it is `cases/178-noclobber-status.sh`.
 `lineno-random.sh` -- LINENO and RANDOM are set in
 bssh and empty in dash. `bash-syntax.sh` -- arrays, `[[ ]]`, `(( ))` run in
 bssh and are syntax errors in dash.
