@@ -210,13 +210,10 @@ func (p *Parser) arithmExprValue(compact bool) ArithmExpr {
 			x = p.callArithm(l)
 			break
 		}
-		if p.tok != leftBrack {
-			x = p.wordOne(l)
-			break
-		}
-		pe := &ParamExp{Short: true, Param: l}
-		pe.Index = p.eitherIndex()
-		x = p.wordOne(pe)
+		// dash's arithmetic lexer has no `[` token: `a[` is a name, then a
+		// token its grammar cannot read as an operator. The error is the
+		// matching one, worded by session.go as dash words it.
+		x = p.wordOne(l)
 	case bckQuote:
 		if p.quote == arithmExprLet && p.openBquotes > 0 {
 			return nil
