@@ -594,6 +594,9 @@ dispatch:
 			// dash takes no option to wait, not even -n or -p.
 			return failf(2, "wait: Illegal option %s\n", fp.flag())
 		}
+		// `--` ends the options: what follows is an operand list, and a bare
+		// `wait --` waits for every job like a bare wait (dash 0.5.12).
+		args = fp.args()
 		if len(args) == 0 {
 			// Note that "wait" without arguments always returns exit status zero.
 			// Like dash, a job it collects stays listed once as Done: the

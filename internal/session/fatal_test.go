@@ -1012,6 +1012,38 @@ func TestWaitIllegalNumber(t *testing.T) {
 	}
 }
 
+// TestWaitDoubleDash: `--` ends wait's options, as dash 0.5.12 does. A bare
+// `wait --` waits for every job and returns 0, and the word after it is an
+// operand, not an option. bssh passed the whole original list to the operand
+// loop, so `--` itself became a pid word and both lines said
+// "wait: Illegal number: --", status 2.
+func TestWaitDoubleDash(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct{ command, out, errOut string }{
+		{"wait --; echo rc=$?", "rc=0\n", ""},
+		{"wait -- 999999; echo rc=$?", "rc=127\n", ""},
+		// A job operand after `--` is waited for like any other.
+		{"(exit 3) & wait -- %1; echo rc=$?", "rc=3\n", ""},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			if err := s.shell(context.Background()); err != nil {
+				t.Fatalf("shell = %v, want nil", err)
+			}
+			if out.String() != tc.out {
+				t.Errorf("stdout = %q, want %q", out.String(), tc.out)
+			}
+			if errOut.String() != tc.errOut {
+				t.Errorf("stderr = %q, want %q", errOut.String(), tc.errOut)
+			}
+		})
+	}
+}
+
 // TestJobNumberReuse: after a wait collects a job, sh forgets it and the
 // next background job gets %1 again, so the second `wait %1` returns the
 // second job's status. bssh kept the finished job listed and numbered the
