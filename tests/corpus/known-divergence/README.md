@@ -541,10 +541,9 @@ operators (`${x#a\}}`). Found by breaker.
 Measured 2026-12-14 at HEAD `fc296c1` (dash 0.5.12): a parse error in a
 sourced file names dash's outer line number differently. The wording and the
 status agree (`. FILE: Syntax error: ...`, exit 2), but the outer number does
-not: dash reports the error's line inside the included file plus the line the
-dot is on minus one (`echo a\n. inc.sh` where inc.sh is `if\n` is `2:`; the
-same include dotted on line 1 is also `2:`, and dotted on line 10 is still
-`2:`; inc.sh `if\necho q\n` dotted on line 1 is `3:`), while bssh names the
-dot's own line (`1:`, `10:`; `1:` for the 2-line include too). Reproduce:
+not: dash reports the error's line inside the included file (the line count up
+to the error: `if\n` is `2:`, `if\necho q\n` is `3:`,
+`:\n:\n:\n:\nif\n` is `6:`), wherever the dot sits (line 1, 7 or 10 measured),
+while bssh names the dot's own line (`1:`, `10:`). Reproduce:
 `printf 'if\n' > /tmp/i.sh; printf '. /tmp/i.sh\n' > /tmp/c.sh;
 dash /tmp/c.sh; bssh net /tmp/c.sh` (dash `2:`, bssh `1:`). Found by breaker.
