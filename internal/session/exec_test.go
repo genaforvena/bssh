@@ -1303,6 +1303,51 @@ func TestHeredocAtEOFKeepsItsBytes(t *testing.T) {
 	}
 }
 
+// `exec 4>&2` and `exec 3>&1` duplicate the shell's standard streams onto a
+// descriptor, and a write through it lands where they point, as dash does.
+// The session's output is a writer, not a file, so bssh said `unhandled >&
+// arg: "2"` and the descriptor stayed closed. The copy is a real descriptor
+// of the process: on a file stream it writes to the same file, and on a
+// writer (the CLI's stderr is a MultiWriter) it is accepted, going to the
+// process's own descriptor as /dev/stdout and /dev/stderr name it.
+func TestExecDuplicatesStandardStreams(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "out")
+	f, err := os.Create(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
+		In: strings.NewReader(""), Command: "exec 3>&1\necho to-3 >&3\n",
+		Out: f, Err: io.Discard, Log: io.Discard,
+	}}
+	if err := s.shell(context.Background()); err != nil {
+		t.Fatalf("shell = %v", err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if kept, err := os.ReadFile(file); err != nil || string(kept) != "to-3\n" {
+		t.Errorf("the file 3 wrote to = %q, %v; want %q", kept, err, "to-3\n")
+	}
+
+	for _, stream := range []string{"1", "2"} {
+		var out, errOut bytes.Buffer
+		s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
+			In: strings.NewReader(""), Command: "exec 3>&" + stream + "\necho st=$?\n",
+			Out: &out, Err: &errOut, Log: io.Discard,
+		}}
+		if err := s.shell(context.Background()); err != nil {
+			t.Fatalf("exec 3>&%s: shell = %v", stream, err)
+		}
+		if got, want := out.String(), "st=0\n"; got != want {
+			t.Errorf("exec 3>&%s: stdout = %q, want %q", stream, got, want)
+		}
+		if got := errOut.String(); got != "" {
+			t.Errorf("exec 3>&%s: stderr = %q, want none", stream, got)
+		}
+	}
+}
+
 // pwd, cd and umask take only the options dash has, and a bad one is dash's
 // "Illegal option -X" with status 2, not fatal. pwd ignores operands, cd
 // takes the first operand only and says "can't cd to PATH" on failure, an

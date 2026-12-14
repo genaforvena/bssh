@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -42,5 +43,42 @@ func TestRedirectOpenErrorWordsLikeDash(t *testing.T) {
 		if !strings.Contains(errOut.String(), tc.want) {
 			t.Errorf("%q: stderr = %q, want %q", tc.command, errOut.String(), tc.want)
 		}
+	}
+}
+
+// `<>` opens a file for reading and writing: on fd 0 when no descriptor is
+// named, and on 1 or 2 when one is. bssh used to reject a `<>` without an
+// explicit descriptor (`unhandled redirect op: <>`), though dash accepts it.
+func TestReadWriteRedirectOnStdFds(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	dir := t.TempDir()
+	for _, tc := range []struct{ command, out, file string }{
+		{"exec 1<>F; echo hi", "", "hi\ndef\n"},
+		{"read x 0<>F; echo \"x=$x\"", "x=abcdef\n", "abcdef\n"},
+		{"read x <>F; echo \"x=$x\"", "x=abcdef\n", "abcdef\n"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			// One file name for every subtest: a subtest's own TempDir
+			// path carries its name, `$x` and `=` included, and the shell
+			// would expand it.
+			file := filepath.Join(dir, "rw")
+			if err := os.WriteFile(file, []byte("abcdef\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: strings.ReplaceAll(tc.command, "F", file),
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			if err := s.shell(context.Background()); err != nil {
+				t.Fatalf("shell = %v (stderr %q)", err, errOut.String())
+			}
+			if got := out.String(); got != tc.out {
+				t.Errorf("stdout = %q, want %q", got, tc.out)
+			}
+			if got, err := os.ReadFile(file); err != nil || string(got) != tc.file {
+				t.Errorf("file = %q, %v; want %q", got, err, tc.file)
+			}
+		})
 	}
 }

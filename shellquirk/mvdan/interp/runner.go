@@ -21,6 +21,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"mvdan.cc/sh/v3/expand"
@@ -2104,7 +2105,7 @@ func (r *Runner) redir(ctx context.Context, rd *syntax.Redirect) (*stmtHold, err
 			return nil, fmt.Errorf("unhandled %v arg: %q", rd.Op, arg)
 		}
 		return nil, nil
-	case syntax.RdrIn, syntax.RdrOut, syntax.AppOut,
+	case syntax.RdrIn, syntax.RdrInOut, syntax.RdrOut, syntax.AppOut,
 		syntax.RdrAll, syntax.AppAll, syntax.RdrClob, syntax.RdrAllClob:
 		// done further below
 	case syntax.DplIn:
@@ -2131,6 +2132,8 @@ func (r *Runner) redir(ctx context.Context, rd *syntax.Redirect) (*stmtHold, err
 		mode = os.O_WRONLY | os.O_CREATE | os.O_APPEND
 	case syntax.RdrOut, syntax.RdrAll, syntax.RdrClob, syntax.RdrAllClob:
 		mode = os.O_WRONLY | os.O_CREATE | os.O_TRUNC
+	case syntax.RdrInOut:
+		mode = os.O_RDWR | os.O_CREATE
 	}
 	if !clobber && r.opts[optNoClobber] && (rd.Op == syntax.RdrOut || rd.Op == syntax.RdrAll) {
 		if err := r.checkNoClobber(ctx, arg); err != nil {
@@ -2149,6 +2152,26 @@ func (r *Runner) redir(ctx context.Context, rd *syntax.Redirect) (*stmtHold, err
 		}
 		r.stdin = stdin
 		return r.hold(f, stdin), nil
+	case syntax.RdrInOut:
+		// `<>` opens for reading and writing on the named descriptor,
+		// fd 0 when there is none (dash).
+		var n string
+		if rd.N != nil {
+			n = rd.N.Value
+		}
+		switch n {
+		case "1":
+			r.stdout = f
+		case "2":
+			r.stderr = f
+		default:
+			stdin, err := newStdinFile(f)
+			if err != nil {
+				return nil, err
+			}
+			r.stdin = stdin
+			return r.hold(f, stdin), nil
+		}
 	case syntax.RdrOut, syntax.AppOut, syntax.RdrClob:
 		*orig = f
 	case syntax.RdrAll, syntax.AppAll, syntax.RdrAllClob:
@@ -2158,6 +2181,37 @@ func (r *Runner) redir(ctx context.Context, rd *syntax.Redirect) (*stmtHold, err
 		return nil, fmt.Errorf("unhandled redirect op: %v", rd.Op)
 	}
 	return r.hold(f, f), nil
+}
+
+// dupFd makes a real descriptor of this process which is where stream
+// (descriptor src of the shell) points now: a fresh descriptor on the same
+// open file description for a file, and for a writer which is not a file
+// (a session's output) /dev/stdout or /dev/stderr, which the OS resolves
+// when opened.
+func (r *Runner) dupFd(src int, stream any) (*os.File, error) {
+	if f, ok := stream.(*os.File); ok && f != nil {
+		// A fresh descriptor on the same open file description.
+		conn, err := f.SyscallConn()
+		if err != nil {
+			return nil, err
+		}
+		var fd int
+		var dupErr error
+		if err := conn.Control(func(orig uintptr) { fd, dupErr = syscall.Dup(int(orig)) }); err != nil {
+			return nil, err
+		}
+		if dupErr != nil {
+			return nil, dupErr
+		}
+		return os.NewFile(uintptr(fd), f.Name()), nil
+	}
+	// A writer which is not a file, such as a session's output: /dev/stdout
+	// names this process's descriptor 1, which is where it writes.
+	name := "/dev/stdout"
+	if src == 2 {
+		name = "/dev/stderr"
+	}
+	return os.OpenFile(name, os.O_WRONLY, 0)
 }
 
 // redirFd applies a redirection on descriptor n, above 2: it opens the file
@@ -2175,11 +2229,30 @@ func (r *Runner) redirFd(ctx context.Context, rd *syntax.Redirect, n int) (*stmt
 		if err != nil || src < 0 {
 			return nil, fmt.Errorf("unhandled %v arg: %q", rd.Op, arg)
 		}
+		if rd.Op == syntax.DplOut {
+			// A copy of a descriptor is a real descriptor of this process,
+			// not just the shell's table entry: a program started later
+			// inherits it, as under sh (exec 3>&1; sh -c 'echo x >&3').
+			// 1 and 2 may be writers, not files (a session's output), so
+			// the copy is made from what they hold now, an earlier
+			// redirection in this statement included.
+			f, err := r.dupFd(src, r.fd(src))
+			if err != nil {
+				if f := r.fd(src); f == nil {
+					r.errf("%d: Bad file descriptor\n", src)
+				} else {
+					r.errf("%d: %v\n", src, err)
+				}
+				return nil, errRedirReported
+			}
+			r.setFd(n, f)
+			return r.hold(f, f), nil
+		}
 		f, ok := r.fd(src).(*os.File)
 		if !ok || f == nil {
 			if r.fd(src) != nil {
-				// A writer which is not a file, such as the session's
-				// stderr: the descriptor table holds files only.
+				// A reader which is not a file, such as a
+				// here-document pipe: the table holds files only.
 				return nil, fmt.Errorf("unhandled %v arg: %q", rd.Op, arg)
 			}
 			r.errf("%d: Bad file descriptor\n", src)

@@ -80,7 +80,7 @@ keep each script's own details.
   `getopts-function-optind.sh`,
   `ifs-empty-field.sh`,
   `kill-finished-job-message.sh`, `local-dash.sh`,
-  `param-bad-substitution.sh`, `read-write-redirect.sh`,
+  `param-bad-substitution.sh`,
   `set-u-redirect.sh`,
   `trap-chld-status.sh`, `trap-err-nested-fire.sh`, `trap-wait-status.sh`,
   `ulimit-args.sh`, `ulimit-subshell.sh`,
@@ -228,10 +228,6 @@ Measured 2026-12-12 on `4e53cc9`: `export-f-functions.sh` -- `export -f f`
 is rejected by dash and busybox ash (`Illegal option -f`, status 2, script
 stops) and accepted by bssh (prints the function, status 0) and bash. Found
 by breaker.
-Measured 2026-12-12 on `4e53cc9`: `read-write-redirect.sh` -- a `<>` without
-an explicit descriptor (`0<>file`, `<>file`) is accepted by dash, busybox ash
-and bash; bssh fails with `unhandled redirect op: <>`, status 1 (`exec 3<>file`
-works). Found by breaker.
 Measured 2026-12-12 on `4e53cc9`: `alias.sh` -- dash and busybox ash print
 `ll='ls -l'` and `unalias nosuch` is `unalias: nosuch not found`, status 1;
 bssh prints `alias ll='ls -l'` and `unalias nosuch` is silent, status 0.
