@@ -249,6 +249,10 @@ func (hc HandlerContext) Builtin(ctx context.Context, args []string) error {
 }
 
 func (r *Runner) builtin(ctx context.Context, pos syntax.Pos, name string, args []string) (exit exitStatus) {
+	// A write error belongs to the builtin that made the write: dash
+	// reports it and exits that builtin with 1, and a later builtin
+	// starts clean.
+	r.outErr = nil
 	failf := func(code uint8, format string, args ...any) exitStatus {
 		r.errf(format, args...)
 		exit.code = code
@@ -1537,6 +1541,14 @@ dispatch:
 
 	default:
 		return failf(2, "%s: unsupported builtin\n", name)
+	}
+	// A failed write is the builtin's error, unless it already failed
+	// another way (dash keeps a bad format's status 2). A closed
+	// descriptor's "Bad file descriptor" is the redirection's, reported
+	// before the builtin runs, so it is not reported here.
+	if r.outErr != nil && exit.code == 0 {
+		r.errf("%s: I/O error\n", name)
+		exit.code = 1
 	}
 	return exit
 }

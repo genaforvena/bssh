@@ -432,6 +432,52 @@ func TestShiftOutOfRange(t *testing.T) {
 	}
 }
 
+// fullWriter accepts the open and fails every write with ENOSPC, as
+// /dev/full does. The shell's stderr is a separate buffer, so only its
+// output is lost.
+type fullWriter struct{}
+
+func (fullWriter) Write([]byte) (int, error) { return 0, syscall.ENOSPC }
+
+// A builtin's write that fails after the open is the builtin's error: dash
+// prints "NAME: I/O error" and exits 1. Each command's last builtin writes
+// once, so the count of messages is the count of builtins that tried. bssh
+// dropped the error and reported success; see
+// tests/corpus/known-divergence/write-errors-lost.sh.
+func TestBuiltinWriteErrorFailsTheBuiltin(t *testing.T) {
+	for _, tc := range []struct {
+		command, wantErr string
+		wantStatus       int
+	}{
+		{"echo hi", "echo: I/O error\n", 1},
+		{"printf x", "printf: I/O error\n", 1},
+		// The error belongs to the builtin that made it: echo is 1, and
+		// pwd, whose write also fails, is 1 on its own.
+		{"echo hi; pwd", "echo: I/O error\nbssh: 1: pwd: I/O error\n", 1},
+		// A failure already reported keeps its status and its one message.
+		{`printf "%z"`, "printf: %z: invalid directive\n", 2},
+	} {
+		var errOut bytes.Buffer
+		s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
+			In: strings.NewReader(""), Command: tc.command,
+			Out: fullWriter{}, Err: &errOut, Log: io.Discard,
+		}}
+		err := s.shell(context.Background())
+		var status int
+		if ee, ok := err.(interface{ ExitCode() int }); ok {
+			status = ee.ExitCode()
+		} else if err != nil {
+			t.Fatalf("%q: shell = %v, want an exit status", tc.command, err)
+		}
+		if status != tc.wantStatus {
+			t.Errorf("%q: exit = %d, want %d", tc.command, status, tc.wantStatus)
+		}
+		if got := errOut.String(); !strings.HasSuffix(got, tc.wantErr) {
+			t.Errorf("%q: stderr = %q, want it to end with %q", tc.command, got, tc.wantErr)
+		}
+	}
+}
+
 // shift reads its count as dash does: only the first operand counts (the rest
 // are ignored, so `shift 1 2` shifts by 1) and spaces around it are allowed.
 // It used to say "usage: shift [n]" for both.

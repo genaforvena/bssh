@@ -177,6 +177,10 @@ cmdPaths map[string]string
 	stdout io.Writer
 	stderr io.Writer
 
+	// outErr is the first error a write to stdout returned, kept by
+	// [Runner.writeOut] so a builtin can report it as dash does.
+	outErr error
+
 	ecfg *expand.Config
 	ectx context.Context // just so that Runner.Subshell can use it again
 

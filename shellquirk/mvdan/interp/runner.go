@@ -360,11 +360,37 @@ func (r *Runner) handlerCtx(ctx context.Context, kind handlerKind, pos syntax.Po
 }
 
 func (r *Runner) out(s string) {
-	io.WriteString(r.stdout, s)
+	r.writeOut(func(w io.Writer) { io.WriteString(w, s) })
 }
 
 func (r *Runner) outf(format string, a ...any) {
-	fmt.Fprintf(r.stdout, format, a...)
+	r.writeOut(func(w io.Writer) { fmt.Fprintf(w, format, a...) })
+}
+
+// writeOut runs fn against r.stdout, remembering the first write error so a
+// builtin can report it: a full disk (/dev/full) or a closed descriptor
+// accepts the open and fails the write, and dash then prints
+// "NAME: I/O error" and exits 1.
+func (r *Runner) writeOut(fn func(io.Writer)) {
+	werr := &writeErrWriter{w: r.stdout}
+	fn(werr)
+	if werr.err != nil && r.outErr == nil {
+		r.outErr = werr.err
+	}
+}
+
+// writeErrWriter keeps the first error a write to the wrapped writer returns.
+type writeErrWriter struct {
+	w   io.Writer
+	err error
+}
+
+func (w *writeErrWriter) Write(p []byte) (int, error) {
+	n, err := w.w.Write(p)
+	if err != nil && w.err == nil {
+		w.err = err
+	}
+	return n, err
 }
 
 // errf reports a builtin's error. When the shell runs a parsed program it
