@@ -521,11 +521,14 @@ Measured 2026-12-14 at HEAD `15e62ee` (dash 0.5.12): `arith-cond-true-arm.sh`
 -- around a `?:` arm. dash's `cond()` reads the true arm with `assignment()`,
 then checks for the colon, then reads the false arm through `cond()` even
 when the condition was true; bssh evaluates only the arm it takes. So
-`$(( 1 ? 2 , (3) : 4 ))` is exit 2 `expecting ':'` in dash and prints 3 in
-bssh; `$(( 1 ? 2 : @ ))` is `expecting primary` in dash and prints 2 in bssh;
+`$(( 1 ? 2 : @ ))` is `expecting primary` in dash and prints 2 in bssh;
 `$(( x[1] ? @ : 2 ))` (x unset) is `expecting EOF` in dash and prints 2 in
-bssh; and `$(( 1 ? 2 , @ : 4 ))` words `expecting ':'` in dash but
-`expecting EOF` in bssh. The script lists them in an order where bssh's own
+bssh; and `$(( 1 ? 2 , 3 : 4 @ ))` words `expecting ':'` in dash but
+`expecting EOF` in bssh. `$(( 1 ? 2 , (3) : 4 ))` and `$(( 1 ? 2 , @ : 4 ))`
+now word `expecting ':'` in both (the comma entries were fixed since; see
+`fcf66bc`), and `$(( 1 ? @ : 3 ))` is `expecting primary` in dash but
+`expecting ':'` in bssh after `4af00b1`, which words a bad token in a true
+arm against the `:` check. The script lists them in an order where bssh's own
 fatal errors come last. Found by breaker.
 
 Measured 2026-12-14 at HEAD `b138c40` (dash 0.5.12):
