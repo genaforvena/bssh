@@ -134,9 +134,12 @@ never holds file contents and never changes a run's output.
    `9223372036854775807` in dash, where every later operation works on the clamped value).
    A redirect that cannot open its file says why in dash's words (`cannot create FILE: File exists`,
    `cannot open FILE: No such file`), not Go's `open FILE: reason`.
-   A syntax error also exits 2 with dash's words, prefixed by file:line:column
-   (`Syntax error: ";" unexpected`), though a construct left unclosed at the end
-   of the input can still be worded differently (see the known-divergence README).
+   A syntax error also exits 2 with dash's words: a script file is named as dash names it,
+   `FILE: LINE: Syntax error: ";" unexpected` (the line is where dash reports it, the line
+   after the last one for an error at the end of the input), and a command line keeps bssh's
+   own line and column (`bssh:1:8: Syntax error: end of file unexpected`). A construct left
+   unclosed at the end of the input can still be worded differently (see the
+   known-divergence README).
    The reference shells disagree with each other, and the cases are measured on dash (run.sh
    uses dash when it is installed, plain `sh` otherwise): some kept scripts match dash and
    differ only from `bash --posix`, and some match the alpine container's busybox ash but not
