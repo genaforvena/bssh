@@ -1,13 +1,13 @@
 #!/bin/sh
-# cd with CDPATH, and cd with HOME unset.
+# cd with CDPATH, cd with HOME unset, and cd - with OLDPWD unset.
 #
-# dash searches CDPATH for a plain relative name and prints the directory
-# it changed to; bssh ignores CDPATH and the cd fails with status 2. With
-# HOME unset both succeed (dash from the passwd entry, bssh likewise).
+# Fixed 2026-12-14 (8780375): bssh searches CDPATH and echoes the hit as dash
+# does, takes HOME from the passwd entry when unset, and `cd -` without
+# OLDPWD stays put with status 0.
 #
-# Re-measured 2026-12-12 at HEAD e89e1bd:
-# bssh: cdpath=2 pwd=/tmp/probe nohome=0
-# sh:   cdpath=0 pwd=/<tmp>/cd/a nohome=0
+# The sanity run skips this case (see the .no-sanity marker): bash --posix
+# fails `cd` with HOME unset and `cd -` with OLDPWD unset, so it disagrees
+# with dash on purpose. Against bssh it must pass.
 mkdir -p /tmp/probe/cd/a
 cd /tmp/probe
 CDPATH=/tmp/probe/cd
