@@ -931,7 +931,52 @@ func (s *session) printParseError(err error, name, source string) {
 		fmt.Fprintln(s.opts.Err, msg)
 		return
 	}
+	// A script (a file or piped stdin) gets dash's prefix: `NAME: LINE: `,
+	// with no column, and dash's line for an error it finds at the end of
+	// the input (dash reads to the end, so it names one past the last
+	// line). A COMMAND line keeps the parser's position, which names the
+	// column where the user's own line is.
+	if s.opts.Script != "" || (s.opts.Command == "" && name == "bssh") {
+		var perr syntax.ParseError
+		if errors.As(err, &perr) {
+			fmt.Fprintf(s.opts.Err, "%s: %d: %s\n", name, dashErrorLine(perr, source), perr.Text)
+			return
+		}
+	}
 	fmt.Fprintf(s.opts.Err, "bssh: %v\n", s.commandParseError(err))
+}
+
+// dashErrorLine is the line dash names for a script's parse error. dash
+// reads to the end of the input before reporting, so an error it finds
+// there (an unclosed construct, a quote, a backquote, a redirect or an
+// operator waiting for its word) is named on the line after the last one,
+// not on the line the parser gave up on. Measured with dash 0.5.12:
+// `a >\n` is `2: ... newline unexpected`, `if true; then\n` is
+// `3: ... end of file unexpected`, `a &&\n\n` is `4: ... end of file
+// unexpected`, and `a |\n\n;\n` is `3: ... ";" unexpected`.
+func dashErrorLine(perr syntax.ParseError, source string) uint {
+	lines := strings.Split(source, "\n")
+	if atEOF(perr.Text) {
+		return uint(len(lines))
+	}
+	// dash reads the newline that ended the incomplete line as a token,
+	// so it names the line after it.
+	if perr.Text == "Syntax error: newline unexpected" {
+		return perr.Pos.Line() + 1
+	}
+	// A token after blank lines is named on its own line: the parser's
+	// position is already right there.
+	if line := int(perr.Pos.Line()); line <= len(lines) && strings.TrimSpace(lines[line-1]) != "" {
+		return perr.Pos.Line()
+	}
+	return uint(len(lines))
+}
+
+// atEOF reports a parser message found at the end of the input.
+func atEOF(text string) bool {
+	return strings.HasPrefix(text, "Syntax error: end of file unexpected") ||
+		text == "Syntax error: Unterminated quoted string" ||
+		text == "Syntax error: EOF in backquote substitution"
 }
 
 // arithmParseMessage words a parse error inside an arithmetic expansion

@@ -226,15 +226,18 @@ func TestScriptExitTrapOnce(t *testing.T) {
 // not. A first line that does not parse runs nothing.
 func TestScriptParseErrorExits2(t *testing.T) {
 	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
-	for _, tc := range []struct{ name, script, out string }{
-		{"missing fi", "echo before\nif true; then\n", "before\n"},
-		{"stray brace", "}\n", ""},
-		{"unterminated quote", "echo \"unterminated\n", ""},
-		{"error after complete lines", "echo one\nfi\necho two\n", "one\n"},
+	// want is stderr without the script's path, which is a temp dir: dash
+	// 0.5.12 names the line, and for an error at the end of the input the
+	// line after the last one.
+	for _, tc := range []struct{ name, script, out, want string }{
+		{"missing fi", "echo before\nif true; then\n", "before\n", `: 3: Syntax error: end of file unexpected (expecting "fi")`},
+		{"stray brace", "}\n", "", `: 1: Syntax error: "}" unexpected`},
+		{"unterminated quote", "echo \"unterminated\n", "", ": 2: Syntax error: Unterminated quoted string"},
+		{"error after complete lines", "echo one\nfi\necho two\n", "one\n", `: 2: Syntax error: "fi" unexpected`},
 		// A line that ends incomplete and later fails runs nothing of it:
 		// sh parses the whole line before it runs any of it.
-		{"error after an incomplete line", "echo one; b |\n", ""},
-		{"error after an incomplete line, later", "echo one; if true\nthen echo two\n", ""},
+		{"error after an incomplete line", "echo one; b |\n", "", ": 2: Syntax error: end of file unexpected"},
+		{"error after an incomplete line, later", "echo one; if true\nthen echo two\n", "", `: 3: Syntax error: end of file unexpected (expecting "fi")`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "bad.sh")
@@ -254,8 +257,8 @@ func TestScriptParseErrorExits2(t *testing.T) {
 			if out.String() != tc.out {
 				t.Errorf("stdout = %q, want %q: only the complete lines before the parse error run", out.String(), tc.out)
 			}
-			if !strings.Contains(errOut.String(), "bssh: ") || !strings.Contains(errOut.String(), "bad.sh") {
-				t.Errorf("stderr = %q, want bssh's message naming the script", errOut.String())
+			if got := errOut.String(); !strings.HasPrefix(got, path) || !strings.HasSuffix(got, tc.want+"\n") {
+				t.Errorf("stderr = %q, want %q followed by %q", got, path, tc.want)
 			}
 		})
 	}
@@ -360,7 +363,7 @@ func TestPipeAndAndWordingMatchesDash(t *testing.T) {
 		{"pipe and", "a | &&\n", `Syntax error: "&&" unexpected`},
 		{"pipe background", "a | &\n", `Syntax error: "&" unexpected`},
 		{"pipe end of file", "echo a |\n", `Syntax error: end of file unexpected`},
-		{"pipe blank lines", "a |\n\n;\n", `3:1: Syntax error: ";" unexpected`},
+		{"pipe blank lines", "a |\n\n;\n", `: 3: Syntax error: ";" unexpected`},
 		{"and semicolons", "a && ;;\n", `Syntax error: ";;" unexpected`},
 		{"and paren", "a && )\n", `Syntax error: ")" unexpected`},
 		{"and blank lines end", "a &&\n\n", `Syntax error: end of file unexpected`},
@@ -377,7 +380,7 @@ func TestPipeAndAndWordingMatchesDash(t *testing.T) {
 		{"redirect and", "a > &&\n", `Syntax error: "&&" unexpected`},
 		{"redirect end of file", "a >\n", `Syntax error: newline unexpected`},
 		{"redirect fd end of file", "echo >&\n", `Syntax error: newline unexpected`},
-		{"redirect newline then semicolon", "a >\n;\n", `1:3: Syntax error: newline unexpected`},
+		{"redirect newline then semicolon", "a >\n;\n", `: 2: Syntax error: newline unexpected`},
 		{"heredoc semicolon", "a << ;\n", `Syntax error: ";" unexpected`},
 		// A bare `!` where dash wants a command next: dash reads it as an
 		// ordinary word and fails on what follows, except in a pipeline
