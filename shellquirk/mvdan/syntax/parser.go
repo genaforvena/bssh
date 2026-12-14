@@ -1100,6 +1100,18 @@ func (p *Parser) stmtEnd(n Node, start, end string) Pos {
 }
 
 func (p *Parser) quoteErr(lpos Pos, quote token) {
+	if p.tok == _EOF {
+		// dash words an unclosed quote at the end of the input by the
+		// construct, not the pair: `Syntax error: Unterminated quoted
+		// string` for either quote, `EOF in backquote substitution` for
+		// a backquote.
+		if quote == bckQuote {
+			p.curErr("Syntax error: EOF in backquote substitution")
+		} else {
+			p.curErr("Syntax error: Unterminated quoted string")
+		}
+		return
+	}
 	p.posErr(lpos, "reached %#q without closing quote %#q", p.tok, quote)
 }
 
