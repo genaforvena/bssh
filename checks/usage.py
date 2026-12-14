@@ -126,9 +126,12 @@ def real_network(net: str, known: list[str] | None) -> bool:
 
 def fixture_file(cmd: str) -> bool:
     """A run on a network file outside the config dir ("/tmp/home.net ..."): the
-    log names its network "home" like the owner's, so only the command tells."""
+    log names its network "home" like the owner's, so only the command tells.
+    Only a word ending in .net is a network file: a command word that happens
+    to hold a slash ("./count.sh", "/bin/uptime") is not, or the owner's own
+    runs would be skipped as tests."""
     first = (cmd.split(None, 1) or [""])[0]
-    if "/" not in first and not first.endswith(".net"):
+    if not first.endswith(".net"):
         return False
     return Path(first).parent != config_dir()
 

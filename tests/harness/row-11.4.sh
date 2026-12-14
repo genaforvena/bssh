@@ -167,6 +167,13 @@ printf '%s\n' "$last" | grep -qF -- "exit status 3" || { echo "row 11.4: a real 
 printf '{"ts":"%s","who":"unit","net":"home","cmd":"/tmp/x/home.net -c true","rc":1,"ms":5,"err":"bssh: fixture only","members":[]}\n' "$now" > "$log"
 expect 0 "a fixture file named home is not the owner's use" python3 "$check" --network home
 
+# A command word with a slash is not a network file: only a .net path is a
+# fixture network. Skipping every slashed word hid the owner's own runs
+# ("./count.sh", "/bin/uptime") as "test network or binary".
+printf '{"ts":"%s","who":"tty","net":"home","cmd":"./count.sh f.txt","rc":1,"ms":5,"err":"bssh: real script failure","members":[]}\n' "$now" > "$log"
+expect 2 "a script path is real use, not a fixture network" python3 "$check" --network home
+printf '%s\n' "$last" | grep -qF -- "bssh: real script failure" || { echo "row 11.4: a slashed command word was skipped as a test: $last" >&2; exit 1; }
+
 rm -rf "$log"
 PATH=/usr/bin:/bin
 export PATH
