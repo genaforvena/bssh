@@ -26,6 +26,10 @@ func TestRedirectOpenErrorWordsLikeDash(t *testing.T) {
 		command, want string
 	}{
 		{"cat < " + filepath.Join(dir, "nofile"), "cannot open " + filepath.Join(dir, "nofile") + ": No such file"},
+		// An empty path (the owner's countlines.sh: wc -l < ""): dash says
+		// "cannot open : No such file", naming nothing after "open", not
+		// Go's `open : no such file or directory`.
+		{`wc -l < ""`, "cannot open : No such file"},
 		{"echo x > " + filepath.Join(dir, "nodir", "f"), "cannot create " + filepath.Join(dir, "nodir", "f") + ": Directory nonexistent"},
 		{"set -C; echo a > " + existing + "; echo b > " + existing, "cannot create " + existing + ": File exists"},
 		{"echo x > " + dir, "cannot create " + dir + ": Is a directory"},
