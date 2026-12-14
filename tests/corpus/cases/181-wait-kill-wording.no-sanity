@@ -1,0 +1,3 @@
+bash --posix says "wait: `abc': not a pid or valid job spec" and "kill: %%: no such job"
+with status 1, while dash (the reference the cases are measured on) says
+"Illegal number: abc" and "No current job" with status 2.

@@ -4,12 +4,10 @@
 # dash:
 #   FILE: 1: wait: Illegal number: abc          status 2
 #   FILE: 1: kill: No current job                status 2
-# bssh at HEAD 585ca9c:
-#   FILE: 1: wait: pid abc is not a child of this shell   127
-#   FILE: 1: kill: No such job: %%                         2
+# bssh matches dash here (re-measured 2026-12-14; before 585ca9c it said
+# "wait: pid abc is not a child of this shell" with 127).
 #
 # cases/156 covers a numeric pid that is not a child (127, silent in both).
-# Measured 2026-12-12 with dash 0.5.12.
 wait abc
 echo "wait st=$?"
 kill %%
