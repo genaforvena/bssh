@@ -898,6 +898,11 @@ dispatch:
 				exit.oneIf(a == "")
 				return exit
 			}
+			if a == "" {
+				// dash names the word, and an empty word has no
+				// name: [ "" a ] is "[: unexpected operator".
+				return failf(2, "%s: unexpected operator\n", cmd)
+			}
 			return failf(2, "%s: %s: unexpected operator\n", cmd, a)
 		}
 		parseErr := false

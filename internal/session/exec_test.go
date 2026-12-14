@@ -800,6 +800,12 @@ func TestTestTwoArgs(t *testing.T) {
 		{`[ a -a ]; echo rc=$?`, "", "rc=1\n"},
 		{`[ a -o ]; echo rc=$?`, "", "rc=0\n"},
 		{`[ "" -o ]; echo rc=$?`, "", "rc=1\n"},
+		// An empty first word is named by nothing: dash's message for
+		// [ "" a ] is "[: unexpected operator", not "[: : unexpected
+		// operator"; a non-empty one is still named.
+		{`[ "" a ]; echo rc=$?`, "[: unexpected operator", "rc=2\n"},
+		{`[ "" "" ]; echo rc=$?`, "[: unexpected operator", "rc=2\n"},
+		{`test "" -e; echo rc=$?`, "test: unexpected operator", "rc=2\n"},
 		{`[ -a -o ]; echo rc=$?`, "", "rc=0\n"},
 		// A leading "(" with one word after it is an expression: dash
 		// wants the closing ")" (alone it is a false test, rc 1), not an
