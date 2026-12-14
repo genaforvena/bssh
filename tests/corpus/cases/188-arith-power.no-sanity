@@ -1,0 +1,1 @@
+bash --posix evaluates `2**10` as 1024 (it has a power operator); dash has no `**` token and reports `expecting primary: "2**10"`, exit 2. dash is the reference (measured 2026-12-14), so the sanity run is skipped.
