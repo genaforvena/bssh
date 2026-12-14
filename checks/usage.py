@@ -129,11 +129,18 @@ def fixture_file(cmd: str) -> bool:
     log names its network "home" like the owner's, so only the command tells.
     Only a word ending in .net is a network file: a command word that happens
     to hold a slash ("./count.sh", "/bin/uptime") is not, or the owner's own
-    runs would be skipped as tests."""
+    runs would be skipped as tests. A bare .net word is looked up in the
+    config dir ("bssh home.net"), so it is the owner's; a relative path is
+    taken from the working directory, unknown here, so it is skipped rather
+    than counted wrongly; only an absolute path outside the config dir is a
+    fixture."""
     first = (cmd.split(None, 1) or [""])[0]
     if not first.endswith(".net"):
         return False
-    return Path(first).parent != config_dir()
+    path = Path(first)
+    if not path.is_absolute():
+        return "/" in first
+    return path.resolve().parent != config_dir().resolve()
 
 
 def main() -> int:

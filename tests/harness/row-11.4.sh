@@ -174,6 +174,13 @@ printf '{"ts":"%s","who":"tty","net":"home","cmd":"./count.sh f.txt","rc":1,"ms"
 expect 2 "a script path is real use, not a fixture network" python3 "$check" --network home
 printf '%s\n' "$last" | grep -qF -- "bssh: real script failure" || { echo "row 11.4: a slashed command word was skipped as a test: $last" >&2; exit 1; }
 
+# A bare .net word is a network found in the config dir, which is the owner's:
+# `bssh home.net ...` (14 real runs) is not a fixture and must not be skipped.
+# Only an absolute path outside the config dir is a test's network file.
+printf '{"ts":"%s","who":"tty","net":"home","cmd":"home.net echo hi","rc":1,"ms":5,"err":"bssh: real bare-net failure","members":[]}\n' "$now" > "$log"
+expect 2 "a bare .net name of the owner's network is real use" env BSSH_CONFIG_DIR=$tmp/config/bssh python3 "$check" --network home
+printf '%s\n' "$last" | grep -qF -- "bssh: real bare-net failure" || { echo "row 11.4: a bare .net name of the owner's network was skipped: $last" >&2; exit 1; }
+
 rm -rf "$log"
 PATH=/usr/bin:/bin
 export PATH
