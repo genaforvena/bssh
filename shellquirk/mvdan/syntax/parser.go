@@ -1401,6 +1401,33 @@ func (p *Parser) strayKeyword(tok any) {
 	p.curErr("Syntax error: %q unexpected", word)
 }
 
+// notAlone words the token after a lone `!` as dash does. dash reads `!` as
+// an ordinary word and only fails when it wants a command next, so the
+// message is the generic one for what follows: `Syntax error: ";"
+// unexpected`, `newline unexpected`, `end of file unexpected`.
+func (p *Parser) notAlone() {
+	switch {
+	case p.tok == _EOF:
+		p.curErr("Syntax error: end of file unexpected")
+	case p.tok == _LitWord:
+		p.curErr("Syntax error: %q unexpected", p.val)
+	default:
+		p.curErr("Syntax error: %q unexpected", dashOp(p.tok.String()))
+	}
+}
+
+// dashOp is the operator dash's lexer reads at the start of tok. It knows
+// `;;`, `&&`, `||`, then the single characters, so it reports the longest
+// prefix it knows: `|&` is `|`, `;&` is `;`, `;;&` is `;;`.
+func dashOp(tok string) string {
+	for _, op := range []string{";;", "&&", "||", ";", "&", "|", "(", ")", "<", ">"} {
+		if strings.HasPrefix(tok, op) {
+			return op
+		}
+	}
+	return tok
+}
+
 // ends reports whether word could end the statement list, as any of its
 // stop words, or as the `)` which ends a subshell.
 func (s stopWords) ends(word string) bool {
@@ -2500,11 +2527,13 @@ func (p *Parser) getStmt(readEnd, binCmd, fnBody bool) *Stmt {
 	s := &Stmt{Position: pos}
 	if ok {
 		s.Negated = true
-		if p.stopToken() {
-			p.posErr(s.Pos(), `%#q cannot form a statement alone`, exclMark)
+		if p.tok == _Newl {
+			p.curErr("Syntax error: newline unexpected")
+		} else if p.stopToken() {
+			p.notAlone()
 		}
-		if _, ok := p.gotRsrv("!"); ok {
-			p.posErr(s.Pos(), `cannot negate a command multiple times`)
+		if pos2, ok := p.gotRsrv("!"); ok {
+			p.posErr(pos2, `Syntax error: "!" unexpected`)
 		}
 	}
 	if s = p.gotStmtPipe(s, false); s == nil || p.err != nil {

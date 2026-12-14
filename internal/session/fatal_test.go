@@ -257,6 +257,52 @@ func TestScriptParseErrorExits2(t *testing.T) {
 	}
 }
 
+// TestNotAloneMatchesDash: `!` with no command after it is worded as dash
+// words it. dash reads `!` as an ordinary word and fails only when it wants
+// a command next, so the message is the generic one for what follows:
+// `";" unexpected`, `"&&" unexpected`, `newline unexpected`, `end of file
+// unexpected`, and for a second `!` just `"!" unexpected`. bssh used to say
+// "`!` cannot form a statement alone" or "cannot negate a command multiple
+// times", naming the construct where dash names the token.
+func TestNotAloneMatchesDash(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct{ name, script, want string }{
+		{"semicolon", "! ;\n", `Syntax error: ";" unexpected`},
+		{"and-and", "! &&\n", `Syntax error: "&&" unexpected`},
+		{"pipe", "! |\n", `Syntax error: "|" unexpected`},
+		{"pipe-and", "! |&\n", `Syntax error: "|" unexpected`},
+		{"semi-and", "! ;&\n", `Syntax error: ";" unexpected`},
+		{"double-semi", "! ;;\n", `Syntax error: ";;" unexpected`},
+		{"right paren", "! )\n", `Syntax error: ")" unexpected`},
+		{"in subshell", "( ! ; )\n", `Syntax error: ";" unexpected`},
+		{"newline", "!\n", `Syntax error: newline unexpected`},
+		{"newline then fi", "!\nfi\n", `Syntax error: newline unexpected`},
+		{"end of file", "!", `Syntax error: end of file unexpected`},
+		{"double bang", "! !\n", `Syntax error: "!" unexpected`},
+		{"double bang word", "! ! a\n", `Syntax error: "!" unexpected`},
+		{"keyword", "! do\n", `Syntax error: "do" unexpected`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "not.sh")
+			if err := os.WriteFile(path, []byte(tc.script), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Script: path,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			var status ExitStatus
+			if err := s.shell(context.Background()); !errors.As(err, &status) || status.ExitCode() != 2 {
+				t.Fatalf("shell = %v, want exit status 2", err)
+			}
+			if !strings.Contains(errOut.String(), tc.want) {
+				t.Errorf("stderr = %q, want %q", errOut.String(), tc.want)
+			}
+		})
+	}
+}
+
 // TestScriptBackgroundSurvivesLine: a background job belongs to the shell,
 // not to the line that started it. A script runs line by line, each line in
 // its own Run, and the job must outlive that Run: a later line's `wait`
