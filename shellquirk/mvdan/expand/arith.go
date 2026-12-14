@@ -155,14 +155,28 @@ func (e *expander) arithmExpr(expr syntax.ArithmExpr) (int, error) {
 				return 0, err
 			}
 			b2 := expr.Y.(*syntax.BinaryArithm) // must have Op==TernColon
-			if cond != 0 {
-				// dash reads the true arm with assignment(), then
-				// checks for the `:`; a comma there is worded
-				// against that check.
+			// dash parses and evaluates in one descent: the true arm is
+			// read with assignment() (and evaluated) before the `:` is
+			// checked, and the false arm is read only after. An arm it
+			// does not take is parsed without being evaluated, so junk
+			// there is still an error while `1/0` is not.
+			trueArm := func(eval bool) (int, error) {
 				e.arithmFrames = append(e.arithmFrames, frameTrueArm)
-				n, err := e.arithm(b2.X)
-				e.arithmFrames = e.arithmFrames[:len(e.arithmFrames)-1]
-				return n, err
+				defer func() { e.arithmFrames = e.arithmFrames[:len(e.arithmFrames)-1] }()
+				if eval {
+					return e.arithm(b2.X)
+				}
+				return 0, e.arithmParseOnly(b2.X)
+			}
+			if cond != 0 {
+				n, err := trueArm(true)
+				if err != nil {
+					return 0, err
+				}
+				return n, e.arithmParseOnly(b2.Y)
+			}
+			if _, err := trueArm(false); err != nil {
+				return 0, err
 			}
 			return e.arithm(b2.Y)
 		case syntax.AndArit, syntax.OrArit:
@@ -172,10 +186,10 @@ func (e *expander) arithmExpr(expr syntax.ArithmExpr) (int, error) {
 				return 0, err
 			}
 			if expr.Op == syntax.AndArit && left == 0 {
-				return 0, nil
+				return 0, e.arithmParseOnly(expr.Y)
 			}
 			if expr.Op == syntax.OrArit && left != 0 {
-				return 1, nil
+				return 1, e.arithmParseOnly(expr.Y)
 			}
 			right, err := e.arithm(expr.Y)
 			if err != nil {
@@ -234,6 +248,127 @@ func oneIf(b bool) int {
 		return 1
 	}
 	return 0
+}
+
+// arithmParseOnly walks an arithmetic expression dash would not evaluate,
+// doing everything its parser does there and nothing its evaluator does:
+// words are expanded, and the grammar of subscripts and assignment targets
+// is checked, but no value is computed and no operator applied. dash parses
+// the whole expression before evaluating any of it, so junk in the untaken
+// arm of `&&`, `||` or `?:` is still an error, while `1/0` there is not.
+// Measured with dash 0.5.12: `0 && $(echo @)` errors and `0 && ${x:=5}`
+// assigns, but `0 && 1/0`, `0 && 1 << 100` and `0 && 9223372036854775808`
+// are all 0; `0 && y` with y=1+2 is 0 while `0 && $y` is an error.
+func (e *expander) arithmParseOnly(expr syntax.ArithmExpr) error {
+	switch expr := expr.(type) {
+	case *syntax.Word:
+		str, err := e.literal(expr)
+		if err != nil {
+			return internal.ArithmExpandError{Err: err}
+		}
+		return e.arithmStringParseOnly(str)
+	case *syntax.ParenArithm:
+		e.arithmParens++
+		e.arithmFrames = append(e.arithmFrames, frameParen)
+		err := e.arithmParseOnly(expr.X)
+		e.arithmFrames = e.arithmFrames[:len(e.arithmFrames)-1]
+		e.arithmParens--
+		return err
+	case *syntax.UnaryArithm:
+		if expr.Op == syntax.Inc || expr.Op == syntax.Dec {
+			_, _, _, err := e.arithmVar(expr.X)
+			if errors.Is(err, errNotVariable) {
+				return e.arithmParseOnly(expr.X)
+			}
+			return err
+		}
+		return e.arithmParseOnly(expr.X)
+	case *syntax.BinaryArithm:
+		switch expr.Op {
+		case syntax.Assgn, syntax.AddAssgn, syntax.SubAssgn,
+			syntax.MulAssgn, syntax.QuoAssgn, syntax.RemAssgn,
+			syntax.AndAssgn, syntax.OrAssgn, syntax.XorAssgn,
+			syntax.ShlAssgn, syntax.ShrAssgn:
+			if _, _, _, err := e.arithmVar(expr.X); err != nil {
+				return err
+			}
+			return e.arithmParseOnly(expr.Y)
+		case syntax.TernQuest: // TernColon can't happen here
+			if err := e.arithmParseOnly(expr.X); err != nil {
+				return err
+			}
+			b2 := expr.Y.(*syntax.BinaryArithm) // must have Op==TernColon
+			e.arithmFrames = append(e.arithmFrames, frameTrueArm)
+			err := e.arithmParseOnly(b2.X)
+			e.arithmFrames = e.arithmFrames[:len(e.arithmFrames)-1]
+			if err != nil {
+				return err
+			}
+			return e.arithmParseOnly(b2.Y)
+		case syntax.Comma:
+			if err := e.arithmParseOnly(expr.X); err != nil {
+				return err
+			}
+			return e.arithmContextError()
+		}
+		if err := e.arithmParseOnly(expr.X); err != nil {
+			return err
+		}
+		return e.arithmParseOnly(expr.Y)
+	case *syntax.FlagsArithm, *syntax.CallArithm:
+		return fmt.Errorf("unsupported")
+	default:
+		panic(fmt.Sprintf("unexpected arithm expr: %T", expr))
+	}
+}
+
+// arithmStringParseOnly is [expander.arithmString] without the evaluation:
+// a name is a value as it stands (its value is never expanded into an
+// expression here), and an expanded text is parsed and checked by
+// [expander.arithmParseOnly]. The tokenization errors are dash's, worded as
+// in arithmString.
+func (e *expander) arithmStringParseOnly(str string) error {
+	str = strings.TrimSpace(str)
+	if str == "" {
+		return nil
+	}
+	if _, ok := parseArithmNum(str); ok {
+		return nil
+	}
+	if e.arithmRecursion >= maxArithmRecursion {
+		return fmt.Errorf("%s: expression recursion level exceeded", str)
+	}
+	e.arithmRecursion++
+	defer func() { e.arithmRecursion-- }()
+	if syntax.ValidName(str) {
+		return nil
+	}
+	expr, err := e.parseArithm(str)
+	if err != nil {
+		return fmt.Errorf("%s: arithmetic syntax error in expression", str)
+	}
+	if !arithmValueExpr(expr) {
+		return fmt.Errorf("%s: arithmetic syntax error: operand expected", str)
+	}
+	if word, ok := expr.(*syntax.Word); ok && word.Lit() == str {
+		if e.estSet {
+			if e.estLevel > 0 {
+				return fmt.Errorf("expecting ')'")
+			}
+			return fmt.Errorf("expecting EOF")
+		}
+		if n := len(e.arithmFrames); n > 0 && e.arithmFrames[n-1] == frameTrueArm {
+			return errors.New("expecting ':'")
+		}
+		if !dashArithmStarts(str) {
+			return fmt.Errorf("expecting primary")
+		}
+		if e.arithmParens > 0 {
+			return fmt.Errorf("expecting ')'")
+		}
+		return fmt.Errorf("expecting EOF")
+	}
+	return e.arithmParseOnly(expr)
 }
 
 // errNotVariable is returned by [expander.arithmVar] when an assignment or
@@ -310,12 +445,14 @@ func (e *expander) arithmString(str, token string) (int, error) {
 		// looks at what follows the value, so a bad token there is
 		// worded against that check (`$(( 1 ? 08 : 2 ))`). A subscript
 		// read first keeps est()'s wording, measured: `x[1] ? 08 : 2`
-		// is EOF.
-		if n := len(e.arithmFrames); n > 0 && e.arithmFrames[n-1] == frameTrueArm {
-			return 0, errors.New("expecting ':'")
-		}
+		// is EOF. A token that starts no primary is still worded as
+		// the primary dash wanted, measured: `$(( 1 ? @ : 2 ))` and
+		// `$(( 1 ? ! @ : 2 ))` are "expecting primary".
 		if !dashArithmStarts(str) {
 			return 0, fmt.Errorf("expecting primary")
+		}
+		if n := len(e.arithmFrames); n > 0 && e.arithmFrames[n-1] == frameTrueArm {
+			return 0, errors.New("expecting ':'")
 		}
 		if e.arithmParens > 0 {
 			return 0, fmt.Errorf("expecting ')'")

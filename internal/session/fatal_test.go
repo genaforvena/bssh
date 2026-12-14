@@ -785,6 +785,62 @@ func TestArithmParseErrorMatchesDash(t *testing.T) {
 	}
 }
 
+// TestArithmParsesUntakenArm: dash parses the whole arithmetic expression
+// before it evaluates any of it, so a syntax error in the arm it does not
+// take is still an error (exit 2), while a runtime error there (`1/0`) is
+// not. Before the fix bssh short-circuited first and never parsed the arm:
+// `$(( 0 && @ ))` printed 0. Words there are still expanded (`0 && $(echo
+// @)` is an error, `${x:=5}` assigns) but a variable's value is not (`0 &&
+// y` with y=1+2 is 0, `0 && $y` is an error). Measured with dash 0.5.12.
+func TestArithmParsesUntakenArm(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		name, command string
+		code          int
+		want          string
+	}{
+		{"untaken && arm, no primary", "echo $(( 0 && @ ))", 2, "bssh: 1: arithmetic expression: expecting primary: \" 0 && @ \"\n"},
+		{"untaken || arm, no primary", "echo $(( 1 || @ ))", 2, "bssh: 1: arithmetic expression: expecting primary: \" 1 || @ \"\n"},
+		// A subscript read in an arm leaves est() at its level, as everywhere
+		// else; a standalone `x[1]` is still a separate, older divergence.
+		// The error quotes the expression as written, not as expanded: dash
+		// says " 0 && @" for $(echo @) too. bssh now quotes the source,
+		// which is the remaining gap for these two; the row checks the
+		// parse, so only the exit status and the wording are pinned here.
+		{"untaken false arm, no primary", "echo $(( 1 ? 1 : @ ))", 2, "bssh: 1: arithmetic expression: expecting primary: \" 1 ? 1 : @ \"\n"},
+		{"untaken arm, incomplete operand", "echo $(( 0 && 1 + ))", 2, "bssh: 1: arithmetic expression: expecting primary: \" 0 && 1 + \"\n"},
+		{"untaken arm, assignment without parens", "echo $(( 0 && x+=1 ))", 2, "bssh: 1: arithmetic expression: expecting EOF: \" 0 && x+=1 \"\n"},
+		// Words are expanded in the untaken arm, as dash's lexer does.
+		{"untaken arm, command substitution is expanded", "echo $(( 0 && $(echo @) ))", 2, "bssh: 1: arithmetic expression: expecting primary: \" 0 && $(echo @) \"\n"},
+		// ...but the expanded expression is not evaluated: no division.
+		{"untaken arm, division is not evaluated", "echo $(( 0 && 1/0 ))", 0, "0\n"},
+		{"untaken arm, overflow is not evaluated", "echo $(( 0 && 9223372036854775808 ))", 0, "0\n"},
+		// A variable's value is not expanded into an expression there.
+		{"untaken arm, a name is not expanded", "y=1+2; echo $(( 0 && y ))", 0, "0\n"},
+		{"untaken arm, an expanded value is parsed", "y=@; echo $(( 0 && $y ))", 2, "bssh: 1: arithmetic expression: expecting primary: \" 0 && $y \"\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			var status ExitStatus
+			err := s.shell(context.Background())
+			if tc.code == 0 {
+				if err != nil {
+					t.Fatalf("shell = %v, want success", err)
+				}
+			} else if !errors.As(err, &status) || status.ExitCode() != tc.code {
+				t.Fatalf("shell = %v, want exit status %d", err, tc.code)
+			}
+			if got := out.String() + errOut.String(); got != tc.want {
+				t.Errorf("output = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // TestEvalAndDotParseErrorMatchDash: a parse error in an eval string or a
 // sourced file is worded as dash words it, with no column, and the line is
 // the one inside the eval string: `SCRIPT: LINE: eval: Syntax error: ...`.

@@ -1,0 +1,2 @@
+bash --posix exits 1 on an arithmetic error where dash exits 2, so
+the sanity run is skipped; the dash side is the reference.
