@@ -370,13 +370,11 @@ exit 0: it evaluates a comma expression dash rejects. `$(( (1 + ) ))` says
 Measured 2026-12-12 at HEAD `f2f91c5` (dash 0.5.12), the same gap inside
 parentheses. Re-measured 2026-12-13 at HEAD `a6b1b3d`: `(a[ )` and `(1 = )`
 now word every error inside an open `(` as dash does, `expecting ')': " ... "`.
-Re-measured 2026-12-14 at HEAD `3820047`: `(x[1] + )` now gets dash's
-`expecting ')'` too (it was bssh's own `expecting primary`). `(1 , 2)` and
-`(1 , + 2)` are still `expecting ')'` in dash but evaluate to `2` in bssh,
-and a bad token after a comma (`1 , @`, `(1 , @)`) is `expecting EOF` /
-`expecting ')'` in dash and `expecting primary` in bssh. Note the gate in
-`arithmParseMessage`: at the closing `)` it keeps the parser's message for
-anything but a measured word, so these stay unwritten rather than guessed.
+Re-measured 2026-12-14 at HEAD `15e62ee`: `(x[1] + )` gets dash's
+`expecting ')'` too, and a bad token after a comma (`1 , @`, `(1 , @)`) now
+says `expecting EOF` / `expecting ')'` as dash does. `(1 , 2)` and
+`(1 , + 2)` are still `expecting ')'` in dash but evaluate to `2` in bssh:
+the comma itself is evaluated where dash rejects it.
 Found by breaker.
 
 `$(( (08) ))` matches dash (and bssh) but is not

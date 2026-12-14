@@ -133,8 +133,8 @@ never holds file contents and never changes a run's output.
    (`$(( 1 , 2 ))` is 2 in bssh, a parse error in dash), and a literal past the int64 range
    (`$(( 9223372036854775808 ))` is `-9223372036854775808` in bssh and clamped to
    `9223372036854775807` in dash, where every later operation works on the clamped value),
-   and a bad arithmetic token after a comma, which dash words as expecting the end or the
-   `)` (`$(( 1 , @ ))`, `$(( (1 , @) ))`) and bssh as expecting a primary.
+   and a `1.5` or `f(1)` literal, which dash reads as junk and words `expecting EOF`
+   and bssh rejects as a zsh feature.
    A redirect that cannot open its file says why in dash's words (`cannot create FILE: File exists`,
    `cannot open FILE: No such file`), not Go's `open FILE: reason`.
    A syntax error also exits 2 with dash's words: a script file is named as dash names it,
