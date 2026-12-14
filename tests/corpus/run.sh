@@ -3,7 +3,7 @@
 # then stdout and exit status are compared byte for byte.
 #
 #   tests/corpus/run.sh                        # sh vs bash --posix (corpus sanity)
-#   tests/corpus/run.sh --bssh 'bssh home.net' # sh vs bssh on a one-machine network
+#   tests/corpus/run.sh --bssh 'bssh home'    # sh vs bssh on a one-machine network
 #   tests/corpus/run.sh --only 04-glob
 #
 # Cases are written against dash, the sh the tests are measured on, so on a
@@ -12,7 +12,9 @@
 # not against that sh.
 #
 # The --bssh command must behave like a shell that accepts a script path as its
-# next argument: `bssh home.net FILE` runs FILE. A case is cases/NAME.sh.
+# next argument: `bssh home FILE` runs FILE. A case is cases/NAME.sh.
+# The run swaps HOME, so a bssh command that reads its network file from the
+# user config directory must name it: BSSH_CONFIG_DIR=$HOME/.config/bssh.
 # cases/NAME.stdin feeds its stdin; cases/NAME.setup pre-creates files.
 # cases/NAME.no-sanity skips the case in the sanity run only, when bash
 # --posix disagrees with dash on purpose (the case header says why).
