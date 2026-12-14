@@ -642,6 +642,13 @@ func TestArithmParseErrorMatchesDash(t *testing.T) {
 		// Measured with dash 0.5.12.
 		{"comma then an error in parentheses", "echo $(( 1 , (2 +) ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" 1 , (2 +) \"\n"},
 		{"subscript then an error in parentheses", "echo $(( x[1] + (2 +) ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" x[1] + (2 +) \"\n"},
+		// A missing `:` after a `?` whose condition was a value read by a
+		// comma or a subscript: dash wants the next operator at that
+		// value's level, not the `:` (`x[1] ? 2`), and the `)` inside a
+		// parenthesis (`(x[1] ? 2)`). Measured with dash 0.5.12.
+		{"missing colon after a subscript", "echo $(( x[1] ? 2 ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" x[1] ? 2 \"\n"},
+		{"missing colon after a comma", "echo $(( 1 , 2 ? 3 ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" 1 , 2 ? 3 \"\n"},
+		{"missing colon after a subscript in parentheses", "echo $(( (x[1] ? 2) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (x[1] ? 2) \"\n"},
 		// A bare `[` where a value could start reads no subscript, so dash
 		// wants a primary wherever it stands, parentheses or not.
 		{"bare bracket after an operator", "echo $(( 1 + [ ))", 0, "bssh: 1: arithmetic expression: expecting primary: \" 1 + [ \"\n"},

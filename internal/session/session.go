@@ -1147,11 +1147,15 @@ func dashArithmParseWord(msg, expr string, off int, closed bool) (string, bool) 
 		return "expecting EOF", true
 	case strings.Contains(msg, "ternary operator missing `:` after"):
 		// `1 ? 2` with no `:`: dash wants the `:`, in parentheses too.
-		if depth, ok := valueDepth(expr, off); ok && depth > 0 {
+		if depth, ok := valueDepth(expr, off); ok {
 			// A comma or subscript already read a value: dash's est()
-			// is at the level of that value, so inside a parenthesis it
-			// wants the `)` (`$(( (x[1] ? 2)) ))`).
-			return "expecting ')'", true
+			// is at the level of that value, so it wants an operator
+			// there, or the `)` inside a parenthesis
+			// (`$(( x[1] ? 2 ))` is EOF, `$(( (x[1] ? 2)) ))` is `)`).
+			if depth > 0 {
+				return "expecting ')'", true
+			}
+			return "expecting EOF", true
 		}
 		return "expecting ':'", true
 	case strings.Contains(msg, "must be followed by an expression"), strings.Contains(msg, "must follow an expression"):
