@@ -767,6 +767,62 @@ func TestArithmParseErrorMatchesDash(t *testing.T) {
 	}
 }
 
+// TestEvalAndDotParseErrorMatchDash: a parse error in an eval string or a
+// sourced file is worded as dash words it, with no column, and the line is
+// the one inside the eval string: `SCRIPT: LINE: eval: Syntax error: ...`.
+// A sourced file's error names the file, not the builtin, and exits 2
+// (bssh said `source: FILE:L:C: ...` and exited 1). Measured with dash
+// 0.5.12.
+func TestEvalAndDotParseErrorMatchDash(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	dir := t.TempDir()
+	inc := filepath.Join(dir, "inc.sh")
+	if err := os.WriteFile(inc, []byte("if\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, command, want string
+		code                int
+	}{
+		{
+			"eval one line", `eval "if"`,
+			"bssh: 1: eval: Syntax error: end of file unexpected (expecting \"then\")\n", 2,
+		},
+		{
+			"eval names its own line", `eval 'echo a
+if'`,
+			"bssh: 2: eval: Syntax error: end of file unexpected (expecting \"then\")\n", 2,
+		},
+		{
+			"eval after a line keeps its own", "echo q\neval \"if\"",
+			"bssh: 1: eval: Syntax error: end of file unexpected (expecting \"then\")\n", 2,
+		},
+		{
+			"dot names the file", ". " + inc,
+			"bssh: 1: " + inc + ": Syntax error: end of file unexpected (expecting \"then\")\n", 2,
+		},
+		{
+			"dot after a line", "echo q\n. " + inc,
+			"bssh: 2: " + inc + ": Syntax error: end of file unexpected (expecting \"then\")\n", 2,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			var status ExitStatus
+			if err := s.shell(context.Background()); !errors.As(err, &status) || status.ExitCode() != tc.code {
+				t.Fatalf("shell = %v, want exit status %d", err, tc.code)
+			}
+			if got := errOut.String(); got != tc.want {
+				t.Errorf("stderr = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // TestNumericTestOperand: `[ 1 -eq x ]` says "[: Illegal number: x" and fails
 // with status 2, as sh does, but does not abandon the line or exit the
 // shell; sh prints only the first bad operand of one expression. [[ ]]

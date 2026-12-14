@@ -769,7 +769,14 @@ dispatch:
 		p := syntax.NewParser()
 		file, err := p.Parse(strings.NewReader(src), "")
 		if err != nil {
-			exit = failf(1, "eval: %v\n", err)
+			// dash words an eval parse error with no column, and
+			// names the line inside the eval string where it
+			// failed: `FILE: LINE: eval: Syntax error: ...`.
+			var perr syntax.ParseError
+			if errors.As(err, &perr) {
+				r.curLine = perr.Pos.Line()
+			}
+			exit = failf(2, "eval: %s\n", parseErrorText(err))
 			// A parse error is a special builtin's error: fatal in a
 			// non-interactive shell. Like dash, keep it at 2.
 			r.specialErr(name, 2)
@@ -826,7 +833,11 @@ dispatch:
 		p := syntax.NewParser()
 		file, err := p.Parse(f, path)
 		if err != nil {
-			exit = failf(1, "source: %v\n", err)
+			// dash names the sourced file, not the builtin, with no
+			// position: `OUTER: LINE: INCLUDED: Syntax error: ...`,
+			// exit 2 (the outer line number can differ, see the
+			// known-divergence README).
+			exit = failf(2, "%s: %s\n", path, parseErrorText(err))
 			r.specialErr(name, exit.code)
 			return exit
 		}

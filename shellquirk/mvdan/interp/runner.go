@@ -412,6 +412,16 @@ func (r *Runner) shellName() string {
 	return "bssh"
 }
 
+// parseErrorText is a parse error's message without its position: dash
+// words an eval or dot parse error with no line and column.
+func parseErrorText(err error) string {
+	var perr syntax.ParseError
+	if errors.As(err, &perr) {
+		return perr.Text
+	}
+	return err.Error()
+}
+
 // hashPath remembers a bare name's path in the command table, as running
 // or looking up a command does in sh; a name with a slash names one file,
 // not a search, and is not remembered.
