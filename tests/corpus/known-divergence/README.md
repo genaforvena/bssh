@@ -449,3 +449,14 @@ primary`), and a comma before a bad token (`(1, @)`, `((1, @))`) still
 wants the primary in bssh where dash wants the `)`. Still open, and
 accepted where dash errors: `(a ++)`, `(a --)`, `(a[1])`, `(1[2])` print a
 value with exit 0 in bssh and exit 2 in dash.
+
+Measured 2026-12-14 at HEAD `8deb634` (dash 0.5.12): `jobs-specs.sh` --
+`jobs` arguments. dash reads a spec as a `%jobspec` only, so `jobs 1`,
+`jobs extra` and `jobs $!` are `No such job: WORD` with status 2; bssh also
+matches a bare job number, a command word and a pid (`1: no such job`,
+status 1; `[1] + Running`, status 0). With `jobs %2 %1`, dash lists in the
+given order and keeps the job table's `+`/`-` marks (`[2] +`, `[1] -`);
+bssh lists in table order and marks by line (`[1] +`, `[2] -`). For a
+background subshell, which has no pid of its own in bssh, `jobs -p %1` and
+`jobs -l %1` print the job id `g1` where dash prints a pid. The bare-number,
+word and pid forms are bash/ash behaviour, not sh's. Found by breaker.
