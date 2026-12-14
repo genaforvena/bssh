@@ -127,10 +127,18 @@ And on `29aa991`: `closed-fd-writes.sh` -- a write to a closed descriptor
 fails in dash (`echo: I/O error`, `Bad file descriptor`, status 1 or 2) and
 succeeds silently in bssh (status 0); a closed extra descriptor is
 `unhandled >& arg: "3"` (status 1) in bssh, `3: Bad file descriptor`
-(status 2) in dash.
+(status 2) in dash. Re-measured 2026-12-14 at `73e81ff`: stdout and status
+match dash (`echo-closed=1 printf-closed=1 cat-closed=1 st=2`); only stderr
+differs -- dash prefixes the builtin's own message with its name again
+(`echo: echo: I/O error`), bssh prints it once.
 And on `22135a0`: `write-errors-lost.sh` -- a builtin's write that fails
 after the open succeeded (`> /dev/full`, also on a descriptor above 2) is
 `I/O error` with status 1 in dash, and silently succeeds (status 0) in bssh.
+Fixed 2026-12-14 (`d8db34c`): the status and stdout match dash now
+(`printf-full=1 echo-full=1 exec3-full=1 group-full=1 cmdsub-full=1`); the
+remaining difference is stderr wording, the builtin's name once in bssh and
+twice in dash, as in `closed-fd-writes.sh`. `cases/179-builtin-write-error.sh`
+covers the status and stdout.
 Fixed 2026-12-13: `while-status.sh` -- a `while`/`until` loop's status is
 the last body command in dash (1 for `do false; done`), and bssh cleared it
 each iteration and reported 0. It is now `cases/155-loop-status.sh`.
