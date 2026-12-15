@@ -1,10 +1,12 @@
 #!/bin/sh
 # `alias`: sh (dash) only substitutes an alias typed at the top level of an
 # interactive-like line -- in a script it defines and lists them but never
-# expands them, and `unalias NAME` for a missing name says `unalias: NAME not
-# found`, status 1. bssh expands aliases in scripts (and inside functions),
-# prints `alias NAME='value'` where dash prints `NAME='value'`, and `unalias`
-# of a missing name is silent, status 0.
+# expands them. bssh expands aliases in scripts (and inside functions), and
+# prints `alias NAME='value'` where dash prints `NAME='value'`; `alias NAME`
+# for a missing name is `alias: NAME not found`, status 1, as dash (with
+# bssh's `FILE: LINE:` prefix). `unalias` of a missing name was silent, status
+# 0, and is now dash's `unalias: NAME not found`, status 1 (fixed 2026-12-15,
+# cases/188-unalias.sh).
 #
 #   sh alias.sh
 #   bssh net alias.sh
