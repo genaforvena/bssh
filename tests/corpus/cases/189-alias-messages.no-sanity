@@ -1,0 +1,1 @@
+bash --posix disagrees with dash on this script (measured 2026-12-15 at d08875a): it prints `FILE: line N: alias: nosuch: not found` and `unalias: nosuch: not found`, with a prefix and a colon before the name, where dash prints `alias: nosuch not found` and `unalias: nosuch not found` with no prefix. dash is the reference.
