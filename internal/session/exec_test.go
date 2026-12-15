@@ -375,6 +375,39 @@ func TestPermissionDeniedIs126(t *testing.T) {
 	}
 }
 
+// A path under a machine the network does not have is a mistyped name, not a
+// missing program: the error names the unknown machine, the ones the network
+// has, and the command that lists them. It used to say only `no command`,
+// which reads as if /nope/bin/ls were missing on a real machine.
+func TestUnknownMachineNamed(t *testing.T) {
+	net := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "alpha", Host: ""},
+		{Name: "beta", Host: "me@beta", Kind: netfile.SSH},
+	}}
+	for _, tc := range []struct {
+		command, wantErr string
+	}{
+		{
+			"/nope/bin/ls",
+			`bssh: "/nope/bin/ls": no command (nope is not a machine of home: it has alpha, beta; bssh show home lists them)`,
+		},
+		// A bare name is no machine at all.
+		{"nosuch_xyz", `bssh: "nosuch_xyz": no command`},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: net, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			_ = s.shell(context.Background())
+			if got := strings.TrimSpace(errOut.String()); got != tc.wantErr {
+				t.Errorf("stderr = %q, want %q", got, tc.wantErr)
+			}
+		})
+	}
+}
+
 // wait on a pid which is not a child is silent and returns 127,
 // carrying on as dash does; it used to print bash's message and return 1.
 func TestWaitNotChild(t *testing.T) {

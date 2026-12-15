@@ -113,9 +113,11 @@ never holds file contents and never changes a run's output.
    wherever you stand.
 3. **A bare name follows where you are.** `tool` runs on the machine that holds
    your current directory, else on the first machine in the file that has it,
-   else `bssh: "tool": no command` (127). One that exists but cannot run (a
-   directory, a file without the execute bit) is `bssh: "tool": Permission
-   denied` with 126, as in `sh`.
+   else `bssh: "tool": no command` (127). A path under a machine the network
+   does not have says so: `bssh: "/nope/bin/ls": no command (nope is not a
+   machine of home: it has alpha, beta; bssh show home lists them)`. One that
+   exists but cannot run (a directory, a file without the execute bit) is
+   `bssh: "tool": Permission denied` with 126, as in `sh`.
 4. **bssh says where a command ran** whenever that was not where you stand.
 5. **One machine behaves like plain `sh`, as far as the corpus reaches.** The scripts in
    `tests/corpus/cases/` are checked for the same output in `sh` and in bssh, apart from the

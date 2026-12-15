@@ -223,15 +223,48 @@ func (s *session) elsewhereHint(name string) string {
 	return ""
 }
 
-// noCommandHint says how an unknown dash-leading word was probably meant:
-// `bssh home -c '...'` (ssh's -c flag copied onto bssh) names no command
-// here, because bssh takes no flags after the network, only a command line
-// or nothing. The quoted form is the fix the parse-error hint already names.
+// noCommandHint says what to try instead of an unknown command name.
+//
+// A dash-leading word was probably meant as a flag: `bssh home -c '...'`
+// (ssh's -c copied onto bssh) names no command here, because bssh takes no
+// flags after the network, only a command line or nothing. The quoted form is
+// the fix the parse-error hint already names.
+//
+// A path under /<machine> for a machine the network does not have is a
+// mistyped member name (or a machine missing from the network file), not a
+// missing program: say which name is unknown, which machines there are, and
+// what to type to see the network.
 func (s *session) noCommandHint(name string) string {
 	if strings.HasPrefix(name, "-") {
 		return fmt.Sprintf(" (quote the command line: bssh %s 'sh -c \"...\"')", s.net.Name)
 	}
+	if hint := s.unknownMachineHint(name); hint != "" {
+		return hint
+	}
 	return s.elsewhereHint(name)
+}
+
+// unknownMachineHint names the machine in a /<machine>/... path that is not a
+// member of the network, with the members it does have and the command that
+// shows them. Elsewhere it returns "".
+func (s *session) unknownMachineHint(name string) string {
+	rest, ok := strings.CutPrefix(filepath.Clean(name), "/")
+	if !ok {
+		return ""
+	}
+	want, _, ok := strings.Cut(rest, "/")
+	if !ok || want == "" {
+		return ""
+	}
+	names := make([]string, 0, len(s.net.Machines))
+	for _, m := range s.net.Machines {
+		if m.Name == want {
+			return ""
+		}
+		names = append(names, m.Name)
+	}
+	return fmt.Sprintf(" (%s is not a machine of %s: it has %s; bssh show %s lists them)",
+		want, s.net.Name, strings.Join(names, ", "), s.net.Name)
 }
 
 // execOnLight asks the light member itself whether name runs from its PATH:
