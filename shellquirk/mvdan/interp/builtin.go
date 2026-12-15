@@ -1390,6 +1390,7 @@ dispatch:
 				als, ok := r.alias[name]
 				if !ok {
 					r.errf("alias: %q not found\n", name)
+					exit.code = 1
 					continue
 				}
 				show(name, als)
@@ -1419,8 +1420,30 @@ dispatch:
 		}
 	case "unalias":
 		r.unshareAlias()
-		for _, name := range args {
-			delete(r.alias, name)
+		// dash parses options left to right and stops at the first operand
+		// or --: -a clears every alias and ends the builtin (so -az clears
+		// but -za is an illegal option), an unknown letter is an error
+		// with status 2, and each name after that is removed, a missing
+		// one reported with status 1.
+		fp := flagParser{remaining: args}
+		for fp.more() {
+			switch flag := fp.flag(); flag {
+			case "-a":
+				r.alias = nil
+				return exit
+			default:
+				r.errf("unalias: Illegal option %s\n", flag)
+				exit.code = 2
+				return exit
+			}
+		}
+		for _, name := range fp.args() {
+			if _, ok := r.alias[name]; ok {
+				delete(r.alias, name)
+			} else {
+				r.errf("unalias: %s not found\n", name)
+				exit.code = 1
+			}
 		}
 
 	case "trap":

@@ -1166,6 +1166,49 @@ func TestUlimit(t *testing.T) {
 	}
 }
 
+// unalias is dash's: options are read left to right until the first operand
+// or --, -a clears every alias and ends the builtin (so -az clears but -za is
+// an illegal -z, status 2), a missing name is "unalias: NAME not found" with
+// status 1, and the names are removed one by one. Measured with dash 0.5.12.
+func TestUnaliasMatchesDash(t *testing.T) {
+	var out, errOut bytes.Buffer
+	s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
+		In: strings.NewReader(""), Command: "alias q=ls\n" +
+			"unalias nosuch; echo 1=$?\n" +
+			"unalias -z; echo 2=$?\n" +
+			"unalias -za; echo 3=$?\n" +
+			"alias q >/dev/null 2>&1; echo 4=$?\n" +
+			"unalias q; echo 5=$?\n" +
+			"alias q >/dev/null 2>&1; echo 6=$?\n" +
+			"alias q=ls\nunalias -az; echo 7=$?\n" +
+			"alias q >/dev/null 2>&1; echo 8=$?\n" +
+			"alias q=ls\n" +
+			"unalias -- -a; echo 9=$?\n" +
+			"alias q >/dev/null 2>&1; echo 10=$?\n" +
+			"unalias -a; echo 11=$?\n" +
+			"alias q >/dev/null 2>&1; echo 12=$?\n" +
+			"unalias -; echo 13=$?",
+		Out: &out, Err: &errOut, Log: io.Discard,
+	}}
+	if err := s.shell(context.Background()); err != nil {
+		t.Fatalf("shell = %v (stderr %q)", err, errOut.String())
+	}
+	want := "1=1\n2=2\n3=2\n4=0\n5=0\n6=1\n7=0\n8=1\n9=1\n10=0\n11=0\n12=1\n13=1\n"
+	if got := out.String(); got != want {
+		t.Errorf("stdout = %q, want %q (stderr %q)", got, want, errOut.String())
+	}
+	for _, msg := range []string{
+		"unalias: nosuch not found",
+		"unalias: Illegal option -z",
+		"unalias: -a not found",
+		"unalias: - not found",
+	} {
+		if !strings.Contains(errOut.String(), msg) {
+			t.Errorf("stderr = %q, want %q", errOut.String(), msg)
+		}
+	}
+}
+
 // A printf error names the builtin and the argument or directive, as dash
 // does: "printf: 12x: not completely converted", "printf: abc: expected
 // numeric value", "printf: missing format character" when the format ends
