@@ -47,6 +47,11 @@ non-root user with `sudo`; root is only for preparing the container. A test that
 `chown` or runs as root proves nothing about real use. "On a remote machine" means the process runs
 on that machine, not that the first machine reads its files.
 
+bssh appends every run to the owner's real usage log, and the `usage` signal reads it. A test or
+fuzz loop that runs bssh on the `home` network without first pointing `XDG_STATE_HOME` (or `HOME`)
+at a temp dir is logged as the owner's use and turns `usage` RED for a day: set it, or use a
+one-machine fixture network instead.
+
 ## Working
 
 - Two minds may be working in this checkout at once. If the gate fails in files another mind is
