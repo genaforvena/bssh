@@ -427,8 +427,16 @@ dispatch:
 					break // an error in the subscript
 				}
 			} else if vars && r.lookupVar(arg).Declared() {
-				name, _ := r.resolveName(arg)
-				if err := r.writeEnv.unset(name); err != nil && errors.Is(err, errReadOnly) {
+				name, vr := r.resolveName(arg)
+				if name == "OPTIND" && !vr.ReadOnly {
+					// dash unsets OPTIND through its getoptsreset hook,
+					// which rejects an empty value: the variable stays,
+					// and the rest of the line is abandoned, as for any
+					// fatal OPTIND error.
+					r.errf("unset: Illegal number: \n")
+					exit.discard()
+					exit.code = 2
+				} else if err := r.writeEnv.unset(name); err != nil && errors.Is(err, errReadOnly) {
 					// Like dash, unset names itself, and the error is the
 					// special builtin's: fatal in a script, status 2.
 					r.errf("unset: %v\n", err)

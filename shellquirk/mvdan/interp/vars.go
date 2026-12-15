@@ -443,16 +443,68 @@ func (r *Runner) resolveName(name string) (string, expand.Variable) {
 	return name, vr
 }
 
+// optindError is a write to OPTIND with a value which dash's number()
+// rejects. dash makes it fatal: `Illegal number: VALUE`, status 2, with the
+// script and line named like any other builtin error.
+type optindError struct{ value string }
+
+func (e optindError) Error() string { return "Illegal number: " + e.value }
+
 // getoptsNumber reads an OPTIND value like dash's number(): a base 10
 // integer with trailing spaces allowed. A blank, non-numeric, negative or
-// overflowing value is dash's fatal `Illegal number: VALUE` (status 2).
+// overflowing value is [optindError].
 func (r *Runner) getoptsNumber(s string) (int, error) {
 	t := strings.TrimRight(s, " \t\n")
 	n, err := strconv.ParseInt(t, 10, 64)
 	if err != nil || n < 0 || n > math.MaxInt32 {
-		return 0, fmt.Errorf("Illegal number: %s", s)
+		return 0, optindError{s}
 	}
 	return int(n), nil
+}
+
+// optindHook is dash's getoptsreset: every write to OPTIND restarts the
+// getopts scan at that word, and a value which is not a number is
+// [optindError]. pos is where the write is, so the error can name the line
+// when the write is not itself a statement, as in a command's prefix.
+func (r *Runner) optindHook(pos syntax.Pos, value string) error {
+	n, err := r.getoptsNumber(value)
+	if err != nil {
+		if pos.IsValid() {
+			return posError{pos, err}
+		}
+		return err
+	}
+	r.optState = getopts{optind: max(n, 1), optoff: -1}
+	return nil
+}
+
+// posError is a fatal error whose line comes from a position which is not
+// the statement being run, such as an assignment prefix.
+type posError struct {
+	pos syntax.Pos
+	err error
+}
+
+func (e posError) Error() string { return e.err.Error() }
+func (e posError) Unwrap() error { return e.err }
+
+// optindErr reports err if it is an [optindError], possibly wrapped in a
+// [posError]: like dash's fatal `Illegal number`, it names the script and
+// line, fails the command with status 2, abandons the rest of its line, and
+// exits a script. It returns whether err was such an error.
+func (r *Runner) optindErr(err error) bool {
+	if _, ok := errors.AsType[optindError](err); !ok {
+		return false
+	}
+	oldLine := r.curLine
+	if perr, ok := errors.AsType[posError](err); ok {
+		r.curLine = perr.pos.Line()
+	}
+	r.errf("%v\n", err)
+	r.curLine = oldLine
+	r.exit.discard()
+	r.exit.code = 2
+	return true
 }
 
 // setVarString sets a variable's value to a string, keeping its attributes
@@ -548,6 +600,15 @@ func (r *Runner) setVarIn(name string, vr expand.Variable, scope declScope) erro
 	if len(vr.List) > internal.MaxExpandFields || len(vr.Map) > internal.MaxExpandFields {
 		return internal.Fatalf("%s: value would exceed %d elements", name, internal.MaxExpandFields)
 	}
+	// Like dash's getoptsreset hook, a write to OPTIND restarts the getopts
+	// scan at that word. A value which is not dash's number() is rejected
+	// once the write succeeded, as a read-only OPTIND fails on its own, and
+	// the old value is put back. declare -g skips the hook.
+	optind := name == "OPTIND" && vr.Kind == expand.String && scope != declGlobal
+	var prev expand.Variable
+	if optind {
+		prev = r.lookupVar(name)
+	}
 	var err error
 	switch scope {
 	case declLocal:
@@ -560,15 +621,11 @@ func (r *Runner) setVarIn(name string, vr expand.Variable, scope declScope) erro
 	if err != nil {
 		return err
 	}
-	if name == "OPTIND" && vr.Kind == expand.String && scope == declPlain {
-		// Like dash's getoptsreset hook: every write to OPTIND restarts
-		// the getopts scan at that word, with a fatal error for a value
-		// which is not dash's number().
-		n, err := r.getoptsNumber(vr.Str)
-		if err != nil {
-			return internal.Fatalf("%v", err)
+	if optind {
+		if err := r.optindHook(r.curStmt, vr.Str); err != nil {
+			_ = r.writeEnv.Set(name, prev)
+			return err
 		}
-		r.optState = getopts{optind: max(n, 1), optoff: -1}
 	}
 	if name == "RANDOM" && vr.Kind == expand.String {
 		// Assigning to RANDOM seeds its generator; the stored value is never

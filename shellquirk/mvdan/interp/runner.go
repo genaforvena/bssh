@@ -886,17 +886,20 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 				prev := r.lookupVar(name)
 				name, vr, err := r.assignVal(name, prev, as, "")
 				if err == nil {
-					err = r.setVar(name, vr)
+					err = r.setVarIn(name, vr, declPlain)
 				}
 				if err != nil {
 					// Like Bash, an assignment error such as writing to a
 					// read-only variable abandons the current commands.
-					// Like dash, a read-only variable is a fatal error in
-					// a script: status 2.
-					r.exit.discard()
-					if errors.Is(err, errReadOnly) {
-						if r.scriptMode {
-							r.exit.code = 2
+					// Like dash, a read-only variable or an OPTIND value
+					// which is no number is a fatal error, status 2.
+					if !r.optindErr(err) {
+						r.varErr(err)
+						r.exit.discard()
+						if errors.Is(err, errReadOnly) {
+							if r.scriptMode {
+								r.exit.code = 2
+							}
 						}
 					}
 					break
@@ -929,8 +932,14 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 		origEnv := r.writeEnv
 		fatalAssign := false
 		if len(cm.Assigns) > 0 {
+			oldOptind := r.lookupVar("OPTIND")
 			temp, err := r.prefixAssigns(cm.Assigns)
-			if len(fields) > 0 && slices.Contains(posixSpecialBuiltins, fields[0]) && r.Funcs[fields[0]] == nil {
+			_, optindBad := errors.AsType[optindError](err)
+			if optindBad {
+				// dash's fatal `Illegal number`: the command does not run.
+				r.optindErr(err)
+				fatalAssign = true
+			} else if len(fields) > 0 && slices.Contains(posixSpecialBuiltins, fields[0]) && r.Funcs[fields[0]] == nil {
 				// POSIX: an assignment prefix before a special builtin
 				// stays set, as a plain assignment would, and the
 				// builtin then works on the real environment.
@@ -956,6 +965,13 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 					r.exit.discarding = true
 					r.exit.exiting = true
 				}
+			}
+			if _, ok := temp.own("OPTIND"); ok && !fatalAssign &&
+				!slices.Contains(posixSpecialBuiltins, fields[0]) {
+				// Like dash, a prefix assignment to OPTIND only lasts
+				// for the command; afterwards the old value comes back
+				// through the getoptsreset hook, restarting the scan.
+				_ = r.optindHook(cm.Pos(), oldOptind.String())
 			}
 		}
 		if !fatalAssign && !r.stop(ctx) {
@@ -1484,15 +1500,27 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 				}
 			}
 			if err := r.setVarIn(name, vr, scope); err != nil {
-				r.varErr(fmt.Errorf("%s: %w", cm.Variant.Value, err))
-				// Like dash, a read-only variable is a fatal error in a
-				// script (status 2, as for an assignment); other
-				// declaration errors are 1.
+				_, optindBad := errors.AsType[optindError](err)
+				if optindBad {
+					r.optindErr(fmt.Errorf("%s: %w", cm.Variant.Value, err))
+				} else {
+					r.varErr(fmt.Errorf("%s: %w", cm.Variant.Value, err))
+				}
+				// Like dash, a read-only variable or an OPTIND value which
+				// is no number is a fatal error in a script (status 2, as
+				// for an assignment); other declaration errors are 1.
 				r.exit.code = 1
-				if errors.Is(err, errReadOnly) {
+				switch {
+				case optindBad:
+					// dash's fatal `Illegal number` for a write to OPTIND:
+					// status 2, abandoning the rest of the line, or the
+					// script.
+					r.exit.discard()
 					r.exit.code = 2
-					// dash makes local's read-only error fatal too, though
-					// local is not a special builtin.
+				case errors.Is(err, errReadOnly):
+					r.exit.code = 2
+					// dash makes local's errors fatal too, though local is
+					// not a special builtin.
 					if cm.Variant.Value == "local" && r.scriptMode {
 						r.exit.discarding = true
 						r.exit.exiting = true
@@ -1737,6 +1765,16 @@ func (r *Runner) prefixAssigns(assigns []*syntax.Assign) (*overlayEnviron, error
 			continue
 		}
 		vr.Exported = true // always exported
+		if name == "OPTIND" && vr.Kind == expand.String {
+			// Like dash's getoptsreset hook, a prefix value restarts the
+			// scan too; a rejected one is the caller's fatal error.
+			if err := r.optindHook(as.Name.Pos(), vr.Str); err != nil {
+				if firstErr == nil {
+					firstErr = err
+				}
+				continue
+			}
+		}
 		// Like Bash, report any error and run the command anyway.
 		if err := r.varErr(temp.set(name, vr)); err != nil && firstErr == nil {
 			firstErr = err

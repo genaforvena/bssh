@@ -440,9 +440,11 @@ func TestGetoptsMatchesDash(t *testing.T) {
 		{"set -- -a x; getopts a o; set -- -b y; getopts b o; echo $o:$OPTIND", "b:2\n"},
 		{"set -- -e -f; getopts ef o; echo $o:$OPTIND; shift; getopts ef o; echo $o:$OPTIND", "e:2\nf:2\n"},
 		{"set -- -x; getopts ab o; echo st=$? o=$o", "st=0 o=?\n"},
-		// Still diverging, and recorded on builder's wall: `unset OPTIND`
-		// and `OPTIND=x` are dash's fatal `Illegal number` (status 2,
-		// FILE: LINE: prefix) but bssh carries on with status 0 or 1.
+		// A write to OPTIND with a value which is not dash's number() is
+		// fatal, and the scan restarts after a prefix assignment; the
+		// messages are checked in TestOptindErrorsMatchDash.
+		{"OPTIND=2; set -- -a x; OPTIND=1 true; getopts a o; echo $o:$OPTIND", "?:2\n"},
+		{"OPTIND=3; set -- -a x; OPTIND=1 :; getopts a o; echo $o:$OPTIND", "a:2\n"},
 	} {
 		var out, errOut bytes.Buffer
 		s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
@@ -498,6 +500,50 @@ func TestShiftOutOfRange(t *testing.T) {
 		}
 		if !strings.Contains(errOut.String(), tc.wantErr) {
 			t.Errorf("%q: stderr = %q, want %q", tc.command, errOut.String(), tc.wantErr)
+		}
+	}
+}
+
+// A write to OPTIND with a value which is not dash's number() is dash's
+// fatal `Illegal number`, status 2: a plain assignment, a command prefix, a
+// declaration builtin (which names itself) and unset (which reads the
+// variable back as empty) all report it, name the line, keep the old value,
+// abandon the rest of the line, and exit a script. A read-only OPTIND fails
+// as read only first. Measured against dash 0.5.12, which in a -c command
+// names itself ("dash: 1:"), as bssh does ("bssh: 1:"). bssh used to exit 1
+// with no prefix, `local OPTIND=x` did nothing and `unset OPTIND` succeeded.
+func TestOptindErrorsMatchDash(t *testing.T) {
+	for _, tc := range []struct{ command, wantErr string }{
+		{"OPTIND=2\nOPTIND=x\necho after", "bssh: 2: Illegal number: x"},
+		{"OPTIND=x true\necho after", "bssh: 1: Illegal number: x"},
+		{"OPTIND=x :\necho after", "bssh: 1: Illegal number: x"},
+		{"export OPTIND=x\necho after", "bssh: 1: export: Illegal number: x"},
+		{"f() {\n local OPTIND=x\n}\nOPTIND=2\nf\necho after", "bssh: 2: local: Illegal number: x"},
+		{"OPTIND=2\nunset OPTIND\necho after", "bssh: 2: unset: Illegal number: "},
+		{"unset OPTIND\necho after", "bssh: 1: unset: Illegal number: "},
+		{"readonly OPTIND\nunset OPTIND\necho after", "bssh: 2: unset: OPTIND: is read only"},
+		{"readonly OPTIND\nOPTIND=x\necho after", "bssh: 2: OPTIND: is read only"},
+	} {
+		var out, errOut bytes.Buffer
+		s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
+			In: strings.NewReader(""), Command: tc.command,
+			Out: &out, Err: &errOut, Log: io.Discard,
+		}}
+		err := s.shell(context.Background())
+		code := 0
+		if ss, ok := err.(interface{ ExitCode() int }); ok {
+			code = ss.ExitCode()
+		} else if err != nil {
+			t.Fatalf("%q: shell = %v, want an exit status", tc.command, err)
+		}
+		if code != 2 {
+			t.Errorf("%q: exit = %d, want 2", tc.command, code)
+		}
+		if out.Len() != 0 {
+			t.Errorf("%q: stdout = %q, want nothing after a fatal error", tc.command, out.String())
+		}
+		if got, want := errOut.String(), tc.wantErr+"\n"; got != want {
+			t.Errorf("%q: stderr = %q, want %q", tc.command, got, want)
 		}
 	}
 }

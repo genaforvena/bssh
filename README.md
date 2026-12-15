@@ -144,11 +144,12 @@ never holds file contents and never changes a run's output.
    (`$(( 9223372036854775808 ))` is `-9223372036854775808` in bssh and clamped to
    `9223372036854775807` in dash, where every later operation works on the clamped value),
    and a `1.5` or `f(1)` literal, which dash reads as junk and words `expecting EOF`
-   and bssh rejects as a zsh feature; a `getopts` gap: `unset OPTIND` and `OPTIND=x` are dash's fatal
-   `Illegal number` (status 2) but bssh carries on with status 0 or 1, though the scan itself follows
-   dash since 2026-12-15 (a joined group advances one letter per call, `set --` and `shift` restart it,
-   a function body starts at 1 and restores the caller's). A quoted word in `$(( ))` is dash's error,
-   not a value: dash never accepts a quote there (`$(( '1' ))` is
+   and bssh rejects as a zsh feature. The `getopts` scan follows dash since 2026-12-15 (a joined
+   group advances one letter per call, `set --` and `shift` restart it, a function body starts at 1
+   and restores the caller's), and so does a write to `OPTIND` with a value which is no number:
+   dash's fatal `Illegal number` (status 2, script and line named) for an assignment, a command
+   prefix, `export`/`local` (which name themselves) and `unset`, which keeps the old value. A quoted
+   word in `$(( ))` is dash's error, not a value: dash never accepts a quote there (`$(( '1' ))` is
    `expecting primary`), and bssh says the same since 2026-12-15.
    An arithmetic error quotes the expression as dash does -- as written,
    between double quotes (`y=7; $(( 1 + $y @ ))` is `expecting EOF: " 1 + $y @ "`
