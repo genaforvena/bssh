@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -106,13 +107,28 @@ func (s *session) applySkip() {
 // touches a path: redirections, `cd`, test -e/-d/-f, globbing and `[ -x ]`.
 // Without them the path is an empty directory (nothing was mounted there) or
 // a hang on a mount point the kernel still holds.
+//
+// A path under a name that is no machine of the network says so in the same
+// places (#725): "No such file or directory" for /nosuchmachine/etc reads as
+// a missing file, and `echo x > /nope/x` even says "Directory nonexistent"
+// about a directory that does not exist on any machine.
 func (s *session) offlineHandlers() []interp.RunnerOption {
 	nextOpen := interp.DefaultOpenHandler()
 	nextReadDir := interp.DefaultReadDirHandler2()
 	nextStat := interp.DefaultStatHandler()
 	nextAccess := interp.DefaultAccessHandler()
+	// openError words a failed open of a path under no machine, else nil.
+	openError := func(path string) error {
+		if unk := s.unknownMember(path); unk != nil {
+			return &os.PathError{Op: "open", Path: path, Err: unk}
+		}
+		return nil
+	}
 	return []interp.RunnerOption{
 		interp.OpenHandler(func(ctx context.Context, path string, flag int, perm os.FileMode) (io.ReadWriteCloser, error) {
+			if err := openError(path); err != nil {
+				return nil, err
+			}
 			if err := s.offlineMember(path); err != nil {
 				return nil, &os.PathError{Op: "open", Path: path, Err: err}
 			}
@@ -121,13 +137,19 @@ func (s *session) offlineHandlers() []interp.RunnerOption {
 			}
 			return nextOpen(ctx, path, flag, perm)
 		}),
-		// The open handler's own messages for an offline member or a lazy
-		// mount are printed as given: dash's "cannot open FILE: ..." wording
-		// is for OS errors, not for a sleeping machine.
+		// The open handler's own messages for an offline member, a lazy
+		// mount or a path under no machine are printed as given: dash's
+		// "cannot open FILE: ..." wording is for OS errors, not for these.
 		interp.OfflinePathError(func(pe *os.PathError) bool {
+			if _, unk := errors.AsType[*unknownMachineError](pe.Err); unk {
+				return true
+			}
 			return strings.Contains(pe.Err.Error(), " is offline")
 		}),
 		interp.ReadDirHandler2(func(ctx context.Context, path string) ([]fs.DirEntry, error) {
+			if err := openError(path); err != nil {
+				return nil, err
+			}
 			if err := s.offlineMember(path); err != nil {
 				return nil, err
 			}
@@ -137,6 +159,9 @@ func (s *session) offlineHandlers() []interp.RunnerOption {
 			return nextReadDir(ctx, path)
 		}),
 		interp.StatHandler(func(ctx context.Context, name string, followSymlinks bool) (fs.FileInfo, error) {
+			if err := openError(name); err != nil {
+				return nil, err
+			}
 			if err := s.offlineMember(name); err != nil {
 				return nil, err
 			}
@@ -146,6 +171,9 @@ func (s *session) offlineHandlers() []interp.RunnerOption {
 			return nextStat(ctx, name, followSymlinks)
 		}),
 		interp.AccessHandler(func(ctx context.Context, path string, mode interp.AccessMode) error {
+			if err := openError(path); err != nil {
+				return err
+			}
 			if err := s.offlineMember(path); err != nil {
 				return err
 			}

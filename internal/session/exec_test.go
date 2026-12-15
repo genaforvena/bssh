@@ -408,6 +408,51 @@ func TestUnknownMachineNamed(t *testing.T) {
 	}
 }
 
+// A plain path under a name that is no machine of the network says so (#725):
+// it used to be the shell's "No such file or directory" for a read, and
+// "Directory nonexistent" for a write, about a directory that exists on no
+// machine. A path under a member that is known but left out is still
+// "is offline", and a real top-level directory (/tmp) is an ordinary path.
+func TestUnknownMachinePlainPath(t *testing.T) {
+	net := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "alpha", Host: ""},
+		{Name: "beta", Host: "me@beta", Kind: netfile.SSH},
+	}}
+	if unk := (&session{net: net}).unknownMember("/beta/x"); unk != nil {
+		t.Errorf("unknownMember(/beta/x) = %v, want nil for a known member", unk)
+	}
+	const hint = "(nope is not a machine of home: it has alpha, beta; bssh show home lists them)"
+	for _, tc := range []struct {
+		command, wantErr string
+		wantOut          string
+	}{
+		{"cat /nope/etc/hostname; echo st=$?", "bssh: cat: nope is not a machine of home: it has alpha, beta; bssh show home lists them\n", "st=1\n"},
+		{"echo x > /nope/x; echo st=$?", "bssh: 1: cannot create /nope/x: nope is not a machine of home\n", "st=2\n"},
+		{"cat < /nope/x; echo st=$?", "bssh: 1: cannot open /nope/x: nope is not a machine of home\n", "st=2\n"},
+		// The program path keeps its no-command wording.
+		{"/nope/bin/ls", `bssh: "/nope/bin/ls": no command ` + hint + "\n", ""},
+		// A bare top-level name with no directory is not this error, and
+		// neither is a directory of that name in /.
+		{"cat /nosuch_xyz; echo st=$?", "cat: /nosuch_xyz: No such file or directory\n", "st=1\n"},
+		{"echo hi > /tmp; echo st=$?", "bssh: 1: cannot create /tmp: Is a directory\n", "st=2\n"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: net, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			_ = s.shell(context.Background())
+			if got := errOut.String(); got != tc.wantErr {
+				t.Errorf("stderr = %q, want %q", got, tc.wantErr)
+			}
+			if got := out.String(); got != tc.wantOut {
+				t.Errorf("stdout = %q, want %q", got, tc.wantOut)
+			}
+		})
+	}
+}
+
 // wait on a pid which is not a child is silent and returns 127,
 // carrying on as dash does; it used to print bash's message and return 1.
 func TestWaitNotChild(t *testing.T) {

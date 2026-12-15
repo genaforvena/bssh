@@ -232,10 +232,10 @@ func TestNoCommandIsLogged(t *testing.T) {
 	}
 }
 
-// TestMissingFileIsLogged: a program run with a path that does not exist
-// prints the shell's own line (there is nothing bssh can add: neither a
-// machine nor a program is missing) and it is the run's error in the usage
-// log, not a blank "exit status 1, no error line".
+// TestMissingFileIsLogged: a program run with a path under a member that
+// does not exist prints the shell's own line (there is nothing bssh can add:
+// neither a machine nor a program is missing) and it is the run's error in
+// the usage log, not a blank "exit status 1, no error line".
 func TestMissingFileIsLogged(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("BSSH_SKIP", "") // the machine running the tests may set one
@@ -246,8 +246,8 @@ func TestMissingFileIsLogged(t *testing.T) {
 		t.Fatal(err)
 	}
 	errOut := captureStderr(t, func() {
-		if code := runMain([]string{"home", "cat /no/such/file"}); code != 1 {
-			t.Errorf("bssh home 'cat /no/such/file' exited %d, want 1", code)
+		if code := runMain([]string{"home", "cat /alpha/no/such/file"}); code != 1 {
+			t.Errorf("bssh home 'cat /alpha/no/such/file' exited %d, want 1", code)
 		}
 	})
 	if !strings.Contains(errOut, "No such file or directory") {

@@ -71,8 +71,13 @@ func (s *session) execHandler(next interp.ExecHandlerFunc) interp.ExecHandlerFun
 	return func(ctx context.Context, args []string) error {
 		hc := interp.HandlerCtx(ctx)
 		// A program or argument under a member left out of this session
-		// fails at once, naming the member instead of the path.
+		// fails at once, naming the member instead of the path; one under a
+		// name that is no machine of the network names the typo instead.
 		if hint := s.offlineHint(args...); hint != "" {
+			fmt.Fprintf(hc.Stderr, "bssh: %s: %s\n", args[0], hint)
+			return interp.ExitStatus(1)
+		}
+		if hint := s.unknownHint(args); hint != "" {
 			fmt.Fprintf(hc.Stderr, "bssh: %s: %s\n", args[0], hint)
 			return interp.ExitStatus(1)
 		}
@@ -232,39 +237,90 @@ func (s *session) elsewhereHint(name string) string {
 //
 // A path under /<machine> for a machine the network does not have is a
 // mistyped member name (or a machine missing from the network file), not a
-// missing program: say which name is unknown, which machines there are, and
-// what to type to see the network.
+// missing program: unknownMember names it.
 func (s *session) noCommandHint(name string) string {
 	if strings.HasPrefix(name, "-") {
 		return fmt.Sprintf(" (quote the command line: bssh %s 'sh -c \"...\"')", s.net.Name)
 	}
-	if hint := s.unknownMachineHint(name); hint != "" {
-		return hint
+	if unk := s.unknownMember(name); unk != nil {
+		return " (" + unk.details() + ")"
 	}
 	return s.elsewhereHint(name)
 }
 
-// unknownMachineHint names the machine in a /<machine>/... path that is not a
-// member of the network, with the members it does have and the command that
-// shows them. Elsewhere it returns "".
-func (s *session) unknownMachineHint(name string) string {
-	rest, ok := strings.CutPrefix(filepath.Clean(name), "/")
+// unknownMachineError is what a path under a name that is no machine of the
+// network fails with: `cat /nope/etc/hostname` would otherwise say only "No
+// such file or directory", which reads as a missing file on a real machine.
+type unknownMachineError struct{ name, net, members string }
+
+func (e *unknownMachineError) Error() string {
+	return e.name + " is not a machine of " + e.net
+}
+
+// details is the whole message, without parentheses: which machines the
+// network has and the command that lists them, so a typo is fixed from the
+// line alone.
+func (e *unknownMachineError) details() string {
+	return fmt.Sprintf("%s is not a machine of %s: it has %s; bssh show %s lists them",
+		e.name, e.net, e.members, e.net)
+}
+
+// unknownMember returns the machine in a /<machine>/... path when the network
+// has no machine by that name, else nil. A path with no second element
+// (/nope, /) has no machine to place and is an ordinary path, as is one under
+// a member, including one left out of this session: that member is known, and
+// a mistyped path under it must not be answered with "is offline".
+func (s *session) unknownMember(p string) *unknownMachineError {
+	rest, ok := strings.CutPrefix(filepath.Clean(p), "/")
 	if !ok {
-		return ""
+		return nil
 	}
 	want, _, ok := strings.Cut(rest, "/")
 	if !ok || want == "" {
-		return ""
+		return nil
 	}
 	names := make([]string, 0, len(s.net.Machines))
 	for _, m := range s.net.Machines {
 		if m.Name == want {
-			return ""
+			return nil
 		}
 		names = append(names, m.Name)
 	}
-	return fmt.Sprintf(" (%s is not a machine of %s: it has %s; bssh show %s lists them)",
-		want, s.net.Name, strings.Join(names, ", "), s.net.Name)
+	// A directory of that name in / is a real one, not a machine: every
+	// member's own / is here when joined, and on a network that mounts
+	// nothing (one machine, a test) the system's / is what bssh sees. The
+	// same for a directory on any member, so a shared tree holding another
+	// machine's / is read, not refused.
+	if _, err := os.Lstat("/" + want); err == nil {
+		return nil
+	}
+	// A member that is not mounted here has no directory either; looking
+	// there would take a light member's mount on every path checked.
+	for _, m := range s.members() {
+		if !m.local() {
+			continue
+		}
+		if info, err := os.Stat(m.point + "/" + want); err == nil && info.IsDir() {
+			return nil
+		}
+	}
+	return &unknownMachineError{name: want, net: s.net.Name, members: strings.Join(names, ", ")}
+}
+
+// unknownHint is the message when a program or one of its arguments is under
+// a machine the network does not have, else the empty string. The command
+// does not run: the program's own "No such file or directory" would blame the
+// file, and a path under a missing machine is a typo in the name or a machine
+// missing from the network file, which only bssh can tell.
+func (s *session) unknownHint(args []string) string {
+	// The program word is not checked here: a program path under no machine
+	// keeps its documented `no command (...)` line with status 127.
+	for _, a := range args[1:] {
+		if unk := s.unknownMember(a); unk != nil {
+			return unk.details()
+		}
+	}
+	return ""
 }
 
 // execOnLight asks the light member itself whether name runs from its PATH:
