@@ -1283,25 +1283,34 @@ dispatch:
 
 		opt, optarg, done := r.optState.next(optstr, args)
 
-		if r.setVarString(varName, string(opt)) != nil {
+		diagnostic := opt == '?' && diagnostics && !done
+		switch {
+		case diagnostic:
+			// dash names the option itself, without a "$0: LINE: "
+			// prefix and without bash's "getopts:" word: `Illegal option
+			// -x`. It leaves $name and OPTARG unset and the status 0.
+			fmt.Fprintf(r.stderr, "Illegal option -%s\n", optarg)
+			opt, optarg = '?', ""
+		case opt == ':' && diagnostics:
+			// A missing argument is dash's `No arg for -b option`, with
+			// $name ? and no OPTARG, not bash's `option requires an
+			// argument -- "b"` with $name :. dash moves OPTIND past the
+			// option and keeps status 0 for this call.
+			fmt.Fprintf(r.stderr, "No arg for -%s option\n", optarg)
+			opt, optarg = '?', ""
+			r.setVarString("OPTIND", strconv.Itoa(r.optState.argidx+1))
+		}
+		r.delVar("OPTARG")
+		if err := r.setVarString(varName, string(opt)); err != nil {
 			exit.code = 2
 			return exit
 		}
-		r.delVar("OPTARG")
-		switch {
-		case opt == '?' && diagnostics && !done:
-			r.errf("getopts: illegal option -- %q\n", optarg)
-		case opt == ':' && diagnostics:
-			r.errf("getopts: option requires an argument -- %q\n", optarg)
-		default:
-			if optarg != "" {
-				r.setVarString("OPTARG", optarg)
-			}
+		if optarg != "" {
+			r.setVarString("OPTARG", optarg)
 		}
 		if optind-1 != r.optState.argidx {
 			r.setVarString("OPTIND", strconv.Itoa(r.optState.argidx+1))
 		}
-
 		exit.oneIf(done)
 
 	case "shopt":

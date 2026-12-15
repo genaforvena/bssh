@@ -1,0 +1,1 @@
+bash --posix words getopts diagnostics differently (`NAME: illegal option -- x`), so only the dash-based run checks this case.
