@@ -156,6 +156,11 @@ Piped or redirected commands get no terminal.
   gone (row 4.2).
 - **A bare name follows your directory.** `tool` runs on the machine holding
   the current directory.
+- **There is no `bssh home beta CMD`.** To run on another member, stand there:
+  `cd /beta` and run the command, or use `/<machine>/...` paths. Typing a
+  member's name as a command is told how to fix it: `bssh: "beta": no command`
+  followed by "(beta is a machine of home, not a command: cd /beta runs
+  commands there)".
 
 ## When a machine is asleep
 

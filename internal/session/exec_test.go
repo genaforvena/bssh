@@ -453,6 +453,38 @@ func TestUnknownMachinePlainPath(t *testing.T) {
 	}
 }
 
+// A word that is exactly a member's name is the machine, not a program:
+// `bssh home beta command -v git` used to print only `bssh: "beta": no
+// command`, leaving the person to guess how to say "run it on beta". It now
+// names the spelling: stand there with `cd /<name>`, or use `/<name>/...`.
+func TestMemberNameIsNotACommand(t *testing.T) {
+	net := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "alpha", Host: ""},
+		{Name: "beta", Host: "me@beta", Kind: netfile.SSH},
+	}}
+	for _, tc := range []struct{ command, wantErr string }{
+		{
+			"alpha command -v git; echo st=$?",
+			`bssh: "alpha": no command (alpha is a machine of home, not a command: ` +
+				"`cd /alpha` runs commands there)\nst=127\n",
+		},
+		// A word that is no member keeps the plain line.
+		{"gamma; echo st=$?", "bssh: \"gamma\": no command\nst=127\n"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: net, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			_ = s.shell(context.Background())
+			if got := errOut.String() + out.String(); got != tc.wantErr {
+				t.Errorf("stderr+stdout = %q, want %q", got, tc.wantErr)
+			}
+		})
+	}
+}
+
 // wait on a pid which is not a child is silent and returns 127,
 // carrying on as dash does; it used to print bash's message and return 1.
 func TestWaitNotChild(t *testing.T) {

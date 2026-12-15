@@ -235,6 +235,10 @@ func (s *session) elsewhereHint(name string) string {
 // flags after the network, only a command line or nothing. The quoted form is
 // the fix the parse-error hint already names.
 //
+// A word that is exactly a member's name is that machine, not a program:
+// `bssh net beta command -v git` means "run it on beta", which bssh spells
+// by standing there (`cd /beta`), so the line is fixed from the message.
+//
 // A path under /<machine> for a machine the network does not have is a
 // mistyped member name (or a machine missing from the network file), not a
 // missing program: unknownMember names it.
@@ -244,6 +248,12 @@ func (s *session) noCommandHint(name string) string {
 	}
 	if unk := s.unknownMember(name); unk != nil {
 		return " (" + unk.details() + ")"
+	}
+	for _, m := range s.net.Machines {
+		if m.Name == name {
+			return fmt.Sprintf(" (%s is a machine of %s, not a command: `cd /%s` runs commands there)",
+				name, s.net.Name, name)
+		}
 	}
 	return s.elsewhereHint(name)
 }
