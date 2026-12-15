@@ -42,8 +42,10 @@ commit you are running.
 
 `bssh show home` tells you, for each machine, whether it answers right now and
 whether it is joined. Machines are checked at once and each gets two seconds,
-so one that does not answer is called `unreachable` without holding up the
-listing. A network is just a text file, `~/.config/bssh/home.net`,
+so a machine that does not answer is called `unreachable (not checked)`: it
+was checked, the check failed (refused, timed out or no route), and since
+joining happens over that same check it is also listed `not joined`; the next
+run checks it again. A network is just a text file, `~/.config/bssh/home.net`,
 one machine per line in lookup order:
 
 ```
@@ -113,9 +115,12 @@ never holds file contents and never changes a run's output.
    wherever you stand.
 3. **A bare name follows where you are.** `tool` runs on the machine that holds
    your current directory, else on the first machine in the file that has it,
-   else `bssh: "tool": no command` (127). A path under a machine the network
-   does not have says so: `bssh: "/nope/bin/ls": no command (nope is not a
-   machine of home: it has alpha, beta; bssh show home lists them)`. One that
+   else `bssh: "tool": no command` (127). A program path under a machine the
+   network does not have says so: `bssh: "/nope/bin/ls": no command (nope is
+   not a machine of home: it has alpha, beta; bssh show home lists them)`.
+   A plain path under an unknown name has no program to place, so the shell
+   reads it as an ordinary file: `cat /nope/etc/hostname` is
+   `cat: /nope/etc/hostname: No such file or directory` (1). One that
    exists but cannot run (a directory, a file without the execute bit) is
    `bssh: "tool": Permission denied` with 126, as in `sh`.
 4. **bssh says where a command ran** whenever that was not where you stand.
