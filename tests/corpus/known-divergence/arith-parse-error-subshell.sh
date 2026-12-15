@@ -31,6 +31,10 @@
 # is still open, a function definition, an unclosed subshell) is fatal in
 # dash too, even when a subshell contains it: dash has not run the unit yet.
 # bssh parses the whole script first, so it is fatal at the first one.
+# (Re-measured 2026-12-15 at HEAD with dash 0.5.12: bssh still exits 2 at
+# the first one and dash still runs the rest; the later units after it
+# disagree -- the subshell `$?` is 2 in dash, and a pipeline or background
+# unit's error does not stop dash at all.)
 ( echo $((1+)) )
 echo st=$? after
 ( echo $((1.5)) )
