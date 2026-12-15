@@ -32,33 +32,46 @@ func sftpPair(t *testing.T, hide hideList) *sftp.Client {
 }
 
 func TestSFTPHidesMemberMounts(t *testing.T) {
-	// The server serves /, so use a real, existing hidden path and a visible
-	// one. /proc is hidden; /etc is not.
-	c := sftpPair(t, hideList{"/proc"})
-	entries, err := c.ReadDir("/")
+	// The server serves /, so the tree under test is a temp directory with a
+	// hidden member and a visible one. Using /proc and /etc would make the
+	// test depend on the host: a mount at / that answers EIO (a dead FUSE
+	// mount) makes the client's lstat of it fail inside ReadDir(/).
+	dir := t.TempDir()
+	hidden := filepath.Join(dir, "hidden")
+	visible := filepath.Join(dir, "visible")
+	for _, d := range []string{hidden, visible} {
+		if err := os.Mkdir(d, 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(hidden, "secret"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := sftpPair(t, hideList{hidden})
+	entries, err := c.ReadDir(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, e := range entries {
-		if e.Name() == "proc" {
-			t.Fatal("ReadDir(/) shows the hidden /proc")
+		if e.Name() == "hidden" {
+			t.Fatal("ReadDir shows the hidden member")
 		}
 	}
-	if _, err := c.Stat("/proc/self"); !os.IsNotExist(err) {
-		t.Fatalf("Stat(/proc/self) = %v; want not exist", err)
+	if _, err := c.Stat(filepath.Join(hidden, "secret")); !os.IsNotExist(err) {
+		t.Fatalf("Stat(hidden/secret) = %v; want not exist", err)
 	}
-	if _, err := c.Open("/proc/self/status"); !os.IsNotExist(err) {
-		t.Fatalf("Open(/proc/self/status) = %v; want not exist", err)
+	if _, err := c.Open(filepath.Join(hidden, "secret")); !os.IsNotExist(err) {
+		t.Fatalf("Open(hidden/secret) = %v; want not exist", err)
 	}
-	if _, err := c.Create("/proc/bssh-test"); !os.IsNotExist(err) {
-		t.Fatalf("Create(/proc/bssh-test) = %v; want not exist", err)
+	if _, err := c.Create(filepath.Join(hidden, "bssh-test")); !os.IsNotExist(err) {
+		t.Fatalf("Create(hidden/bssh-test) = %v; want not exist", err)
 	}
 	// A path that only reaches the hidden tree after cleaning is hidden too.
-	if _, err := c.Stat("/etc/../proc/self"); !os.IsNotExist(err) {
-		t.Fatalf("Stat(/etc/../proc/self) = %v; want not exist", err)
+	if _, err := c.Stat(visible + "/../hidden/secret"); !os.IsNotExist(err) {
+		t.Fatalf("Stat(visible/../hidden/secret) = %v; want not exist", err)
 	}
-	if _, err := c.Stat("/etc/hostname"); err != nil {
-		t.Fatalf("Stat(/etc/hostname) = %v; want it visible", err)
+	if _, err := c.Stat(visible); err != nil {
+		t.Fatalf("Stat(visible) = %v; want it visible", err)
 	}
 }
 
