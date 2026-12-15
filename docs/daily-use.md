@@ -152,6 +152,11 @@ Piped or redirected commands get no terminal.
   reaches all of them.
 - **Paths are real.** `/alpha/home/me/x` is an ordinary path for scripts,
   configs and programs, on every member.
+- **The driver is a member too.** `join` gives every machine its own name as
+  a symlink to `/`, so on the machine you typed on `/<machine>` is `/` itself:
+  `ls /alpha` on alpha lists the root filesystem, not a member's tree. The
+  driver's own files are at their ordinary paths (`/home/me/...`); other
+  machines' trees are at `/<machine>/...` as always.
 - **Nothing stays behind.** When the session ends, every mount and socket is
   gone (row 4.2).
 - **A bare name follows your directory.** `tool` runs on the machine holding
