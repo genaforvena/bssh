@@ -1,0 +1,2 @@
+bash --posix prints `getopts: illegal option -- x` with a script prefix;
+dash and bssh print `Illegal option -x` with no prefix.

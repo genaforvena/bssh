@@ -1,0 +1,2 @@
+bash --posix prints `exit: too many arguments` and its status differs by
+version (1 in 5.2, 2 in 5.3); dash and bssh print only a and exit 1.
