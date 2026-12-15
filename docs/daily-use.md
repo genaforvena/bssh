@@ -160,7 +160,8 @@ Piped or redirected commands get no terminal.
   `cd /beta` and run the command, or use `/<machine>/...` paths. Typing a
   member's name as a command is told how to fix it: `bssh: "beta": no command`
   followed by "(beta is a machine of home, not a command: cd /beta runs
-  commands there)".
+  commands there)". In a shell, the network's own name (`home ls`, ssh's
+  form) is no command either: run `ls`.
 
 ## When a machine is asleep
 

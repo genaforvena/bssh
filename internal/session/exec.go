@@ -234,6 +234,11 @@ func (s *session) elsewhereHint(name string) string {
 // (ssh's -c copied onto bssh) names no command here, because bssh takes no
 // flags after the network, only a command line or nothing. The quoted form is
 // the fix the parse-error hint already names.
+
+// The network's own name is the command's first word in ssh's form
+// (`ssh home ls`): once a person is in the shell it names nothing, and
+// `bssh home home ls` is the same word twice. The line names the first
+// word, not the command.
 //
 // A word that is exactly a member's name is that machine, not a program:
 // `bssh net beta command -v git` means "run it on beta", which bssh spells
@@ -248,6 +253,9 @@ func (s *session) noCommandHint(name string) string {
 	}
 	if unk := s.unknownMember(name); unk != nil {
 		return " (" + unk.details() + ")"
+	}
+	if name == s.net.Name {
+		return fmt.Sprintf(" (%s is the network, not a command: `bssh %s ls` runs ls; in a shell run the command itself)", name, name)
 	}
 	for _, m := range s.net.Machines {
 		if m.Name == name {

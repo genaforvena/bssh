@@ -470,6 +470,13 @@ func TestMemberNameIsNotACommand(t *testing.T) {
 		},
 		// A word that is no member keeps the plain line.
 		{"gamma; echo st=$?", "bssh: \"gamma\": no command\nst=127\n"},
+		// The network's own name, typed as a command: the ssh form in a
+		// shell. It is not a member, so the member branch must not catch it.
+		{
+			"home ls; echo st=$?",
+			"bssh: \"home\": no command (home is the network, not a command: " +
+				"`bssh home ls` runs ls; in a shell run the command itself)\nst=127\n",
+		},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer
