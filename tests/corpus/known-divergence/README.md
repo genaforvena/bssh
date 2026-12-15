@@ -272,11 +272,14 @@ bash extension) and printed the function, status 0, where dash and busybox
 ash say `Illegal option -f`, status 2. It is now the same error in bssh, and
 the script is `cases/183-export-f-functions.sh`. Found by breaker.
 Measured 2026-12-12 on `4e53cc9`: `alias.sh` -- dash and busybox ash print
-`ll='ls -l'` and `unalias nosuch` is `unalias: nosuch not found`, status 1;
-bssh prints `alias ll='ls -l'` and `unalias nosuch` is silent, status 0.
-In a script dash defines aliases but never expands them; bssh expands them
-(also inside functions). bash --posix measured too: it lists like dash and
-is 1 for the missing unalias. Found by breaker.
+`ll='ls -l'`; bssh prints `alias ll='ls -l'`, and `alias NAME` for a missing
+name is `alias: NAME not found`, status 1, as dash (the message carries bssh's
+`FILE: LINE:` prefix and quotes the name). In a script dash defines aliases
+but never expands them; bssh expands them (also inside functions). bash
+--posix measured too: it lists like dash. Found by breaker.
+Fixed 2026-12-15: `unalias` -- bssh was silent, status 0, for a missing name;
+it is now `unalias: NAME not found`, status 1, with dash's option parsing and
+`-a` (`a5b8ef7`, `cases/188-unalias.sh`).
 Measured 2026-12-12 on `4e53cc9`: `exit-trap-return.sh` -- `trap "return 5"
 EXIT` at normal end: dash and busybox ash exit 0, bssh exits 5 (the trap's
 return becomes the shell status), bash --posix exits 2 (it refuses the
