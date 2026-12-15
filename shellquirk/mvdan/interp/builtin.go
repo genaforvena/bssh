@@ -1374,8 +1374,10 @@ dispatch:
 		r.updateExpandOpts()
 
 	case "alias":
+		// dash prints no "alias " here, unlike bash: `ll='ls -l'`, and a
+		// missing name is `alias: NAME not found` with no line prefix.
 		show := func(name string, als alias) {
-			r.outf("alias %s='%s'\n", name, als)
+			r.outf("%s='%s'\n", name, als)
 		}
 
 		if len(args) == 0 {
@@ -1389,7 +1391,7 @@ dispatch:
 			if !ok {
 				als, ok := r.alias[name]
 				if !ok {
-					r.errf("alias: %q not found\n", name)
+					fmt.Fprintf(r.stderr, "alias: %s not found\n", name)
 					exit.code = 1
 					continue
 				}
@@ -1441,7 +1443,8 @@ dispatch:
 			if _, ok := r.alias[name]; ok {
 				delete(r.alias, name)
 			} else {
-				r.errf("unalias: %s not found\n", name)
+				// dash prints this one without its "$0: LINE: " prefix.
+				fmt.Fprintf(r.stderr, "unalias: %s not found\n", name)
 				exit.code = 1
 			}
 		}
