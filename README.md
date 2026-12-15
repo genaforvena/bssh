@@ -118,11 +118,15 @@ never holds file contents and never changes a run's output.
    else `bssh: "tool": no command` (127). A program path under a machine the
    network does not have says so: `bssh: "/nope/bin/ls": no command (nope is
    not a machine of home: it has alpha, beta; bssh show home lists them)`.
-   A plain path under an unknown name has no program to place, so the shell
-   reads it as an ordinary file: `cat /nope/etc/hostname` is
-   `cat: /nope/etc/hostname: No such file or directory` (1). One that
-   exists but cannot run (a directory, a file without the execute bit) is
-   `bssh: "tool": Permission denied` with 126, as in `sh`.
+   A plain path under such a name says so instead of blaming the file:
+   `cat /nope/etc/hostname` is `bssh: cat: nope is not a machine of home: it
+   has alpha, beta; bssh show home lists them` (1), and the command does not
+   run. `cd`, `test`, globbing and `ls` on a directory of that name do not
+   catch it: `/nope` alone is an ordinary path (`cd /nope` says `can't cd to
+   /nope`, 2). A program that exists but cannot run (a directory, a file
+   without the execute bit) is `bssh: "tool": Permission denied` with 126, as
+   in `sh`. A real top-level directory of that name, or one on a local
+   member, is still an ordinary path.
 4. **bssh says where a command ran** whenever that was not where you stand.
 5. **One machine behaves like plain `sh`, as far as the corpus reaches.** The scripts in
    `tests/corpus/cases/` are checked for the same output in `sh` and in bssh, apart from the

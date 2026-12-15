@@ -244,8 +244,15 @@ A path with no `/<name>` prefix is the machine you typed on.
 - `bssh: "/nope/bin/ls": no command (nope is not a machine of home: it has
   alpha, beta; bssh show home lists them)` - the path names a machine the
   network does not have (a typo, or a machine missing from its file); the line
-  says which machines there are. A bare `/nope` without a program is not this
-  error: it is just a path, so `cd /nope` says `can't cd to /nope` (exit 2).
+  says which machines there are. A plain path under the name says the same
+  without the program word: `cat /nope/etc/hostname` is `bssh: cat: nope is
+  not a machine of home: it has alpha, beta; bssh show home lists them` (1),
+  and `echo x > /nope/x` is `bssh: 1: cannot create /nope/x: nope is not a
+  machine of home` (2). The command does not run; a path the shell itself
+  walks, not a program, is not caught: `cd /nope` says `can't cd to /nope`
+  (2), `test -e /nope/x` is false, `ls /nope/` and globs see no such
+  directory. A real directory of that name in `/` (or on a local member) is
+  an ordinary path.
 - `bssh: "-c": no command (quote the command line: bssh home 'sh -c "..."')` - bssh takes no flags after the network (no `-c` like ssh); quote the whole line instead. A `--` after the network is fine and is dropped, as ssh does.
 - `bssh: no network --; known networks: ...` - the leading `--` was read as a network name. It is now dropped, as ssh does, so `bssh -- home` is `bssh home`; a build older than that fix says this. A `--` after the network is dropped too.
 - `bssh: add: "bad/name" is not a machine name: use letters, digits, '.', '_' or '-'`
@@ -259,9 +266,8 @@ A path with no `/<name>` prefix is the machine you typed on.
   directory or network file that is a symlink into the owner's config
   directory is not scratch); ask the owner to run `join`.
 - `cat: /alpha/nosuch: No such file or directory` - the shell's own line: the
-  path does not exist. `ls /alpha/` shows what the machine has. A mistyped
-  machine name (`/imac2`) gives the same line; `bssh show home` lists the real
-  names.
+  path on a real machine does not exist. `ls /alpha/` shows what the machine
+  has.
 - `bssh: BSSH_SKIP: no member note3` - a notice, not an error: `BSSH_SKIP`
   (set by the program that started bssh, not by you) names a member this
   network does not have, so it is skipped on every run, and the line repeats
