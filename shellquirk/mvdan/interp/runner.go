@@ -875,20 +875,8 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 		// Build new slices, to not modify the caller's AST
 		// nor the slices in the alias map.
 		args := cm.Args
-		for i := 0; i < len(args); {
-			if !r.opts[optExpandAliases] {
-				break
-			}
-			als, ok := r.alias[args[i].Lit()]
-			// An alias only expands text parsed after it was defined.
-			if !ok || als.unit >= r.aliasParse {
-				break
-			}
-			args = slices.Concat(args[:i], als.args, args[i+1:])
-			if !als.blank {
-				break
-			}
-			i += len(als.args)
+		if r.opts[optExpandAliases] {
+			args = r.expandAliases(args)
 		}
 		r.lastExpandExit = exitStatus{}
 		fields := r.fields(args...)
@@ -1621,7 +1609,7 @@ func (r *Runner) listDecls(local bool, modes []string, valType, declQuery string
 // (dash keeps functions in the same list, but none is ever printed for
 // `set` without arguments). The value is single-quoted with each `'` as
 // '"'"', and a variable that is declared but has no value (export/readonly
-// with no assignment) is left out; an empty value is `NAME=''`.
+// with no assignment) is left out; an empty value is `NAME=”`.
 func (r *Runner) listSet() {
 	names := make(map[string]string) // normalized to original names
 	for name := range r.writeEnv.Each {
@@ -1868,6 +1856,64 @@ func (r *Runner) scriptStmts(ctx context.Context, stmts []*syntax.Stmt) {
 	}
 	r.aliasParse, r.aliasExec = oldParse, oldExec
 	r.verboseEchoRest()
+}
+
+// aliasScan is one alias expansion being read: its name, the index just past
+// the words it contributed, and whether its value ended in a blank.
+type aliasScan struct {
+	name  string
+	end   int
+	blank bool
+}
+
+// expandAliases substitutes aliases as sh does while it reads a command. The
+// first word is checked, and the check continues through the words an alias
+// contributes, so a chain is rescanned until it reaches a word which is not
+// an alias. An alias already being read is not expanded again, which ends a
+// loop, and one whose value ends in a blank makes the word after it checked
+// too. Measured with dash 0.5.12.
+func (r *Runner) expandAliases(words []*syntax.Word) []*syntax.Word {
+	args := slices.Clone(words)
+	var scan []aliasScan
+	check := true
+	for i := 0; i < len(args); {
+		for len(scan) > 0 && i >= scan[len(scan)-1].end {
+			if scan[len(scan)-1].blank {
+				check = true
+			}
+			scan = scan[:len(scan)-1]
+		}
+		name := args[i].Lit()
+		als, ok := r.alias[name]
+		// An alias only expands text parsed after it was defined.
+		if !check || !ok || als.unit >= r.aliasParse || scanHas(scan, name) {
+			check = false
+			i++
+			continue
+		}
+		n := len(als.args)
+		args = slices.Concat(args[:i], als.args, args[i+1:])
+		for k := range scan {
+			if scan[k].end > i {
+				scan[k].end += n - 1
+			}
+		}
+		// An empty value leaves nothing to read: the word is gone.
+		if n == 0 {
+			continue
+		}
+		scan = append(scan, aliasScan{name: name, end: i + n, blank: als.blank})
+	}
+	return args
+}
+
+func scanHas(scan []aliasScan, name string) bool {
+	for _, s := range scan {
+		if s.name == name {
+			return true
+		}
+	}
+	return false
 }
 
 // verboseEcho prints source lines up to line upto to stderr while `set -v`

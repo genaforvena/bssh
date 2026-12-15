@@ -1242,6 +1242,34 @@ func TestUnaliasMatchesDash(t *testing.T) {
 	}
 }
 
+// An alias is rescanned while the command is read, as dash does: the first
+// word it contributes is checked again, so a chain ends at its last alias, a
+// loop stops at the alias already being read (it runs as a command, not
+// found), a value ending in a blank makes the next word checked too, and an
+// empty value leaves nothing. bssh used to expand one level only.
+// Measured with dash 0.5.12.
+func TestAliasRescanMatchesDash(t *testing.T) {
+	var out, errOut bytes.Buffer
+	s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
+		In: strings.NewReader(""), Command: "alias a='echo A'\n" +
+			"alias b=a\nb\n" +
+			"alias c=b\nc\n" +
+			"alias x=y\nalias y='echo Y'\nx\n" +
+			"alias e=''\ne echo hi\n" +
+			"alias f='echo F '\nalias g=echo\nf g hi\n" +
+			"alias p='q r'\nalias q='echo Q'\np\n" +
+			"alias l1=l2\nalias l2=l1\nl1 2>/dev/null; echo st=$?",
+		Out: &out, Err: &errOut, Log: io.Discard,
+	}}
+	if err := s.shell(context.Background()); err != nil {
+		t.Fatalf("shell = %v (stderr %q)", err, errOut.String())
+	}
+	want := "A\nA\nY\nhi\nF echo hi\nQ r\nst=127\n"
+	if got := out.String(); got != want {
+		t.Errorf("stdout = %q, want %q (stderr %q)", got, want, errOut.String())
+	}
+}
+
 // A printf error names the builtin and the argument or directive, as dash
 // does: "printf: 12x: not completely converted", "printf: abc: expected
 // numeric value", "printf: missing format character" when the format ends
