@@ -5,11 +5,10 @@
 # bssh used to quote the name (`alias: "NAME" not found`) and prefix both
 # with `FILE: LINE:`. The messages go to stderr, so each is merged with 2>&1.
 #
-# Kept here, not in cases/: the reference shells disagree on `alias NAME`'s
-# listing. dash 0.5.12 on this host prints `'ll=ls -l'` (quoted, no `alias `
-# word), and the CI's alpine dash 0.5.13.5 does too, while bssh prints
-# `ll='ls -l'` as bash does. The error wording matches both dashes; the
-# listing is a separate bug.
+# Kept here, not in cases/: `alias ll` with no name lists `ll='ls -l'` in bssh
+# and in the host's dash 0.5.12, but the CI's alpine dash 0.5.13.5 prints
+# `'ll=ls -l'` (quoted whole, no `alias ` word), so the listing cannot match
+# both dashes. The error wording matches both dashes.
 #
 #   sh alias-messages.sh
 #   bssh net alias-messages.sh

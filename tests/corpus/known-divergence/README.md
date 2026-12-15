@@ -634,3 +634,13 @@ value), with a Go table in `internal/session/fatal_test.go` and
 `tests/corpus/cases/22-arith-quoted.sh`. Remaining, not resolved: an
 arithmetic error inside a subshell (`( echo $(( x[1] @ )) )`) ends bssh but
 not dash, which prints the error and goes on; see the wall.
+
+Measured 2026-12-15 at HEAD `8c415de` (host dash 0.5.12, one-machine
+`alpha.net`): `alias-messages.sh` and `getopts-diagnostics.sh` were moved
+here from `cases/189`/`190` because the CI's alpine dash 0.5.13.5 disagrees
+with 0.5.12. `alias-messages.sh`: `alias ll` lists `ll='ls -l'` in bssh, dash
+0.5.12 and `bash --posix`, and `'ll=ls -l'` in 0.5.13.5. `getopts-diagnostics.sh`:
+`getopts :ab: o -b` reads the operand as an option in bssh and in 0.5.13.5
+(`o=[:] st=0 arg=[b]`), while 0.5.12 ignores the operand (`o=[?] st=1
+arg=[]`); every other line matches both dashes. Each header now says which
+dash it matched.
