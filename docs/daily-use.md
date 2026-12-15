@@ -195,8 +195,11 @@ keeps only the last day. An empty or missing log says so in one line.
 
 ## How to read an error
 
-- `bssh: no network nosuch; known networks: home` - the name is not in the
-  config directory; `bssh networks` lists the known ones.
+- `bssh: no network nosuch; known networks: home router` - the name is not a
+  network in the config directory; `bssh networks` lists the known ones. The
+  list names networks, not machines: `bssh alpha` when alpha is a machine of
+  home says the same, so type the network first (`bssh home`), and
+  `bssh show home` lists home's machines.
 - `<name> is not joined yet (... missing); run bssh join <name>` - run that.
 - `/<name> is mounted on this machine (...); unmount it first, then run bssh join again`
   or `/<name> is mounted but not answering (a dead mount); ...` - a session
@@ -207,9 +210,16 @@ keeps only the last day. An empty or missing log says so in one line.
 - `sshfs is not installed; install it (Debian/Ubuntu: sudo apt install sshfs,
   macOS: brew install macfuse sshfs)` - install it on the machine you type on.
 - `bssh: "nope": no command` (exit 127) - the bare name is on none of the machines.
+  bssh words a missing program `no command` (a plain `sh` says `not found`); the
+  two mean the same thing.
 - `bssh: "path": Permission denied` (exit 126) - the file exists but cannot be
   run: a directory, or a file without the execute bit. A missing name is
   `no command` with 127 instead.
+- `bssh: "/nope/bin/ls": no command (nope is not a machine of home: it has
+  alpha, beta; bssh show home lists them)` - the path names a machine the
+  network does not have (a typo, or a machine missing from its file); the line
+  says which machines there are. A bare `/nope` without a program is not this
+  error: it is just a path, so `cd /nope` says `can't cd to /nope` (exit 2).
 - `bssh: "-c": no command (quote the command line: bssh home 'sh -c "..."')` - bssh takes no flags after the network (no `-c` like ssh); quote the whole line instead. A `--` after the network is fine and is dropped, as ssh does.
 - `bssh: no network --; known networks: ...` - the leading `--` was read as a network name. It is now dropped, as ssh does, so `bssh -- home` is `bssh home`; a build older than that fix says this. A `--` after the network is dropped too.
 - `bssh: add: "bad/name" is not a machine name: use letters, digits, '.', '_' or '-'`
