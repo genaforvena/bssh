@@ -141,7 +141,7 @@ type Runner struct {
 	// runs from there until the entry is dropped. A nil map means no
 	// lookup has happened yet. reset mutates it in place, as subshells
 	// share it with their parent.
-cmdPaths map[string]string
+	cmdPaths map[string]string
 
 	// openHandler is a function responsible for opening files. It must not be nil.
 	openHandler OpenHandlerFunc
@@ -856,6 +856,9 @@ func Params(args ...string) RunnerOption {
 			// If "--" wasn't given and there were zero arguments,
 			// we don't want to override the current parameters.
 			r.Params = args
+			// Like dash's setparam, new positional parameters restart the
+			// getopts scan.
+			r.optState = getopts{optind: 1, optoff: -1}
 
 			// Record whether a sourced script sets the parameters.
 			if r.inSource {
@@ -977,6 +980,7 @@ func OpenHandler(f OpenHandlerFunc) RunnerOption {
 		return nil
 	}
 }
+
 // OfflinePathError marks a PathError from the open handler as the caller's
 // own message (an offline member, a lazy mount): a redirect prints it as
 // given instead of wording it as dash words an OS open error.

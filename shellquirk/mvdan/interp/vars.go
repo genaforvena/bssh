@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	mathrand "math/rand/v2"
 	"os"
 	"runtime"
@@ -442,6 +443,18 @@ func (r *Runner) resolveName(name string) (string, expand.Variable) {
 	return name, vr
 }
 
+// getoptsNumber reads an OPTIND value like dash's number(): a base 10
+// integer with trailing spaces allowed. A blank, non-numeric, negative or
+// overflowing value is dash's fatal `Illegal number: VALUE` (status 2).
+func (r *Runner) getoptsNumber(s string) (int, error) {
+	t := strings.TrimRight(s, " \t\n")
+	n, err := strconv.ParseInt(t, 10, 64)
+	if err != nil || n < 0 || n > math.MaxInt32 {
+		return 0, fmt.Errorf("Illegal number: %s", s)
+	}
+	return int(n), nil
+}
+
 // setVarString sets a variable's value to a string, keeping its attributes
 // such as whether it is exported. Errors are handled like in [Runner.varErr].
 func (r *Runner) setVarString(name, value string) error {
@@ -546,6 +559,16 @@ func (r *Runner) setVarIn(name string, vr expand.Variable, scope declScope) erro
 	}
 	if err != nil {
 		return err
+	}
+	if name == "OPTIND" && vr.Kind == expand.String && scope == declPlain {
+		// Like dash's getoptsreset hook: every write to OPTIND restarts
+		// the getopts scan at that word, with a fatal error for a value
+		// which is not dash's number().
+		n, err := r.getoptsNumber(vr.Str)
+		if err != nil {
+			return internal.Fatalf("%v", err)
+		}
+		r.optState = getopts{optind: max(n, 1), optoff: -1}
 	}
 	if name == "RANDOM" && vr.Kind == expand.String {
 		// Assigning to RANDOM seeds its generator; the stored value is never

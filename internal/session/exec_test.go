@@ -427,6 +427,43 @@ func TestWaitNotChild(t *testing.T) {
 	}
 }
 
+// getopts keeps its scan in dash's OPTIND/optoff pair: a joined group
+// advances one letter per call, a write to OPTIND restarts the scan (and a
+// non-number is dash's fatal `Illegal number`, status 2), `set --` and shift
+// restart it, and a function body starts at 1 and restores the caller's scan.
+// Measured against dash 0.5.12; it used to keep one shared scan index.
+func TestGetoptsMatchesDash(t *testing.T) {
+	for _, tc := range []struct{ command, want string }{
+		{"set -- -ab; getopts ab o; echo $o:$OPTIND; getopts ab o; echo $o:$OPTIND", "a:2\nb:2\n"},
+		{"set -- -ab; OPTIND=99; getopts ab o; echo $o:$OPTIND", "a:2\n"},
+		{"set -- -a x; getopts a o; echo top=$o:$OPTIND; f() { getopts a o; echo in=$o:$OPTIND; }; f; getopts a o; echo after=$o:$OPTIND", "top=a:2\nin=?:1\nafter=?:2\n"},
+		{"set -- -a x; getopts a o; set -- -b y; getopts b o; echo $o:$OPTIND", "b:2\n"},
+		{"set -- -e -f; getopts ef o; echo $o:$OPTIND; shift; getopts ef o; echo $o:$OPTIND", "e:2\nf:2\n"},
+		{"set -- -x; getopts ab o; echo st=$? o=$o", "st=0 o=?\n"},
+		// Still diverging, and recorded on builder's wall: `unset OPTIND`
+		// and `OPTIND=x` are dash's fatal `Illegal number` (status 2,
+		// FILE: LINE: prefix) but bssh carries on with status 0 or 1.
+	} {
+		var out, errOut bytes.Buffer
+		s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
+			In: strings.NewReader(""), Command: tc.command,
+			Out: &out, Err: &errOut, Log: io.Discard,
+		}}
+		err := s.shell(context.Background())
+		if got := out.String(); got != tc.want {
+			t.Errorf("%q: stdout = %q, want %q", tc.command, got, tc.want)
+		}
+		if code := func() int {
+			if ss, ok := err.(interface{ ExitCode() int }); ok {
+				return ss.ExitCode()
+			}
+			return 0
+		}(); (tc.want == "" && code != 2) || (tc.want != "" && code != 0) {
+			t.Errorf("%q: exit = %d", tc.command, code)
+		}
+	}
+}
+
 // shift past the last parameter is fatal with status 2, like dash, and does
 // not touch the parameters; it used to exit 1 silently. A negative count is
 // an illegal number, also status 2, as is anything dash's decimal parse of an

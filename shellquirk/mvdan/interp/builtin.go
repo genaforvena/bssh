@@ -385,6 +385,8 @@ dispatch:
 			return failf(2, "shift: can't shift that many\n")
 		}
 		r.Params = r.Params[n:]
+		// Like dash, shift restarts the getopts scan.
+		r.optState = getopts{optind: 1, optoff: -1}
 	case "unset":
 		// dash reads a single option string: -v unsets variables, -f
 		// functions, and the last one given wins (`unset -v -f x` unsets
@@ -1262,55 +1264,56 @@ dispatch:
 		if len(args) < 2 {
 			return failf(2, "getopts: usage: getopts optstring name [arg ...]\n")
 		}
-		optind, _ := strconv.Atoi(r.envGet("OPTIND"))
-		if optind-1 != r.optState.argidx {
-			if optind < 1 {
-				optind = 1
-			}
-			r.optState = getopts{argidx: optind - 1}
-		}
 		optstr := args[0]
 		varName := args[1]
 		if !syntax.ValidName(varName) {
 			exit.code = r.invalidIdent(name, varName)
 			return exit
 		}
-		args = args[2:]
-		if len(args) == 0 {
-			args = r.Params
+		words := args[2:]
+		if len(words) == 0 {
+			words = r.Params
+		}
+		// Like dash, an OPTIND past the last word means the words changed
+		// under the scan: start over.
+		if uint(r.optState.optind) > uint(len(words)+1) {
+			r.optState = getopts{optind: 1, optoff: -1}
 		}
 		diagnostics := !strings.HasPrefix(optstr, ":")
 
-		opt, optarg, done := r.optState.next(optstr, args)
+		opt, optarg, hasArg, reason, done := r.optState.next(optstr, words)
 
-		diagnostic := opt == '?' && diagnostics && !done
-		switch {
-		case diagnostic:
+		r.delVar("OPTARG")
+		switch reason {
+		case getoptsIllegal:
 			// dash names the option itself, without a "$0: LINE: "
 			// prefix and without bash's "getopts:" word: `Illegal option
-			// -x`. It leaves $name and OPTARG unset and the status 0.
-			fmt.Fprintf(r.stderr, "Illegal option -%s\n", optarg)
-			opt, optarg = '?', ""
-		case opt == ':' && diagnostics:
+			// -x`. It leaves OPTARG unset and the status 0.
+			if diagnostics {
+				fmt.Fprintf(r.stderr, "Illegal option -%s\n", optarg)
+			}
+		case getoptsMissing:
 			// A missing argument is dash's `No arg for -b option`, with
 			// $name ? and no OPTARG, not bash's `option requires an
-			// argument -- "b"` with $name :. dash moves OPTIND past the
-			// option and keeps status 0 for this call.
-			fmt.Fprintf(r.stderr, "No arg for -%s option\n", optarg)
-			opt, optarg = '?', ""
-			r.setVarString("OPTIND", strconv.Itoa(r.optState.argidx+1))
+			// argument -- "b"`. dash keeps status 0 for this call.
+			if diagnostics {
+				fmt.Fprintf(r.stderr, "No arg for -%s option\n", optarg)
+			}
 		}
-		r.delVar("OPTARG")
 		if err := r.setVarString(varName, string(opt)); err != nil {
 			exit.code = 2
 			return exit
 		}
-		if optarg != "" {
+		if hasArg {
 			r.setVarString("OPTARG", optarg)
 		}
-		if optind-1 != r.optState.argidx {
-			r.setVarString("OPTIND", strconv.Itoa(r.optState.argidx+1))
-		}
+		// Like dash, every call writes OPTIND, even when the scan did not
+		// move (the value is dash's index of the next word). dash writes it
+		// with VNOFUNC, so the write does not reset the scan; the hook in
+		// setVarIn does, so restore the scan state afterwards.
+		state := r.optState
+		r.setVarString("OPTIND", strconv.Itoa(state.optind))
+		r.optState = state
 		exit.oneIf(done)
 
 	case "shopt":
@@ -2061,64 +2064,108 @@ func (p *flagParser) optValue() (string, bool) {
 
 func (p *flagParser) args() []string { return p.remaining }
 
+// getopts is dash's option scan state: shellparam.optind and optoff. OPTIND
+// mirrors optind after each call, and writing OPTIND resets both.
 type getopts struct {
-	argidx  int
-	runeidx int
+	optind int // 1-based index of the next word to read
+	optoff int // byte offset in that word, -1 at a word boundary
 }
 
-func (g *getopts) next(optstr string, args []string) (opt rune, optarg string, done bool) {
-	if len(args) == 0 || g.argidx >= len(args) {
-		return '?', "", true
-	}
-	arg := []rune(args[g.argidx])
-	if len(arg) < 2 || arg[0] != '-' {
-		return '?', "", true
-	}
-	if arg[1] == '-' {
-		// `--` ends the options; like dash, OPTIND points past it.
-		g.argidx++
-		return '?', "", true
-	}
+// Why a scan did not produce a usable option.
+const (
+	getoptsOK = iota
+	getoptsIllegal
+	getoptsMissing
+)
 
-	opts := arg[1:]
-	if g.runeidx >= len(opts) {
-		// The arguments changed since the last call.
-		g.runeidx = 0
+// next scans one option like dash's getopts in options.c: it reads the word
+// at optind, continuing inside it at optoff, and leaves optind/optoff on the
+// next option. opt is the option letter, '?' when done or illegal, or ':'
+// for a missing argument when optstr starts with ':'. setArg says whether
+// OPTARG was set, to arg.
+func (g *getopts) next(optstr string, words []string) (opt byte, arg string, setArg bool, reason int, done bool) {
+	opt = '?'
+	ind, off := g.optind, g.optoff
+	if ind < 1 {
+		// The zero value is before the first word: start there, like
+		// dash's OPTIND=1 with no in-word offset.
+		ind, off = 1, -1
 	}
-	opt = opts[g.runeidx]
-
-	i := strings.IndexRune(optstr, opt)
-	if i >= 0 && i+1 < len(optstr) && optstr[i+1] == ':' {
-		// the option requires an argument
-		if g.runeidx+1 < len(opts) {
-			// attached to the option in the same word, like -bval
-			optarg = string(opts[g.runeidx+1:])
-		} else if g.argidx+1 < len(args) {
-			// the word that follows
-			optarg = args[g.argidx+1]
-			g.argidx++
-		} else {
-			// missing argument
-			g.argidx++
-			g.runeidx = 0
-			return ':', string(opt), false
+	g.optind = -1
+	next := ind - 1 // 0-based index of the next word
+	wordIdx, pos := -1, 0
+	if ind > 1 && off >= 0 && next-1 >= 0 && next-1 < len(words) && off < len(words[next-1]) {
+		wordIdx, pos = next-1, off
+	}
+	if wordIdx < 0 {
+		// The current word is done; advance to the next one.
+		if next >= len(words) {
+			g.optind = next + 1
+			return opt, "", false, getoptsOK, true
 		}
-		g.argidx++
-		g.runeidx = 0
-		return opt, optarg, false
+		w := words[next]
+		if len(w) < 2 || w[0] != '-' {
+			g.optind = next + 1
+			return opt, "", false, getoptsOK, true
+		}
+		next++
+		wordIdx, pos = next-1, 1
+		if w[1] == '-' && len(w) == 2 {
+			// `--` ends the options; OPTIND points past it.
+			g.optind = next + 1
+			return opt, "", false, getoptsOK, true
+		}
 	}
+	w := words[wordIdx]
+	c := w[pos]
+	pos++
 
-	if g.runeidx+1 < len(opts) {
-		g.runeidx++
+	// Find c in optstr, skipping the ':' which follows an option letter.
+	q := 0
+	for q < len(optstr) && optstr[q] != c {
+		q++
+		if q < len(optstr) && optstr[q] == ':' {
+			q++
+		}
+	}
+	if q >= len(optstr) {
+		// An unknown option. With a leading ':' in optstr, OPTARG gets the
+		// letter; otherwise the caller prints `Illegal option -x`.
+		arg = string(c)
+		if strings.HasPrefix(optstr, ":") {
+			setArg = true
+		}
+		g.optoff = pos
+		g.optind = next + 1
+		return opt, arg, setArg, getoptsIllegal, false
+	}
+	q++
+	if q < len(optstr) && optstr[q] == ':' {
+		// The option takes an argument: the rest of the word, or the next.
+		switch {
+		case pos < len(w):
+			arg, setArg = w[pos:], true
+			pos = len(w)
+		case next < len(words):
+			arg, setArg = words[next], true
+			next++
+			pos = -1
+		default:
+			arg = string(c)
+			if strings.HasPrefix(optstr, ":") {
+				setArg = true
+				opt = ':'
+			}
+			g.optoff = -1
+			g.optind = next + 1
+			return opt, arg, setArg, getoptsMissing, false
+		}
 	} else {
-		g.argidx++
-		g.runeidx = 0
+		arg, setArg = "", true
 	}
-	if i < 0 {
-		// invalid option
-		return '?', string(opt), false
-	}
-	return opt, "", false
+	g.optoff = pos
+	g.optind = next + 1
+	return c, arg, setArg, getoptsOK, false
 }
 
 // optStatusText returns a shell option's status text display

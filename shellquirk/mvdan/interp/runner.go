@@ -2469,6 +2469,11 @@ func (r *Runner) call(ctx context.Context, pos syntax.Pos, args []string) {
 		// stack them to support nested func calls
 		oldParams := r.Params
 		r.Params = args[1:]
+		// Like dash's evalfun, the body's getopts scan starts over and the
+		// caller's scan is restored on return; OPTIND itself is a global
+		// variable, so the body's writes stay visible.
+		oldOptState := r.optState
+		r.optState = getopts{optind: 1, optoff: -1}
 		oldInFunc := r.inFunc
 		r.inFunc = true
 
@@ -2488,6 +2493,7 @@ func (r *Runner) call(ctx context.Context, pos syntax.Pos, args []string) {
 		r.writeEnv = origEnv
 
 		r.Params = oldParams
+		r.optState = oldOptState
 		r.inFunc = oldInFunc
 		r.callDepth--
 		r.exit.returning = false
