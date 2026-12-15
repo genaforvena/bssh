@@ -1295,9 +1295,12 @@ func (e *expander) arithmExpansion(ae *syntax.ArithmExp) (string, error) {
 		if strings.HasPrefix(err.Error(), "Illegal number: ") {
 			return "", internal.Fatal(internal.ArithmExpressionError{Expr: e.arithmSource(ae), Err: err})
 		}
+		// dash puts the expression between double quotes as written,
+		// with no escaping of its own quotes or backslashes
+		// (`expecting primary: " "1" + 2 "`).
 		msg := fmt.Errorf("arithmetic expression: %w", err)
 		if expr := e.arithmSource(ae); expr != "" {
-			msg = fmt.Errorf("%w: %q", msg, expr)
+			msg = fmt.Errorf("%s: \"%s\"", msg, expr)
 		}
 		return "", internal.Fatal(internal.ArithmExpressionError{Expr: e.arithmSource(ae), Err: msg})
 	}

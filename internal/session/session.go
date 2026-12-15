@@ -967,7 +967,9 @@ func arithmParseMessage(err error, name, source string) (string, bool) {
 	if word == missingArithmEnd {
 		return fmt.Sprintf("%s: %d: Syntax error: Missing '))'", name, arithmMissingLine(source)), true
 	}
-	return fmt.Sprintf("%s: %d: arithmetic expression: %s: %q", name, perr.Pos.Line(), word, expr), true
+	// dash puts the expression between double quotes as written, with
+	// no escaping of its own quotes or backslashes (`" x["1"] "`).
+	return fmt.Sprintf("%s: %d: arithmetic expression: %s: \"%s\"", name, perr.Pos.Line(), word, expr), true
 }
 
 // arithmMissingLine is the line dash names for "Syntax error: Missing '))'":

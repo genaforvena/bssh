@@ -577,6 +577,18 @@ func TestArithmErrorSaysWhere(t *testing.T) {
 		// with a bad digit is still one token, so dash has read a value
 		// and expects an operator after it.
 		{"bad hex digit", "", "echo $((0x1g))", "bssh: 1: arithmetic expression: expecting EOF: \"0x1g\"\n"},
+		// A quote is a token dash's arithmetic lexer never accepts: it
+		// starts no primary, so with no value yet dash wants one, and
+		// after a value it wants an operator, worded by the innermost
+		// construct. Measured with dash 0.5.12.
+		{"quoted word", "", "echo $(( '1' ))", "bssh: 1: arithmetic expression: expecting primary: \" '1' \"\n"},
+		{"double-quoted word", "", "echo $(( \"1\" + 2 ))", "bssh: 1: arithmetic expression: expecting primary: \" \"1\" + 2 \"\n"},
+		{"quoted word after an operator", "", "echo $(( 1 + '2' ))", "bssh: 1: arithmetic expression: expecting primary: \" 1 + '2' \"\n"},
+		{"quoted word in parentheses", "", "echo $(( ( '1' ) ))", "bssh: 1: arithmetic expression: expecting primary: \" ( '1' ) \"\n"},
+		{"empty quoted word", "", "echo $(( '' ))", "bssh: 1: arithmetic expression: expecting primary: \" '' \"\n"},
+		{"quoted word after a value", "", "echo $(( 1'2' ))", "bssh: 1: arithmetic expression: expecting EOF: \" 1'2' \"\n"},
+		{"quoted word after a value in parentheses", "", "echo $(( ( 1'2' ) ))", "bssh: 1: arithmetic expression: expecting ')': \" ( 1'2' ) \"\n"},
+		{"quoted word after a value in the true arm", "", "echo $(( 1 ? 2'2' : 3 ))", "bssh: 1: arithmetic expression: expecting ':': \" 1 ? 2'2' : 3 \"\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out, errOut bytes.Buffer

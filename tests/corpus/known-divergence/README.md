@@ -624,16 +624,10 @@ nested `$(( ))` (`1 @ $(( $y + ))`) is dash's inner error
 expanding everything before reporting, which changes which error is printed
 and what side effects run.
 
-Measured 2026-12-14 at HEAD `64e8cd3` (dash 0.5.12): `arith-quoted-word.sh`
--- a quoted word in an arithmetic expression. dash's arithmetic lexer reads
-the quote as a token that starts no primary, so `$(( '1' ))` and
-`$(( "1" ))` are `arithmetic expression: expecting primary: " ... "`, exit 2,
-whatever it holds (`'1 + 2'`, `'x'`, `''`) and wherever it stands
-(`1 + '2'`, `( '1' )`). bssh expands the word as plain text and evaluates it:
-1, 3, the variable's value (`'x'` is 0 unset, 7 with x=7) and 0 for `''`. In a
-COMMAND line (`bssh home 'sh -c ...'`) the double-quoted form agrees, since
-the outer quotes are gone by then; the single-quoted one still differs. Found
-while sweeping arithmetic against dash. The fix would be to reject any quoted
-part of an arithmetic word before it is evaluated, in `arithmExpr`'s
-`*syntax.Word` case. Design rule 5 says bssh follows sh, so this is a
-divergence until then.
+Resolved 2026-12-15: `arith-quoted-word.sh` -- a quoted word in an
+arithmetic expression. bssh now rejects a quote in an arithmetic word as
+dash does (`expecting primary`, or the innermost construct's word after a
+value), with a Go table in `internal/session/fatal_test.go` and
+`tests/corpus/cases/22-arith-quoted.sh`. Remaining, not resolved: an
+arithmetic error inside a subshell (`( echo $(( x[1] @ )) )`) ends bssh but
+not dash, which prints the error and goes on; see the wall.

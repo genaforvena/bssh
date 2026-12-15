@@ -85,6 +85,13 @@ func (e *expander) arithm(expr syntax.ArithmExpr) (int, error) {
 func (e *expander) arithmExpr(expr syntax.ArithmExpr) (int, error) {
 	switch expr := expr.(type) {
 	case *syntax.Word:
+		prefix, quoted, err := e.arithmQuotePrefix(expr)
+		if err != nil {
+			return 0, internal.ArithmExpandError{Err: err}
+		}
+		if quoted {
+			return 0, e.arithmQuoteError(prefix)
+		}
 		str, err := e.literal(expr)
 		if err != nil {
 			return 0, internal.ArithmExpandError{Err: err}
@@ -262,6 +269,13 @@ func oneIf(b bool) int {
 func (e *expander) arithmParseOnly(expr syntax.ArithmExpr) error {
 	switch expr := expr.(type) {
 	case *syntax.Word:
+		prefix, quoted, err := e.arithmQuotePrefix(expr)
+		if err != nil {
+			return internal.ArithmExpandError{Err: err}
+		}
+		if quoted {
+			return e.arithmQuoteError(prefix)
+		}
 		str, err := e.literal(expr)
 		if err != nil {
 			return internal.ArithmExpandError{Err: err}
@@ -471,6 +485,98 @@ func dashArithmStarts(s string) bool {
 	}
 	c := s[0]
 	return c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_'
+}
+
+// arithmQuotePrefix returns the arithmetic text of word before its first
+// quote character, and whether one occurs. dash's arithmetic lexer reads a
+// quote as a token that starts nothing: a word part quoted in the source
+// is one, and an expansion whose value holds a quote reintroduces it as
+// text (`$q` with q="'1'"). The text before it is what tells whether dash
+// had already read a value there.
+func (e *expander) arithmQuotePrefix(word *syntax.Word) (string, bool, error) {
+	var prefix strings.Builder
+	for _, part := range word.Parts {
+		switch part := part.(type) {
+		case *syntax.SglQuoted, *syntax.DblQuoted:
+			return prefix.String(), true, nil
+		case *syntax.Lit:
+			prefix.WriteString(part.Value)
+		default:
+			text, err := e.literal(&syntax.Word{Parts: []syntax.WordPart{part}})
+			if err != nil {
+				return "", false, err
+			}
+			if i := strings.IndexByte(text, '\''); i >= 0 {
+				prefix.WriteString(text[:i])
+				return prefix.String(), true, nil
+			}
+			if i := strings.IndexByte(text, '"'); i >= 0 {
+				prefix.WriteString(text[:i])
+				return prefix.String(), true, nil
+			}
+			prefix.WriteString(text)
+		}
+	}
+	return prefix.String(), false, nil
+}
+
+// arithmQuoteError is dash's word for a quote in an arithmetic expression.
+// A comma or subscript that read a value first leaves est() at its level,
+// and that level words the error whatever came since. Otherwise the text
+// before the quote says what dash had: an operand still expected (after an
+// operator, a `(`, a `?` or a `:`) is the primary it wanted, and a value
+// read is junk after a value, worded by the innermost construct -- `)` in
+// parentheses, `:` in a true arm, else EOF. Measured with dash 0.5.12:
+// `1'2'` is EOF, `( 1'2' )` is `)`, `1 ? 2'2' : 3` is `:`, `1 + '2'` and
+// `( '1' )` are primary, and `$y'2'` with y="1 +" is primary because dash
+// reads the expansion's text as operators too.
+func (e *expander) arithmQuoteError(prefix string) error {
+	if e.estSet {
+		if e.estLevel > 0 {
+			return errors.New("expecting ')'")
+		}
+		return errors.New("expecting EOF")
+	}
+	if arithmQuoteWantsOperand(prefix) {
+		return errors.New("expecting primary")
+	}
+	return e.arithmContextError()
+}
+
+// arithmQuoteWantsOperand reports whether the text before a quote leaves
+// dash's arithmetic lexer expecting an operand, which words the quote as
+// `expecting primary`. It scans tokens as dash does: a number or name is a
+// value, an operator, `(`, `?` and `:` want one, a `)` ends a value, and
+// anything else (`@`, `#`) starts no primary so one is still wanted.
+func arithmQuoteWantsOperand(prefix string) bool {
+	operand := true
+	for i := 0; i < len(prefix); {
+		c := prefix[i]
+		switch {
+		case c == ' ' || c == '\t' || c == '\n':
+			i++
+		case c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_':
+			// A number or a name: dash consumes it as one token.
+			for i < len(prefix) && (prefix[i] == '_' || prefix[i] >= '0' && prefix[i] <= '9' ||
+				prefix[i] >= 'a' && prefix[i] <= 'z' || prefix[i] >= 'A' && prefix[i] <= 'Z') {
+				i++
+			}
+			operand = false
+		case c == ')':
+			operand = false
+			i++
+		case c == '!' && i+1 < len(prefix) && prefix[i+1] == '=':
+			operand = true
+			i += 2
+		case c == '(' || c == '?' || c == ':' || strings.IndexByte("+-*/%<>=&|^~!", c) >= 0:
+			operand = true
+			i++
+		default:
+			// A token that starts no primary: dash still expects one.
+			i++
+		}
+	}
+	return operand
 }
 
 // dashArithmNum parses a variable's value as dash does: a number that fits
