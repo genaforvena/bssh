@@ -9,8 +9,15 @@
 # gave o=: for a missing argument, and returned 1 for the missing-argument
 # call. The messages go to stderr, so each is merged with 2>&1.
 #
-#   sh 190-getopts-diagnostics.sh
-#   bssh net 190-getopts-diagnostics.sh
+# Kept here, not in cases/: the two dashes disagree on the last line.
+# `getopts :ab: o -b` (the name is followed by operands, so they are used
+# instead of "$@") is `silent o=[?] st=1 arg=[]` in dash 0.5.12, as bssh now
+# gives, but alpine's dash 0.5.13.5 gives `silent o=[:] st=0 arg=[b]`: it
+# reads the operand as an option letter of the silent-mode string. The lines
+# before it match both dashes.
+#
+#   sh getopts-diagnostics.sh
+#   bssh net getopts-diagnostics.sh
 set -- -x
 getopts ab o 2>&1; echo "illegal o=[$o] st=$? arg=[${OPTARG-unset}]"
 OPTARG=keep
