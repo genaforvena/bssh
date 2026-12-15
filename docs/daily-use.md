@@ -174,6 +174,17 @@ breaker (test of record and attack run pass). Running two sessions at once
 (9.2) is `verified` too: both work, and ending one leaves the other's mounts
 usable.
 
+When no other member answers (only the machine you typed on is up, or every
+other member is offline or light and unreachable), do the task on this
+machine: a path with no `/<name>` prefix is the driver's own tree, so
+`ls -S /var/tmp | head -n 5` finds the biggest files in `/var/tmp` and
+`du -ah /var/tmp | sort -rh | head` totals every file under it (`du` walks
+the tree, so it is slow over a mount; run it on the member holding the
+directory when it answers). The members of a network are exactly the ones
+`bssh show home` lists, joined or not; a script that runs on every member
+that answers loops over that list, and `/<name>` names another member while
+`/` is the machine you typed on (row 1.5).
+
 ## How to see state
 
 ```console
@@ -192,6 +203,12 @@ not something you edit. `bssh usage` summarises it: runs and failures per day,
 each error with a count and an example command, the slowest commands and who
 ran them (a terminal, a service or another program); `bssh usage --since 24h`
 keeps only the last day. An empty or missing log says so in one line.
+
+How big a file is, and which is biggest, is an ordinary command, not a bssh
+feature: `ls -S DIR | head` lists the biggest names in one directory and
+`du -ah DIR | sort -rh | head` totals every file under a directory (slow over
+a mount; run it on the member holding the directory). A path with no
+`/<name>` prefix is the machine you typed on.
 
 ## How to read an error
 
