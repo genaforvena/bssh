@@ -352,4 +352,10 @@ out of join, naming a skipped member only when a session touches it (or at
 the start of a bare shell), like an offline member, and reporting a name that
 is not in the network (10.4, verified). A member that stalls gives up within 30 s with a
 clear error, without hanging the session or the other members (10.5, verified).
+
+A bare name in a directory under a light member runs there even when `PATH`
+has no entry under `/<name>`: the member's own `PATH` decides, and a `PATH`
+entry under your `/<name>` mount (`/<name>/bin`) is searched as the member's
+own path (`/bin`), because the member has no `/<name>` directory.
+
 The owner's real router and phones (10.6, 10.7) wait on the owner's hardware.
