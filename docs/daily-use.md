@@ -359,7 +359,9 @@ A path with no `/<name>` prefix is the machine you typed on.
 - `<name> is not joined yet (... missing); run bssh join <name>` - run that.
   In a mind's wake (`BSSH_NO_JOIN=1`) the line says instead that join is the
   owner's act there, and `bssh show` lists each member as `not joined` with
-  the missing entries, so show and the commands agree.
+  the missing entries, so show and the commands agree. On this machine a
+  member is also `not joined: /<name> missing` when the `/<own name>` link
+  `join` makes is absent, even though commands run: `cd /<name>` would fail.
 - `/<name> is mounted on this machine (...); unmount it first, then run bssh join again`
   or `/<name> is mounted but not answering (a dead mount); ...` - a session
   that crashed or lost its machine left its mount behind. Unmount it as the
