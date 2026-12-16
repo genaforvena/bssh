@@ -2,8 +2,8 @@
 # Row 11.3: `bssh usage [--since 24h] [--last N]` prints from the log: runs per
 # day, how many failed, the most common errors each with one example command
 # and a count, the slowest commands, and who ran them (terminal, service,
-# other); --last N adds the N most recent runs with their exit codes; an empty
-# or missing log says so in one line.
+# other); --last N adds the N most recent runs with their exit codes and, for a
+# failed one, the log's kept error; an empty or missing log says so in one line.
 #
 #   tests/harness/row-11.3.sh
 #
@@ -118,6 +118,8 @@ echo "$out" | grep -q '^no runs since ' || fail "--since 1h does not say there a
 if usage --since yesterday >/dev/null 2>&1; then fail "--since yesterday was accepted"; fi
 
 # --- --last adds the recent runs, newest first, with exit codes ------------
+# A row also carries why a run failed: the log's kept error in
+# parentheses (e602ef0), so `--last` says more than the exit code.
 out=$(usage --last 2) || fail "--last 2 failed: $out"
 echo "$out" | grep -q '^last:$' || fail "--last 2 has no last: section: $out"
 last=$(echo "$out" | sed -n '/^last:/,$p' | sed -n '2,3p')
@@ -125,6 +127,8 @@ n=$(printf '%s\n' "$last" | grep -c .)
 test "$n" = 2 || fail "--last 2 did not list exactly 2 runs: $out"
 printf '%s\n' "$last" | sed -n '1p' | grep -q 'rc 1 .*nosuchnet ls' ||
 	fail "--last 2 does not start with the newest run (nosuchnet ls, rc 1): $out"
+printf '%s\n' "$last" | sed -n '1p' | grep -q '(bssh: unknown network nosuchnet)' ||
+	fail "--last 2's failed row does not say why (the kept error): $out"
 printf '%s\n' "$last" | sed -n '2p' | grep -q 'rc 0 .*home sleep 3' ||
 	fail "--last 2's second line is not home sleep 3 with rc 0: $out"
 plain=$(usage) || fail "plain usage failed: $plain"
