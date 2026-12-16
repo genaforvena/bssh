@@ -227,7 +227,11 @@ and 1 CPU each, removed afterwards; the safety rules are in
   directory outside every `/<machine>` tree starts in the same directory
   there; `race-offline-notice.sh` keeps the offline-notice race covered: it
   runs concurrent touches of `noteOffline` under `go test -race`, without
-  Docker, and fails if the guard is removed.
+  Docker, and fails if the guard is removed; `row-9.11-attack.sh` attacks the
+  unknown-machine path and the member-name-as-command line with two real
+  containers, joined and mounted (the unit tests mount nothing); and
+  `row-9.12-network-name-collision.sh` checks that a member named like its
+  own network is still treated as a machine, in `show` and in the shell.
 - `tests/corpus/run.sh` runs every `tests/corpus/cases/*.sh` under `dash` (plain
   `sh` where dash is not installed) and under `bash --posix`, and compares
   stdout and exit status (corpus sanity, no bssh needed). The cases are written
