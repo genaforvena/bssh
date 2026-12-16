@@ -136,7 +136,12 @@ never holds file contents and never changes a run's output.
 3. **A bare name follows where you are.** `tool` runs on the machine that holds
    your current directory, else on the first machine in the file that has it,
    else `bssh: "tool": no command` (127). Typing a machine's own name as a
-   command is told how to run there instead (`cd /alpha`), and the network's
+   command is told how to run there instead: `cd /alpha` when `/alpha` really
+   is the member's tree, `but /alpha is not here: run bssh join home first,
+   then cd /alpha runs commands there` when it is not joined, and `left out of
+   this session: it does not answer now` for a member that is offline or left
+   out by `BSSH_SKIP` (a light member not mounted yet is told its `cd` takes
+   the mount on first use). The network's
    own name (`home ls`, ssh's form) is told to run the command itself. A
    program path under a machine the network does not have says so: `bssh:
    "/nope/bin/ls": no command (nope is not a machine of home: it has alpha,

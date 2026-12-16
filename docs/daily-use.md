@@ -195,8 +195,13 @@ Piped or redirected commands get no terminal.
   works: `bssh: "beta": no command` followed by "(beta is a machine of home,
   not a command: cd /beta runs commands there)" when `/beta` is there. On a
   member that is not joined yet the line says so instead ("/beta is not here:
-  run `bssh join home` first"), and on one left out of the session ("it does
-  not answer now"). In a shell, the network's own name (`home ls`, ssh's
+  run `bssh join home` first, then `cd /beta` runs commands there"), on one
+  left out of the session ("left out of this session: it does not answer
+  now", also for a member `BSSH_SKIP` left out), and for a light member not
+  mounted yet ("not mounted yet: `cd /beta` takes its mount on first use").
+  A plain host directory with the member's name is not the member: `/home`
+  is the driver's own home, so the line still says `/home is not here` for a
+  member named `home`. In a shell, the network's own name (`home ls`, ssh's
   form) is no command either: run `ls`.
 - **A network named like one of its machines.** When the network's name is
   also a member's (a network `router` with a machine `router`), a command like
@@ -293,8 +298,10 @@ A path with no `/<name>` prefix is the machine you typed on.
   network in the config directory; `bssh networks` lists the known ones. When
   the name is a machine of a network, the line says so:
   `no network alpha (alpha is a member of home, not a network: run 'bssh home CMD' there)`.
-  The list names networks, not machines, so type the network first (`bssh home`),
-  and `bssh show home` lists home's machines.
+  A `/<member>/...` path gets the same line with the path kept: `no network
+  /router/uptime (router is a member of home, not a network: run 'bssh home
+  /router/uptime')`. The list names networks, not machines, so type the
+  network first (`bssh home`), and `bssh show home` lists home's machines.
 - `<name> is not joined yet (... missing); run bssh join <name>` - run that.
 - `/<name> is mounted on this machine (...); unmount it first, then run bssh join again`
   or `/<name> is mounted but not answering (a dead mount); ...` - a session
