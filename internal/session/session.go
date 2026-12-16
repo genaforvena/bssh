@@ -137,6 +137,7 @@ type session struct {
 	offline map[string]bool        // members left out because they could not be reached
 	notedMu sync.Mutex             // guards noted: background jobs touch members at once
 	noted   map[string]bool        // offline members already named in one line
+	said    map[string]bool        // BSSH_SKIP names already reported: Run applies the list twice
 	reaches map[string]reach       // what the dial found on each remote member
 	signals <-chan os.Signal       // the process signals the shell takes as its own; nil in tests
 }

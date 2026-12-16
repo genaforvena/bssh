@@ -129,6 +129,7 @@ func TestApplySkip(t *testing.T) {
 		}},
 		opts:    Options{Err: &errOut, Skip: "router,beta,gamma"},
 		offline: map[string]bool{},
+		said:    map[string]bool{},
 	}
 	s.applySkip()
 	if !s.offline["beta"] || !s.offline["router"] || s.offline["alpha"] {
@@ -136,6 +137,12 @@ func TestApplySkip(t *testing.T) {
 	}
 	if got, want := errOut.String(), "bssh: BSSH_SKIP: no member gamma\n"; got != want {
 		t.Fatalf("applySkip printed %q, want only %q: skipped members are named when touched, not here (#434)", got, want)
+	}
+	// Run applies the list a second time after the start probe; the unknown
+	// name must not be reported again (#845: one command printed it twice).
+	s.applySkip()
+	if got, want := errOut.String(), "bssh: BSSH_SKIP: no member gamma\n"; got != want {
+		t.Fatalf("a second applySkip printed %q, want %q once per run", got, want)
 	}
 	s.nameOffline()
 	want := "bssh: BSSH_SKIP: no member gamma\nbssh: beta is offline\nbssh: router is offline\n"

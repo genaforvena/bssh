@@ -101,7 +101,16 @@ func (s *session) applySkip() {
 	for _, name := range skipped {
 		s.offline[name] = true
 	}
+	// Once per run, though Run applies the list both before and after the
+	// start probe (#845: the line printed twice on one command).
+	if s.said == nil {
+		s.said = map[string]bool{}
+	}
 	for _, name := range unknown {
+		if s.said[name] {
+			continue
+		}
+		s.said[name] = true
 		fmt.Fprintf(s.opts.Err, "bssh: BSSH_SKIP: no member %s\n", name)
 	}
 }
