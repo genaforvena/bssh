@@ -172,8 +172,10 @@ never holds file contents and never changes a run's output.
    blank checks the next word -- since 2026-12-15), plus status
    differences such as the `export -p`/`set -o` listings, `shopt` (a bash builtin bssh keeps), a
    builtin's write-error wording on stderr (the builtin's name once in bssh, twice in dash), a parse
-   error in `$(( ))` inside a subshell ending the script in
-   bssh where dash carries on, and an EXIT trap that runs in bssh after a successful `exec`
+   error in `$(( ))` ending the script in bssh where dash carries on (inside a subshell, or in a
+   body that never runs: bssh parses the whole script, dash one command at a time -- so
+   `echo one; echo $((1 +))` prints `one` in dash and nothing in bssh), and an EXIT trap that runs
+   in bssh after a successful `exec`
    (dash and bash do not run it: the exec replaces the shell), a `?:` wording gap: a bad token
    in the true arm, or after a comma, is worded differently (`$(( 0 ? @ : 2 ))` is
    `expecting ':'` in bssh and `expecting primary` in dash; `$(( 1 ? 2 , 3 : 4 @ ))` is
