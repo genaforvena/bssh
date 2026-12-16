@@ -1276,7 +1276,7 @@ func TestWaitNoSuchJob(t *testing.T) {
 		{"(exit 3) & wait %1; wait %1; echo rc=$?", "rc=3\n", ""},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
-			var out, errOut bytes.Buffer
+			var out, errOut syncBuffer
 			s := &session{net: n, opts: Options{
 				In: strings.NewReader(""), Command: tc.command,
 				Out: &out, Err: &errOut, Log: io.Discard,
@@ -1325,7 +1325,7 @@ func TestWaitIllegalNumber(t *testing.T) {
 		{"(exit 3) & p=$!; wait $p; wait $p; echo rc=$?", "rc=3\n", ""},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
-			var out, errOut bytes.Buffer
+			var out, errOut syncBuffer
 			s := &session{net: n, opts: Options{
 				In: strings.NewReader(""), Command: tc.command,
 				Out: &out, Err: &errOut, Log: io.Discard,
@@ -1357,7 +1357,7 @@ func TestWaitDoubleDash(t *testing.T) {
 		{"(exit 3) & wait -- %1; echo rc=$?", "rc=3\n", ""},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
-			var out, errOut bytes.Buffer
+			var out, errOut syncBuffer
 			s := &session{net: n, opts: Options{
 				In: strings.NewReader(""), Command: tc.command,
 				Out: &out, Err: &errOut, Log: io.Discard,
@@ -1386,7 +1386,7 @@ func TestJobNumberReuse(t *testing.T) {
 		{"(sleep 0.05; exit 3) & wait %1; (sleep 0.05; exit 5) & wait %1; echo rc=$?", "rc=5\n"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
-			var out, errOut bytes.Buffer
+			var out, errOut syncBuffer
 			s := &session{net: n, opts: Options{
 				In: strings.NewReader(""), Command: tc.command,
 				Out: &out, Err: &errOut, Log: io.Discard,
@@ -1450,7 +1450,7 @@ func TestSignalFromSubshellReachesShell(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var out bytes.Buffer
+			var out syncBuffer
 			s := &session{net: n, opts: Options{
 				In: strings.NewReader(""), Command: tc.command,
 				Out: &out, Err: io.Discard, Log: io.Discard,
@@ -1669,7 +1669,7 @@ func TestTwoTrappedSignalsBothRun(t *testing.T) {
 		},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
-			var out bytes.Buffer
+			var out syncBuffer
 			s := &session{net: n, opts: Options{
 				In: strings.NewReader(""), Command: tc.command,
 				Out: &out, Err: io.Discard, Log: io.Discard,
@@ -1690,7 +1690,7 @@ func TestTwoTrappedSignalsBothRun(t *testing.T) {
 // pollChld had already done for the same job.
 func TestChldTrapRunsOnce(t *testing.T) {
 	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
-	var out bytes.Buffer
+	var out syncBuffer
 	s := &session{net: n, opts: Options{
 		In: strings.NewReader(""), Command: "trap 'echo c' CHLD; sleep 0.1 & wait $!; echo after",
 		Out: &out, Err: io.Discard, Log: io.Discard,
