@@ -46,10 +46,8 @@ Added to this directory since the lists above (measure them yourself: the
 lists are dated snapshots). Measured 2026-12-16 at HEAD `657c659` with the
 installed bssh, on a one-machine network (`alpha.net`), against dash 0.5.12 and
 `bash --posix`, comparing stdout and exit status:
-- `getopts-joined-group.sh` now matches dash line for line (the getopts
-  OPTIND scan rework, `f977e62`), so it is ready to move to `cases/` (it keeps
-  its `.no-sanity` note for `bash --posix`); the header's `bssh:` column is
-  from 2026-12-15 and stale.
+- `getopts-joined-group.sh` moved to `cases/` (with its `.no-sanity`): it
+  matches dash line for line since the getopts OPTIND scan rework (`f977e62`).
 - `jobs-after-wait-list.sh` matches dash in a sample run, but the `wait %2;
   jobs` race the header describes is why it stays here; `bash --posix` lists
   its own format.
