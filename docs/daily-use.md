@@ -137,7 +137,14 @@ $ bssh home 'cat /alpha/tmp/local.txt' > back.txt
 ```
 
 If a member is offline, a path under it fails at once with `<name> is
-offline`, so a copy to or from it cannot start: use the member that is up.
+offline`. In a pipeline only the last command's exit status survives: `bssh
+home '/router/ls 2>/dev/null | head -5'` exits 0 with no output, as if router
+had answered, and `bssh home '/router/ls | head -5'` prints the offline line
+but still exits 0. Read the line, not `$?`: keep stderr (`2>&1`), or put the
+member's command where its status is kept (`/router/ls > out 2>&1 || echo
+failed`). So a copy to or from an offline member cannot start: use the
+member that is up.
+
 On a one-member network there is no `/<name>` before `join` (you are on the
 machine already), so copy with ordinary paths, or between it and your own
 filesystem. When the missing member returns, start a new session and move
