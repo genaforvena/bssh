@@ -95,8 +95,11 @@ func Run(ctx context.Context, n *netfile.Network, opts Options) error {
 	unregister := RegisterSession(n.Name)
 	defer unregister()
 	s := &session{net: n, opts: opts}
-	s.reaches = s.reachStates()
 	s.offline = map[string]bool{}
+	// Skip first: a skipped member is left out as if it were offline, and
+	// applySkip promises "no dial" -- the probe below must not dial it.
+	s.applySkip()
+	s.reaches = s.reachStates()
 	for name, r := range s.reaches {
 		if r == offline {
 			s.offline[name] = true
@@ -327,13 +330,15 @@ const (
 // dial. When it is touched, a member that does not answer is left out like any
 // other, instead of failing the whole session (a FUSE mount of a machine that
 // does not answer fails at start, row 10.10).
+//
+// A member left out already (BSSH_SKIP, applied before this dial) is not
+// dialed either: a skipped member costs nothing, not even the probe wait.
 func (s *session) reachStates() map[string]reach {
 	states := map[string]reach{}
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	for _, m := range s.net.Machines {
-		if m.Local() || m.ADB != "" || m.Light() {
-			// A phone's adb answers or says why; ssh is not its transport.
+		if m.Local() || m.ADB != "" || m.Light() || s.offline[m.Name] {
 			continue
 		}
 		wg.Add(1)

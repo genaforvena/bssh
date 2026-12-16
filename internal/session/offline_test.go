@@ -285,6 +285,40 @@ func TestReachStatesProbeIsShort(t *testing.T) {
 	}
 }
 
+// TestReachStatesDoesNotDialSkipped: a member BSSH_SKIP left out is not
+// dialed, so it costs nothing -- not even the probe wait. The owner saw
+// `BSSH_SKIP=beta,router bssh home ...` still take a second (#834): the probe
+// ran before the skip was applied.
+func TestReachStatesDoesNotDialSkipped(t *testing.T) {
+	dir := t.TempDir()
+	log := filepath.Join(dir, "ssh.log")
+	stub := "#!/bin/sh\necho \"$*\" >> " + log + "\nexec sleep 30\n"
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(stub), 0o700); err != nil { //nolint:gosec // a test stub
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	s := &session{
+		net: &netfile.Network{Name: "home", Machines: []netfile.Machine{
+			{Name: "alpha"},
+			{Name: "beta", Host: "user@beta", Kind: netfile.SSH},
+		}},
+		opts:    Options{Err: io.Discard, Skip: "beta"},
+		offline: map[string]bool{},
+	}
+	s.applySkip()
+	start := time.Now()
+	states := s.reachStates()
+	if elapsed := time.Since(start); elapsed >= probeWait {
+		t.Fatalf("a start with beta skipped waited %s: it dialed the skipped member", elapsed)
+	}
+	if _, ok := states["beta"]; ok {
+		t.Fatalf("the skipped member was dialed: %v", states)
+	}
+	if b, err := os.ReadFile(log); err == nil {
+		t.Fatalf("ssh ran for a skipped member: %q", b)
+	}
+}
+
 // TestDevNullIsNotATerminal: /dev/null is a character device, but not a
 // terminal. Taking it for one made `bssh NAME </dev/null` enter the
 // interactive path and fail with "inappropriate ioctl for device" instead of
