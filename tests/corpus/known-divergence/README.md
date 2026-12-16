@@ -74,6 +74,13 @@ installed bssh, on a one-machine network (`alpha.net`), against dash 0.5.12 and
 - `alias.sh` moved to `cases/202-alias-listing.sh` (2026-12-16): bssh now
   matches dash on the listing and the `unalias` status, and `bash --posix`
   agrees on this script.
+- `kill-job-finished-status.sh` and `getopts-status.sh` moved to
+  `cases/203-kill-job-finished-status.sh` and
+  `cases/204-getopts-joined-optind.sh` (2026-12-16): on a one-machine network
+  bssh matches dash 0.5.12 on stdout and exit status (the `%1` kill status,
+  the joined group's OPTIND=2, the unknown option's status 0). Both carry
+  `.no-sanity` because `bash --posix` disagrees with dash there. getopts's
+  remaining 0.5.12-vs-0.5.13.5 split is `getopts-joined-group.sh`.
 
 Re-measured 2026-12-13 at `7332bcc`: `if-keyword-position.sh` differs from
 dash only in stderr -- dash says `Syntax error: "then" unexpected` on

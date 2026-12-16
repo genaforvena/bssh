@@ -1,0 +1,1 @@
+bash --posix's kill of a finished job succeeds (0); dash fails (1).

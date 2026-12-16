@@ -1,0 +1,2 @@
+bash --posix prints OPTIND=1 after the first letter of a joined group and
+returns 1 for an unknown option; dash (the reference) prints 2 and 0.
