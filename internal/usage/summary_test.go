@@ -46,8 +46,8 @@ func TestSummarizeCounts(t *testing.T) {
 	if len(r.Slowest) != 4 || r.Slowest[0].Cmd != "home sleep 3" || r.Slowest[0].Millis != 3000 {
 		t.Errorf("slowest = %+v, want home sleep 3 (3000 ms) first", r.Slowest)
 	}
-	if len(r.Who) != 3 || r.Who[0] != (WhoCount{Who: "other", Runs: 2}) {
-		t.Errorf("who = %+v, want other 2 first", r.Who)
+	if len(r.Who) != 3 || r.Who[0] != (WhoCount{Who: "program", Runs: 2}) {
+		t.Errorf("who = %+v, want program 2 first", r.Who)
 	}
 }
 
@@ -173,7 +173,7 @@ func TestReportLines(t *testing.T) {
 		"      20 ms  home true",
 		"       6 ms  nosuchnet ls",
 		"       5 ms  nosuchnet true",
-		"who: other 2, tty 1, unit 1",
+		"who: program 2, service 1, terminal 1",
 	}
 	if got := strings.Join(lines, "\n"); got != strings.Join(want, "\n") {
 		t.Errorf("Lines() =\n%s\nwant\n%s", got, strings.Join(want, "\n"))

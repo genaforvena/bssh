@@ -41,7 +41,8 @@ type RunRef struct {
 	RC     int
 }
 
-// WhoCount is one kind of caller (tty, unit or other).
+// WhoCount is one kind of caller (terminal, service or program), as the who
+// line prints it.
 type WhoCount struct {
 	Who  string
 	Runs int
@@ -55,7 +56,7 @@ type Report struct {
 	Days    []DayCount   // newest day first
 	Errors  []ErrorCount // most common first
 	Slowest []RunRef     // slowest first, at most slowestShown
-	Who     []WhoCount   // tty, unit, other
+	Who     []WhoCount   // terminal, service, program
 	Last    []RunRef     // newest first, only when lastN was asked for
 	Bad     int          // lines that were not a whole record
 }
@@ -222,7 +223,7 @@ func Summarize(entries []Entry, since time.Time, lastN int) Report {
 		r.Last = r.Last[:lastN]
 	}
 	for w, n := range whoS {
-		r.Who = append(r.Who, WhoCount{Who: w, Runs: n})
+		r.Who = append(r.Who, WhoCount{Who: whoWord(w), Runs: n})
 	}
 	sort.Slice(r.Who, func(i, j int) bool {
 		a, b := r.Who[i], r.Who[j]
@@ -232,6 +233,22 @@ func Summarize(entries []Entry, since time.Time, lastN int) Report {
 		return a.Who < b.Who
 	})
 	return r
+}
+
+// whoWord names a log's who value as docs/daily-use.md promises: a terminal, a
+// service or another program. The log's own values (tty, unit, other) are
+// what they were written with, and "unit" said nothing to a reader who had
+// no service in the session (#861).
+func whoWord(who string) string {
+	switch who {
+	case "tty":
+		return "terminal"
+	case "unit":
+		return "service"
+	case "other":
+		return "program"
+	}
+	return who
 }
 
 // shortCmd keeps an example command on one line and short.

@@ -101,7 +101,7 @@ echo "$out" | grep -q '2× bssh: unknown network nosuchnet' ||
 echo "$out" | grep -q 'nosuchnet true' || fail "the error has no example command: $out"
 slow=$(echo "$out" | sed -n '/^slowest:/,$p' | sed -n '2p')
 echo "$slow" | grep -q 'home sleep 3' || fail "the slowest line is not home sleep 3: $slow"
-echo "$out" | grep -q 'who: other 2, tty 1, unit 1' || fail "the who line is wrong: $out"
+echo "$out" | grep -q 'who: program 2, service 1, terminal 1' || fail "the who line is wrong: $out"
 
 # --- --since keeps only the recent runs ------------------------------------
 out=$(usage --since 24h) || fail "--since 24h failed: $out"
