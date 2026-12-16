@@ -241,9 +241,11 @@ never holds file contents and never changes a run's output.
 - A machine that is offline or asks for a password gives a clear message, not a hang: a
   session's start dials every member at once, a second at most, so sleeping machines cost
   your command almost nothing.
-- A mount a crashed session left behind is named, not hung on: the next
-  command says which `/<name>` is dead and how to unmount it, and the session
-  that ends it detaches it lazily instead of waiting on a gone machine.
+- A mount a crashed session left behind is named, not hung on: a command
+  touching it (or `cd /<name>`) says `/<name> is mounted but not answering (a
+  dead mount); unmount it: fusermount3 -uz /<name>, or restart bssh` -- not
+  "offline", since the member itself may answer -- and the session that ends
+  it detaches the mount lazily instead of waiting on a gone machine.
 
 What is tested, and what is not there yet, is listed in
 [docs/acceptance.md](docs/acceptance.md): every row is one behaviour with an
