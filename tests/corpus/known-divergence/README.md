@@ -51,8 +51,11 @@ installed bssh, on a one-machine network (`alpha.net`), against dash 0.5.12 and
 - `jobs-after-wait-list.sh` matches dash in a sample run, but the `wait %2;
   jobs` race the header describes is why it stays here; `bash --posix` lists
   its own format.
-- `bash-only-syntax.sh`, `command-fg-jobs.sh`, `local-dash-export-p.sh` and
+- `bash-only-syntax.sh`, `local-dash-export-p.sh` and
   `param-count-length.sh` still differ from dash (header details hold).
+- `command-fg-jobs.sh` is fixed: `command -p` and `fg` with no job now match
+  dash, covered by `cases/190-fg-bg-no-job-control.sh` (`fg`/`bg` wording
+  and status 2 without job control).
 
 Re-measured 2026-12-13 at `7332bcc`: `if-keyword-position.sh` differs from
 dash only in stderr -- dash says `Syntax error: "then" unexpected` on

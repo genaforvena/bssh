@@ -286,8 +286,7 @@ dispatch:
 	case "disown":
 		return r.disownBuiltin(args)
 	case "fg", "bg":
-		// Like a non-interactive Bash, as nothing is ever stopped.
-		return failf(1, "%s: no job control\n", name)
+		return r.fgBgBuiltin(name, args)
 	case "enable":
 		return r.runEnable(args)
 	case "times":

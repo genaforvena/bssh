@@ -1412,6 +1412,55 @@ func TestUlimit(t *testing.T) {
 	}
 }
 
+// fg and bg without job control word dash's errors: a %spec is resolved
+// first ("No such job: SPEC", or "No current job"/"No previous job" for the
+// default specs with too few jobs), and a spec which does name a job is
+// "job SPEC not created under job control" ("(null)" for no spec), status 2.
+// A bare number, command word or pid never matches: dash reads %specs only.
+// Measured with dash 0.5.12.
+func TestFgBgMatchesDash(t *testing.T) {
+	var out syncBuffer
+	var errOut syncBuffer
+	s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
+		In: strings.NewReader(""), Command: "fg; echo 1=$?\n" +
+			"fg %1; echo 2=$?\n" +
+			"fg %-; echo 3=$?\n" +
+			"fg nosuch; echo 4=$?\n" +
+			"fg 12345; echo 5=$?\n" +
+			"sleep 0.1 &\n" +
+			"fg %1; echo 6=$?\n" +
+			"bg %1; echo 7=$?\n" +
+			"fg; echo 8=$?\n" +
+			"fg %+; echo 9=$?\n" +
+			"wait\n" +
+			"fg; echo 10=$?",
+		Out: &out, Err: &errOut, Log: io.Discard,
+	}}
+	if err := s.shell(context.Background()); err != nil {
+		t.Fatalf("shell = %v (stderr %q)", err, errOut.String())
+	}
+	want := "1=2\n2=2\n3=2\n4=2\n5=2\n6=2\n7=2\n8=2\n9=2\n10=2\n"
+	if got := out.String(); got != want {
+		t.Errorf("stdout = %q, want %q (stderr %q)", got, want, errOut.String())
+	}
+	// fg and bg share their exit status, so only the messages tell them apart.
+	for _, msg := range []string{
+		"fg: No current job",
+		"fg: No such job: %1",
+		"fg: No previous job",
+		"fg: No such job: nosuch",
+		"fg: No such job: 12345",
+		"fg: job %1 not created under job control",
+		"bg: job %1 not created under job control",
+		"fg: job (null) not created under job control",
+		"fg: job %+ not created under job control",
+	} {
+		if !strings.Contains(errOut.String(), msg) {
+			t.Errorf("stderr = %q, want %q", errOut.String(), msg)
+		}
+	}
+}
+
 // unalias is dash's: options are read left to right until the first operand
 // or --, -a clears every alias and ends the builtin (so -az clears but -za is
 // an illegal -z, status 2), a missing name is "unalias: NAME not found" with

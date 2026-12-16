@@ -1,0 +1,1 @@
+bash --posix words fg/bg without job control as "no job control" (status 1), not dash's per-spec "No current job" / "No such job" / "job %1 not created under job control" (status 2), so the sanity run is skipped; the dash side is the reference.

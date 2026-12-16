@@ -16,7 +16,8 @@ import (
 
 // A job is a background shell running as a goroutine rather than a process,
 // so the kill builtin cancels it with any signal which terminates a process.
-// Nothing is ever stopped, so like a non-interactive Bash, fg and bg fail.
+// Nothing is ever stopped, so fg and bg only word dash's errors: see
+// [Runner.fgBgBuiltin].
 
 // signalNames are the signal numbers Linux gives a name to, indexed by
 // number, as dash and bash list them. A zero name is a number with none:
@@ -403,6 +404,55 @@ func (r *Runner) jobsTable() []*bgProc {
 		kept = append(kept, bg)
 	}
 	return kept
+}
+
+// fgBgBuiltin words fg and bg as dash does when there is no job control:
+// only the first argument is looked at, and dash returns at the first
+// spec. "" is the current job, "%", "%+" and "%%" are the same, "%-" is
+// the previous one, and "%N" is job N; a bare number, command word or pid
+// never matches, as dash reads only %specs ("fg 1" is "No such job: 1"
+// even with job 1 running). A spec naming no job is "No such job: SPEC",
+// an empty one with no jobs "No current job" (likewise %%-style with none
+// or one job: "No previous job"), and one which does name a job is
+// "job SPEC not created under job control", "(null)" for no spec, as
+// nothing is ever stopped. Status is 2, as dash's is.
+func (r *Runner) fgBgBuiltin(name string, args []string) exitStatus {
+	jobs := r.jobList()
+	spec := ""
+	if len(args) > 0 {
+		spec = args[0]
+	}
+	specName := spec
+	if specName == "" {
+		specName = "(null)"
+	}
+	var found bool
+	switch spec {
+	case "", "%", "%+", "%%":
+		if len(jobs) == 0 {
+			r.errf("%s: No current job\n", name)
+			return exitStatus{code: 2}
+		}
+		found = true
+	case "%-":
+		if len(jobs) < 2 {
+			r.errf("%s: No previous job\n", name)
+			return exitStatus{code: 2}
+		}
+		found = true
+	default:
+		if rest, ok := strings.CutPrefix(spec, "%"); ok {
+			if n, err := strconv.Atoi(rest); err == nil {
+				found = slices.ContainsFunc(jobs, func(bg *bgProc) bool { return bg.num == n })
+			}
+		}
+	}
+	if !found {
+		r.errf("%s: No such job: %s\n", name, spec)
+		return exitStatus{code: 2}
+	}
+	r.errf("%s: job %s not created under job control\n", name, specName)
+	return exitStatus{code: 2}
 }
 
 func (r *Runner) jobsBuiltin(args []string) exitStatus {
