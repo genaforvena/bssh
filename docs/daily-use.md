@@ -360,8 +360,9 @@ A path with no `/<name>` prefix is the machine you typed on.
   has.
 - `bssh: BSSH_SKIP: no member note3` - a notice, not an error: `BSSH_SKIP`
   (set by the program that started bssh, not by you) names a member this
-  network does not have, so it is skipped on every run, and the line repeats
-  on every command, successful or not. Check the name against
+  network does not have, so it is skipped on every run, and the line comes
+  once per run, successful or not. It is printed by commands that use a
+  network, not by `bssh show` or `bssh networks`. Check the name against
   `bssh show home`; the command's own error, if any, is the one worth
   reading. The line comes from the environment, not from bssh's own config:
   `env -u BSSH_SKIP bssh home ...` runs without it.
