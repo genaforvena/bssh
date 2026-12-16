@@ -80,8 +80,12 @@ These examples assume `bssh` is on your `PATH`. `tools/install.sh` puts it in
 `~/.local/bin` (or `BSSH_INSTALL_DIR`), which most systems add to `PATH`; if
 `bssh` is "not found", that directory is missing from `PATH` (or use its full path).
 That bites when you run bssh from a program with a bare environment, for
-example `env -i PATH=/usr/bin:/bin bssh home ...` from a systemd unit: keep
-`~/.local/bin` in the PATH you pass, or call bssh by its full path.
+example `env -i PATH=$HOME/.local/bin:/usr/bin:/bin bssh home ...` from a
+systemd unit: keep the directory bssh is installed in (`~/.local/bin` by
+default, `bssh --version` does not say where) in the PATH you pass, or call
+bssh by its full path. `env -i` also drops `HOME`: bssh still finds your
+networks through your account's home directory, but any tool the command runs
+sees no HOME either, so pass `HOME=$HOME` unless you want that.
 
 `bssh home COMMAND...` returns the command's exit status like `ssh`. Pipes,
 redirects and quotes inside the quoted line are understood by bssh's shell.
@@ -180,6 +184,15 @@ it. Start a new session after it returns and it is included again. A machine
 that drops mid-session fails in bounded time and works again on return (row
 4.3).
 
+A mount left behind (a dead mount) is not a sleeping machine: `<name>` is
+mounted but nothing can be read through it, and the command stops with the
+dead-mount line in "How to read an error" instead of opening with the rest. It
+waits up to half a minute for the check before it says so. The `fusermount3`
+line printed works only for a mount of your own, with no root needed; a mount
+another user made (a shared machine) needs that user or root to unmount it.
+Then run the command again; if the mount stays, the machine it points at or
+the session that made it needs restarting.
+
 **Row 9.1** (offline members, the exact wording above) is `verified` by the
 breaker (test of record and attack run pass). Running two sessions at once
 (9.2) is `verified` too: both work, and ending one leaves the other's mounts
@@ -263,7 +276,12 @@ A path with no `/<name>` prefix is the machine you typed on.
 - `bssh: no network --; known networks: ...` - the leading `--` was read as a network name. It is now dropped, as ssh does, so `bssh -- home` is `bssh home`; a build older than that fix says this. A `--` after the network is dropped too.
 - `bssh: add: "bad/name" is not a machine name: use letters, digits, '.', '_' or '-'`
   - machine names cannot contain `/`.
-- `bssh: new: /home/me/.config/bssh/home.net already exists; pick another name or edit it with bssh show`.
+- `bssh: new:  already exists; pick another name or edit it with bssh show`
+  (two spaces, no name or path) - the network file is already there, so `new`
+  made nothing. As `new demo` when demo exists: it is the file
+  `$BSSH_CONFIG_DIR/demo.net` (else `~/.config/bssh/demo.net`), which
+  `bssh networks` lists and `bssh show demo` reads (a network just made is
+  empty, so show says `no machines`). Pick another name, or edit this one.
 - `bssh: join changes a network or a machine and is not allowed from a mind's wake (BSSH_NO_JOIN=1); ask the owner to run bssh join`
   (exit 2; `new`, `add` and `remove` say the same with their own name) - this
   shell is an automated wake, not the owner's, and the command would touch the
