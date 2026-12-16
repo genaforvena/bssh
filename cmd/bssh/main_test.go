@@ -216,6 +216,13 @@ func TestOwnNameLinked(t *testing.T) {
 		t.Error("a link to somewhere else counts as the own-name link")
 	}
 	must(os.Remove(filepath.Join(root, "alpha")))
+	// A link whose text cleans to / but that does not resolve: `cd` through it
+	// fails, so show must not call it joined either (#862).
+	must(os.Symlink("/no-such-prefix/..", filepath.Join(root, "alpha")))
+	if ownNameLinked(root, "alpha") {
+		t.Error("a link that cleans to / but does not resolve counts as the own-name link")
+	}
+	must(os.Remove(filepath.Join(root, "alpha")))
 	must(os.Symlink("/", filepath.Join(root, "alpha")))
 	if !ownNameLinked(root, "alpha") {
 		t.Error("join's link to / is not recognized")
@@ -364,6 +371,25 @@ func TestUsageLastAlone(t *testing.T) {
 	}
 	if !strings.Contains(out, "no runs in the usage log") {
 		t.Errorf("stdout %q; want the empty log line", out)
+	}
+}
+
+// TestFlagHelpExitsZero: `bssh usage --help` printed the flags and then
+// "bssh: flag: help requested" with exit 1 (#865): asking for help is not a
+// failure, as `bssh help` already exits 0.
+func TestFlagHelpExitsZero(t *testing.T) {
+	t.Setenv("BSSH_CONFIG_DIR", t.TempDir())
+	t.Setenv("BSSH_STATE_DIR", t.TempDir())
+	t.Setenv("BSSH_NO_JOIN", "") // a wake's join guard; --help touches no machine
+	for _, args := range [][]string{{"usage", "--help"}, {"usage", "-h"}, {"join", "--help"}} {
+		var code int
+		errOut := captureStderr(t, func() { code = runMain(args) })
+		if code != 0 {
+			t.Errorf("bssh %s exited %d, want 0", strings.Join(args, " "), code)
+		}
+		if strings.Contains(errOut, "help requested") {
+			t.Errorf("bssh %s said %q; want no error line", strings.Join(args, " "), errOut)
+		}
 	}
 }
 

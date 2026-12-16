@@ -302,6 +302,9 @@ func runUsage(args []string) error {
 	fs.DurationVar(&since, "since", 0, "only runs started within this duration, e.g. 24h")
 	fs.IntVar(&last, "last", -1, "also list the N most recent runs with their exit codes (0: the last few)")
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil // --help printed the flags; asking for help is not a failure
+		}
 		return err
 	}
 	if fs.NArg() > 0 {
@@ -606,11 +609,16 @@ func memberLine(netName string, m netfile.Machine, joinedErr error, answer strin
 // ownNameLinked reports whether /<name> on this machine is join's own-name
 // link to / (design.md, "Own name"), which is what makes `cd /<name>` stand on
 // the machine. Any other file of that name is not it; an ordinary directory
-// there is some other tree or a mount point. root is "" in a run, a directory
-// in a test.
+// there is some other tree or a mount point. The link must resolve to /, not
+// only read as it: "/no-such-prefix/.." cleans to / but cd through it fails.
+// root is "" in a run, a directory in a test.
 func ownNameLinked(root, name string) bool {
-	target, err := os.Readlink(root + "/" + name)
-	return err == nil && filepath.Clean(target) == "/"
+	p := root + "/" + name
+	if target, err := os.Readlink(p); err != nil || filepath.Clean(target) != "/" {
+		return false
+	}
+	resolved, err := filepath.EvalSymlinks(p)
+	return err == nil && resolved == "/"
 }
 
 // answerState says whether a light member answers now, in one word: for adb it
@@ -763,6 +771,9 @@ func runJoin(r *run, args []string) error {
 	fs := flag.NewFlagSet("join", flag.ContinueOnError)
 	useSudo := fs.Bool("sudo", false, "ask for admin rights with sudo (default when not root)")
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
 		return err
 	}
 	if fs.NArg() != 1 {
