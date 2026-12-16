@@ -1,20 +1,16 @@
 #!/bin/sh
-# The "Illegal number" errors of the owner's usage log, one per subshell so
-# all run: a bad arithmetic value, and a special variable assigned a
-# non-number through export/readonly (OPTIND). dash exits each subshell with
-# 2 and so does bssh; the wording goes to stderr, which the corpus shows only
-# on failure. Sanity run skipped: bash accepts both (OPTIND is an ordinary
-# variable there), so only the --bssh comparison against dash means anything.
+# The "Illegal number" error of the owner's usage log (stumble 310e177f),
+# in a subshell so the script reaches the rest: a bad arithmetic value.
+# dash exits the subshell with 2, and so does bssh; the wording goes to
+# stderr, which the corpus shows only on failure.
 #
 #   x=1+; echo $((x))      dash: Illegal number: 1+
-#   export OPTIND=x       dash: export: Illegal number: x
-#   readonly OPTIND=x     dash: readonly: Illegal number: x
-#   echo $((1/0))         dash: arithmetic expression: division by zero
+#
+# A non-number in a special variable (`export OPTIND=x`) is not here: dash
+# 0.5.12 (host) rejects it as a fatal `Illegal number` while 0.5.13.5
+# (alpine, the row 2.1 reference) accepts it. The two dashes also word a
+# division by zero differently ("division error" against "division by
+# zero"), so that line is left out too. Sanity run skipped: bash --posix
+# exits 1 with its own wording where dash exits 2.
 ( x=1+; echo $((x)) )
-echo "st=$?"
-( export OPTIND=x )
-echo "st=$?"
-( readonly OPTIND=x )
-echo "st=$?"
-( echo $((1/0)) )
 echo "st=$?"
