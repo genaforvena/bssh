@@ -20,6 +20,10 @@ type offlineError struct{ name string }
 
 func (e offlineError) Error() string { return e.name + " is offline" }
 
+// PathReason: cd prints this instead of dash's "can't cd to PATH", which it
+// uses for every OS failure.
+func (e offlineError) PathReason() error { return e }
+
 // offlineMember returns the member a path is under when that member was left
 // out of this session, else nil. It prints nothing: every path handler calls
 // it, so a notice here repeats once per handler (open, stat, readdir) and

@@ -275,6 +275,10 @@ func (e *unknownMachineError) Error() string {
 	return e.name + " is not a machine of " + e.net
 }
 
+// PathReason: cd prints this instead of dash's "can't cd to PATH", which it
+// uses for every OS failure.
+func (e *unknownMachineError) PathReason() error { return e }
+
 // details is the whole message, without parentheses: which machines the
 // network has and the command that lists them, so a typo is fixed from the
 // line alone.

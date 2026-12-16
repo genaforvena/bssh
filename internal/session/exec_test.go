@@ -1778,6 +1778,11 @@ func TestCdPathAndDashMatchDash(t *testing.T) {
 		{"unset OLDPWD; cd - >/dev/null; echo st=$?", "", "st=0\n"},
 		{"OLDPWD=; cd - >/dev/null; echo st=$?", "", "st=0\n"},
 		{"OLDPWD=/nosuchdir; cd -; echo st=$?", "bssh: 2: cd: can't cd to /nosuchdir\n", "/nosuchdir\nst=2\n"},
+		// A non-OS failure of the path itself (ENOTDIR, a symlink loop) is
+		// dash's "can't cd to PATH" too: dash words every failed chdir
+		// itself and never shows "not a directory".
+		{": > file; cd file/x; echo st=$?", "bssh: 2: cd: can't cd to file/x\n", "st=2\n"},
+		{"ln -s loop loop; cd loop; echo st=$?", "bssh: 2: cd: can't cd to loop\n", "st=2\n"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer
