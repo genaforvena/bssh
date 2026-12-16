@@ -124,9 +124,10 @@ never holds file contents and never changes a run's output.
    A plain path under such a name says so instead of blaming the file:
    `cat /nope/etc/hostname` is `bssh: cat: nope is not a machine of home: it
    has alpha, beta; bssh show home lists them` (1), and the command does not
-   run. `cd`, `test`, globbing and `ls` on a directory of that name do not
-   catch it: `/nope` alone is an ordinary path (`cd /nope` says `can't cd to
-   /nope`, 2). A program that exists but cannot run (a directory, a file
+   run; `cd /nope/x` says the same after `cd:` (2). `test`, globbing and `ls`
+   on a directory of that name do not catch it: `/nope` alone is an ordinary
+   path (`cd /nope` says `can't cd to /nope`, 2). A program that exists but
+   cannot run (a directory, a file
    without the execute bit) is `bssh: "tool": Permission denied` with 126, as
    in `sh`. A real top-level directory of that name, or one on a local
    member, is still an ordinary path.
@@ -159,7 +160,9 @@ never holds file contents and never changes a run's output.
    assignment, a command prefix, `export`/`local` (which name themselves) and `unset`, which keeps
    the old value.
    A quoted word in `$(( ))` is dash's error, not a value: dash never accepts a quote there
-   (`$(( '1' ))` is `expecting primary`), and bssh says the same since 2026-12-15.
+   (`$(( '1' ))` is `expecting primary`), and bssh says the same since 2026-12-15. A `BASE#DIGITS`
+   literal (`2#101`) is not a number either, as in dash, which reads the base and stops at the
+   junk: bssh and dash both word it `expecting EOF`, since 2026-12-16.
    An arithmetic error quotes the expression as dash does -- as written,
    between double quotes (`y=7; $(( 1 + $y @ ))` is `expecting EOF: " 1 + $y @ "`
    in bssh, `" 1 + 7 @ "` in dash, which quotes it after expanding) -- the same
@@ -175,7 +178,7 @@ never holds file contents and never changes a run's output.
    The reference shells disagree with each other, and the cases are measured on dash (run.sh
    uses dash when it is installed, plain `sh` otherwise): some kept scripts match dash and
    differ only from `bash --posix`, and some match the alpine container's busybox ash but not
-   dash. The directory's README, re-measured against all three up to 2026-12-14, says which
+   dash. The directory's README, re-measured against all three up to 2026-12-16, says which
    before you compare.
    A FILE you name runs as a script when it is text (a shebang program, or a script without
    one); an executable binary like `/bin/uptime` is a command word, as with `ssh`.
