@@ -54,8 +54,11 @@ installed bssh, on a one-machine network (`alpha.net`), against dash 0.5.12 and
 - `jobs-after-wait-list.sh` matches dash in a sample run, but the `wait %2;
   jobs` race the header describes is why it stays here; `bash --posix` lists
   its own format.
-- `bash-only-syntax.sh`, `local-dash-export-p.sh` and
-  `param-count-length.sh` still differ from dash (header details hold).
+- `bash-only-syntax.sh` and `local-dash-export-p.sh` still differ from dash
+  (header details hold).
+  `param-len-at.sh` and `param-count-length.sh` are fixed: `${#@}` and
+  `${#*}` now count the runes of the positional parameters joined by IFS,
+  like dash, covered by `cases/200-param-len-list.sh` (2026-12-16).
 - `command-fg-jobs.sh` is fixed: `command -p` and `fg` with no job now match
   dash, covered by `cases/190-fg-bg-no-job-control.sh` (`fg`/`bg` wording
   and status 2 without job control).
@@ -108,7 +111,7 @@ keep each script's own details.
   `read-r-backslash.sh`, `trap-err.sh`;
 - match bash --posix only: `assign-append.sh`, `bash-syntax.sh`,
   `brace-expansion.sh`, `builtin-word.sh`, `dollar-bracket.sh`,
-  `getopts-status.sh`, `param-len-at.sh`, `time-keyword.sh`,
+  `getopts-status.sh`, `time-keyword.sh`,
   `trap-during-read.sh`, `local-naked-value.sh`, `kill-live-job-status.sh`,
   `lineno-random.sh`, `ansi-quote.sh`, `printf-b-hex.sh`, `exit-blanks-ash.sh`,
   `set-bad-option-name.sh`, `interleaved-stdout-stderr.sh`;

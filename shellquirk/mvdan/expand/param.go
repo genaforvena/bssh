@@ -406,6 +406,16 @@ func (e *expander) paramExpResolved(pe *syntax.ParamExp, p param, quoted bool) (
 
 	switch {
 	case pe.Length:
+		if name == "@" || name == "*" {
+			// sh counts the runes of the positional parameters joined by
+			// the first IFS character (`set -- one two` is 7), where bash
+			// counts the parameters (2). A named array keeps bash's count.
+			joined, err := e.ifsJoin(elems)
+			if err != nil {
+				return "", err
+			}
+			return strconv.Itoa(utf8.RuneCountInString(joined)), nil
+		}
 		n := len(elems)
 		if !listIndex(index) {
 			n = utf8.RuneCountInString(str)
