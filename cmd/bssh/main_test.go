@@ -29,6 +29,15 @@ func TestLoadNetworkByNameFileNameAndPath(t *testing.T) {
 	if _, err := loadNetwork("hmoe"); err == nil || !strings.Contains(err.Error(), "known networks: home") {
 		t.Errorf("unknown name: %v; want the known networks listed", err)
 	}
+
+	// A member's name in the network slot names the network to use instead
+	// (#806): the file holds alpha, so `bssh alpha ls` reads as a typo in a
+	// network name unless the line says alpha is a member.
+	_, err := loadNetwork("alpha")
+	want := "no network alpha (alpha is a member of home, not a network: run 'bssh home CMD' there); known networks: home"
+	if err == nil || err.Error() != want {
+		t.Errorf("member name in the network slot = %v; want %q", err, want)
+	}
 }
 
 // TestNewExistsNamesTheNetwork: `bssh new demo` when demo exists says which

@@ -276,8 +276,9 @@ func (e *unknownMachineError) Error() string {
 }
 
 // PathReason: cd prints this instead of dash's "can't cd to PATH", which it
-// uses for every OS failure.
-func (e *unknownMachineError) PathReason() error { return e }
+// uses for every OS failure. It is the whole message, as a redirect prints it:
+// the machine list and the command that shows them are what fixes a typo.
+func (e *unknownMachineError) PathReason() error { return errors.New(e.details()) }
 
 // details is the whole message, without parentheses: which machines the
 // network has and the command that lists them, so a typo is fixed from the

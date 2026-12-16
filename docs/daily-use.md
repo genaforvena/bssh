@@ -246,10 +246,11 @@ A path with no `/<name>` prefix is the machine you typed on.
 ## How to read an error
 
 - `bssh: no network nosuch; known networks: home router` - the name is not a
-  network in the config directory; `bssh networks` lists the known ones. The
-  list names networks, not machines: `bssh alpha` when alpha is a machine of
-  home says the same, so type the network first (`bssh home`), and
-  `bssh show home` lists home's machines.
+  network in the config directory; `bssh networks` lists the known ones. When
+  the name is a machine of a network, the line says so:
+  `no network alpha (alpha is a member of home, not a network: run 'bssh home CMD' there)`.
+  The list names networks, not machines, so type the network first (`bssh home`),
+  and `bssh show home` lists home's machines.
 - `<name> is not joined yet (... missing); run bssh join <name>` - run that.
 - `/<name> is mounted on this machine (...); unmount it first, then run bssh join again`
   or `/<name> is mounted but not answering (a dead mount); ...` - a session

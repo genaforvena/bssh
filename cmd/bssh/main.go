@@ -390,6 +390,29 @@ func knownNetworks(dir string) string {
 	return "known networks: " + strings.Join(names, " ")
 }
 
+// memberOfNetworkHint names the network an argument is a member of, for the
+// error when it is no network: `bssh alpha ls` read as a typo in a network
+// name, while alpha is a machine of home. A member name is only looked for
+// among the networks whose file loaded.
+func memberOfNetworkHint(dir, arg string) string {
+	paths, err := netfile.List(dir)
+	if err != nil {
+		return ""
+	}
+	for _, path := range paths {
+		n, err := netfile.Load(path)
+		if err != nil {
+			continue
+		}
+		for _, m := range n.Machines {
+			if m.Name == arg {
+				return fmt.Sprintf(" (%s is a member of %s, not a network: run 'bssh %s CMD' there)", arg, n.Name, n.Name)
+			}
+		}
+	}
+	return ""
+}
+
 // loadNetwork loads the network a person named: home, home.net or a path.
 func loadNetwork(arg string) (*netfile.Network, error) {
 	dir, err := netfile.ConfigDir()
@@ -398,7 +421,7 @@ func loadNetwork(arg string) (*netfile.Network, error) {
 	}
 	path, err := netfile.Find(dir, arg)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("no network %s; %s", arg, knownNetworks(dir))
+		return nil, fmt.Errorf("no network %s%s; %s", arg, memberOfNetworkHint(dir, arg), knownNetworks(dir))
 	}
 	if err != nil {
 		return nil, err
