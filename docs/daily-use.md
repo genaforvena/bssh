@@ -204,12 +204,15 @@ Piped or redirected commands get no terminal.
   `bssh: router is a member of router; a bare command runs where your directory
   is and exits with its status, not router's: for router, use /router/... or
   open the shell with bssh router and cd /router`. The exit status is the
-  driver shell's: `bssh router ls` exits 0, `bssh router cat
-  /router/etc/hostname` exits 1 ("router is offline" on stderr), and `bssh
-  router cd /router` exits 2 with `cd: router is offline` when router does
-  not answer: the cd runs in the driver's shell, and `/<name>` is only there
-  for a member the session could mount. On a network that was never joined,
-  even the driver's own name is missing (`cd /alpha`: `can't cd to /alpha`).
+  driver shell's: `bssh router ls` exits 0, and `bssh router cat
+  /router/etc/hostname` exits 1 ("router is offline" on stderr) when router
+  does not answer. `cd /router` is not a way onto a remote member either: it
+  exits 2 with `cd: router is offline` when router is unreachable (and so
+  does `cd /router/tmp`). For a local member `/router` is a plain directory
+  `join` made, not the member's tree (`/router/etc/hostname` is not there),
+  and `cd /router/tmp` fails with `can't cd to /router/tmp` unless that
+  directory exists on the driver. On a network that was never joined, even
+  the driver's own name is missing (`cd /alpha`: `can't cd to /alpha`).
   Use a `/router/...` path to run something on the member; opening `bssh
   router` gives you the driver's shell, not router's. The line is left out
   when the command already mentions `/router`.
