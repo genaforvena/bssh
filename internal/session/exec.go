@@ -307,7 +307,12 @@ func (s *session) noCommandHint(name string) string {
 	if name == s.net.Name {
 		return fmt.Sprintf(" (%s is the network, not a command: `bssh %s ls` runs ls; in a shell run the command itself)", name, name)
 	}
-	return s.elsewhereHint(name)
+	// A bare name was looked up on every machine, so "no machine has it" is
+	// the fact, and show lists them. A path already says where it looked.
+	if !strings.ContainsRune(name, '/') {
+		return fmt.Sprintf(" (no machine of %s has it: bssh show %s lists them)", s.net.Name, s.net.Name)
+	}
+	return ""
 }
 
 // memberMounted reports whether /<name> is really the member's tree in this

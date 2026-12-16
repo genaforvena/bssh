@@ -464,8 +464,8 @@ func TestUnknownMachineNamed(t *testing.T) {
 			"/nope/bin/ls",
 			`bssh: "/nope/bin/ls": no command (nope is not a machine of home: it has alpha, beta; bssh show home lists them)`,
 		},
-		// A bare name is no machine at all.
-		{"nosuch_xyz", `bssh: "nosuch_xyz": no command`},
+		// A bare name is no machine at all, and the line says where it looked.
+		{"nosuch_xyz", `bssh: "nosuch_xyz": no command (no machine of home has it: bssh show home lists them)`},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer
@@ -529,6 +529,33 @@ func TestUnknownMachinePlainPath(t *testing.T) {
 	}
 }
 
+// A bare name that no machine has says so and names the command that lists
+// the machines (#871): the owner's `bssh home 'nosuchprogram --version'` got
+// only `bssh: "nosuchprogram": no command`, which gives no next step. A path
+// is left alone: where it looked is already in it.
+func TestMissingProgramNamesTheMachines(t *testing.T) {
+	net := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "alpha", Host: ""},
+		{Name: "beta", Host: "me@beta", Kind: netfile.SSH},
+	}}
+	for _, tc := range []struct{ command, wantErr string }{
+		{"nosuchprogram --version", `bssh: "nosuchprogram": no command (no machine of home has it: bssh show home lists them)` + "\n"},
+		{"/alpha/nosuchprogram", `bssh: "/alpha/nosuchprogram": no command` + "\n"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: net, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			_ = s.shell(context.Background())
+			if got := errOut.String(); got != tc.wantErr {
+				t.Errorf("stderr = %q, want %q", got, tc.wantErr)
+			}
+		})
+	}
+}
+
 // A word that is exactly a member's name is the machine, not a program:
 // `bssh home beta command -v git` used to print only `bssh: "beta": no
 // command`, leaving the person to guess how to say "run it on beta". The
@@ -583,8 +610,11 @@ func TestMemberNameIsNotACommand(t *testing.T) {
 			`bssh: "beta": no command (beta is a machine of home, left out of this session: ` +
 				"it does not answer now)\nst=127\n",
 		},
-		// A word that is no member keeps the plain line.
-		{"delta; echo st=$?", nil, nil, "bssh: \"delta\": no command\nst=127\n"},
+		// A word that is no member keeps the plain line, plus where it looked.
+		{
+			"delta; echo st=$?", nil, nil,
+			"bssh: \"delta\": no command (no machine of home has it: bssh show home lists them)\nst=127\n",
+		},
 		// The network's own name, typed as a command: the ssh form in a
 		// shell. It is not a member, so the member branch must not catch it.
 		{

@@ -368,9 +368,10 @@ A path with no `/<name>` prefix is the machine you typed on.
   the path is taken.
 - `sshfs is not installed; install it (Debian/Ubuntu: sudo apt install sshfs,
   macOS: brew install macfuse sshfs)` - install it on the machine you type on.
-- `bssh: "nope": no command` (exit 127) - the bare name is on none of the machines.
-  bssh words a missing program `no command` (a plain `sh` says `not found`); the
-  two mean the same thing.
+- `bssh: "nope": no command (no machine of home has it: bssh show home lists them)`
+  (exit 127) - the bare name is on none of the machines; `bssh show home` lists
+  them and what each one is. bssh words a missing program `no command` (a plain
+  `sh` says `not found`); the two mean the same thing.
 - `bssh: "path": Permission denied` (exit 126) - the file exists but cannot be
   run: a directory, or a file without the execute bit. A missing name is
   `no command` with 127 instead.
