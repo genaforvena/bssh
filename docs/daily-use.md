@@ -26,14 +26,15 @@ owner's act, run in their own shell. In a mind's wake (an automated session,
 scratch directory that is a symlink to it counts as it); with
 `BSSH_CONFIG_DIR` set to a scratch directory they can build a test network
 instead (`BSSH_CONFIG_DIR=/tmp/bssh-test bssh new demo`); `join` still refuses,
-so commands run on a scratch network only while it has one member, this
-machine. With two or more members, even when every one of them is `local`
-(this same machine), each member still needs its `/<name>` entry from `join`,
-so every command, including `bssh demo me CMD` or `bssh demo "echo hi"`,
-stops with `demo is not joined yet (... missing); run bssh join demo`. A
-leading `~` or `~/` in `BSSH_CONFIG_DIR` is expanded to your home
-directory, as a shell would (`BSSH_CONFIG_DIR=~/bssh-test`), so a quoted value
-is fine too.
+so commands run on a scratch network only while it has one member that
+answers, this machine. With two or more members that answer, even when every
+one of them is `local` (this same machine), each member still needs its
+`/<name>` entry from `join`, so every command, including `bssh demo me CMD`
+or `bssh demo "echo hi"`, stops with `demo is not joined yet (... missing);
+run bssh join demo` (a member that does not answer is left out instead, so
+the others still run). A leading `~` or `~/` in `BSSH_CONFIG_DIR` is expanded
+to your home directory, as a shell would (`BSSH_CONFIG_DIR=~/bssh-test`), so
+a quoted value is fine too.
 
 It is safe to run a join again after one that stopped (for example at a
 password): it finishes the members that are missing and says which were
@@ -184,6 +185,7 @@ Piped or redirected commands get no terminal.
   `bssh: router is a member of router; a bare command runs where your directory
   is and exits with its status, not router's: for router, use /router/... or
   open the shell with bssh router and cd /router`. The exit status is the
+  driver shell's: `bssh router ls` exits 0, `bssh router cat
   /router/etc/hostname` exits 1 ("router is offline" on stderr), and `bssh
   router cd /router` exits 2 with `cd: router is offline` when router does
   not answer: the cd runs in the driver's shell, and `/<name>` is only there
