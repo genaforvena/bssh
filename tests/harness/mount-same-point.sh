@@ -1,0 +1,92 @@
+#!/bin/sh
+# Two networks, one member name, two machines: a session of each mounts its
+# /beta at once, and the second must read its own member, not the first's.
+#
+#   tests/harness/mount-same-point.sh
+#
+# Runs inside tests/harness/two-containers.sh with BSSH_NODES=3. node1 is
+# alpha (where bssh runs); network one is "alpha local, beta node2", network
+# two is "alpha local, beta node3". Every session mounts each remote member's
+# filesystem at /<name> on alpha, so both sessions mount at /beta: sshfs
+# stacks there, and a read takes the top layer. A holder keyed by the mount
+# point and the machine keeps the two mounts apart (commit 51334e6 keyed the
+# holder by the machine); this checks the whole path, not just the key.
+#
+# Session one starts first and holds /beta for node2. Session two then reads
+# /beta/etc/hostname: it must be node3's. Its /proc/mounts line for /beta is
+# printed too, so a failure shows which mount answered.
+#
+# The nodes need FUSE, so they are started with the device and capability
+# AGENTS.md names for it.
+set -eu
+BSSH_DOCKER_ARGS="--device /dev/fuse --cap-add SYS_ADMIN --security-opt apparmor=unconfined"
+export BSSH_DOCKER_ARGS
+BSSH_NODES=3
+export BSSH_NODES
+root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
+(cd "$root" && CGO_ENABLED=0 go build -o "$root/bssh" ./cmd/bssh)
+BSSH_BIN=$root/bssh
+export BSSH_BIN
+
+"$root/tests/harness/two-containers.sh" '
+	set -eu
+	dir=$(mktemp -d)
+	printf "alpha local\nbeta %s\n" "$node2" > "$dir/one.net"
+	printf "alpha local\nbeta %s\n" "$node3" > "$dir/two.net"
+	docker cp "$BSSH_BIN" "$node1:/bssh"
+	docker cp "$dir/one.net" "$node1:/one.net"
+	docker cp "$dir/two.net" "$node1:/two.net"
+	for n in "$node1" "$node2" "$node3"; do
+		docker exec "$n" apk add --no-cache sshfs fuse3 sudo openssh-sftp-server >/dev/null
+	done
+	docker exec "$node1" sh -c "
+		mkdir -p /home/mesh/.ssh
+		cat > /home/mesh/.ssh/config <<EOF
+Host *
+	StrictHostKeyChecking no
+	UserKnownHostsFile /dev/null
+	IdentityFile /home/mesh/.ssh/id_ed25519
+	LogLevel ERROR
+EOF
+		chmod 700 /home/mesh/.ssh
+		chown -R mesh: /home/mesh"
+	docker exec -u mesh -e HOME=/home/mesh "$node1" /bssh join --sudo /one.net >/dev/null 2>&1
+	docker exec -u mesh -e HOME=/home/mesh "$node1" /bssh join --sudo /two.net >/dev/null 2>&1
+
+	# Session one: a script that waits, so its /beta mount for node2 stays up.
+	docker exec "$node1" sh -c "printf \"#!/bin/sh\nsleep 120\n\" > /tmp/hold; chmod 755 /tmp/hold"
+	docker exec -u mesh -e HOME=/home/mesh -d "$node1" /bssh /one.net /tmp/hold >/tmp/same-point-1.log 2>&1 || :
+	i=0
+	while ! docker exec "$node1" grep -q " /beta fuse.sshfs" /proc/mounts; do
+		i=$((i + 1))
+		[ "$i" -lt 60 ] || {
+			echo "mount-same-point: session one never mounted /beta" >&2
+			docker exec "$node1" cat /proc/mounts >&2 || :
+			exit 1
+		}
+		sleep 0.5
+	done
+
+	# Session two reads /beta, whose member there is node3. It runs after
+	# session one mounted, so a stacked sshfs would answer with node2.
+	docker exec -u mesh -e HOME=/home/mesh -e TERM=dumb "$node1" timeout 40 \
+		/bssh /two.net "cat /beta/etc/hostname; grep \" /beta \" /proc/mounts" \
+		>/tmp/same-point-2.log 2>&1 || :
+	cat /tmp/same-point-2.log
+	got=$(grep -v " " /tmp/same-point-2.log | sed -n 1p)
+	if [ "$got" != "$node3" ]; then
+		echo "mount-same-point: a /beta read in network two got \"$got\", want $node3" >&2
+		echo "  (network one holds /beta for $node2; its mount answered instead)" >&2
+		exit 1
+	fi
+
+	# Nothing stays mounted after both sessions are gone.
+	docker exec "$node1" sh -c "for p in \$(pidof bssh); do kill \$p; done" || :
+	i=0
+	while docker exec "$node1" grep -q " /beta " /proc/mounts; do
+		i=$((i + 1))
+		[ "$i" -lt 30 ] || { echo "mount-same-point: /beta is still mounted" >&2; exit 1; }
+		sleep 1
+	done
+'
+echo "PASS mount-same-point: two networks mounting /beta at once each read their own member, and nothing stays mounted"
