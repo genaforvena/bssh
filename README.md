@@ -246,7 +246,8 @@ shell's current directory on the machine the name is looked up on, so
   shell itself. An explicit `kill -PIPE $$` is a signal like any other.
 - Many sessions at once; ending or killing one never takes another's files away.
 - A private usage log and `bssh usage` to read it: runs and failures per day,
-  each error with an example command, the slowest commands and who ran them
+  each error with an example command (the 20 most common, then how many more),
+  the slowest commands and who ran them
   (`--since 24h` keeps the last day, `--last N` lists the recent runs with
   their exit codes).
 - A machine that is offline or asks for a password gives a clear message, not a hang: a
