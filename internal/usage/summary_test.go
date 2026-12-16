@@ -98,6 +98,36 @@ func TestSummarizeLast(t *testing.T) {
 	}
 }
 
+// TestLastShowsWhyAndTheCommandsEnd: a failed run's row carries the first
+// error the log kept (#883) and a long command keeps its end, where the
+// script or argument that failed is, with a marker where it was cut (#884).
+func TestLastShowsWhyAndTheCommandsEnd(t *testing.T) {
+	long := "/home/me/bssh/tests/corpus/one-machine/alpha.net ./a-very-long-script-name.sh --flag"
+	entries := []Entry{
+		{When: day(9), Cmd: long, RC: 2, Elapsed: time.Millisecond, Err: "bssh: no member /home/me"},
+	}
+	r := Summarize(entries, time.Time{}, 1)
+	if len(r.Last) != 1 || r.Last[0].Err != "bssh: no member /home/me" {
+		t.Fatalf("last = %+v, want the run's error kept", r.Last)
+	}
+	row := r.Lines()[len(r.Lines())-1]
+	if !strings.HasPrefix(row, "  ") || !strings.Contains(row, "rc 2") {
+		t.Errorf("row = %q, want the rc", row)
+	}
+	if !strings.Contains(row, "(bssh: no member /home/me)") {
+		t.Errorf("row = %q, want the error after the command", row)
+	}
+	if !strings.Contains(row, "./a-very-long-script-name.sh --flag") {
+		t.Errorf("row = %q, want the command's end (the script and its argument) kept", row)
+	}
+	if !strings.Contains(row, "…") {
+		t.Errorf("row = %q, want a … where the command was cut", row)
+	}
+	if strings.Contains(row, "tests/corpus") {
+		t.Errorf("row = %q, want the start cut", row)
+	}
+}
+
 // TestErrorsCapped: a long tail of distinct errors is summed up in one line,
 // so --last N stays readable however many errors the log holds.
 func TestErrorsCapped(t *testing.T) {

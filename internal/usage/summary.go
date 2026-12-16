@@ -39,6 +39,9 @@ type RunRef struct {
 	Millis int64
 	When   time.Time
 	RC     int
+	// Err is the run's first error, as the log kept it: only the last list
+	// shows it, so a failed row says why and not only its exit code.
+	Err string
 }
 
 // WhoCount is one kind of caller (terminal, service or program), as the who
@@ -192,7 +195,9 @@ func Summarize(entries []Entry, since time.Time, lastN int) Report {
 		whoS[e.Who]++
 		slowest = append(slowest, RunRef{Cmd: shortCmd(e.Cmd), Millis: e.Elapsed.Milliseconds()})
 		if lastN > 0 {
-			r.Last = append(r.Last, RunRef{Cmd: shortCmd(e.Cmd), Millis: e.Elapsed.Milliseconds(), When: e.When, RC: e.RC})
+			// The end of a long command says what failed (the script or
+			// its argument), the start only where it ran: keep the end.
+			r.Last = append(r.Last, RunRef{Cmd: tailCmd(e.Cmd), Millis: e.Elapsed.Milliseconds(), When: e.When, RC: e.RC, Err: e.Err})
 		}
 	}
 	for _, d := range days {
@@ -252,9 +257,9 @@ func whoWord(who string) string {
 	return who
 }
 
-// shortCmd keeps an example command on one line and short.
+// shortCmd keeps an example command on one line and short, from its start.
 func shortCmd(cmd string) string {
-	cmd = strings.Join(strings.Fields(cmd), " ")
+	cmd = oneLine(cmd)
 	if len(cmd) <= exampleShown {
 		return cmd
 	}
@@ -263,6 +268,41 @@ func shortCmd(cmd string) string {
 		cut--
 	}
 	return cmd[:cut] + "…"
+}
+
+// tailCmd keeps the end of a command in the last list: when it is cut, the
+// marker goes first, so what is shown is the script or argument that failed,
+// not the network path it ran on.
+func tailCmd(cmd string) string {
+	cmd = oneLine(cmd)
+	if len(cmd) <= exampleShown {
+		return cmd
+	}
+	start := len(cmd) - exampleShown
+	for start < len(cmd) && !utf8Start(cmd[start]) {
+		start++
+	}
+	return "…" + cmd[start:]
+}
+
+// shortLine keeps an error on one line, cut from its end: it is a sentence,
+// and its start names the failure.
+func shortLine(s string) string {
+	s = oneLine(s)
+	if len(s) <= exampleShown {
+		return s
+	}
+	cut := exampleShown
+	for cut > 0 && !utf8Start(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "…"
+}
+
+// oneLine joins a text's whitespace runs, so a multi-line error or command
+// stays on the one line a summary row is.
+func oneLine(s string) string {
+	return strings.Join(strings.Fields(s), " ")
 }
 
 // Lines is the summary as `bssh usage` prints it: one line for an empty
@@ -313,7 +353,11 @@ func (r Report) Lines() []string {
 	if len(r.Last) > 0 {
 		lines = append(lines, "last:")
 		for _, s := range r.Last {
-			lines = append(lines, fmt.Sprintf("  %s  rc %d  %5d ms  %s", s.When.UTC().Format("2006-01-02T15:04Z"), s.RC, s.Millis, s.Cmd))
+			line := fmt.Sprintf("  %s  rc %d  %5d ms  %s", s.When.UTC().Format("2006-01-02T15:04Z"), s.RC, s.Millis, s.Cmd)
+			if s.Err != "" {
+				line += "  (" + shortLine(s.Err) + ")"
+			}
+			lines = append(lines, line)
 		}
 	}
 	return lines
