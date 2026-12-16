@@ -175,7 +175,9 @@ and 1 CPU each, removed afterwards; the safety rules are in
   stalls makes a listing or read give up within 30 s with a clear error,
   without hanging the session or the other members.
 - `tests/harness/row-10.8.sh` checks row 10.8: a light member is mounted
-  lazily, on first access to `/<name>`, not at session start.
+  lazily, on first access to `/<name>`, not at session start, and a bare name
+  in a directory under it runs on it while the same name outside is not found
+  and does not dial it.
 - `tests/harness/row-10.9.sh` checks row 10.9: a directory listing of a light
   member costs one command per directory and repeats none within a session,
   counted on the member's own command log rather than by timing.
