@@ -130,9 +130,11 @@ func captureStdout(t *testing.T, f func()) string {
 }
 
 // TestShowUnreachableMember: a member that does not answer is called
-// unreachable (not checked), never "not joined", and the local machine stays
-// joined; no raw ssh error or exit status is printed. 192.0.2.1 is TEST-NET,
-// never routed here, so the connection fails in bounded time.
+// unreachable (not checked), never "not joined", and no raw ssh error or exit
+// status is printed. 192.0.2.1 is TEST-NET, never routed here, so the
+// connection fails in bounded time. alpha is reachable and names the entries
+// the unjoined network lacks (the unreachable beta cannot be asked, so it is
+// not claimed joined either); this test creates nothing, so it is not joined.
 func TestShowUnreachableMember(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("BSSH_CONFIG_DIR", dir)
@@ -146,15 +148,47 @@ func TestShowUnreachableMember(t *testing.T) {
 		}
 	})
 	for _, want := range []string{
-		"1. alpha (local, the machine you type on; reachable, joined)",
+		"1. alpha (local, the machine you type on; reachable, not joined: ",
 		"2. beta (ssh 192.0.2.1; unreachable (not checked), not joined)",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("show output does not contain %q:\n%s", want, out)
 		}
 	}
-	if strings.Contains(out, "exit status") || strings.Contains(out, "1. alpha (local, the machine you type on; reachable, not joined") {
-		t.Errorf("show repeats a raw error or calls the local machine not joined:\n%s", out)
+	if strings.Contains(out, "exit status") {
+		t.Errorf("show repeats a raw error:\n%s", out)
+	}
+}
+
+// TestShowSaysNotJoined (#843): a network of two answering members, both this
+// machine, but never joined: show must not claim "joined" (every command
+// refused with "demo is not joined yet"). It names the missing entries and
+// what to run, and in a wake it says join is the owner's act instead of
+// sending the reader to a join bssh refuses there.
+func TestShowSaysNotJoined(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("BSSH_CONFIG_DIR", dir)
+	t.Setenv("BSSH_SKIP", "")
+	net := "me local\nsecond local\n"
+	if err := os.WriteFile(filepath.Join(dir, "demo.net"), []byte(net), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ noJoin, want string }{
+		{"", "not joined: me:/second, second:/me missing; run bssh join demo"},
+		{"1", "not joined: me:/second, second:/me missing; run bssh join demo from the owner's shell"},
+	} {
+		t.Setenv("BSSH_NO_JOIN", tc.noJoin)
+		out := captureStdout(t, func() {
+			if err := runShow(&run{}, []string{"demo"}); err != nil {
+				t.Fatal(err)
+			}
+		})
+		if !strings.Contains(out, tc.want) {
+			t.Errorf("BSSH_NO_JOIN=%q: show output does not contain %q:\n%s", tc.noJoin, tc.want, out)
+		}
+		if strings.Contains(out, "reachable, joined)") {
+			t.Errorf("BSSH_NO_JOIN=%q: show claims a member is joined on an unjoined network:\n%s", tc.noJoin, out)
+		}
 	}
 }
 

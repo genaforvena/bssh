@@ -31,9 +31,11 @@ answers, this machine. With two or more members that answer, even when every
 one of them is `local` (this same machine), each member still needs its
 `/<name>` entry from `join`, so every command, including `bssh demo me CMD`
 or `bssh demo "echo hi"`, stops with `demo is not joined yet (... missing);
-run bssh join demo` (a member that does not answer is left out instead, so
-the others still run). A leading `~` or `~/` in `BSSH_CONFIG_DIR` is expanded
-to your home directory, as a shell would (`BSSH_CONFIG_DIR=~/bssh-test`), so
+run bssh join demo from the owner's shell` (`bssh show demo` says the same
+per member, so the two agree; a member that does not answer is left out
+instead, so the others still run). A leading `~` or `~/` in `BSSH_CONFIG_DIR`
+is expanded to your home directory, as a shell would
+(`BSSH_CONFIG_DIR=~/bssh-test`), so
 a quoted value is fine too.
 
 It is safe to run a join again after one that stopped (for example at a
@@ -307,6 +309,9 @@ A path with no `/<name>` prefix is the machine you typed on.
   /router/uptime')`. The list names networks, not machines, so type the
   network first (`bssh home`), and `bssh show home` lists home's machines.
 - `<name> is not joined yet (... missing); run bssh join <name>` - run that.
+  In a mind's wake (`BSSH_NO_JOIN=1`) the line says instead that join is the
+  owner's act there, and `bssh show` lists each member as `not joined` with
+  the missing entries, so show and the commands agree.
 - `/<name> is mounted on this machine (...); unmount it first, then run bssh join again`
   or `/<name> is mounted but not answering (a dead mount); ...` - a session
   that crashed or lost its machine left its mount behind. Unmount it as the

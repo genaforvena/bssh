@@ -518,25 +518,31 @@ func runShow(r *run, args []string) error {
 		wg.Add(1)
 		go func(i int, m netfile.Machine) {
 			defer wg.Done()
-			if err := session.CheckJoined(ctx, &netfile.Network{Name: n.Name, Machines: []netfile.Machine{m}}, func(netfile.Machine) join.Runner { return join.SSHWithin(m, showWait) }); err != nil {
-				joinedErrs[i] = err
-			}
 			if m.Light() {
 				answers[i] = answerState(ctx, m, showWait)
+				return
+			}
+			// The whole network goes to checkJoined, not just m: it asks each
+			// member for every other member's /<name>, and with one member
+			// alone it asked m about itself, which join never creates on the
+			// machine it names (#843: show said "joined" for a network every
+			// command refused). It is one check for the network: every member's
+			// line reads the same missing list, as the session's own preflight
+			// would. A member that does not answer is cut by ssh's own
+			// ConnectTimeout, so an unreachable one costs showWait and no more.
+			if err := session.CheckJoined(ctx, n, func(netfile.Machine) join.Runner { return join.SSHWithin(m, showWait) }); err != nil {
+				joinedErrs[i] = err
 			}
 		}(i, m)
 	}
 	wg.Wait()
-	// "reachable" is only claimed when the joined check actually answered: a
-	// refused, timed-out or unreachable member is called unreachable, and
-	// the local machine is joined by being here (row 7.1 asks for both facts
-	// per member).
+	// The joined check is what makes "reachable" a claim: a member whose
+	// check did not answer is called unreachable (not checked), and one that
+	// answered but lacks a /<name> is called not joined with what to run
+	// (row 7.1 asks for both facts per member; #843 saw "joined" claimed for
+	// a network every command refused).
 	for i, m := range n.Machines {
-		joined := "joined"
-		if joinedErrs[i] != nil {
-			joined = "not joined"
-		}
-		fmt.Printf("  %d. %s (%s)\n", i+1, m.Name, memberLine(m, joined, joinedErrs[i] != nil, answers[i]))
+		fmt.Printf("  %d. %s (%s)\n", i+1, m.Name, memberLine(m, joinedErrs[i], answers[i]))
 	}
 
 	if sessions := session.Sessions(n.Name); len(sessions) == 0 {
@@ -557,17 +563,17 @@ const showWait = 2 * time.Second
 
 // memberLine is one member's state as `bssh show` prints it, inside its
 // parentheses: where it is, whether it answers, and whether it is joined.
-// failed is the member whose check did not answer: only it is called
-// unreachable, and its raw ssh error is not repeated here (the check's own
-// words are long and name no fix; a joined member that answers is joined).
+// joinedErr is what the joined check found for m: nil when it is joined, the
+// network's missing names (not joined, with what to run), or a refused,
+// timed-out or unreachable check, which is called unreachable (not checked)
+// rather than "not joined" (row 7.1 asks for both facts, kept apart).
 // answer is what answerState found for a light member.
-func memberLine(m netfile.Machine, joined string, failed bool, answer string) string {
+func memberLine(m netfile.Machine, joinedErr error, answer string) string {
 	where := "ssh " + m.Host
-	state, joinedState := "reachable", joined
+	state, joinedState := "reachable", "joined"
 	switch {
 	case m.Local():
 		where = "local, the machine you type on"
-		joinedState = "joined"
 	case m.Light():
 		where = "light, ssh " + m.Host + ", read-only"
 		if m.ADB != "" {
@@ -575,7 +581,15 @@ func memberLine(m netfile.Machine, joined string, failed bool, answer string) st
 		}
 		joinedState = "never joined"
 		state = answer
-	case failed:
+	}
+	if m.Light() {
+		return where + "; " + state + ", " + joinedState
+	}
+	var notJoined *session.NotJoinedError
+	switch {
+	case errors.As(joinedErr, &notJoined):
+		joinedState = "not joined: " + strings.Join(notJoined.Missing, ", ") + " missing; run " + session.JoinHint(notJoined.Network)
+	case joinedErr != nil:
 		state = "unreachable (not checked)"
 		joinedState = "not joined"
 	}

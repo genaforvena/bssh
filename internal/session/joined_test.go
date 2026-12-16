@@ -209,3 +209,35 @@ func TestCheckJoinedSkipsOfflineMember(t *testing.T) {
 		}
 	}
 }
+
+// TestNotJoinedErrorNamesOwnerInWake: the not-joined failure is a typed error
+// carrying the missing names, and in a mind's wake (BSSH_NO_JOIN=1) its hint
+// does not send the reader to a join that bssh itself refuses there (#843:
+// the error told a wake to "run bssh join").
+func TestNotJoinedErrorNamesOwnerInWake(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "alpha"}, {Name: "beta"},
+	}}
+	t.Setenv("BSSH_NO_JOIN", "")
+	err := checkJoined(context.Background(), n, fakeRunner(map[string]string{"beta": "alpha\n"}), nil)
+	var notJoined *NotJoinedError
+	if !errors.As(err, &notJoined) {
+		t.Fatalf("checkJoined = %v (%T); want *NotJoinedError", err, err)
+	}
+	if want := []string{"beta:/alpha"}; len(notJoined.Missing) != 1 || notJoined.Missing[0] != want[0] {
+		t.Errorf("Missing = %v; want %v", notJoined.Missing, want)
+	}
+	if !strings.HasSuffix(err.Error(), "run bssh join home") {
+		t.Errorf("outside a wake: %q; want it to end with the join command", err)
+	}
+
+	t.Setenv("BSSH_NO_JOIN", "1")
+	err = checkJoined(context.Background(), n, fakeRunner(map[string]string{"beta": "alpha\n"}), nil)
+	if !errors.As(err, &notJoined) {
+		t.Fatalf("in a wake: %v; want *NotJoinedError", err)
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "owner") || !strings.Contains(msg, "BSSH_NO_JOIN=1") {
+		t.Errorf("in a wake: %q; want it to say join is the owner's act", msg)
+	}
+}

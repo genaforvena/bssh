@@ -14,6 +14,29 @@ import (
 	"github.com/genaforvena/bssh/internal/netfile"
 )
 
+// NotJoinedError is a network whose /<name> entries are missing: the join that
+// creates them has not run (or stopped half way). Missing holds "member:/name"
+// for each entry a member lacks, in check order.
+type NotJoinedError struct {
+	Network string
+	Missing []string
+}
+
+func (e *NotJoinedError) Error() string {
+	return fmt.Sprintf("%s is not joined yet (%s missing); run %s",
+		e.Network, strings.Join(e.Missing, ", "), JoinHint(e.Network))
+}
+
+// JoinHint is what to run to finish a join. In a mind's wake (BSSH_NO_JOIN=1)
+// bssh itself refuses join (#843 asked for the error to say so): then it names
+// the owner's act instead of a command that will only refuse.
+func JoinHint(network string) string {
+	if os.Getenv("BSSH_NO_JOIN") != "" {
+		return "bssh join " + network + " from the owner's shell (join is the owner's act here, BSSH_NO_JOIN=1)"
+	}
+	return "bssh join " + network
+}
+
 // CheckJoined is checkJoined for callers outside the session, such as
 // `bssh show`, which reports each member's state without opening a session.
 func CheckJoined(ctx context.Context, n *netfile.Network, runnerFor func(netfile.Machine) join.Runner) error {
@@ -84,8 +107,7 @@ func checkJoined(ctx context.Context, n *netfile.Network, runnerFor func(netfile
 	if len(missing) == 0 {
 		return nil
 	}
-	return fmt.Errorf("%s is not joined yet (%s missing); run bssh join %s",
-		n.Name, strings.Join(missing, ", "), n.Name)
+	return &NotJoinedError{Network: n.Name, Missing: missing}
 }
 
 // deadMount reports whether p is there but unusable: stat fails with
