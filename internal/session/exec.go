@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/genaforvena/bssh/internal/netfile"
@@ -273,15 +274,17 @@ func (s *session) noCommandHint(name string) string {
 		if m.Name != name {
 			continue
 		}
-		// /<name> is there only when something made it: join mounts it on
-		// the driver, a light member's mount is taken on first use, and a
-		// local member is / itself (no /<name> is ever made for it). A line
-		// naming `cd /<name>` as the fix is wrong whenever it is absent.
+		// /<name> is the member's tree only when something made it: join
+		// mounts it on the driver, and a light member's mount is taken on
+		// first use. A line naming `cd /<name>` as the fix is wrong
+		// whenever it is not there -- and a plain directory of the host is
+		// not it either: /home is the driver's own home, so `cd /home`
+		// there runs nothing on the member `home`.
 		if s.offline[m.Name] {
 			return fmt.Sprintf(" (%s is a machine of %s, left out of this session: it does not answer now)",
 				name, s.net.Name)
 		}
-		if _, err := os.Stat("/" + name); err == nil {
+		if s.memberMounted(m) {
 			return fmt.Sprintf(" (%s is a machine of %s, not a command: `cd /%s` runs commands there)",
 				name, s.net.Name, name)
 		}
@@ -296,6 +299,47 @@ func (s *session) noCommandHint(name string) string {
 		return fmt.Sprintf(" (%s is the network, not a command: `bssh %s ls` runs ls; in a shell run the command itself)", name, name)
 	}
 	return s.elsewhereHint(name)
+}
+
+// memberMounted reports whether /<name> is really the member's tree in this
+// session, not merely a directory of the host carrying its name. join makes
+// it a symlink to / on the member itself and a mount elsewhere; the mounts
+// this session made are the ones it knows about (a member mounted by
+// another session is still on a device of its own).
+func (s *session) memberMounted(m netfile.Machine) bool {
+	point := "/" + m.Name
+	for _, sm := range s.shared {
+		if sm.point == point {
+			return true
+		}
+	}
+	if l, ok := s.lazy[m.Name]; ok && l.sm != nil {
+		return true
+	}
+	info, err := os.Lstat(point)
+	if err != nil {
+		return false
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		// join's /<own name> -> / is a way back to the driver itself: on
+		// the driver that is the whole tree, so `cd /<name>` does stand on
+		// the machine. Any other link is only what it points at.
+		target, err := os.Readlink(point)
+		return err == nil && filepath.Clean(target) == "/"
+	}
+	if !info.IsDir() {
+		return false
+	}
+	// A mount another session made is still a mount: it is on a device of
+	// its own, unlike the driver's ordinary directories.
+	var here, root syscall.Stat_t
+	if err := syscall.Stat(point, &here); err != nil {
+		return false
+	}
+	if err := syscall.Stat("/", &root); err != nil {
+		return false
+	}
+	return here.Dev != root.Dev
 }
 
 // unknownMachineError is what a path under a name that is no machine of the

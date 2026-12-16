@@ -460,48 +460,63 @@ func TestUnknownMachinePlainPath(t *testing.T) {
 // `bssh home beta command -v git` used to print only `bssh: "beta": no
 // command`, leaving the person to guess how to say "run it on beta". The
 // line now names the spelling, but only when that spelling works: /<name>
-// exists once the member is joined (or, here, is a real directory), and a
-// member left out of the session says so instead of naming a broken `cd`.
+// is the member's tree once the session mounted it, and a member left out
+// of the session says so instead of naming a broken `cd`. A directory of the
+// host with the member's name (/home, /tmp) is not the member's tree, so it
+// must not be taken for one (#837).
 func TestMemberNameIsNotACommand(t *testing.T) {
 	net := &netfile.Network{Name: "home", Machines: []netfile.Machine{
 		{Name: "tmp", Host: ""},
 		{Name: "alpha", Host: ""},
 		{Name: "beta", Host: "me@beta", Kind: netfile.SSH},
+		{Name: "gamma", Host: "me@gamma", Kind: netfile.SSH},
 	}}
 	for _, tc := range []struct {
 		command string
 		offline map[string]bool
+		mounted []string
 		wantErr string
 	}{
 		{
-			// A member whose /<name> is there: the `cd` line is the fix.
+			// /tmp is on the host, but no mount of the member `tmp` was
+			// made: `cd /tmp` stands in the host's /tmp, not on it.
 			"tmp command -v git; echo st=$?",
-			nil,
-			`bssh: "tmp": no command (tmp is a machine of home, not a command: ` +
-				"`cd /tmp` runs commands there)\nst=127\n",
+			nil, nil,
+			`bssh: "tmp": no command (tmp is a machine of home, but /tmp is not here: ` +
+				"run `bssh join home` first, then `cd /tmp` runs commands there)\nst=127\n",
 		},
 		{
 			// Not joined: `cd /alpha` would fail too, so the line names the
 			// join first (a scratch network of two local members, #832).
 			"alpha command -v git; echo st=$?",
-			nil,
+			nil, nil,
 			`bssh: "alpha": no command (alpha is a machine of home, but /alpha is not here: ` +
 				"run `bssh join home` first, then `cd /alpha` runs commands there)\nst=127\n",
+		},
+		{
+			// Joined and mounted: /<name> is there, so the `cd` line is the
+			// fix.
+			"gamma command -v git; echo st=$?",
+			nil,
+			[]string{"/gamma"},
+			`bssh: "gamma": no command (gamma is a machine of home, not a command: ` +
+				"`cd /gamma` runs commands there)\nst=127\n",
 		},
 		{
 			// Left out of the session: a machine that does not answer now.
 			"beta command -v git; echo st=$?",
 			map[string]bool{"beta": true},
+			nil,
 			`bssh: "beta": no command (beta is a machine of home, left out of this session: ` +
 				"it does not answer now)\nst=127\n",
 		},
 		// A word that is no member keeps the plain line.
-		{"gamma; echo st=$?", nil, "bssh: \"gamma\": no command\nst=127\n"},
+		{"delta; echo st=$?", nil, nil, "bssh: \"delta\": no command\nst=127\n"},
 		// The network's own name, typed as a command: the ssh form in a
 		// shell. It is not a member, so the member branch must not catch it.
 		{
 			"home ls; echo st=$?",
-			nil,
+			nil, nil,
 			"bssh: \"home\": no command (home is the network, not a command: " +
 				"`bssh home ls` runs ls; in a shell run the command itself)\nst=127\n",
 		},
@@ -512,6 +527,9 @@ func TestMemberNameIsNotACommand(t *testing.T) {
 				In: strings.NewReader(""), Command: tc.command,
 				Out: &out, Err: &errOut, Log: io.Discard,
 			}}
+			for _, point := range tc.mounted {
+				s.shared = append(s.shared, &sharedMount{point: point})
+			}
 			_ = s.shell(context.Background())
 			if got := errOut.String() + out.String(); got != tc.wantErr {
 				t.Errorf("stderr+stdout = %q, want %q", got, tc.wantErr)
