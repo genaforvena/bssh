@@ -1,2 +1,0 @@
-# bash --posix reports OPTIND=1 after the first letter of a joined group
-# (-ab) where dash reports 2; the case is measured on dash.
