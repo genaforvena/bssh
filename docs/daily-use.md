@@ -231,7 +231,9 @@ the first error. It is a record for debugging and for steering development,
 not something you edit. `bssh usage` summarises it: runs and failures per day,
 each error with a count and an example command, the slowest commands and who
 ran them (a terminal, a service or another program); `bssh usage --since 24h`
-keeps only the last day. An empty or missing log says so in one line.
+keeps only the last day, and `--last N` adds the N most recent runs, newest
+first, each with its exit code (`--last` alone shows the last 10). An empty or
+missing log says so in one line.
 
 How big a file is, and which is biggest, is an ordinary command, not a bssh
 feature. `ls -S DIR | head` lists the biggest names in one directory

@@ -1,8 +1,9 @@
 #!/bin/sh
-# Row 11.3: `bssh usage [--since 24h]` prints from the log: runs per day, how
-# many failed, the most common errors each with one example command and a
-# count, the slowest commands, and who ran them (terminal, service, other); an
-# empty or missing log says so in one line.
+# Row 11.3: `bssh usage [--since 24h] [--last N]` prints from the log: runs per
+# day, how many failed, the most common errors each with one example command
+# and a count, the slowest commands, and who ran them (terminal, service,
+# other); --last N adds the N most recent runs with their exit codes; an empty
+# or missing log says so in one line.
 #
 #   tests/harness/row-11.3.sh
 #
@@ -116,6 +117,20 @@ echo "$out" | grep -q '^no runs since ' || fail "--since 1h does not say there a
 # a bad value is an error, not a silent whole log
 if usage --since yesterday >/dev/null 2>&1; then fail "--since yesterday was accepted"; fi
 
+# --- --last adds the recent runs, newest first, with exit codes ------------
+out=$(usage --last 2) || fail "--last 2 failed: $out"
+echo "$out" | grep -q '^last:$' || fail "--last 2 has no last: section: $out"
+last=$(echo "$out" | sed -n '/^last:/,$p' | sed -n '2,3p')
+n=$(printf '%s\n' "$last" | grep -c .)
+test "$n" = 2 || fail "--last 2 did not list exactly 2 runs: $out"
+printf '%s\n' "$last" | sed -n '1p' | grep -q 'rc 1 .*nosuchnet ls' ||
+	fail "--last 2 does not start with the newest run (nosuchnet ls, rc 1): $out"
+printf '%s\n' "$last" | sed -n '2p' | grep -q 'rc 0 .*home sleep 3' ||
+	fail "--last 2's second line is not home sleep 3 with rc 0: $out"
+plain=$(usage) || fail "plain usage failed: $plain"
+echo "$plain" | grep -q '^last:$' && fail "plain usage grew a last: section: $plain"
+if usage --last -1 >/dev/null 2>&1; then fail "--last -1 was accepted"; fi
+
 # --- a cut line does not stop the summary ----------------------------------
 docker exec "$node" sh -c 'chmod 700 /home/mesh/state/bssh && chown mesh: '"$log"' && chmod 600 '"$log"
 docker exec -i "$node" sh -c 'cat >> '"$log" <<'CUT'
@@ -125,4 +140,4 @@ out=$(usage) || fail "a cut line made usage fail: $out"
 echo "$out" | head -n 1 | grep -q '^4 runs, 2 failed$' ||
 	fail "a cut line changed the counts: $out"
 
-echo "PASS row 11.3: usage summarised the log by day, failures, errors with an example, slowest and who; --since filtered; an empty or missing log said so in one line"
+echo "PASS row 11.3: usage summarised the log by day, failures, errors with an example, slowest and who; --since filtered; --last listed the recent runs with their exit codes; an empty or missing log said so in one line"

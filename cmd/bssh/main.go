@@ -38,7 +38,8 @@ const usageText = `usage:
                                     local, host light, or adb:SERIAL)
   bssh remove NAME MEMBER              take a machine out of network NAME
   bssh show [NETWORK]                  show a network's file, machines and lookup order
-  bssh usage [--since 24h]             summarise the usage log: runs, failures, errors, slowest, who
+  bssh usage [--since 24h] [--last N]     summarise the usage log: runs, failures, errors, slowest, who
+                                    --last N adds the N most recent runs with their exit codes
   bssh --version                       print the version of the running bssh
 
 A NETWORK is a name like home (looked up in the config directory) or a path to a network file.
@@ -280,17 +281,26 @@ func runNetworks() error {
 
 // runUsage summarises the usage log: runs per day, failures, the most common
 // errors with one example command, the slowest commands and who ran them.
-// --since takes a duration (24h, 90m, 168h) and keeps runs started after it.
+// --since takes a duration (24h, 90m, 168h) and keeps runs started after it;
+// --last N adds the N most recent runs with their exit codes (all of them,
+// newest first, when N is 0: it is capped at internal/usage's lastShown).
 func runUsage(args []string) error {
 	var since time.Duration
+	var last int
 	fs := flag.NewFlagSet("usage", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	fs.DurationVar(&since, "since", 0, "only runs started within this duration, e.g. 24h")
+	fs.IntVar(&last, "last", -1, "also list the N most recent runs with their exit codes (0: the last few)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() > 0 {
-		return fmt.Errorf("usage takes no arguments, only --since: bssh usage [--since 24h]")
+		return fmt.Errorf("usage takes no arguments, only --since and --last: bssh usage [--since 24h] [--last N]")
+	}
+	lastSet := false
+	fs.Visit(func(f *flag.Flag) { lastSet = lastSet || f.Name == "last" })
+	if lastSet && last < 0 {
+		return fmt.Errorf("usage: --last wants a count, not %d: bssh usage --last N", last)
 	}
 	dir, err := usage.Dir()
 	if err != nil {
@@ -304,7 +314,10 @@ func runUsage(args []string) error {
 	if since > 0 {
 		after = time.Now().Add(-since)
 	}
-	report := usage.Summarize(entries, after)
+	if last == 0 {
+		last = usage.LastShown()
+	}
+	report := usage.Summarize(entries, after, max(last, 0))
 	for _, line := range report.Lines() {
 		fmt.Println(line)
 	}

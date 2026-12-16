@@ -33,7 +33,7 @@ func TestSummarizeCounts(t *testing.T) {
 	if err != nil || bad != 0 || len(entries) != 4 {
 		t.Fatalf("ReadLog = %d entries, %d bad, %v; want 4, 0, nil", len(entries), bad, err)
 	}
-	r := Summarize(entries, time.Time{})
+	r := Summarize(entries, time.Time{}, 0)
 	if r.Runs != 4 || r.Failed != 2 {
 		t.Errorf("runs, failed = %d, %d; want 4, 2", r.Runs, r.Failed)
 	}
@@ -57,12 +57,43 @@ func TestSummarizeSince(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := Summarize(entries, time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC))
+	r := Summarize(entries, time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC), 0)
 	if r.Runs != 2 || r.Failed != 1 {
 		t.Errorf("since 2026-12-09: runs, failed = %d, %d; want 2, 1", r.Runs, r.Failed)
 	}
 	if len(r.Days) != 1 || r.Days[0].Day != "2026-12-09" {
 		t.Errorf("days = %+v, want only 2026-12-09", r.Days)
+	}
+}
+
+// TestSummarizeLast: --last keeps the newest N runs with their exit codes,
+// newest first whatever order the log holds them in, and prints them last.
+func TestSummarizeLast(t *testing.T) {
+	entries := []Entry{
+		{When: day(8), Cmd: "home true", Elapsed: 20 * time.Millisecond},
+		{When: day(9), Cmd: "nosuchnet ls", RC: 1, Elapsed: 6 * time.Millisecond},
+		{When: day(10), Cmd: "home sleep 3", Elapsed: 3 * time.Second},
+		{When: day(11), Cmd: "nosuchnet true", RC: 1, Elapsed: 5 * time.Millisecond},
+	}
+	r := Summarize(entries, time.Time{}, 3)
+	if len(r.Last) != 3 {
+		t.Fatalf("last = %+v, want 3 runs", r.Last)
+	}
+	if r.Last[0].Cmd != "nosuchnet true" || r.Last[0].RC != 1 {
+		t.Errorf("last[0] = %+v, want the newest run (nosuchnet true, rc 1)", r.Last[0])
+	}
+	if r.Last[2].Cmd != "nosuchnet ls" {
+		t.Errorf("last[2] = %+v, want the third newest (nosuchnet ls)", r.Last[2])
+	}
+	lines := r.Lines()
+	if lines[len(lines)-4] != "last:" {
+		t.Errorf("lines = %q, want a last: section at the end", lines)
+	}
+	if !strings.Contains(lines[len(lines)-1], "rc 1") || !strings.Contains(lines[len(lines)-1], "nosuchnet ls") {
+		t.Errorf("the oldest shown line = %q, want nosuchnet ls with rc 1", lines[len(lines)-1])
+	}
+	if len(Summarize(entries, time.Time{}, 0).Last) != 0 {
+		t.Errorf("lastN 0 kept runs, want none")
 	}
 }
 
@@ -118,7 +149,7 @@ func TestReadLogMissing(t *testing.T) {
 	if err != nil || bad != 0 || len(entries) != 0 {
 		t.Fatalf("ReadLog(missing) = %d, %d, %v; want 0, 0, nil", len(entries), bad, err)
 	}
-	lines := Summarize(entries, time.Time{}).Lines()
+	lines := Summarize(entries, time.Time{}, 0).Lines()
 	if len(lines) != 1 || lines[0] != "no runs in the usage log" {
 		t.Errorf("Lines() = %q, want one line saying there are no runs", lines)
 	}
@@ -130,7 +161,7 @@ func TestReportLines(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lines := Summarize(entries, time.Time{}).Lines()
+	lines := Summarize(entries, time.Time{}, 0).Lines()
 	want := []string{
 		"4 runs, 2 failed",
 		"  2026-12-09  2 runs, 1 failed",

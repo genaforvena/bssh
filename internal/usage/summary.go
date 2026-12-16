@@ -33,10 +33,12 @@ type ErrorCount struct {
 	Example string
 }
 
-// RunRef is one run in the slowest list.
+// RunRef is one run in the slowest list, or one recent run in the last list.
 type RunRef struct {
 	Cmd    string
 	Millis int64
+	When   time.Time
+	RC     int
 }
 
 // WhoCount is one kind of caller (tty, unit or other).
@@ -54,13 +56,18 @@ type Report struct {
 	Errors  []ErrorCount // most common first
 	Slowest []RunRef     // slowest first, at most slowestShown
 	Who     []WhoCount   // tty, unit, other
+	Last    []RunRef     // newest first, only when lastN was asked for
 	Bad     int          // lines that were not a whole record
 }
 
 const (
 	slowestShown = 5
 	exampleShown = 60 // the longest example command a summary keeps
+	lastShown    = 10 // recent runs kept when --last asks for all
 )
+
+// LastShown is how many recent runs `bssh usage --last 0` lists.
+func LastShown() int { return lastShown }
 
 // ReadLog reads the log at path into entries: one per whole record, in file
 // order. A line that is not a whole record (a cut or foreign line) is counted
@@ -142,8 +149,9 @@ func readLine(r *bufio.Reader) (line []byte, tooLong bool, err error) {
 }
 
 // Summarize counts the runs of entries whose start is after since (all of
-// them when since is zero).
-func Summarize(entries []Entry, since time.Time) Report {
+// them when since is zero), and keeps the lastN newest runs in Last (none
+// when lastN is 0).
+func Summarize(entries []Entry, since time.Time, lastN int) Report {
 	r := Report{Since: since}
 	days := map[string]*DayCount{}
 	errs := map[string]*ErrorCount{}
@@ -181,6 +189,9 @@ func Summarize(entries []Entry, since time.Time) Report {
 		}
 		whoS[e.Who]++
 		slowest = append(slowest, RunRef{Cmd: shortCmd(e.Cmd), Millis: e.Elapsed.Milliseconds()})
+		if lastN > 0 {
+			r.Last = append(r.Last, RunRef{Cmd: shortCmd(e.Cmd), Millis: e.Elapsed.Milliseconds(), When: e.When, RC: e.RC})
+		}
 	}
 	for _, d := range days {
 		r.Days = append(r.Days, *d)
@@ -201,6 +212,15 @@ func Summarize(entries []Entry, since time.Time) Report {
 		slowest = slowest[:slowestShown]
 	}
 	r.Slowest = slowest
+	// The log is oldest first; a stable sort of its reverse is newest first,
+	// and equal timestamps keep the later log line first, as it was written.
+	for i, j := 0, len(r.Last)-1; i < j; i, j = i+1, j-1 {
+		r.Last[i], r.Last[j] = r.Last[j], r.Last[i]
+	}
+	sort.SliceStable(r.Last, func(i, j int) bool { return r.Last[i].When.After(r.Last[j].When) })
+	if len(r.Last) > lastN {
+		r.Last = r.Last[:lastN]
+	}
 	for w, n := range whoS {
 		r.Who = append(r.Who, WhoCount{Who: w, Runs: n})
 	}
@@ -262,6 +282,12 @@ func (r Report) Lines() []string {
 			parts = append(parts, fmt.Sprintf("%s %d", w.Who, w.Runs))
 		}
 		lines = append(lines, "who: "+strings.Join(parts, ", "))
+	}
+	if len(r.Last) > 0 {
+		lines = append(lines, "last:")
+		for _, s := range r.Last {
+			lines = append(lines, fmt.Sprintf("  %s  rc %d  %5d ms  %s", s.When.UTC().Format("2006-01-02T15:04Z"), s.RC, s.Millis, s.Cmd))
+		}
 	}
 	return lines
 }
