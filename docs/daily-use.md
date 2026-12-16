@@ -174,6 +174,12 @@ Piped or redirected commands get no terminal.
   followed by "(beta is a machine of home, not a command: cd /beta runs
   commands there)". In a shell, the network's own name (`home ls`, ssh's
   form) is no command either: run `ls`.
+- **A network named like one of its machines.** When the network's name is
+  also a member's (a network `router` with a machine `router`), a command like
+  `bssh router ls` still runs on the network, and bssh first prints one line:
+  `bssh: router is a member of router; a bare command runs where your directory
+  is: cd /router or use /router/...`. It is left out when the command already
+  mentions `/router`.
 
 ## When a machine is asleep
 
