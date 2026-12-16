@@ -220,9 +220,12 @@ func TestDoubleDashBeforeCommand(t *testing.T) {
 
 // TestNetworkNamedLikeAMemberSaysWhereTheCommandRuns: `bssh router CMD` when
 // router is both a network and a member of it opens the network, and a bare
-// command then runs on the machine holding the directory, the driver. The
-// owner read that as "the command ran on router" (#817, #820), so the line
-// says where it runs and how to stand on the member -- once, and not when the
+// command then runs on the machine holding the directory, the driver, and
+// exits with the driver shell's status -- `ls` exits 0 while `cat
+// /router/etc/hostname` exits 1, both reading as "it ran on router" (#817,
+// #820, #827). `bssh router cd /router` fails too: the cd runs in the
+// driver's shell, which exits afterwards (#824). So the line says where the
+// command runs and how to stand on the member -- once, and not when the
 // command already mentions /router.
 func TestNetworkNamedLikeAMemberSaysWhereTheCommandRuns(t *testing.T) {
 	dir := t.TempDir()
@@ -232,7 +235,7 @@ func TestNetworkNamedLikeAMemberSaysWhereTheCommandRuns(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "router.net"), []byte("alpha local\nrouter 192.0.2.1 light\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	hint := "bssh: router is a member of router; a bare command runs where your directory is: cd /router or use /router/...\n"
+	hint := "bssh: router is a member of router; a bare command runs where your directory is and exits with its status, not router's: for router, use /router/... or open the shell with bssh router and cd /router\n"
 	for _, tc := range []struct {
 		args []string
 		want bool

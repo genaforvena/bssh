@@ -182,8 +182,14 @@ Piped or redirected commands get no terminal.
   also a member's (a network `router` with a machine `router`), a command like
   `bssh router ls` still runs on the network, and bssh first prints one line:
   `bssh: router is a member of router; a bare command runs where your directory
-  is: cd /router or use /router/...`. It is left out when the command already
-  mentions `/router`.
+  is and exits with its status, not router's: for router, use /router/... or
+  open the shell with bssh router and cd /router`. The exit status is the
+  driver shell's: `bssh router ls` exits 0 and `bssh router cat
+  /router/etc/hostname` exits 1, and `bssh router cd /router` fails with
+  `cd: router is offline` (the cd runs in the driver's shell, which exits
+  afterwards). Use a `/router/...` path, or `bssh router` and `cd /router`
+  inside it. The line is left out when the command already mentions
+  `/router`.
 
 ## When a machine is asleep
 

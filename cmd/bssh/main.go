@@ -787,10 +787,18 @@ func runSession(ctx context.Context, r *run, netPath string, args []string) erro
 	// runs on the machine holding the directory, the driver, as rule 3 says.
 	// Say so once, before the command, unless the line already stands on the
 	// member (cd /<name>, a /<name>/... path) -- then it was meant.
+	//
+	// The exit status is the driver shell's, not the member's: `bssh router ls`
+	// exits 0 and `bssh router cat /router/etc/hostname` exits 1, and both read
+	// as "it ran on router" (#827). `bssh router cd /router` fails too, with
+	// "router is offline": the cd runs in the driver's shell, which exits
+	// afterwards, and only a remote member is even mounted at /<name> -- a
+	// local one has no /<name> at all (#824). So the line says where the
+	// command runs, and how to really stand on the member.
 	if opts.Command != "" && memberNamed(n, n.Name) {
 		if !strings.Contains(opts.Command, "/"+n.Name) {
-			fmt.Fprintf(r.stderr(), "bssh: %s is a member of %s; a bare command runs where your directory is: cd /%s or use /%s/...\n",
-				n.Name, n.Name, n.Name, n.Name)
+			fmt.Fprintf(r.stderr(), "bssh: %s is a member of %s; a bare command runs where your directory is and exits with its status, not %s's: for %s, use /%s/... or open the shell with bssh %s and cd /%s\n",
+				n.Name, n.Name, n.Name, n.Name, n.Name, n.Name, n.Name)
 		}
 	}
 	return session.Run(ctx, n, opts)
