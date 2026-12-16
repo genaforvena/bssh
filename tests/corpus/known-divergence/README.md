@@ -688,3 +688,12 @@ with 0.5.12. `alias-messages.sh`: `alias ll` lists `ll='ls -l'` in bssh, dash
 (`o=[:] st=0 arg=[b]`), while 0.5.12 ignores the operand (`o=[?] st=1
 arg=[]`); every other line matches both dashes. Each header now says which
 dash it matched.
+Measured 2026-12-16 at HEAD `418d474` (breaker; dash 0.5.12 on the host,
+`bash --posix` and alpine's ash 1.38 in a container, one-machine `alpha.net`):
+`func-return-in-trap.sh` and `src-return-in-trap.sh` -- a `return` in a
+function or a sourced file that a trap body calls ends the whole trap body in
+dash, bash --posix and ash, so nothing after it runs (`body|trap-after`); bssh
+runs the rest of the function or file (`body|func-after|trap-after`,
+`body|src-after|trap-after`). Same trap family as cases 205-207, which fixed
+a `return` written directly in the trap body; this is the one inside a
+function or dot the body calls.
