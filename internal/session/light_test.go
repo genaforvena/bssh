@@ -386,10 +386,12 @@ func TestBareNameOnLightNeedsNoMount(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := member{name: "beta", point: "/beta", host: "beta", light: true}
-	s := &session{}
+	s := &session{net: &netfile.Network{Machines: []netfile.Machine{
+		{Name: "alpha", Host: "local", Kind: netfile.Local},
+	}}}
 	// PATH holds no entry under /beta: the light member is not asked, so a
 	// bare name costs no ssh (a dial to the unreachable host would be slow).
-	if s.hasExec(m, expand.ListEnviron("PATH="+bin), "hello") {
+	if s.hasExec(m, "/beta", expand.ListEnviron("PATH="+bin), "hello") {
 		t.Fatal("a bare name was found on a light member outside its PATH")
 	}
 	if !pathHas("/beta/bin:/usr/bin", "/beta") || pathHas("/usr/bin", "/beta") {
@@ -397,7 +399,7 @@ func TestBareNameOnLightNeedsNoMount(t *testing.T) {
 	}
 	m.light = false
 	m.point = ""
-	if !s.hasExec(m, expand.ListEnviron("PATH="+bin), "hello") {
+	if !s.hasExec(m, "/", expand.ListEnviron("PATH="+bin), "hello") {
 		t.Fatal("a local bare name in PATH was not found")
 	}
 }
@@ -443,7 +445,7 @@ func TestExecOnLightTranslatesMountPaths(t *testing.T) {
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	m := member{name: "beta", point: "/beta", host: "unused", light: true}
 	s := &session{}
-	if s.execOnLight(m, "/beta/bin:/usr/bin", "hello") {
+	if s.execOnLight(m, "/beta/bin", "/beta/bin:/usr/bin", "hello") {
 		t.Fatal("execOnLight found a name the stub ssh refused")
 	}
 	got, err := os.ReadFile(calls)
@@ -481,10 +483,10 @@ func TestExecOnLightSplitsPath(t *testing.T) {
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	m := member{name: "beta", point: "/beta", host: "beta", light: true}
 	s := &session{}
-	if !s.execOnLight(m, path, "hello") {
+	if !s.execOnLight(m, "/", path, "hello") {
 		t.Fatalf("execOnLight did not find hello in the second PATH entry %s", path)
 	}
-	if s.execOnLight(m, path, "nope") {
+	if s.execOnLight(m, "/", path, "nope") {
 		t.Fatal("execOnLight found a name that is in no PATH entry")
 	}
 }

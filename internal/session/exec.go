@@ -121,11 +121,14 @@ func (s *session) execHandler(next interp.ExecHandlerFunc) interp.ExecHandlerFun
 		// default handler would say instead a raw `stat PATH: no such file
 		// or directory`, which reads as a missing file, not a program (#854).
 		if !isBuiltin(args[0]) {
-			if _, err := exec.LookPath(args[0]); err != nil {
+			// LookPathDir, not exec.LookPath: a relative PATH entry and a
+			// name with a slash resolve against the shell's directory, not
+			// the process's (#860).
+			if _, err := interp.LookPathDir(hc.Dir, hc.Env, args[0]); err != nil {
 				// A file that exists but cannot be run is dash's
 				// `NAME: Permission denied` with 126 (a directory and a
 				// non-executable file alike); only a missing one is 127.
-				if permissionDenied(args[0]) {
+				if permissionDenied(hc.Dir, hc.Env, args[0]) {
 					fmt.Fprintf(hc.Stderr, "bssh: %q: Permission denied\n", args[0])
 					return interp.ExitStatus(126)
 				}
@@ -155,15 +158,15 @@ func (s *session) commandMachine(dir string, env expand.Environ, name string) (m
 		// for a light one whose mount is not on PATH: design says a bare
 		// name runs there when the current directory is under it.
 		if m.light {
-			if s.execOnLight(m, lightPath(env), name) {
+			if s.execOnLight(m, dir, lightPath(env), name) {
 				return m, true
 			}
-		} else if s.hasExec(m, env, name) {
+		} else if s.hasExec(m, dir, env, name) {
 			return m, true
 		}
 	}
 	for _, m := range s.members() {
-		if s.hasExec(m, env, name) {
+		if s.hasExec(m, dir, env, name) {
 			return m, true
 		}
 	}
@@ -197,7 +200,7 @@ func lightPath(env expand.Environ) string {
 // hasExec reports whether name is an executable file in m's PATH. A light
 // member's tree is not mounted until it is touched (row 10.8), so its PATH is
 // asked on the member itself in one command, which also needs no mount.
-func (s *session) hasExec(m member, env expand.Environ, name string) bool {
+func (s *session) hasExec(m member, dir string, env expand.Environ, name string) bool {
 	path := lightPath(env)
 	if m.light {
 		// One ssh per bare name per light member is only worth it where
@@ -207,13 +210,16 @@ func (s *session) hasExec(m member, env expand.Environ, name string) bool {
 		if !pathHas(path, m.point) {
 			return false
 		}
-		return s.execOnLight(m, path, name)
+		return s.execOnLight(m, dir, path, name)
 	}
-	for _, dir := range filepath.SplitList(path) {
-		if !filepath.IsAbs(dir) {
-			continue
+	// A relative PATH entry (`.`, `bin`) is a directory of the shell's
+	// current directory, as the member sees it (#860).
+	here := s.remoteDir(dir, m)
+	for _, d := range filepath.SplitList(path) {
+		if !filepath.IsAbs(d) {
+			d = filepath.Join(here, d)
 		}
-		if hasExecFile(filepath.Join(m.point, dir, name)) {
+		if hasExecFile(filepath.Join(m.point, d, name)) {
 			return true
 		}
 	}
@@ -428,7 +434,7 @@ func (s *session) unknownHint(args []string) string {
 // execOnLight asks the light member itself whether name runs from its PATH:
 // one command, no mount (row 10.8). A member that does not answer is no
 // reason to fail the command here; the run itself then reports it.
-func (s *session) execOnLight(m member, path, name string) bool {
+func (s *session) execOnLight(m member, dir, path, name string) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), reachWait)
 	defer cancel()
 	// Each entry is quoted on its own: a quoted word is not split by IFS,
@@ -438,9 +444,11 @@ func (s *session) execOnLight(m member, path, name string) bool {
 	for _, dir := range lightPathDirs(path, m.point) {
 		dirs = append(dirs, shellQuote(dir))
 	}
+	// A relative PATH entry is resolved from the shell's directory on the
+	// member, as the shell itself would (#860).
 	argv := lightArgv(netfile.Machine{Name: m.name, Host: m.host, ADB: m.adb}, []string{
-		"IFS=:; for d in " + strings.Join(dirs, " ") + "; do [ -x \"$d\"/" + shellQuote(name) +
-			" ] && exit 0; done; exit 1",
+		"cd " + shellQuote(m.lightDir(dir)) + " && IFS=:; for d in " + strings.Join(dirs, " ") +
+			"; do [ -x \"$d\"/" + shellQuote(name) + " ] && exit 0; done; exit 1",
 	})
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.SysProcAttr = childAttr()
@@ -495,19 +503,22 @@ func hasExecFile(path string) bool {
 	return terr == nil && !tinfo.IsDir() && tinfo.Mode()&0o111 != 0
 }
 
-// permissionDenied reports whether name, which the shell could not run,
-// exists anyway: a directory or a file without the execute bit, which dash
-// calls `NAME: Permission denied` with 126. A name with a slash is checked as
-// it is; a bare name in each PATH entry.
-func permissionDenied(name string) bool {
+// permissionDenied reports whether name, which the shell could not run in its
+// directory dir, exists anyway: a directory or a file without the execute bit,
+// which dash calls `NAME: Permission denied` with 126. A name with a slash is
+// checked under dir; a bare name in each PATH entry, a relative one under dir.
+func permissionDenied(dir string, env expand.Environ, name string) bool {
 	if strings.ContainsRune(name, '/') {
-		return notRunnable(name)
-	}
-	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
-		if dir == "" {
-			dir = "."
+		if filepath.IsAbs(name) {
+			return notRunnable(name)
 		}
-		if notRunnable(filepath.Join(dir, name)) {
+		return notRunnable(filepath.Join(dir, name))
+	}
+	for _, d := range filepath.SplitList(lightPath(env)) {
+		if !filepath.IsAbs(d) {
+			d = filepath.Join(dir, d)
+		}
+		if notRunnable(filepath.Join(d, name)) {
 			return true
 		}
 	}

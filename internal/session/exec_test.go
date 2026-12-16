@@ -408,6 +408,46 @@ func TestPermissionDeniedIs126(t *testing.T) {
 	}
 }
 
+// A relative PATH entry and a name with a slash resolve against the shell's
+// current directory, not the directory bssh was started in: `cd sub; ./prog`
+// and `cd sub; PATH=.:$PATH; tool` run, as in dash. bssh asked exec.LookPath,
+// which uses the process's directory, and hasExec skipped every relative PATH
+// entry, so both said `no command` (#860).
+func TestRelativeLookupsUseShellDir(t *testing.T) {
+	dir := t.TempDir()
+	sub := filepath.Join(dir, "sub")
+	if err := os.Mkdir(sub, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"prog", "tool"} {
+		p := filepath.Join(sub, name)
+		if err := os.WriteFile(p, []byte("#!/bin/sh\necho "+name+"\n"), 0o700); err != nil { //nolint:gosec // a test program must be executable
+			t.Fatal(err)
+		}
+	}
+	// A network without a local member: nothing is found by a member lookup,
+	// so the running-here path (LookPathDir) is the one that decides.
+	net := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "beta", Host: "me@beta", Kind: netfile.SSH},
+	}}
+	for _, tc := range []struct{ command, want string }{
+		{"cd " + sub + " && ./prog", "prog\n"},
+		{"cd " + sub + " && PATH=.:$PATH && tool", "tool\n"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: net, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			_ = s.shell(context.Background())
+			if out.String() != tc.want {
+				t.Errorf("stdout = %q, want %q (stderr %q)", out.String(), tc.want, errOut.String())
+			}
+		})
+	}
+}
+
 // A path under a machine the network does not have is a mistyped name, not a
 // missing program: the error names the unknown machine, the ones the network
 // has, and the command that lists them. It used to say only `no command`,
