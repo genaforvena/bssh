@@ -71,6 +71,9 @@ installed bssh, on a one-machine network (`alpha.net`), against dash 0.5.12 and
   dash and nothing in bssh. Both exit 2; the family is
   `arith-parse-error-subshell.sh`'s (bssh parses the whole script, dash one
   command unit at a time).
+- `alias.sh` moved to `cases/202-alias-listing.sh` (2026-12-16): bssh now
+  matches dash on the listing and the `unalias` status, and `bash --posix`
+  agrees on this script.
 
 Re-measured 2026-12-13 at `7332bcc`: `if-keyword-position.sh` differs from
 dash only in stderr -- dash says `Syntax error: "then" unexpected` on
