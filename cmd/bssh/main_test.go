@@ -233,6 +233,24 @@ func TestDashCommandSaysQuoteTheLine(t *testing.T) {
 	}
 }
 
+// TestUsageLastAlone: docs/daily-use.md promises `--last` alone shows the
+// last 10 runs, but a flag package cannot tell a bare --last from an absent
+// one, so it said "flag needs an argument: -last" (owner report #813).
+func TestUsageLastAlone(t *testing.T) {
+	t.Setenv("BSSH_CONFIG_DIR", t.TempDir())
+	t.Setenv("BSSH_STATE_DIR", t.TempDir())
+	var code int
+	out := captureStdout(t, func() {
+		code = runMain([]string{"usage", "--last"})
+	})
+	if code != 0 {
+		t.Fatalf("bssh usage --last exited %d, want 0", code)
+	}
+	if !strings.Contains(out, "no runs in the usage log") {
+		t.Errorf("stdout %q; want the empty log line", out)
+	}
+}
+
 func TestVersionFlag(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("BSSH_CONFIG_DIR", dir)

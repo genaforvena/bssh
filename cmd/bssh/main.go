@@ -285,6 +285,16 @@ func runNetworks() error {
 // --last N adds the N most recent runs with their exit codes (all of them,
 // newest first, when N is 0: it is capped at internal/usage's lastShown).
 func runUsage(args []string) error {
+	// A bare --last has no value to give the flag package, which would say
+	// "flag needs an argument", so it is replaced by --last 0 (the last few)
+	// before parsing: docs promise `--last` alone shows the last 10.
+	for i, arg := range args {
+		if arg == "--last" && (i+1 == len(args) || strings.HasPrefix(args[i+1], "-")) {
+			rest := append([]string{args[i] + "=0"}, args[i+1:]...)
+			args = append(args[:i:i], rest...)
+			break
+		}
+	}
 	var since time.Duration
 	var last int
 	fs := flag.NewFlagSet("usage", flag.ContinueOnError)
