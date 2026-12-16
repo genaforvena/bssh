@@ -570,6 +570,29 @@ func TestGetoptsMatchesDash(t *testing.T) {
 	}
 }
 
+// TestGetoptsUsageMatchesDash: getopts with fewer than two operands is dash's
+// `getopts: Usage: getopts optstring var [arg...]`, status 2 for that command
+// but not fatal to the script. bssh said `getopts: usage: getopts optstring
+// name [arg ...]` (measured against dash 0.5.12).
+func TestGetoptsUsageMatchesDash(t *testing.T) {
+	for _, command := range []string{"getopts", "getopts a"} {
+		var out, errOut bytes.Buffer
+		s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
+			In: strings.NewReader(""), Command: command + "; echo after=$?",
+			Out: &out, Err: &errOut, Log: io.Discard,
+		}}
+		if err := s.shell(context.Background()); err != nil {
+			t.Errorf("%q: shell = %v, want no fatal error", command, err)
+		}
+		if got, want := errOut.String(), "bssh: 1: getopts: Usage: getopts optstring var [arg...]\n"; got != want {
+			t.Errorf("%q: stderr = %q, want %q", command, got, want)
+		}
+		if got, want := out.String(), "after=2\n"; got != want {
+			t.Errorf("%q: stdout = %q, want %q", command, got, want)
+		}
+	}
+}
+
 // shift past the last parameter is fatal with status 2, like dash, and does
 // not touch the parameters; it used to exit 1 silently. A negative count is
 // an illegal number, also status 2, as is anything dash's decimal parse of an

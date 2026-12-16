@@ -1270,7 +1270,7 @@ dispatch:
 
 	case "getopts":
 		if len(args) < 2 {
-			return failf(2, "getopts: usage: getopts optstring name [arg ...]\n")
+			return failf(2, "getopts: Usage: getopts optstring var [arg...]\n")
 		}
 		optstr := args[0]
 		varName := args[1]
