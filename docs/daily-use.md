@@ -101,6 +101,14 @@ Quote the whole line: your shell removes the quotes before bssh sees them, so
 `bssh home sh -c "if ..."` reaches bssh as separate words and fails to parse
 (the error says so). `bssh home 'sh -c "if ..."'` keeps it whole.
 
+The words after the network are joined with one space and read again as a
+shell line, so an argument does not keep its own quoting or spacing:
+`bssh home echo a  b` and `bssh home echo 'a  b'` both print `a b`, and an
+argument holding a quote, `;`, `*`, `$` or `<` is read as shell syntax --
+`bssh home echo "it's"` is an unterminated quote (2), `bssh home echo 'x;y'`
+runs `x` and then `y` (127 if there is no `y`). Keep the text inside one
+quoted line, where you quote it as you mean it: `bssh home 'echo "it'"'"'s"'`.
+
 ## A script file
 
 ```console
