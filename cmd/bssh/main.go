@@ -451,6 +451,32 @@ func memberOfNetworkHint(dir, arg string) string {
 	return ""
 }
 
+// machineHint says when an argument read as a network is not one but looks
+// like a machine name (#892: `bssh nosuchmachine hostname` answered only "no
+// network nosuchmachine"). It never claims a name is a machine -- it cannot
+// know every network's members -- so it says no machine is named so, and
+// points at `bssh show NETWORK`, which lists them. A bare name that names no
+// network is the shape of `bssh MACHINE CMD`, so this is the hint to give;
+// a path (home.net, ./x.net) is a network file, not a machine.
+func machineHint(dir, arg string) string {
+	if strings.ContainsAny(arg, "/.") {
+		return ""
+	}
+	paths, err := netfile.List(dir)
+	if err != nil || len(paths) == 0 {
+		return ""
+	}
+	names := make([]string, len(paths))
+	for i, path := range paths {
+		names[i] = strings.TrimSuffix(filepath.Base(path), netfile.Ext)
+	}
+	first := names[0]
+	if len(names) > 1 {
+		return fmt.Sprintf(" (no machine is named %s: bssh show NETWORK lists a network's machines, e.g. bssh show %s)", arg, first)
+	}
+	return fmt.Sprintf(" (no machine is named %s: bssh show %s lists them)", arg, first)
+}
+
 // loadNetwork loads the network a person named: home, home.net or a path.
 func loadNetwork(arg string) (*netfile.Network, error) {
 	dir, err := netfile.ConfigDir()
@@ -459,7 +485,11 @@ func loadNetwork(arg string) (*netfile.Network, error) {
 	}
 	path, err := netfile.Find(dir, arg)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("no network %s%s; %s", arg, memberOfNetworkHint(dir, arg), knownNetworks(dir))
+		hint := memberOfNetworkHint(dir, arg)
+		if hint == "" {
+			hint = machineHint(dir, arg)
+		}
+		return nil, fmt.Errorf("no network %s%s; %s", arg, hint, knownNetworks(dir))
 	}
 	if err != nil {
 		return nil, err

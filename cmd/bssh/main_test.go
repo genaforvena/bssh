@@ -49,6 +49,20 @@ func TestLoadNetworkByNameFileNameAndPath(t *testing.T) {
 	if err == nil || err.Error() != want {
 		t.Errorf("member path in the network slot = %v; want %q", err, want)
 	}
+
+	// Typing a machine where the network goes (#892: `bssh nosuchmachine
+	// hostname`) said "no network nosuchmachine; known networks: home" with
+	// nothing about machines. The line now names it as a machine and points
+	// at show, which lists each network's machines.
+	_, err = loadNetwork("nosuchmachine")
+	want = "no network nosuchmachine (no machine is named nosuchmachine: bssh show home lists them); known networks: home"
+	if err == nil || err.Error() != want {
+		t.Errorf("unknown machine in the network slot = %v; want %q", err, want)
+	}
+	// A network's own name is not a machine: `bssh home` opens the network.
+	if _, err := loadNetwork("home"); err != nil {
+		t.Errorf("a network name was read as a machine: %v", err)
+	}
 }
 
 // TestNewExistsNamesTheNetwork: `bssh new demo` when demo exists says which

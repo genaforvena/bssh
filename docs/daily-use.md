@@ -359,6 +359,12 @@ A path with no `/<name>` prefix is the machine you typed on.
   /router/uptime (router is a member of home, not a network: run 'bssh home
   /router/uptime')`. The list names networks, not machines, so type the
   network first (`bssh home`), and `bssh show home` lists home's machines.
+- `bssh: no network nosuchmachine (no machine is named nosuchmachine: bssh show home lists them); known networks: home`
+  - a bare name that is no network is read as a machine you meant to run on
+  (`bssh MACHINE CMD`). It says no machine is named so -- bssh cannot know a
+  machine that is in no network file -- and points at `bssh show home`, which
+  lists the machines. With several networks it names none of them:
+  `bssh show NETWORK lists a network's machines, e.g. bssh show home`.
 - `<name> is not joined yet (... missing); run bssh join <name>` - run that.
   In a mind's wake (`BSSH_NO_JOIN=1`) the line says instead that join is the
   owner's act there, and `bssh show` lists each member as `not joined` with
