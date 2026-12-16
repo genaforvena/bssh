@@ -688,12 +688,15 @@ with 0.5.12. `alias-messages.sh`: `alias ll` lists `ll='ls -l'` in bssh, dash
 (`o=[:] st=0 arg=[b]`), while 0.5.12 ignores the operand (`o=[?] st=1
 arg=[]`); every other line matches both dashes. Each header now says which
 dash it matched.
-Measured 2026-12-16 at HEAD `418d474` (breaker; dash 0.5.12 on the host,
-`bash --posix` and alpine's ash 1.38 in a container, one-machine `alpha.net`):
+Measured 2026-12-16 at HEAD `8fd9aad` (breaker; dash 0.5.12 on the host and
+`bash --posix`, one-machine `alpha.net`):
 `func-return-in-trap.sh` and `src-return-in-trap.sh` -- a `return` in a
-function or a sourced file that a trap body calls ends the whole trap body in
-dash, bash --posix and ash, so nothing after it runs (`body|trap-after`); bssh
-runs the rest of the function or file (`body|func-after|trap-after`,
-`body|src-after|trap-after`). Same trap family as cases 205-207, which fixed
-a `return` written directly in the trap body; this is the one inside a
-function or dot the body calls.
+function or a sourced file that a trap body calls ends that function or file
+in dash and bash --posix, and the trap continues, seeing the return's status
+(`body|trap-after 9`); bssh runs the rest of the function or file and the trap
+sees 0 (`body|func-after|trap-after 0`, `body|src-after|trap-after 0`). It
+holds through a nested function, a signal trap, a trap set inside a function
+and a subshell's EXIT trap. It is not that the body ends: a `return` written
+directly in the trap body does end it (cases 205-207 fixed that), and bssh
+matches those. The remaining bug is a return inside a function or dot losing
+its stop and status only while a trap is being handled.
