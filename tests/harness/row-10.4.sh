@@ -94,9 +94,11 @@ EOF
 	[ "$status" -eq 0 ] || { echo "row 10.4: the unskipped session exited $status" >&2; exit 1; }
 	grep -q beta-there /tmp/10.4-noskip.log || { echo "row 10.4: /beta is missing without BSSH_SKIP" >&2; exit 1; }
 
-	# Unknown name: gamma is reported, beta is still skipped.
+	# Unknown name: gamma is reported once, not once per applySkip (#845),
+	# and beta is still skipped.
 	run /tmp/10.4-unknown.log beta,gamma "test ! -e /beta && echo no-beta"
-	grep -q gamma /tmp/10.4-unknown.log || { echo "row 10.4: the unknown name gamma is not reported" >&2; exit 1; }
+	[ "$(grep -c "BSSH_SKIP: no member gamma" /tmp/10.4-unknown.log)" -eq 1 ] ||
+		{ echo "row 10.4: the unknown name gamma is not reported exactly once" >&2; exit 1; }
 	grep -q no-beta /tmp/10.4-unknown.log || { echo "row 10.4: beta is not skipped when the list also has an unknown name" >&2; exit 1; }
 
 	# Skipped in join: beta is named as left out and nothing new is created
