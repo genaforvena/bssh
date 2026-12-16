@@ -65,6 +65,7 @@ const (
 	slowestShown = 5
 	exampleShown = 60 // the longest example command a summary keeps
 	lastShown    = 10 // recent runs kept when --last asks for all
+	errorsShown  = 20 // distinct errors listed before the rest are summed up
 )
 
 // LastShown is how many recent runs `bssh usage --last 0` lists.
@@ -282,9 +283,18 @@ func (r Report) Lines() []string {
 		lines = append(lines, fmt.Sprintf("  %s  %d runs, %d failed", d.Day, d.Runs, d.Failed))
 	}
 	if len(r.Errors) > 0 {
+		// Sorted by count, so the long tail is dropped from the end; the head
+		// says how many distinct errors the summary left out.
+		shown := r.Errors
+		if len(shown) > errorsShown {
+			shown = shown[:errorsShown]
+		}
 		lines = append(lines, "errors:")
-		for _, e := range r.Errors {
+		for _, e := range shown {
 			lines = append(lines, fmt.Sprintf("  %d× %s  (%s)", e.Count, e.Err, e.Example))
+		}
+		if rest := len(r.Errors) - len(shown); rest > 0 {
+			lines = append(lines, fmt.Sprintf("  … %d more distinct errors", rest))
 		}
 	}
 	if len(r.Slowest) > 0 {

@@ -1,6 +1,7 @@
 package usage
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -94,6 +95,34 @@ func TestSummarizeLast(t *testing.T) {
 	}
 	if len(Summarize(entries, time.Time{}, 0).Last) != 0 {
 		t.Errorf("lastN 0 kept runs, want none")
+	}
+}
+
+// TestErrorsCapped: a long tail of distinct errors is summed up in one line,
+// so --last N stays readable however many errors the log holds.
+func TestErrorsCapped(t *testing.T) {
+	var entries []Entry
+	for i := range errorsShown + 5 {
+		entries = append(entries, Entry{
+			When: day(1), Cmd: "home true", RC: 1,
+			Err: fmt.Sprintf("bssh: error %02d", i),
+		})
+	}
+	lines := Summarize(entries, time.Time{}, 0).Lines()
+	shown, last := 0, ""
+	for _, line := range lines {
+		if strings.Contains(line, "× bssh: error") {
+			shown++
+		}
+		if strings.Contains(line, "more distinct errors") {
+			last = line
+		}
+	}
+	if shown != errorsShown {
+		t.Errorf("%d errors shown, want %d", shown, errorsShown)
+	}
+	if !strings.Contains(last, "5 more distinct errors") {
+		t.Errorf("tail line = %q, want 5 more distinct errors", last)
 	}
 }
 

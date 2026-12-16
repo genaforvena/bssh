@@ -330,8 +330,9 @@ Every run also appends one line to a private log at
 move it): time, who ran it, network, command words, exit code, duration and
 the first error. It is a record for debugging and for steering development,
 not something you edit. `bssh usage` summarises it: runs and failures per day,
-each error with a count and an example command, the slowest commands and who
-ran them (a terminal, a service or another program); `bssh usage --since 24h`
+each error with a count and an example command (the 20 most common; a line
+says how many more there are), the slowest commands and who ran them (a
+terminal, a service or another program); `bssh usage --since 24h`
 keeps only the last day, and `--last N` adds the N most recent runs, newest
 first, each with its exit code (`--last` alone shows the last 10). An empty or
 missing log says so in one line.
