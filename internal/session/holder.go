@@ -150,12 +150,20 @@ type sharedMount struct {
 	conn  net.Conn
 }
 
-// mountKey names one mount's holder state: the mount point, and for a reverse
-// mount the member it is on, since /alpha on beta and /alpha on gamma are two
-// mounts.
+// mountKey names one mount's holder state: the mount point, and the machine it
+// is on, since /beta on one machine and /beta on another are two mounts. The
+// network's name is not part of it: two sessions of one network share a mount
+// (row 9.2), and two networks that name their members the same must not.
 func mountKey(point string, args []string) string {
-	if len(args) > 1 && args[0] == "back" {
+	switch {
+	case len(args) > 1 && args[0] == "back":
 		return point + "@" + args[1]
+	case len(args) > 1 && args[0] == "nfs":
+		return point + "@nfs:" + args[1]
+	case len(args) > 1 && args[0] == "sshfs":
+		// The sshfs arguments are HOST:/ POINT -f -o ...: the machine is the
+		// first word, up to its ":/".
+		return point + "@" + strings.TrimSuffix(args[1], ":/")
 	}
 	return point
 }

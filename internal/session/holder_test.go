@@ -148,3 +148,28 @@ func TestUnmountLazyWithin(t *testing.T) {
 		t.Fatalf("fusermount was asked %q, want %q", got, "-uz /beta")
 	}
 }
+
+// A forward mount is keyed by its machine too: two networks that both have a
+// /beta member, on different machines, must not share one holder. Sharing it
+// served network two the hostname of network one's beta (found by
+// tests/harness/mount-shared-across-networks.sh).
+func TestMountKeyNamesTheMachine(t *testing.T) {
+	// The shapes acquireMount passes: the kind, then its own arguments.
+	sshfs := func(host string) []string {
+		return []string{"sshfs", host + ":/", "/beta", "-f", "-o", "reconnect"}
+	}
+	if a, b := mountKey("/beta", sshfs("one")), mountKey("/beta", sshfs("two")); a == b {
+		t.Fatalf("two machines at /beta share the key %q", a)
+	}
+	if a, b := mountKey("/beta", sshfs("one")), mountKey("/beta", sshfs("one")); a != b {
+		t.Fatalf("one machine at /beta has two keys %q and %q", a, b)
+	}
+	nfs := func(host string) []string { return []string{"nfs", host} }
+	if a, b := mountKey("/x", nfs("one")), mountKey("/x", nfs("two")); a == b {
+		t.Fatalf("two machines at /x share the NFS key %q", a)
+	}
+	back := func(host string) []string { return []string{"back", host, "/beta"} }
+	if a, b := mountKey("/alpha", back("one")), mountKey("/alpha", back("two")); a == b {
+		t.Fatalf("two machines at /alpha share the reverse key %q", a)
+	}
+}
