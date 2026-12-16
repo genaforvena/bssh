@@ -626,6 +626,13 @@ func TestArithmParseErrorMatchesDash(t *testing.T) {
 		{"no operand", "echo $(( 1 + ))", 0, "bssh: 1: arithmetic expression: expecting primary: \" 1 + \"\n"},
 		{"no operand, tight", "echo $((1+))", 0, "bssh: 1: arithmetic expression: expecting primary: \"1+\"\n"},
 		{"junk after a value", "echo $(( 1 # 2 ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" 1 # 2 \"\n"},
+		// BASE#DIGITS is not a number in dash: it reads `2` and then the
+		// junk `#101`, so the word is the same as for `1 # 2`. Bash's
+		// 2#101 extension evaluated it before; measured with dash 0.5.12
+		// and 0.5.13.5 (alpine), which agree.
+		{"base literal", "echo $(( 2#101 ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" 2#101 \"\n"},
+		{"base literal in parentheses", "echo $(( (2#101) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (2#101) \"\n"},
+		{"base literal in the true arm", "echo $(( 1 ? 2#101 : 2 ))", 0, "bssh: 1: arithmetic expression: expecting ':': \" 1 ? 2#101 : 2 \"\n"},
 		{"another value", "echo $(( 1 2 ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" 1 2 \"\n"},
 		{"unexpected word", "echo $(( 1 @ ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" 1 @ \"\n"},
 		{"extra paren", "echo $(( 1 ) 2 ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" 1 ) 2 \"\n"},

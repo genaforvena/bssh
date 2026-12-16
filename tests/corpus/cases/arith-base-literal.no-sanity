@@ -1,0 +1,1 @@
+bash --posix evaluates BASE#DIGITS (2#101 is 5); dash rejects it, so only the dash-based run checks this case.

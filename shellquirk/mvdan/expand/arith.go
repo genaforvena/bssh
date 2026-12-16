@@ -665,8 +665,12 @@ func arithmValueExpr(expr syntax.ArithmExpr) bool {
 }
 
 // parseArithmNum parses a number in an arithmetic expression according to
-// Bash's rules, such as 12, -0x1f, 010 in octal, or 2#101 in binary.
+// dash's rules: decimal, octal with a leading zero, hexadecimal (0x or 0X),
+// or binary (0b or 0B), with an optional sign.
 // Like in Bash, a number too large for 64 bits wraps around.
+// BASE#DIGITS (Bash's 2#101) is not a number: dash reads `2#101` as 2 and
+// then the junk `#101`, so it is left to the expression parser, which words
+// it as dash does ("expecting EOF").
 // ok is false when s is not a valid number.
 func parseArithmNum(s string) (n int64, ok bool) {
 	neg := false
@@ -690,16 +694,6 @@ func parseArithmNum(s string) (n int64, ok bool) {
 	case strings.HasPrefix(s, "0") && len(s) > 1:
 		base = 8
 		s = s[1:]
-	default:
-		baseStr, intStr, hasSep := strings.Cut(s, "#")
-		if hasSep {
-			b, err := strconv.ParseUint(baseStr, 10, 8)
-			if err != nil || b < 2 || b > 64 {
-				return 0, false
-			}
-			base = b
-			s = intStr
-		}
 	}
 	if s == "" {
 		return 0, false
