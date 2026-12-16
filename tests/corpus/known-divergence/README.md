@@ -131,7 +131,6 @@ keep each script's own details.
   `exit-trap-return.sh`,
   `export-p-format.sh`, `fd-dup-to-std.sh`,
   `getopts-function-optind.sh`,
-  `ifs-empty-field.sh`,
   `kill-finished-job-message.sh`, `local-dash.sh`,
   `param-bad-substitution.sh`,
   `set-u-redirect.sh`,

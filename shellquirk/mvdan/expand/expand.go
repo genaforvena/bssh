@@ -1338,25 +1338,69 @@ func (e *expander) wordFields(wps []syntax.WordPart) ([][]fieldPart, error) {
 		return e.fields <= internal.MaxExpandFields
 	}
 	// splitAdd adds val, split into fields, reporting false like flush.
+	// This is sh's field splitting. A delimiter is a run of IFS
+	// whitespace, optionally around one IFS character that is not
+	// whitespace, so IFS=" :" splits "a : b" into a and b but "a::b"
+	// into a, <empty> and b. A delimiter between two fields keeps an
+	// empty field when it holds a non-whitespace character; one at the
+	// start or end of val, or made of whitespace only, yields no empty
+	// field, so IFS=: with x=":" gives one empty field, x="a:" gives a,
+	// and IFS=" :" with x=" : " gives one empty field.
 	splitAdd := func(val string) bool {
-		fieldStart := -1
-		for i, r := range val {
-			if e.ifsRune(r) {
-				if fieldStart >= 0 { // ending a field
-					curField = append(curField, fieldPart{val: val[fieldStart:i]})
-					fieldStart = -1
+		// pieces[i] is the text between delims[i-1] and delims[i].
+		var pieces []string
+		var delims []bool // whether each delimiter holds a non-whitespace IFS char
+		start := 0
+		for i := 0; i < len(val); {
+			r, size := utf8.DecodeRuneInString(val[i:])
+			if !e.ifsRune(r) {
+				i += size
+				continue
+			}
+			pieces = append(pieces, val[start:i])
+			nonWS := false
+			j := i
+			for j < len(val) {
+				r2, s2 := utf8.DecodeRuneInString(val[j:])
+				if !e.ifsRune(r2) {
+					break
 				}
-				if !flush() {
-					return false
-				}
-			} else {
-				if fieldStart < 0 { // starting a new field
-					fieldStart = i
+				j += s2
+				if !e.ifsWhitespace(r2) {
+					nonWS = true
+					break
 				}
 			}
+			if nonWS { // IFS whitespace after that character belongs to the delimiter
+				for j < len(val) {
+					r2, s2 := utf8.DecodeRuneInString(val[j:])
+					if !e.ifsRune(r2) || !e.ifsWhitespace(r2) {
+						break
+					}
+					j += s2
+				}
+			}
+			delims = append(delims, nonWS)
+			i = j
+			start = j
 		}
-		if fieldStart >= 0 { // ending a field without IFS
-			curField = append(curField, fieldPart{val: val[fieldStart:]})
+		pieces = append(pieces, val[start:])
+		for k, piece := range pieces {
+			if k > 0 {
+				if len(curField) > 0 {
+					if !flush() {
+						return false
+					}
+				} else if delims[k-1] {
+					curField = append(curField, fieldPart{}) // an empty field
+					if !flush() {
+						return false
+					}
+				}
+			}
+			if piece != "" {
+				curField = append(curField, fieldPart{val: piece})
+			}
 		}
 		return true
 	}
