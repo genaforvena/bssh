@@ -58,5 +58,14 @@ cat "$tmp/out"
 [ "$(grep -c hello "$tmp/out")" = 2 ] || { echo "row 10.8: touching the light member did not read it twice" >&2; exit 1; }
 [ "$(grep -c "mounting beta" "$tmp/out")" = 1 ] || { echo "row 10.8: want one mounting line, got $(grep -c "mounting beta" "$tmp/out")" >&2; exit 1; }
 echo "commands on the member: $cmds"
+# A bare name in a directory under the member runs there even when PATH has
+# no entry under the mount: the member holding the cwd is asked its own PATH
+# (eea965a). onlybeta exists only on beta, so running it here proves where it
+# ran; outside /beta the name is not found and beta is not dialed for it.
+docker exec "$node2" sh -c "printf \"#!/bin/sh\necho beta-ran\n\" > /usr/local/bin/onlybeta && chmod 755 /usr/local/bin/onlybeta"
+run "cd /beta && onlybeta"
+grep -qx beta-ran "$tmp/out" || { echo "row 10.8: bare onlybeta under /beta printed $(cat "$tmp/out")" >&2; exit 1; }
+run "cd /tmp && onlybeta"
+grep -q "no command" "$tmp/out" || { echo "row 10.8: onlybeta outside /beta was not refused: $(cat "$tmp/out")" >&2; exit 1; }
 '
 echo "PASS row 10.8: a light member is mounted only when a command touches it"
