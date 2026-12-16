@@ -782,7 +782,28 @@ func runSession(ctx context.Context, r *run, netPath string, args []string) erro
 			opts.JoinedArgs = len(args)
 		}
 	}
+	// A network whose name is also a member's (router.net holds router) reads
+	// as "run this on router": it opens that network, and a bare command then
+	// runs on the machine holding the directory, the driver, as rule 3 says.
+	// Say so once, before the command, unless the line already stands on the
+	// member (cd /<name>, a /<name>/... path) -- then it was meant.
+	if opts.Command != "" && memberNamed(n, n.Name) {
+		if !strings.Contains(opts.Command, "/"+n.Name) {
+			fmt.Fprintf(r.stderr(), "bssh: %s is a member of %s; a bare command runs where your directory is: cd /%s or use /%s/...\n",
+				n.Name, n.Name, n.Name, n.Name)
+		}
+	}
 	return session.Run(ctx, n, opts)
+}
+
+// memberNamed reports whether name is a member of n.
+func memberNamed(n *netfile.Network, name string) bool {
+	for _, m := range n.Machines {
+		if m.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 // isScriptFile reports whether path is a file sh would run as a script: a

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/genaforvena/bssh/internal/netfile"
 	"github.com/genaforvena/bssh/internal/usage"
@@ -214,6 +215,39 @@ func TestDoubleDashBeforeCommand(t *testing.T) {
 	// and it was taken for a network named "--" (no network --; 347 runs).
 	if code := runMain([]string{"--", "home", "echo", "hi-after-leading-dashdash"}); code != 0 {
 		t.Errorf("bssh -- home echo ... exited %d, want 0", code)
+	}
+}
+
+// TestNetworkNamedLikeAMemberSaysWhereTheCommandRuns: `bssh router CMD` when
+// router is both a network and a member of it opens the network, and a bare
+// command then runs on the machine holding the directory, the driver. The
+// owner read that as "the command ran on router" (#817, #820), so the line
+// says where it runs and how to stand on the member -- once, and not when the
+// command already mentions /router.
+func TestNetworkNamedLikeAMemberSaysWhereTheCommandRuns(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("BSSH_SKIP", "")
+	t.Setenv("BSSH_CONFIG_DIR", dir)
+	t.Setenv("BSSH_STATE_DIR", t.TempDir()) // runMain records every run; never the real log
+	if err := os.WriteFile(filepath.Join(dir, "router.net"), []byte("alpha local\nrouter 192.0.2.1 light\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	hint := "bssh: router is a member of router; a bare command runs where your directory is: cd /router or use /router/...\n"
+	for _, tc := range []struct {
+		args []string
+		want bool
+	}{
+		{[]string{"router", "echo hi"}, true},
+		// The command stands on the member already: no hint.
+		{[]string{"router", "cd /router && echo hi"}, false},
+		{[]string{"router", "/router/bin/echo hi"}, false},
+	} {
+		r := &run{start: time.Now(), cmd: tc.args}
+		_ = r.do(context.Background())
+		got := strings.Contains(r.errOut.String(), hint)
+		if got != tc.want {
+			t.Errorf("bssh %q stderr = %q; hint %v, want %v", tc.args, r.errOut.String(), got, tc.want)
+		}
 	}
 }
 
