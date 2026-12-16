@@ -348,6 +348,12 @@ dispatch:
 		}
 		exit.exiting = true
 		exit.shellExiting = !r.inSubshell
+		if r.handlingTrap {
+			// In a trap body, exit ends the body and its status wins over
+			// the shell's own, EXIT trap included (dash): trapCallback
+			// keeps it. The rest of the body must not run.
+			r.trapStop = true
+		}
 	case "set":
 		rest, monitor, hasMonitor, loneDash := monitorArg(args)
 		// A bare `set` lists the variables and functions (dash does, and
@@ -1169,6 +1175,15 @@ dispatch:
 				return failf(2, "return: Illegal number: %s\n", args[0])
 			}
 			exit.code = n
+		}
+		if r.handlingTrap && !r.inFunc && !r.inSource {
+			// A return in a trap body, not in a function or sourced
+			// file the trap calls: the body ends, and the status is
+			// handled as the trap's (see trapCallback).
+			exit.returning = true
+			exit.trapReturn = true
+			r.trapStop = true
+			return exit
 		}
 		if !r.inFunc && !r.inSource {
 			exit.exiting = true

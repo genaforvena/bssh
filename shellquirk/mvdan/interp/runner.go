@@ -496,7 +496,7 @@ func (r *Runner) unsupported() {
 
 func (r *Runner) stop(ctx context.Context) bool {
 	// Some traps trigger on exit, so we do want those to run.
-	if r.exit.discarding || !r.handlingTrap && (r.exit.returning || r.exit.exiting) {
+	if r.exit.discarding || r.trapStop || !r.handlingTrap && (r.exit.returning || r.exit.exiting) {
 		return true
 	}
 	for cw := r.cmdSubst; cw != nil; cw = cw.parent {
@@ -850,6 +850,8 @@ func (r *Runner) exitSubshell(ctx context.Context) {
 	r.exit.shellExiting = false
 	r.exit.discarding = false
 	r.exit.returning = false // a return only exits the subshell
+	r.exit.trapReturn = false
+	r.trapStop = false
 	r.closeKeptFiles()
 }
 
@@ -1710,12 +1712,30 @@ func (r *Runner) trapCallback(ctx context.Context, callback, name string) {
 		// ignore errors in the callback
 		return
 	}
-	oldExit, oldLastExit := r.exit, r.lastExit
+	oldExit, oldLastExit, oldTrapStop := r.exit, r.lastExit, r.trapStop
+	r.trapStop = false
+	defer func() { r.trapStop = oldTrapStop }()
 	r.lastExit = r.exit
 	r.scriptStmts(ctx, file.Stmts)
 	if r.exit.exiting {
 		// The trap itself exited (`trap 'exit 4' EXIT`): sh keeps that
 		// status, so do not restore the one from before the trap.
+		return
+	}
+	if r.exit.trapReturn {
+		// A `return` in the trap body, not in a function or sourced
+		// file the trap calls.
+		if name == "exit" {
+			// The EXIT trap's return does not change the shell's status:
+			// dash keeps the script's own (0 after `echo body`, 1 after
+			// `false`), though it does end the rest of the body.
+			r.exit, r.lastExit = oldExit, oldLastExit
+			return
+		}
+		// In a signal trap it ends the shell with its status, as exit
+		// does (dash: `trap "return 5" USR1` leaves 5, not the next
+		// command's).
+		r.exit = exitStatus{code: r.exit.code, exiting: true, shellExiting: !r.inSubshell}
 		return
 	}
 	r.exit, r.lastExit = oldExit, oldLastExit // traps on EXIT or ERR should not modify the result

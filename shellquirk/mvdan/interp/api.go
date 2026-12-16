@@ -227,6 +227,11 @@ type Runner struct {
 	// [Runner.Run]. See [Runner.exitSubshell].
 	inSubshell bool
 
+	// trapStop is set when `return` or `exit` ended a trap body early: the
+	// rest of the body is abandoned, and [Runner.trapCallback] decides what
+	// the status means for the trap.
+	trapStop bool
+
 	// curLine is the line of the statement being run, and curStmt its
 	// first token, so that a builtin's error can be prefixed with where it
 	// happened ("bssh: 3:"), as sh does. curLine is 0 when the program is
@@ -422,6 +427,10 @@ type exitStatus struct {
 	// script mode does not treat the return's status as a special
 	// builtin error; the dot builtin clears it.
 	sourced bool
+	// trapReturn is set with returning when a trap body's `return` made it:
+	// in the EXIT trap the status is not the shell's, and in a signal trap it
+	// ends the shell like `exit`.
+	trapReturn bool
 	exiting bool // whether the current shell is exiting
 	// shellExiting is set with exiting when the whole shell exits, rather
 	// than only a subshell: a subshell runs its EXIT trap, the shell does

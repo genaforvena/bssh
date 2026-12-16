@@ -1,0 +1,3 @@
+bash --posix refuses `return` outside a function or sourced file ("can only
+return from a function or sourced script", exit 2), so it disagrees with dash
+on purpose in the trap-body cases.

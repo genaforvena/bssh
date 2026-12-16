@@ -140,7 +140,6 @@ keep each script's own details.
 - match none of the three: every other script: `alias.sh`,
   `chld-subshell-fire.sh`, `chld-subshell.sh`, `closed-fd-writes.sh`,
   `dev-std-uses-saved-fd.sh`,
-  `exit-trap-return.sh`,
   `export-p-format.sh`, `fd-dup-to-std.sh`,
   `getopts-function-optind.sh`,
   `kill-finished-job-message.sh`, `local-dash.sh`,
@@ -321,10 +320,14 @@ but never expands them; bssh expands them (also inside functions). bash
 Fixed 2026-12-15: `unalias` -- bssh was silent, status 0, for a missing name;
 it is now `unalias: NAME not found`, status 1, with dash's option parsing and
 `-a` (`a5b8ef7`, `cases/188-unalias.sh`).
-Measured 2026-12-12 on `4e53cc9`: `exit-trap-return.sh` -- `trap "return 5"
-EXIT` at normal end: dash and busybox ash exit 0, bssh exits 5 (the trap's
-return becomes the shell status), bash --posix exits 2 (it refuses the
-return). Found by breaker.
+Fixed 2026-12-16: `exit-trap-return.sh` -- a `return` or `exit` in a trap body
+now ends the body, and the status is handled as the trap's: in an EXIT trap a
+`return` keeps the script's status (dash 0 after `echo body`, 1 after `false`)
+and `exit` wins; in a signal trap both end the shell with their status
+(`cases/205-trap-return.sh`, `206-trap-exit-body.sh`, `207-signal-trap-return.sh`).
+Measured 2026-12-12 on `4e53cc9`: dash and busybox ash exit 0, bssh exited 5
+(the trap's return became the shell status); bash --posix exits 2 (it refuses
+the return). Found by breaker.
 Fixed 2026-12-13: `wait-nonchild-message.sh` -- `wait PID` for a non-child
 process: dash and busybox ash are silent (127); bssh printed the bash message
 `wait: pid N is not a child of this shell` (127). It is now
