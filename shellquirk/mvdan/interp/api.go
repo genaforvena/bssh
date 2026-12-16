@@ -181,6 +181,12 @@ type Runner struct {
 	// [Runner.writeOut] so a builtin can report it as dash does.
 	outErr error
 
+	// closedOut is set by `exec 1>&-`: dash keeps descriptor 1 closed, so
+	// a builtin's later write fails with "I/O error" rather than vanishing
+	// into io.Discard. A plain `echo x >&-` is not this: that redirection
+	// is undone after the one command.
+	closedOut bool
+
 	ecfg *expand.Config
 	ectx context.Context // just so that Runner.Subshell can use it again
 

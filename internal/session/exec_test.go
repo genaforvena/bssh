@@ -768,6 +768,43 @@ func TestBuiltinWriteErrorFailsTheBuiltin(t *testing.T) {
 	}
 }
 
+// `exec 1>&-` closes the shell's stdout for good: dash then fails every
+// later builtin write ("echo: I/O error", the last command's status) instead
+// of silently discarding it. A plain `echo x >&-` is only that one command,
+// and the stream comes back after it.
+func TestExecClosedStdoutFailsLaterWrites(t *testing.T) {
+	for _, tc := range []struct {
+		command, wantOut, wantErr string
+		wantStatus                int
+	}{
+		{"exec 1>&-\necho x\n", "", "echo: I/O error\n", 1},
+		// The redirection is undone after the command: the next echo writes.
+		{"echo x >&-\necho visible\n", "visible\n", "echo: I/O error\n", 0},
+	} {
+		var out, errOut bytes.Buffer
+		s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
+			In: strings.NewReader(""), Command: tc.command,
+			Out: &out, Err: &errOut, Log: io.Discard,
+		}}
+		err := s.shell(context.Background())
+		var status int
+		if ee, ok := err.(interface{ ExitCode() int }); ok {
+			status = ee.ExitCode()
+		} else if err != nil {
+			t.Fatalf("%q: shell = %v, want an exit status", tc.command, err)
+		}
+		if status != tc.wantStatus {
+			t.Errorf("%q: exit = %d, want %d", tc.command, status, tc.wantStatus)
+		}
+		if got := out.String(); got != tc.wantOut {
+			t.Errorf("%q: stdout = %q, want %q", tc.command, got, tc.wantOut)
+		}
+		if got := errOut.String(); !strings.HasSuffix(got, tc.wantErr) {
+			t.Errorf("%q: stderr = %q, want it to end with %q", tc.command, got, tc.wantErr)
+		}
+	}
+}
+
 // shift reads its count as dash does: only the first operand counts (the rest
 // are ignored, so `shift 1 2` shifts by 1) and spaces around it are allowed.
 // It used to say "usage: shift [n]" for both.

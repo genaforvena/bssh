@@ -393,6 +393,13 @@ func (w *writeErrWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
+// closedWriter stands in for an output stream closed by `exec 1>&-`: every
+// write fails with EBADF, as a write to the closed descriptor does in dash
+// ("echo: I/O error", status 1), instead of being silently discarded.
+type closedWriter struct{}
+
+func (closedWriter) Write([]byte) (int, error) { return 0, syscall.EBADF }
+
 // errf reports a builtin's error. When the shell runs a parsed program it
 // names where, as sh does ("bssh: 3: shift: can't shift that many"); a
 // program typed line by line has no stable line, so the message stands alone.
@@ -2227,7 +2234,13 @@ func (r *Runner) redir(ctx context.Context, rd *syntax.Redirect) (*stmtHold, err
 		return r.hold(pr, pr), nil
 	case syntax.DplOut:
 		if arg == "-" {
-			*orig = io.Discard // closing the output writer
+			// dash keeps the descriptor closed for the rest of the
+			// shell ("exec 1>&-; echo x" is "echo: I/O error", 1),
+			// so the stream refuses writes instead of discarding them.
+			*orig = closedWriter{}
+			if orig == &r.stdout {
+				r.closedOut = true
+			}
 			return nil, nil
 		}
 		n, err := strconv.Atoi(arg)
