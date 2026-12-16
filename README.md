@@ -40,6 +40,12 @@ Rerun `tools/install.sh` to update: it installs the newest commit whose CI
 passed, keeps the previous copy as `bssh.prev`, and `bssh --version` prints the
 commit you are running.
 
+`tools/install.sh` puts `bssh` in `~/.local/bin`; if your shell says `bssh:
+command not found`, add that directory to `PATH` (or call the full path).
+A bare environment such as `env -i PATH=/usr/bin:/bin` has the same problem:
+keep the install directory in the `PATH` you pass. `docs/daily-use.md` has the
+details.
+
 `bssh show home` tells you, for each machine, whether it answers right now and
 whether it is joined. Machines are checked at once and each gets two seconds,
 so a machine that does not answer is called `unreachable (not checked)`: it
