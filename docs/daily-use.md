@@ -179,6 +179,22 @@ $ bssh home 'sleep 2 && echo done'     # waits for the whole line
 $ bssh home 'nohup ./server &'         # starts it and returns
 ```
 
+To run a long command and a quick one at once, use the shell's own `&` and
+`wait` inside the quoted line:
+
+```console
+$ bssh home 'sleep 3 & echo quick; wait; echo long-done'
+quick
+long-done                            # printed when sleep ends
+```
+
+The command returns when the last foreground command finishes, with its exit
+status: here `wait`, which with no job returns 0. To keep a job's own status,
+wait for it by pid: `bssh home 'exit 4 & wait $!'; echo $?` prints `4`. A
+background job started with plain `&` does not outlive the command line -- it
+is gone when bssh returns -- so use `nohup ... &` (the line above) to leave a
+program running.
+
 A command whose input and output are your terminal gets a real terminal on the
 machine it runs on, so Ctrl-C, Ctrl-D and window resizes reach the program.
 Piped or redirected commands get no terminal.
