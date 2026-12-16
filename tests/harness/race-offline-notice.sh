@@ -46,9 +46,13 @@ func TestOfflineNoticeConcurrent(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			// noteOffline is what writes the map: offlineMember only
+			// reads it. Calling the reader alone never raced, even with
+			// the lock removed.
 			if off := s.offlineMember("/beta/x"); off == nil {
 				t.Error("a path under the offline member was not offline")
 			}
+			s.noteOffline("beta")
 		}()
 	}
 	wg.Wait()
