@@ -83,7 +83,10 @@ That bites when you run bssh from a program with a bare environment, for
 example `env -i PATH=$HOME/.local/bin:/usr/bin:/bin bssh home ...` from a
 systemd unit: keep the directory bssh is installed in (`~/.local/bin` by
 default, `bssh --version` does not say where) in the PATH you pass, or call
-bssh by its full path. `env -i` also drops `HOME`: bssh still finds your
+bssh by its full path. Leave it out and `env` says
+`env: 'bssh': No such file or directory` (127); under `timeout`,
+`timeout: failed to run command 'bssh': No such file or directory` (127):
+the program never starts. `env -i` also drops `HOME`: bssh still finds your
 networks through your account's home directory, but any tool the command runs
 sees no HOME either, so pass `HOME=$HOME` unless you want that.
 
