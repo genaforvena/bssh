@@ -307,9 +307,21 @@ func (s *session) noCommandHint(name string) string {
 	if name == s.net.Name {
 		return fmt.Sprintf(" (%s is the network, not a command: `bssh %s ls` runs ls; in a shell run the command itself)", name, name)
 	}
-	// A bare name was looked up on every machine, so "no machine has it" is
-	// the fact, and show lists them. A path already says where it looked.
+	// A bare name was looked up on every machine that could be asked, so
+	// "no machine has it" is the fact only then, and show lists them. A
+	// machine left out of the session was not searched: name it as the
+	// member-name branch does, instead of claiming it has nothing.
 	if !strings.ContainsRune(name, '/') {
+		var leftOut []string
+		for _, m := range s.net.Machines {
+			if s.offline[m.Name] {
+				leftOut = append(leftOut, m.Name)
+			}
+		}
+		if len(leftOut) > 0 {
+			return fmt.Sprintf(" (no machine of %s that answers has it: %s left out of this session: it does not answer now)",
+				s.net.Name, strings.Join(leftOut, ", "))
+		}
 		return fmt.Sprintf(" (no machine of %s has it: bssh show %s lists them)", s.net.Name, s.net.Name)
 	}
 	return ""

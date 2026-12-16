@@ -374,6 +374,9 @@ A path with no `/<name>` prefix is the machine you typed on.
   (exit 127) - the bare name is on none of the machines; `bssh show home` lists
   them and what each one is. bssh words a missing program `no command` (a plain
   `sh` says `not found`); the two mean the same thing.
+  A machine left out of the session (offline, or skipped) was not searched, so
+  the line says so instead: `(no machine of home that answers has it: beta left
+  out of this session: it does not answer now)`.
 - `bssh: "path": Permission denied` (exit 126) - the file exists but cannot be
   run: a directory, or a file without the execute bit. A missing name is
   `no command` with 127 instead.

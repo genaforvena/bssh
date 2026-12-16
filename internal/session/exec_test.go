@@ -538,13 +538,24 @@ func TestMissingProgramNamesTheMachines(t *testing.T) {
 		{Name: "alpha", Host: ""},
 		{Name: "beta", Host: "me@beta", Kind: netfile.SSH},
 	}}
-	for _, tc := range []struct{ command, wantErr string }{
-		{"nosuchprogram --version", `bssh: "nosuchprogram": no command (no machine of home has it: bssh show home lists them)` + "\n"},
-		{"/alpha/nosuchprogram", `bssh: "/alpha/nosuchprogram": no command` + "\n"},
+	for _, tc := range []struct {
+		command string
+		offline map[string]bool
+		wantErr string
+	}{
+		{"nosuchprogram --version", nil, `bssh: "nosuchprogram": no command (no machine of home has it: bssh show home lists them)` + "\n"},
+		// beta is offline, so it was never searched: the line must not claim
+		// that no machine has it (the member-name branch says the same thing).
+		{
+			"nosuchprogram --version",
+			map[string]bool{"beta": true},
+			`bssh: "nosuchprogram": no command (no machine of home that answers has it: beta left out of this session: it does not answer now)` + "\n",
+		},
+		{"/alpha/nosuchprogram", nil, `bssh: "/alpha/nosuchprogram": no command` + "\n"},
 	} {
-		t.Run(tc.command, func(t *testing.T) {
+		t.Run(fmt.Sprint(tc.command, tc.offline), func(t *testing.T) {
 			var out, errOut bytes.Buffer
-			s := &session{net: net, opts: Options{
+			s := &session{net: net, offline: tc.offline, opts: Options{
 				In: strings.NewReader(""), Command: tc.command,
 				Out: &out, Err: &errOut, Log: io.Discard,
 			}}
