@@ -27,7 +27,11 @@ scratch directory that is a symlink to it counts as it); with
 `BSSH_CONFIG_DIR` set to a scratch directory they can build a test network
 instead (`BSSH_CONFIG_DIR=/tmp/bssh-test bssh new demo`); `join` still refuses,
 so commands run on a scratch network only while it has one member that
-answers, this machine. With two or more members that answer, even when every
+answers, this machine -- but `bssh show` still says that member is `not
+joined: /<name> missing` (there is no `/<name>` link until a join), and that
+is true: commands run, yet `cd /<name>` inside them fails. Read the line as
+"your commands work, the /<name> path does not", and run join when you need
+that path. With two or more members that answer, even when every
 one of them is `local` (this same machine), each member still needs its
 `/<name>` entry from `join`, so every command, including `bssh demo me CMD`
 or `bssh demo "echo hi"`, stops with `demo is not joined yet (... missing);
