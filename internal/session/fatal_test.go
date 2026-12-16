@@ -624,6 +624,7 @@ func TestArithmParseErrorMatchesDash(t *testing.T) {
 		want          string
 	}{
 		{"no operand", "echo $(( 1 + ))", 0, "bssh: 1: arithmetic expression: expecting primary: \" 1 + \"\n"},
+		{"no operand, tight", "echo $((1+))", 0, "bssh: 1: arithmetic expression: expecting primary: \"1+\"\n"},
 		{"junk after a value", "echo $(( 1 # 2 ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" 1 # 2 \"\n"},
 		{"another value", "echo $(( 1 2 ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" 1 2 \"\n"},
 		{"unexpected word", "echo $(( 1 @ ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" 1 @ \"\n"},
