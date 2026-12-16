@@ -542,7 +542,7 @@ func runShow(r *run, args []string) error {
 	// (row 7.1 asks for both facts per member; #843 saw "joined" claimed for
 	// a network every command refused).
 	for i, m := range n.Machines {
-		fmt.Printf("  %d. %s (%s)\n", i+1, m.Name, memberLine(m, joinedErrs[i], answers[i]))
+		fmt.Printf("  %d. %s (%s)\n", i+1, m.Name, memberLine(n.Name, m, joinedErrs[i], answers[i]))
 	}
 
 	if sessions := session.Sessions(n.Name); len(sessions) == 0 {
@@ -568,7 +568,7 @@ const showWait = 2 * time.Second
 // timed-out or unreachable check, which is called unreachable (not checked)
 // rather than "not joined" (row 7.1 asks for both facts, kept apart).
 // answer is what answerState found for a light member.
-func memberLine(m netfile.Machine, joinedErr error, answer string) string {
+func memberLine(netName string, m netfile.Machine, joinedErr error, answer string) string {
 	where := "ssh " + m.Host
 	state, joinedState := "reachable", "joined"
 	switch {
@@ -592,8 +592,25 @@ func memberLine(m netfile.Machine, joinedErr error, answer string) string {
 	case joinedErr != nil:
 		state = "unreachable (not checked)"
 		joinedState = "not joined"
+	case m.Local() && !ownNameLinked("", m.Name):
+		// The check needs no /<own name> on the driver (it is / once join
+		// makes the link, and nothing is mounted), so a session can run
+		// while it is absent -- but `cd /<own name>` then fails, and
+		// "joined" would promise it (#862). A link to / is all that is
+		// asked: a directory of that name is not the machine.
+		joinedState = "not joined: /" + m.Name + " missing; run " + session.JoinHint(netName)
 	}
 	return where + "; " + state + ", " + joinedState
+}
+
+// ownNameLinked reports whether /<name> on this machine is join's own-name
+// link to / (design.md, "Own name"), which is what makes `cd /<name>` stand on
+// the machine. Any other file of that name is not it; an ordinary directory
+// there is some other tree or a mount point. root is "" in a run, a directory
+// in a test.
+func ownNameLinked(root, name string) bool {
+	target, err := os.Readlink(root + "/" + name)
+	return err == nil && filepath.Clean(target) == "/"
 }
 
 // answerState says whether a light member answers now, in one word: for adb it

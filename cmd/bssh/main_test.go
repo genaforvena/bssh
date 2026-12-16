@@ -192,6 +192,36 @@ func TestShowSaysNotJoined(t *testing.T) {
 	}
 }
 
+// TestOwnNameLinked: only join's own-name link to / counts, not a file or
+// directory of that name (#862: show said "joined" on a one-member network
+// where /me did not exist, so `cd /me` failed).
+func TestOwnNameLinked(t *testing.T) {
+	root := t.TempDir()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if ownNameLinked(root, "alpha") {
+		t.Error("a name that is not there counts as linked")
+	}
+	must(os.Mkdir(filepath.Join(root, "alpha"), 0o750))
+	if ownNameLinked(root, "alpha") {
+		t.Error("an ordinary directory counts as the own-name link")
+	}
+	must(os.Remove(filepath.Join(root, "alpha")))
+	must(os.Symlink("/nowhere", filepath.Join(root, "alpha")))
+	if ownNameLinked(root, "alpha") {
+		t.Error("a link to somewhere else counts as the own-name link")
+	}
+	must(os.Remove(filepath.Join(root, "alpha")))
+	must(os.Symlink("/", filepath.Join(root, "alpha")))
+	if !ownNameLinked(root, "alpha") {
+		t.Error("join's link to / is not recognized")
+	}
+}
+
 // TestShowSaysWhyALightMemberDidNotAnswer (#799): the owner saw
 // `router ...; unreachable` in show while `bssh router ...` worked, with
 // nothing to act on. The reason ssh gave is now named: a refusal, a timeout,
