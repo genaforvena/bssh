@@ -449,7 +449,7 @@ func TestScriptBackgroundSurvivesLine(t *testing.T) {
 	if err := os.WriteFile(path, []byte(script), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	var stdout, errOut bytes.Buffer
+	var stdout, errOut syncBuffer
 	s := &session{net: n, signals: signals, opts: Options{
 		In: strings.NewReader(""), Script: path,
 		Out: &stdout, Err: &errOut, Log: io.Discard,
