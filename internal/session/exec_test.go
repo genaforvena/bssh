@@ -339,10 +339,43 @@ func TestElsewhereHint(t *testing.T) {
 	}
 }
 
-// A command that exists but cannot be run is dash's `Permission denied`
-// with 126: a directory, a file without the execute bit. It used to be the
-// same `no command` with 127 as a missing one, which matters to scripts
-// that tell 126 from 127.
+// A missing program named by a path under a member keeps the `no command`
+// wording, also when that member is this machine: the path is under its mount
+// point, so it runs here, and it used to fall through to the default handler's
+// raw `stat PATH: no such file or directory`, which reads as a missing file
+// rather than a missing program (#854).
+func TestLocalMemberPathNoCommand(t *testing.T) {
+	net := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "alpha", Host: ""},
+		{Name: "beta", Host: "me@beta", Kind: netfile.SSH},
+	}}
+	for _, tc := range []struct {
+		command string
+		wantErr string
+	}{
+		// /alpha is this machine's mount point, and nothing is there.
+		{"/alpha/nosuch_xyz; echo st=$?", "bssh: \"/alpha/nosuch_xyz\": no command\n"},
+		// A path under no member already had the wording, with the hint.
+		{"/nosuch_xyz/nosuch_xyz; echo st=$?", "bssh: \"/nosuch_xyz/nosuch_xyz\": no command " +
+			"(nosuch_xyz is not a machine of home: it has alpha, beta; bssh show home lists them)\n"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: net, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			_ = s.shell(context.Background())
+			if got := errOut.String(); got != tc.wantErr {
+				t.Errorf("stderr = %q, want %q", got, tc.wantErr)
+			}
+			if want := "st=127\n"; out.String() != want {
+				t.Errorf("stdout = %q, want %q", out.String(), want)
+			}
+		})
+	}
+}
+
 func TestPermissionDeniedIs126(t *testing.T) {
 	dir := t.TempDir()
 	noexec := filepath.Join(dir, "noexec")

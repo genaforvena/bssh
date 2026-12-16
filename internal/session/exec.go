@@ -114,10 +114,13 @@ func (s *session) execHandler(next interp.ExecHandlerFunc) interp.ExecHandlerFun
 				return s.runOn(ctx, hc, m, args)
 			}
 		}
-		if !ok {
-			// Every machine's filesystem is here at /<name>, so the binary the
-			// shell would run is the one in this machine's PATH: run it here,
-			// and when there is none, name it as a plain shell would.
+		// Running here: no member holds the program, or the member holding
+		// it is this machine. Every machine's filesystem is here at /<name>,
+		// so the binary the shell would run is the one in this machine's
+		// PATH; when there is none, name it as a plain shell would. The
+		// default handler would say instead a raw `stat PATH: no such file
+		// or directory`, which reads as a missing file, not a program (#854).
+		if !isBuiltin(args[0]) {
 			if _, err := exec.LookPath(args[0]); err != nil {
 				// A file that exists but cannot be run is dash's
 				// `NAME: Permission denied` with 126 (a directory and a
