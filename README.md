@@ -215,7 +215,8 @@ never holds file contents and never changes a run's output.
 - Many sessions at once; ending or killing one never takes another's files away.
 - A private usage log and `bssh usage` to read it: runs and failures per day,
   each error with an example command, the slowest commands and who ran them
-  (`--since 24h` keeps the last day).
+  (`--since 24h` keeps the last day, `--last N` lists the recent runs with
+  their exit codes).
 - A machine that is offline or asks for a password gives a clear message, not a hang: a
   session's start dials every member at once, a second at most, so sleeping machines cost
   your command almost nothing.
