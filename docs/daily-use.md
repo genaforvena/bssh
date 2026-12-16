@@ -289,6 +289,13 @@ the session that made it needs restarting. If the member is offline as well,
 there is no such wait: the check is skipped, the member is named as offline,
 and a path under it fails at once with `<name> is offline` (row 9.1).
 
+The same machine can read differently in the two places: `bssh show home`
+calls a member that gave no answer `unreachable (not checked)`, while a
+command that touches it says `<name> is offline`. `(not checked)` there means
+the check failed, not that bssh skipped it, so the two are the same state in
+different words: the member did not answer now, and a new session after it
+returns includes it again.
+
 **Row 9.1** (offline members, the exact wording above) is `verified` by the
 breaker (test of record and attack run pass). Running two sessions at once
 (9.2) is `verified` too: both work, and ending one leaves the other's mounts

@@ -48,20 +48,21 @@ details.
 
 `bssh show home` tells you, for each machine, whether it answers right now and
 whether it is joined. Machines are checked at once and each gets two seconds,
-so a machine that does not answer is called `unreachable (not checked)`: it
-was checked, the check failed (refused, timed out or no route), and since
+so a machine that does not answer is called `unreachable (not checked)`: bssh
+did try, the check got no answer (refused, timed out or no route), and since
 joining happens over that same check it is also listed `not joined`; the next
-run checks it again. A member that answers but lacks a `/<name>` entry is `not
-joined` too, with the entries missing and what to run (`bssh join NAME`, or
-from a wake the owner's shell, since join is the owner's act there). On this
-machine the `/<own name>` link `join` makes is read too: a member without it
-is `not joined: /<name> missing`, since `cd /<name>` would fail there even
-while commands run. A light member (a router, a phone) is never joined, so
-its line names the reason ssh gave instead: `unreachable (refused)`,
-`(timed out)`, `(no answer within 2s)`,
-or `(permission denied, the key was refused; run bssh join NAME)`. A network
-is just a text file, `~/.config/bssh/home.net`, one machine per line in lookup
-order:
+run checks it again. `(not checked)` is the wording of a check that failed, not
+of one bssh skipped: a command that touches that machine says the same state as
+`<name> is offline`, so read the two as one word. A member that answers but
+lacks a `/<name>` entry is `not joined` too, with the entries missing and what
+to run (`bssh join NAME`, or from a wake the owner's shell, since join is the
+owner's act there). On this machine the `/<own name>` link `join` makes is read
+too: a member without it is `not joined: /<name> missing`, since `cd /<name>`
+would fail there even while commands run. A light member (a router, a phone) is
+never joined, so its line names the reason ssh gave instead: `unreachable
+(refused)`, `(timed out)`, `(no answer within 2s)`, or `(permission denied, the
+key was refused; run bssh join NAME)`. A network is just a text file,
+`~/.config/bssh/home.net`, one machine per line in lookup order:
 
 ```
 laptop local
