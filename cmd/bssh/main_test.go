@@ -59,8 +59,13 @@ func TestNewExistsNamesTheNetwork(t *testing.T) {
 
 // TestShowLightMembers: `bssh show` marks a light member as light, says it is
 // never joined, and says whether it answers (row 10.1). The adb stand-in on
-// PATH answers for one serial and refuses another, and the ssh light member
-// is unreachable in bounded time (192.0.2.1 is TEST-NET, never routed here).
+// PATH answers for one serial and refuses another; the ssh light member is
+// unreachable in bounded time (192.0.2.1 is TEST-NET, never routed), but
+// whether ssh is refused at once or waits out the 2s bound depends on the
+// runner's routing, so only the part both give is pinned here (the reasons
+// themselves are TestShowSaysWhyALightMemberDidNotAnswer). CI's runner hung
+// on a SYN to TEST-NET and got "no answer within 2s" where this host is
+// refused, so a pinned "(refused)" was a false failure.
 func TestShowLightMembers(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("BSSH_CONFIG_DIR", dir)
@@ -82,7 +87,7 @@ func TestShowLightMembers(t *testing.T) {
 	})
 	for _, want := range []string{
 		"1. alpha (local",
-		"2. router (light, ssh 192.0.2.1, read-only; unreachable (refused), never joined)",
+		"2. router (light, ssh 192.0.2.1, read-only; unreachable (",
 		"3. phone (light, adb good, read-only; answers (device), never joined)",
 		"4. other (light, adb bad, read-only; does not answer: adb bad: error: device not found, never joined)",
 	} {
