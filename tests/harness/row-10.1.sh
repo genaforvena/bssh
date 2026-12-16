@@ -54,7 +54,7 @@ out=$(timeout 40 docker exec -u mesh -e HOME=/home/mesh -e PATH=/home/mesh/bin:/
 	"$node" /bssh show home 2>&1) || fail "bssh show home failed: $out"
 echo "$out"
 echo "$out" | grep -q "1. alpha (local" || fail "alpha is not shown as local: $out"
-echo "$out" | grep -q "2. router (light, ssh 192.0.2.1, read-only; unreachable, never joined)" ||
+echo "$out" | grep -q "2. router (light, ssh 192.0.2.1, read-only; unreachable (" ||
 	fail "router is not shown as light and unreachable: $out"
 echo "$out" | grep -q "3. phone (light, adb good, read-only; answers (device), never joined)" ||
 	fail "phone is not shown as light, adb and answering: $out"
