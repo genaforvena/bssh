@@ -7,10 +7,13 @@
 # Runs inside tests/harness/two-containers.sh with BSSH_NODES=3. node1 is
 # alpha (where bssh runs); network one is "alpha local, beta node2", network
 # two is "alpha local, beta node3". Every session mounts each remote member's
-# filesystem at /<name> on alpha, so both sessions mount at /beta: sshfs
-# stacks there, and a read takes the top layer. A holder keyed by the mount
-# point and the machine keeps the two mounts apart (commit 51334e6 keyed the
-# holder by the machine); this checks the whole path, not just the key.
+# filesystem at /<name> on alpha, so both sessions want /beta. The second one
+# cannot have it: fusermount3 refuses a point another mount already covers
+# ("failed to access mountpoint /beta: Permission denied", in the holder's
+# log), yet the holder started for it reports success and the session then
+# reads the first network's tree: /beta/etc/hostname is node2's. A holder
+# keyed by the machine (51334e6) keeps the two holders' state apart, but the
+# mount point itself is still shared, so this checks the whole path.
 #
 # Session one starts first and holds /beta for node2. Session two then reads
 # /beta/etc/hostname: it must be node3's. Its /proc/mounts line for /beta is
@@ -68,15 +71,26 @@ EOF
 	done
 
 	# Session two reads /beta, whose member there is node3. It runs after
-	# session one mounted, so a stacked sshfs would answer with node2.
-	docker exec -u mesh -e HOME=/home/mesh -e TERM=dumb "$node1" timeout 40 \
-		/bssh /two.net "cat /beta/etc/hostname; grep \" /beta \" /proc/mounts" \
-		>/tmp/same-point-2.log 2>&1 || :
-	cat /tmp/same-point-2.log
-	got=$(grep -v " " /tmp/same-point-2.log | sed -n 1p)
+	# session one mounted, so if it answers with node2 the second mount never
+	# happened. It keeps running while the evidence is collected: the holder
+	# that failed to mount is cleaned up when its last session ends, and its
+	# log is what says why.
+	docker exec "$node1" sh -c "printf \"#!/bin/sh\ncat /beta/etc/hostname > /tmp/same-point-2-got 2>/tmp/same-point-2-err\ngrep \\\" /beta \\\" /proc/mounts > /tmp/same-point-2-mounts\nsleep 120\n\" > /tmp/hold2; chmod 755 /tmp/hold2"
+	docker exec "$node1" rm -f /tmp/same-point-2-got /tmp/same-point-2-err /tmp/same-point-2-mounts
+	docker exec -u mesh -e HOME=/home/mesh -d "$node1" /bssh /two.net /tmp/hold2 >/tmp/same-point-2.log 2>&1 || :
+	i=0
+	while ! docker exec "$node1" test -e /tmp/same-point-2-mounts; do
+		i=$((i + 1))
+		[ "$i" -lt 80 ] || { echo "mount-same-point: session two never finished its read" >&2; exit 1; }
+		sleep 0.5
+	done
+	docker exec "$node1" cat /tmp/same-point-2-got /tmp/same-point-2-err /tmp/same-point-2-mounts || :
+	got=$(docker exec "$node1" cat /tmp/same-point-2-got 2>/dev/null | sed -n 1p)
 	if [ "$got" != "$node3" ]; then
 		echo "mount-same-point: a /beta read in network two got \"$got\", want $node3" >&2
 		echo "  (network one holds /beta for $node2; its mount answered instead)" >&2
+		echo "  holder logs:" >&2
+		docker exec "$node1" sh -c "for f in /tmp/bssh-mounts-*/beta@*.log; do echo \"  --- \$f\"; sed \"s/^/  /\" \$f; done" >&2 || :
 		exit 1
 	fi
 
