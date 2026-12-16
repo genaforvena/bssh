@@ -249,7 +249,8 @@ shell's current directory on the machine the name is looked up on, so
   each error with an example command (the 20 most common, then how many more),
   the slowest commands and who ran them
   (`--since 24h` keeps the last day, `--last N` lists the recent runs with
-  their exit codes).
+  their exit codes, a failed one with the first error the log kept, its long
+  command cut from the start with a leading `…`).
 - A machine that is offline or asks for a password gives a clear message, not a hang: a
   session's start dials every member at once, a second at most, so sleeping machines cost
   your command almost nothing.
