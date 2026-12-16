@@ -111,6 +111,17 @@ argument holding a quote, `;`, `*`, `$` or `<` is read as shell syntax --
 runs `x` and then `y` (127 if there is no `y`). Keep the text inside one
 quoted line, where you quote it as you mean it: `bssh home 'echo "it'"'"'s"'`.
 
+A name with a space needs that inner quoting: `bssh home cat /tmp/with space.txt`
+reaches bssh as two words (`/tmp/with`, `space.txt`) and `cat` fails on both,
+while `bssh home 'cat /tmp/with space.txt'` works -- the space survives only
+inside the one quoted line (run on a one-machine network).
+
+Only the first word after the network is a program path: `bssh home /alpha/bin/tool -x f`
+runs `/alpha/bin/tool` on alpha with `-x f` as its arguments, but a `/<name>/...` path
+later in the line is just a word -- `bssh home echo /alpha/etc/hostname` prints the text
+`/alpha/etc/hostname` on home, it does not read alpha's file (verified: `bssh two echo /beta/hostname`
+printed `/beta/hostname` with beta offline).
+
 ## A script file
 
 ```console
@@ -273,6 +284,20 @@ members of a network are exactly the ones `bssh show home` lists, joined or
 not; a script that runs on every member that answers loops over that list,
 and `/<name>` names another member while `/` is the machine you typed on
 (row 1.5).
+
+There is no single "run on every machine" command; loop over the members
+`bssh show` lists:
+
+```console
+$ for m in $(bssh show home | sed -n 's/^ *[0-9]*\. \([^ ]*\) .*/\1/p'); do
+    echo "== $m"; bssh home "/$m/hostname" || echo "failed on $m"
+  done
+```
+
+An offline member makes its own command fail (exit 1, `bssh: /beta/hostname:
+beta is offline`) without stopping the others; `|| echo` keeps the loop going
+and marks which one failed. Run on a two-member network with one member
+offline.
 
 ## How to see state
 
