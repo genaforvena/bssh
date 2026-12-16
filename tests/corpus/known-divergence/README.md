@@ -700,3 +700,13 @@ and a subshell's EXIT trap. It is not that the body ends: a `return` written
 directly in the trap body does end it (cases 205-207 fixed that), and bssh
 matches those. The remaining bug is a return inside a function or dot losing
 its stop and status only while a trap is being handled.
+Measured 2026-12-16 at HEAD `f002fd3` (builder; dash 0.5.12 on the host,
+one-machine `alpha.net`): `arith-subshell-continues.sh` -- an arithmetic
+parse error inside a `( )` group, a pipeline element or a command
+substitution ends the whole bssh script (exit 2, nothing after it runs),
+while dash prints the error, ends only that subshell and carries on
+(`after 2`, `after 0` for the pipeline, exit 0). The existing
+`arith-subshell-fatal.sh` covers the `( )` case; this covers all three
+forms. A runtime error (`1/0`) in the same places is not fatal in either
+shell, and at top level both shells end on the parse error. Not yet
+resolved.
