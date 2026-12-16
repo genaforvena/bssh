@@ -177,6 +177,14 @@ Piped or redirected commands get no terminal.
   `ls /alpha` on alpha lists the root filesystem, not a member's tree. The
   driver's own files are at their ordinary paths (`/home/me/...`); other
   machines' trees are at `/<machine>/...` as always.
+- **`/<name>` is a root, not a home.** It is the machine's whole tree from
+  `/`, so `~` and `/alpha/home/me` name the same place only if `$HOME` is
+  `/home/me` on alpha. `~` is whatever home the shell running the command
+  has, never a `/<name>` path: `/alpha/bssh-test` is not `~/bssh-test`; use
+  `/alpha/home/me/bssh-test` or just `~/bssh-test`. On the machine you type
+  on, `/<own name>` is `/` itself once joined (row 1.5), so `/alpha/tmp`
+  there is `/tmp` and `/alpha$HOME` is `$HOME`; before `join` there is no
+  `/<name>` at all, even for it.
 - **Nothing stays behind.** When the session ends, every mount and socket is
   gone (row 4.2).
 - **A bare name follows your directory.** `tool` runs on the machine holding

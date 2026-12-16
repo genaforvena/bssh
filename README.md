@@ -125,7 +125,12 @@ never holds file contents and never changes a run's output.
 ## The rules
 
 1. **One tree.** Every machine's whole filesystem is at `/<name>`, with the
-   permissions of the account you connect as.
+   permissions of the account you connect as. The tree starts at `/`, not at a
+   home directory: alpha's home is where it is on alpha (`/alpha/home/me` if
+   that is the path there), and `~` is the home of the shell running the
+   command (`$HOME`), never a `/<name>` path. On the machine you type on,
+   `/<own name>` is `/` itself once joined (a symlink), so `/alpha/tmp` there is
+   `/tmp`; before `join` there is no `/<name>` at all, even for it.
 2. **A path to a program picks the machine.** `/alpha/.../tool` runs on alpha
    wherever you stand.
 3. **A bare name follows where you are.** `tool` runs on the machine that holds
