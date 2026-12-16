@@ -28,6 +28,23 @@ func TestLoadNetworkByNameFileNameAndPath(t *testing.T) {
 	}
 }
 
+// TestNewExistsNamesTheNetwork: `bssh new demo` when demo exists says which
+// name is taken. The path is not in the message: netfile.New returns none on
+// an existing file, so formatting it left "" and the line read "new:  already
+// exists".
+func TestNewExistsNamesTheNetwork(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("BSSH_CONFIG_DIR", dir)
+	if err := os.WriteFile(filepath.Join(dir, "demo.net"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := runNew([]string{"demo"})
+	want := "new: demo already exists; pick another name or edit it with bssh show"
+	if err == nil || err.Error() != want {
+		t.Errorf("runNew(demo) = %v; want %q", err, want)
+	}
+}
+
 // TestShowLightMembers: `bssh show` marks a light member as light, says it is
 // never joined, and says whether it answers (row 10.1). The adb stand-in on
 // PATH answers for one serial and refuses another, and the ssh light member

@@ -278,9 +278,9 @@ A path with no `/<name>` prefix is the machine you typed on.
 - `bssh: no network --; known networks: ...` - the leading `--` was read as a network name. It is now dropped, as ssh does, so `bssh -- home` is `bssh home`; a build older than that fix says this. A `--` after the network is dropped too.
 - `bssh: add: "bad/name" is not a machine name: use letters, digits, '.', '_' or '-'`
   - machine names cannot contain `/`.
-- `bssh: new:  already exists; pick another name or edit it with bssh show`
-  (two spaces, no name or path) - the network file is already there, so `new`
-  made nothing. As `new demo` when demo exists: it is the file
+- `bssh: new: demo already exists; pick another name or edit it with bssh show`
+  - the network file is already there, so `new` made nothing. As `new demo`
+  when demo exists: it is the file
   `$BSSH_CONFIG_DIR/demo.net` (else `~/.config/bssh/demo.net`), which
   `bssh networks` lists and `bssh show demo` reads (a network just made is
   empty, so show says `no machines`). Pick another name, or edit this one.
