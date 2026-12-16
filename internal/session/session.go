@@ -192,6 +192,12 @@ func (l *lazyMember) acquire(logf func(string, ...any)) (*sharedMount, error) {
 // mountLazy mounts the light member at /<name> if something under it is
 // touched, and reports the path's error when the mount fails: the mount's own
 // reason is in the holder's log, as the session's start would have said.
+//
+// A member left mounted but not answering -- the holder's commands all stall,
+// or /<name> answers EIO -- is a dead mount, not an offline member: its ssh
+// answers, so "is offline" would send the user to nothing, while the mount
+// fails every read. It says what to do instead, as checkJoined does for a dead
+// /<name> at the session's start.
 func (s *session) mountLazy(l *lazyMember, path string) error {
 	if l.reachState() == offline {
 		// Not named here: the caller prints the failing line (row 9.1),
@@ -199,6 +205,9 @@ func (s *session) mountLazy(l *lazyMember, path string) error {
 		// command's error -- as it was for a light member touched by a
 		// command (#434). A path handler wraps this in "open ...:".
 		return offlineError{name: l.m.Name}
+	}
+	if deadMount(l.point) {
+		return deadMountError{l.m.Name}
 	}
 	if err := os.MkdirAll(l.point, 0o755); err != nil { //nolint:gosec // a mount point in /, like any other
 		return fmt.Errorf("%s: %w", l.point, err)
@@ -208,6 +217,17 @@ func (s *session) mountLazy(l *lazyMember, path string) error {
 	}
 	return nil
 }
+
+// deadMountError is a light member mounted at /<name> that cannot be read:
+// the mount is there, so it is not offline, and the fix is to unmount it.
+type deadMountError struct{ name string }
+
+func (e deadMountError) Error() string {
+	return e.name + " is mounted but not answering (a dead mount); unmount it: fusermount3 -uz /" + e.name + ", or restart bssh"
+}
+
+// PathReason: cd prints this instead of dash's "can't cd to PATH".
+func (e deadMountError) PathReason() error { return e }
 
 // lazyAt mounts the light member holding p, if any: every path handler calls
 // it before the path is used, so a mount exists exactly when it is needed.

@@ -303,6 +303,49 @@ func TestLazyLightMountsOnFirstAccess(t *testing.T) {
 	}
 }
 
+// A light member whose ssh answers but whose /<name> is a dead mount -- a
+// FUSE mount whose commands all stall, left by an earlier session -- must not
+// be called "offline": the member is reachable, nothing about it is offline,
+// and the fix is to unmount. The owner hit this on the real router, mounted
+// for a day by a holder that never answered: every /router access said
+// "router is offline", and `bssh router uptime` worked at the same time.
+func TestLazyLightOnDeadMountSaysUnmount(t *testing.T) {
+	// A stat that fails with something else than ENOENT is what a dead FUSE
+	// mount answers (EIO): a point under a regular file gives ENOTDIR, the
+	// same "there but unusable" the real mount gave. The FUSE side is
+	// stubbed: mountForTest records any mount taken.
+	file := filepath.Join(t.TempDir(), "notadir")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	point := filepath.Join(file, "beta")
+	if !deadMount(point) {
+		t.Fatal("a path under a regular file is not seen as a dead mount")
+	}
+	var acquired []string
+	orig := mountForTest
+	mountForTest = func(point string, _ []string) (*sharedMount, error) {
+		acquired = append(acquired, point)
+		return &sharedMount{point: point}, nil
+	}
+	defer func() { mountForTest = orig }()
+
+	s := &session{opts: Options{Log: io.Discard}, offline: map[string]bool{}}
+	beta := &lazyMember{m: netfile.Machine{Name: "beta", Host: "beta", Kind: netfile.Light}, point: point}
+	beta.reachOnce.Do(func() { beta.reach = reachable }) // ssh answers; the mount does not
+	s.lazy = map[string]*lazyMember{"beta": beta}
+	err := s.lazyAt(point + "/locked/x")
+	if err == nil || !strings.Contains(err.Error(), "mounted but not answering") {
+		t.Fatalf("a path under a dead mount = %v, want the dead mount line", err)
+	}
+	if strings.Contains(err.Error(), "is offline") {
+		t.Errorf("a reachable member on a dead mount was called offline: %v", err)
+	}
+	if len(acquired) != 0 {
+		t.Errorf("a new mount was taken over a dead one: %v", acquired)
+	}
+}
+
 // Row 9.1 and 10.8: a command that succeeds says nothing about a member it
 // never used. A light member is dialed on first touch, but the dial alone is
 // not a use: `home mkdir -p ~/x` ran fine while the real router was asleep and

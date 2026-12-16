@@ -213,7 +213,11 @@ Piped or redirected commands get no terminal.
   /router/etc/hostname` exits 1 ("router is offline" on stderr) when router
   does not answer. `cd /router` is not a way onto a remote member either: it
   exits 2 with `cd: router is offline` when router is unreachable (and so
-  does `cd /router/tmp`). For a local member `/router` is a plain directory
+  does `cd /router/tmp`); when router answers but an earlier session left
+  /router mounted and not answering, the line is instead `cd: router is
+  mounted but not answering (a dead mount); unmount it: fusermount3 -uz
+  /router, or restart bssh` -- the same line a command under /router gets.
+  For a local member `/router` is a plain directory
   `join` made, not the member's tree (`/router/etc/hostname` is not there),
   and `cd /router/tmp` fails with `can't cd to /router/tmp` unless that
   directory exists on the driver. On a network that was never joined, even
