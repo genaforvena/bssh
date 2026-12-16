@@ -59,6 +59,16 @@ func TestLoadNetworkByNameFileNameAndPath(t *testing.T) {
 	if err == nil || err.Error() != want {
 		t.Errorf("unknown machine in the network slot = %v; want %q", err, want)
 	}
+	// With several networks the hint cannot name one of them for a machine,
+	// so it names none: `bssh show NETWORK`, with home as the example.
+	if err := os.WriteFile(filepath.Join(dir, "lab.net"), []byte("box local\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = loadNetwork("nosuchmachine")
+	want = "no network nosuchmachine (no machine is named nosuchmachine: bssh show NETWORK lists a network's machines, e.g. bssh show home); known networks: home lab"
+	if err == nil || err.Error() != want {
+		t.Errorf("unknown machine with several networks = %v; want %q", err, want)
+	}
 	// A network's own name is not a machine: `bssh home` opens the network.
 	if _, err := loadNetwork("home"); err != nil {
 		t.Errorf("a network name was read as a machine: %v", err)
