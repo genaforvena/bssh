@@ -182,3 +182,30 @@ func TestDeadMount(t *testing.T) {
 		t.Fatalf("statWithin of a real directory: %v", err)
 	}
 }
+
+// TestCheckJoinedSkipsOfflineMember: the missing-name script never asks about
+// a member already known to be offline. Its /<name> is a dead mount (the owner
+// hit 30 s per `bssh home 'echo hi'`, #784): the stat in the script hangs, and
+// the dead-mount error that follows blames a mount the user cannot clear
+// without admin.
+func TestCheckJoinedSkipsOfflineMember(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "driver", Host: "local", Kind: netfile.Local},
+		{Name: "sleepy", Host: "sleepy.example", Kind: netfile.SSH},
+	}}
+	scripts := map[string]string{}
+	record := func(m netfile.Machine) join.Runner {
+		return func(_ context.Context, script string, _ string, _ ...string) (string, error) {
+			scripts[m.Name] = script
+			return "", nil
+		}
+	}
+	if err := checkJoined(context.Background(), n, record, map[string]bool{"sleepy": true}); err != nil {
+		t.Fatalf("checkJoined with an offline member: %v", err)
+	}
+	for member, script := range scripts {
+		if strings.Contains(script, "/sleepy") {
+			t.Errorf("%s's check stats /sleepy, a dead mount while it is offline: %q", member, script)
+		}
+	}
+}

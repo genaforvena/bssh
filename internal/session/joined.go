@@ -52,6 +52,14 @@ func checkJoined(ctx context.Context, n *netfile.Network, runnerFor func(netfile
 				// network with one.
 				continue
 			}
+			if offline[other.Name] {
+				// Its name cannot be checked: a stat of /<name> hangs on
+				// a dead mount left by an earlier session (30 s per
+				// command, #784), and an offline member is already named
+				// and left out of the session (row 9.1). A session started
+				// after it returns checks it again.
+				continue
+			}
 			p := "/" + other.Name
 			script += "if [ ! -e " + p + " ] && [ ! -L " + p + " ]; then echo " + other.Name + "; fi\n"
 		}
