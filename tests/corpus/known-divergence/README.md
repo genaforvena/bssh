@@ -62,6 +62,15 @@ installed bssh, on a one-machine network (`alpha.net`), against dash 0.5.12 and
 - `command-fg-jobs.sh` is fixed: `command -p` and `fg` with no job now match
   dash, covered by `cases/190-fg-bg-no-job-control.sh` (`fg`/`bg` wording
   and status 2 without job control).
+- `arith-untaken-branch.sh` (2026-12-16, breaker): an arithmetic parse error
+  is reported while parsing in bssh but only when dash runs the word, so a
+  `$((1 +))` inside a body that never runs (`if false`, `while false`, an
+  unmatched `case`, an empty `for`, a function that is never called) stops
+  bssh at once, and dash never expands it. The same line also loses the
+  statements before the error: `echo one; echo $((1 +))` prints `one` in
+  dash and nothing in bssh. Both exit 2; the family is
+  `arith-parse-error-subshell.sh`'s (bssh parses the whole script, dash one
+  command unit at a time).
 
 Re-measured 2026-12-13 at `7332bcc`: `if-keyword-position.sh` differs from
 dash only in stderr -- dash says `Syntax error: "then" unexpected` on
