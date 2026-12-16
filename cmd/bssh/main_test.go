@@ -39,6 +39,16 @@ func TestLoadNetworkByNameFileNameAndPath(t *testing.T) {
 	if err == nil || err.Error() != want {
 		t.Errorf("member name in the network slot = %v; want %q", err, want)
 	}
+
+	// A /<member>/... path is the same mistake (#840: the owner ran
+	// `bssh /router/uptime`, read the member path's hint "for router, use
+	// /router/...", and got "no network"). The line now names the command
+	// that works, with the whole path kept.
+	_, err = loadNetwork("/alpha/etc/hostname")
+	want = "no network /alpha/etc/hostname (alpha is a member of home, not a network: run 'bssh home /alpha/etc/hostname'); known networks: home"
+	if err == nil || err.Error() != want {
+		t.Errorf("member path in the network slot = %v; want %q", err, want)
+	}
 }
 
 // TestNewExistsNamesTheNetwork: `bssh new demo` when demo exists says which

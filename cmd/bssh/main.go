@@ -415,12 +415,20 @@ func knownNetworks(dir string) string {
 
 // memberOfNetworkHint names the network an argument is a member of, for the
 // error when it is no network: `bssh alpha ls` read as a typo in a network
-// name, while alpha is a machine of home. A member name is only looked for
-// among the networks whose file loaded.
+// name, while alpha is a machine of home. A leading /<member>/... path (#840:
+// `bssh /router/uptime`) gets the same hint, naming the command that works,
+// `bssh home /router/uptime`. A member name is only looked for among the
+// networks whose file loaded.
 func memberOfNetworkHint(dir, arg string) string {
 	paths, err := netfile.List(dir)
 	if err != nil {
 		return ""
+	}
+	member, rest := arg, ""
+	if strings.HasPrefix(arg, "/") {
+		if name, tail, ok := strings.Cut(arg[1:], "/"); ok {
+			member, rest = name, "/"+tail
+		}
 	}
 	for _, path := range paths {
 		n, err := netfile.Load(path)
@@ -428,9 +436,13 @@ func memberOfNetworkHint(dir, arg string) string {
 			continue
 		}
 		for _, m := range n.Machines {
-			if m.Name == arg {
-				return fmt.Sprintf(" (%s is a member of %s, not a network: run 'bssh %s CMD' there)", arg, n.Name, n.Name)
+			if m.Name != member {
+				continue
 			}
+			if rest != "" {
+				return fmt.Sprintf(" (%s is a member of %s, not a network: run 'bssh %s /%s%s')", member, n.Name, n.Name, member, rest)
+			}
+			return fmt.Sprintf(" (%s is a member of %s, not a network: run 'bssh %s CMD' there)", arg, n.Name, n.Name)
 		}
 	}
 	return ""
