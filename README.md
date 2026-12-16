@@ -214,6 +214,10 @@ never holds file contents and never changes a run's output.
    first touches it (`bssh: cat: alpha is offline`), and that path fails at
    once, never hangs your shell.
 
+A `PATH` entry that is not absolute (`.`, `bin`) is a directory of the
+shell's current directory on the machine the name is looked up on, so
+`PATH=bin:$PATH tool` and `cd sub && ./prog` work as in `sh`.
+
 ## What works today
 
 - Linux machines. They need `sshfs` on the machine you type on; `bssh join`
