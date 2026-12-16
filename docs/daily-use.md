@@ -191,7 +191,9 @@ waits up to half a minute for the check before it says so. The `fusermount3`
 line printed works only for a mount of your own, with no root needed; a mount
 another user made (a shared machine) needs that user or root to unmount it.
 Then run the command again; if the mount stays, the machine it points at or
-the session that made it needs restarting.
+the session that made it needs restarting. If the member is offline as well,
+there is no such wait: the check is skipped, the member is named as offline,
+and a path under it fails at once with `<name> is offline` (row 9.1).
 
 **Row 9.1** (offline members, the exact wording above) is `verified` by the
 breaker (test of record and attack run pass). Running two sessions at once
