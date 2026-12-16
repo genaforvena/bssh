@@ -146,8 +146,17 @@ func (s *session) commandMachine(dir string, env expand.Environ, name string) (m
 		}
 		return s.memberAt(filepath.Clean(path))
 	}
-	if m, ok := s.memberAt(filepath.Clean(dir)); ok && s.hasExec(m, env, name) {
-		return m, true
+	if m, ok := s.memberAt(filepath.Clean(dir)); ok {
+		// The member holding the current directory is asked directly, even
+		// for a light one whose mount is not on PATH: design says a bare
+		// name runs there when the current directory is under it.
+		if m.light {
+			if s.execOnLight(m, lightPath(env), name) {
+				return m, true
+			}
+		} else if s.hasExec(m, env, name) {
+			return m, true
+		}
 	}
 	for _, m := range s.members() {
 		if s.hasExec(m, env, name) {
@@ -172,14 +181,20 @@ func (s *session) currentMachine(dir string) member {
 	return member{}
 }
 
+// lightPath is the shell's PATH, with the default when it is empty.
+func lightPath(env expand.Environ) string {
+	path := env.Get("PATH").String()
+	if path == "" {
+		return "/bin:/usr/bin"
+	}
+	return path
+}
+
 // hasExec reports whether name is an executable file in m's PATH. A light
 // member's tree is not mounted until it is touched (row 10.8), so its PATH is
 // asked on the member itself in one command, which also needs no mount.
 func (s *session) hasExec(m member, env expand.Environ, name string) bool {
-	path := env.Get("PATH").String()
-	if path == "" {
-		path = "/bin:/usr/bin"
-	}
+	path := lightPath(env)
 	if m.light {
 		// One ssh per bare name per light member is only worth it where
 		// the shell's PATH holds the member's mount: a bare name is then
@@ -356,7 +371,7 @@ func (s *session) execOnLight(m member, path, name string) bool {
 	// so quoting the whole list would loop once over "a:b" and find a bare
 	// name only when PATH is exactly one directory.
 	dirs := make([]string, 0, len(filepath.SplitList(path)))
-	for _, dir := range filepath.SplitList(path) {
+	for _, dir := range lightPathDirs(path, m.point) {
 		dirs = append(dirs, shellQuote(dir))
 	}
 	argv := lightArgv(netfile.Machine{Name: m.name, Host: m.host, ADB: m.adb}, []string{
@@ -366,6 +381,27 @@ func (s *session) execOnLight(m member, path, name string) bool {
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.SysProcAttr = childAttr()
 	return cmd.Run() == nil
+}
+
+// lightPathDirs maps PATH entries from the driver's view to the light
+// member's: /<name>/... is under its mount, and on the member itself that is
+// just /.... Other entries are system paths that mean the same on the member.
+func lightPathDirs(path, point string) []string {
+	dirs := filepath.SplitList(path)
+	if point == "" {
+		return dirs
+	}
+	out := make([]string, 0, len(dirs))
+	for _, dir := range dirs {
+		switch {
+		case dir == point:
+			dir = "/"
+		case strings.HasPrefix(dir, point+"/"):
+			dir = strings.TrimPrefix(dir, point)
+		}
+		out = append(out, dir)
+	}
+	return out
 }
 
 // hasExecFile reports whether path is an executable file, not a directory.

@@ -359,6 +359,63 @@ func TestBareNameOnLightNeedsNoMount(t *testing.T) {
 	}
 }
 
+// Row 10.8: a bare name in a directory under a light member runs there even
+// when PATH has no entry under the mount: the current directory is on the
+// member, so its own PATH decides. A command outside the member is not dialed.
+func TestBareNameInLightCwdRunsThere(t *testing.T) {
+	dir := t.TempDir()
+	stub := filepath.Join(dir, "ssh")
+	if err := os.WriteFile(stub, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil { //nolint:gosec // a test stub
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	s := &session{net: &netfile.Network{
+		Name: "home",
+		Machines: []netfile.Machine{
+			{Name: "alpha", Host: "local", Kind: netfile.Local},
+			{Name: "beta", Host: "unused", Kind: netfile.Light},
+		},
+	}}
+	env := expand.ListEnviron("PATH=" + dir + ":/usr/bin:/bin")
+	m, ok := s.commandMachine("/beta/etc", env, "hello")
+	if !ok || m.name != "beta" {
+		t.Fatalf("bare name in /beta/etc = %v, %v; want beta", m.name, ok)
+	}
+	if m, ok := s.commandMachine("/etc", env, "hello"); ok {
+		t.Fatalf("bare name outside /beta ran on %s; want no member", m.name)
+	}
+}
+
+// Row 10.8: the lookup on a light member translates a PATH entry under the
+// driver's mount (/<name>/...) to the member's own path, since the member
+// has no /<name> directory.
+func TestExecOnLightTranslatesMountPaths(t *testing.T) {
+	dir := t.TempDir()
+	calls := filepath.Join(dir, "argv")
+	stub := filepath.Join(dir, "ssh")
+	script := "#!/bin/sh\nfor a in \"$@\"; do last=$a; done\nprintf '%s\\n' \"$last\" > " + calls + "\nexit 1\n"
+	if err := os.WriteFile(stub, []byte(script), 0o755); err != nil { //nolint:gosec // a test stub
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	m := member{name: "beta", point: "/beta", host: "unused", light: true}
+	s := &session{}
+	if s.execOnLight(m, "/beta/bin:/usr/bin", "hello") {
+		t.Fatal("execOnLight found a name the stub ssh refused")
+	}
+	got, err := os.ReadFile(calls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := string(got)
+	if strings.Contains(line, "/beta/") {
+		t.Errorf("lookup on the member names the driver path: %s", line)
+	}
+	if !strings.Contains(line, "'/bin'") || !strings.Contains(line, "'/usr/bin'") {
+		t.Errorf("lookup does not search /bin and /usr/bin on the member: %s", line)
+	}
+}
+
 // Row 10.8: execOnLight asks the member's own shell about every PATH entry,
 // not just the first one: the lookup script splits PATH on : at a space each
 // entry is quoted, so a quoted list would be one word "/a:/b" and a name in
