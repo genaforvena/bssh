@@ -272,10 +272,10 @@ A path with no `/<name>` prefix is the machine you typed on.
   without the program word: `cat /nope/etc/hostname` is `bssh: cat: nope is
   not a machine of home: it has alpha, beta; bssh show home lists them` (1),
   and `echo x > /nope/x` is `bssh: 1: cannot create /nope/x: nope is not a
-  machine of home` (2). The command does not run; a path the shell itself
-  walks, not a program, is not caught: `cd /nope` says `can't cd to /nope`
-  (2), `test -e /nope/x` is false, `ls /nope/` and globs see no such
-  directory. A real directory of that name in `/` (or on a local member) is
+  machine of home` (2). The command does not run; `cd /nope/x` says the same
+  after `cd:` (2). `test -e /nope/x` is false, `ls /nope/` and globs see no
+  such directory, and `cd /nope` alone is an ordinary path: `can't cd to
+  /nope` (2). A real directory of that name in `/` (or on a local member) is
   an ordinary path.
 - `bssh: "-c": no command (quote the command line: bssh home 'sh -c "..."')` - bssh takes no flags after the network (no `-c` like ssh); quote the whole line instead. A `--` after the network is fine and is dropped, as ssh does.
 - `bssh: no network --; known networks: ...` - the leading `--` was read as a network name. It is now dropped, as ssh does, so `bssh -- home` is `bssh home`; a build older than that fix says this. A `--` after the network is dropped too.

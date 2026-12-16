@@ -1902,11 +1902,24 @@ func (r *Runner) changeDir(ctx context.Context, cmd, path string) uint8 {
 }
 
 // changeDirTo changes to path, resolving symlinks first when physical is
-// set (cd -P). Errors are dash's: "can't cd to PATH", status 2.
+// set (cd -P). A plain failure is dash's "can't cd to PATH", status 2. A
+// stat or access handler's own reason (an offline member, a lazy mount) is
+// printed instead, as a redirect prints it: "cd: beta is offline" reads as
+// the machine, not as a missing directory.
 func (r *Runner) changeDirTo(ctx context.Context, cmd, path string, physical bool) uint8 {
 	apath, err := r.checkDir(ctx, path)
 	if err != nil {
-		r.errf("%s: can't cd to %s\n", cmd, path)
+		var pe *os.PathError
+		switch {
+		case errors.As(err, &pe):
+			r.errf("%s: %v\n", cmd, pe.Err)
+		case !errors.Is(err, errCheckDir):
+			// The handler's own reason, unwrapped: it is written for the
+			// person, not as a syscall.
+			r.errf("%s: %v\n", cmd, err)
+		default:
+			r.errf("%s: can't cd to %s\n", cmd, path)
+		}
 		return 2
 	}
 	if physical {
@@ -1928,17 +1941,44 @@ func (r *Runner) changeDirTo(ctx context.Context, cmd, path string, physical boo
 	return 0
 }
 
+// errCheckDir marks checkDir's own failure, which is dash's "can't cd":
+// the path named, not Go's syscall.
+var errCheckDir = errors.New("checkDir")
+
 // checkDir resolves path to an absolute directory which can be changed to.
+// A handler's own error is returned as it came (a PathError for an offline
+// member, a lazy mount or an unknown machine, or that reason unwrapped); a
+// plain OS failure is errCheckDir, so cd prints dash's message for it.
 func (r *Runner) checkDir(ctx context.Context, path string) (string, error) {
 	if path == "" {
-		return "", errors.New("empty directory path")
+		return "", fmt.Errorf("%w: empty directory path", errCheckDir)
 	}
 	apath := r.absPath(path)
-	if info, err := r.stat(ctx, apath); err != nil || !info.IsDir() {
-		return "", fmt.Errorf("no such file or directory: %q", path)
+	info, err := r.stat(ctx, apath)
+	if err != nil {
+		var pe *os.PathError
+		if errors.As(err, &pe) && pe.Err != nil && !errors.Is(pe.Err, fs.ErrNotExist) && !errors.Is(pe.Err, fs.ErrPermission) {
+			return "", err
+		}
+		if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrPermission) {
+			// A handler's reason that is not an OS error (an offline
+			// member): the shell's own "no such file" would blame the path.
+			return "", err
+		}
+		return "", fmt.Errorf("%w: no such file or directory: %q", errCheckDir, path)
 	}
-	if r.access(ctx, apath, AccessExec) != nil {
-		return "", fmt.Errorf("permission denied: %q", path)
+	if !info.IsDir() {
+		return "", fmt.Errorf("%w: no such file or directory: %q", errCheckDir, path)
+	}
+	if err := r.access(ctx, apath, AccessExec); err != nil {
+		var pe *os.PathError
+		if errors.As(err, &pe) && pe.Err != nil && !errors.Is(pe.Err, fs.ErrNotExist) && !errors.Is(pe.Err, fs.ErrPermission) {
+			return "", err
+		}
+		if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrPermission) {
+			return "", err
+		}
+		return "", fmt.Errorf("%w: permission denied: %q", errCheckDir, path)
 	}
 	return apath, nil
 }

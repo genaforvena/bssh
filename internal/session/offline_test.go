@@ -95,6 +95,24 @@ func TestOfflineRunNamesMemberOnce(t *testing.T) {
 			}
 		})
 	}
+	// cd goes through the stat and access handlers, not a program's own
+	// open: it says the member is offline too, not dash's "can't cd".
+	for _, command := range []string{"cd /beta", "cd /beta/etc", "cd /beta && pwd"} {
+		t.Run(command, func(t *testing.T) {
+			var errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: command,
+				Out: io.Discard, Err: &errOut, Log: io.Discard,
+			}, offline: map[string]bool{"beta": true}}
+			var status ExitStatus
+			if err := s.shell(context.Background()); !errors.As(err, &status) || status.ExitCode() == 0 {
+				t.Fatalf("Run = %v, want a non-zero exit status", err)
+			}
+			if want := "bssh: 1: cd: beta is offline\n"; errOut.String() != want {
+				t.Fatalf("stderr = %q, want %q", errOut.String(), want)
+			}
+		})
+	}
 }
 
 // TestApplySkip: BSSH_SKIP leaves members out as if offline, and an unknown

@@ -427,6 +427,9 @@ func TestUnknownMachinePlainPath(t *testing.T) {
 		wantOut          string
 	}{
 		{"cat /nope/etc/hostname; echo st=$?", "bssh: cat: nope is not a machine of home: it has alpha, beta; bssh show home lists them\n", "st=1\n"},
+		// cd reaches the unknown name through the stat handler: it says the
+		// name is no machine, not dash's "can't cd".
+		{"cd /nope/x; echo st=$?", "bssh: 1: cd: nope is not a machine of home\n", "st=2\n"},
 		{"echo x > /nope/x; echo st=$?", "bssh: 1: cannot create /nope/x: nope is not a machine of home\n", "st=2\n"},
 		{"cat < /nope/x; echo st=$?", "bssh: 1: cannot open /nope/x: nope is not a machine of home\n", "st=2\n"},
 		// The program path keeps its no-command wording.

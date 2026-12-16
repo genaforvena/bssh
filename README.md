@@ -127,10 +127,10 @@ never holds file contents and never changes a run's output.
    run; `cd /nope/x` says the same after `cd:` (2). `test`, globbing and `ls`
    on a directory of that name do not catch it: `/nope` alone is an ordinary
    path (`cd /nope` says `can't cd to /nope`, 2). A program that exists but
-   cannot run (a directory, a file
-   without the execute bit) is `bssh: "tool": Permission denied` with 126, as
-   in `sh`. A real top-level directory of that name, or one on a local
-   member, is still an ordinary path.
+   cannot run (a directory, a file without the execute bit) is `bssh:
+   "tool": Permission denied` with 126, as in `sh`. A real top-level
+   directory of that name, or one on a local member, is still an ordinary
+   path.
 4. **bssh says where a command ran** whenever that was not where you stand.
 5. **One machine behaves like plain `sh`, as far as the corpus reaches.** The scripts in
    `tests/corpus/cases/` are checked for the same output in `sh` and in bssh, apart from the
