@@ -46,8 +46,11 @@ Added to this directory since the lists above (measure them yourself: the
 lists are dated snapshots). Measured 2026-12-16 at HEAD `657c659` with the
 installed bssh, on a one-machine network (`alpha.net`), against dash 0.5.12 and
 `bash --posix`, comparing stdout and exit status:
-- `getopts-joined-group.sh` moved to `cases/` (with its `.no-sanity`): it
-  matches dash line for line since the getopts OPTIND scan rework (`f977e62`).
+- `getopts-joined-group.sh` moved back here (with its `.no-sanity`) after the
+  getopts OPTIND scan rework (`f977e62`): it matches dash 0.5.12 line for
+  line, but 0.5.13.5 (alpine's, row 2.1's reference in CI) reads the rest of
+  a joined group after an in-group `OPTIND=2` (`10 o=b`, `11 o=c`) where
+  0.5.12 restarts the word (`10 o=a`, `11 o=?`), and bssh follows 0.5.12.
 - `jobs-after-wait-list.sh` matches dash in a sample run, but the `wait %2;
   jobs` race the header describes is why it stays here; `bash --posix` lists
   its own format.
