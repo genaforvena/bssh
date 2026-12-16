@@ -79,9 +79,12 @@ $ BSSH_CONFIG_DIR=/tmp/bssh-test bssh demo 'echo hi'   # one member, on this mac
 ```
 
 `join` is always the owner's act in such a session, so a scratch network of
-one member (this machine) runs commands as it is. Add a second member and its
-`/<name>` is missing, and every command stops with `demo is not joined yet
+one member (this machine) runs commands as it is. Add a second member -- even
+another name for this same machine (`... local`) -- and its `/<name>` is
+missing, so every command stops with `demo is not joined yet
 (... missing); run bssh join demo`: outside a wake, `join` sets the members up.
+A network of two or more members therefore cannot run commands until the
+owner joins it, whether or not all of them are this machine.
 
 `BSSH_CONFIG_DIR` also takes a leading `~` or `~/`, expanded to your home
 directory as a shell would (`BSSH_CONFIG_DIR=~/bssh-test` is
@@ -235,7 +238,9 @@ What is tested, and what is not there yet, is listed in
 automated test on throwaway Docker machines, and only `verified` rows are
 claimed. Read-only **light members** (a router, an Android phone over `adb`)
 work for the tested cases: a light ssh member without `sftp` or `stat`, a phone
-over `adb:`, `BSSH_SKIP` to leave members out, giving up on a stalled one
+over `adb:`, `BSSH_SKIP` to leave members out (a name the network does not
+have prints the notice `bssh: BSSH_SKIP: no member NAME` on every run, not an
+error), giving up on a stalled one
 within 30 s, a listing that costs one round trip per directory (a fifo in it is
 never opened), and a member that does not answer left out like any other
 offline one.

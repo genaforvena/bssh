@@ -27,7 +27,11 @@ scratch directory that is a symlink to it counts as it); with
 `BSSH_CONFIG_DIR` set to a scratch directory they can build a test network
 instead (`BSSH_CONFIG_DIR=/tmp/bssh-test bssh new demo`); `join` still refuses,
 so commands run on a scratch network only while it has one member, this
-machine. A leading `~` or `~/` in `BSSH_CONFIG_DIR` is expanded to your home
+machine. With two or more members, even when every one of them is `local`
+(this same machine), each member still needs its `/<name>` entry from `join`,
+so every command, including `bssh demo me CMD` or `bssh demo "echo hi"`,
+stops with `demo is not joined yet (... missing); run bssh join demo`. A
+leading `~` or `~/` in `BSSH_CONFIG_DIR` is expanded to your home
 directory, as a shell would (`BSSH_CONFIG_DIR=~/bssh-test`), so a quoted value
 is fine too.
 
