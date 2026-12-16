@@ -458,32 +458,57 @@ func TestUnknownMachinePlainPath(t *testing.T) {
 
 // A word that is exactly a member's name is the machine, not a program:
 // `bssh home beta command -v git` used to print only `bssh: "beta": no
-// command`, leaving the person to guess how to say "run it on beta". It now
-// names the spelling: stand there with `cd /<name>`, or use `/<name>/...`.
+// command`, leaving the person to guess how to say "run it on beta". The
+// line now names the spelling, but only when that spelling works: /<name>
+// exists once the member is joined (or, here, is a real directory), and a
+// member left out of the session says so instead of naming a broken `cd`.
 func TestMemberNameIsNotACommand(t *testing.T) {
 	net := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "tmp", Host: ""},
 		{Name: "alpha", Host: ""},
 		{Name: "beta", Host: "me@beta", Kind: netfile.SSH},
 	}}
-	for _, tc := range []struct{ command, wantErr string }{
+	for _, tc := range []struct {
+		command string
+		offline map[string]bool
+		wantErr string
+	}{
 		{
+			// A member whose /<name> is there: the `cd` line is the fix.
+			"tmp command -v git; echo st=$?",
+			nil,
+			`bssh: "tmp": no command (tmp is a machine of home, not a command: ` +
+				"`cd /tmp` runs commands there)\nst=127\n",
+		},
+		{
+			// Not joined: `cd /alpha` would fail too, so the line names the
+			// join first (a scratch network of two local members, #832).
 			"alpha command -v git; echo st=$?",
-			`bssh: "alpha": no command (alpha is a machine of home, not a command: ` +
-				"`cd /alpha` runs commands there)\nst=127\n",
+			nil,
+			`bssh: "alpha": no command (alpha is a machine of home, but /alpha is not here: ` +
+				"run `bssh join home` first, then `cd /alpha` runs commands there)\nst=127\n",
+		},
+		{
+			// Left out of the session: a machine that does not answer now.
+			"beta command -v git; echo st=$?",
+			map[string]bool{"beta": true},
+			`bssh: "beta": no command (beta is a machine of home, left out of this session: ` +
+				"it does not answer now)\nst=127\n",
 		},
 		// A word that is no member keeps the plain line.
-		{"gamma; echo st=$?", "bssh: \"gamma\": no command\nst=127\n"},
+		{"gamma; echo st=$?", nil, "bssh: \"gamma\": no command\nst=127\n"},
 		// The network's own name, typed as a command: the ssh form in a
 		// shell. It is not a member, so the member branch must not catch it.
 		{
 			"home ls; echo st=$?",
+			nil,
 			"bssh: \"home\": no command (home is the network, not a command: " +
 				"`bssh home ls` runs ls; in a shell run the command itself)\nst=127\n",
 		},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer
-			s := &session{net: net, opts: Options{
+			s := &session{net: net, offline: tc.offline, opts: Options{
 				In: strings.NewReader(""), Command: tc.command,
 				Out: &out, Err: &errOut, Log: io.Discard,
 			}}
@@ -496,20 +521,21 @@ func TestMemberNameIsNotACommand(t *testing.T) {
 }
 
 // A member may carry its network's name (row 9.12): the member branch runs
-// first, so the word is the machine `/net`, not "the network".
+// first, so the word is the machine, not "the network". The name is one no
+// directory in / has, so the line is the not-joined one.
 func TestMemberNamedLikeItsNetwork(t *testing.T) {
-	net := &netfile.Network{Name: "net", Machines: []netfile.Machine{
+	net := &netfile.Network{Name: "bsshnet", Machines: []netfile.Machine{
 		{Name: "alpha", Host: ""},
-		{Name: "net", Host: ""},
+		{Name: "bsshnet", Host: ""},
 	}}
 	var out, errOut bytes.Buffer
 	s := &session{net: net, opts: Options{
-		In: strings.NewReader(""), Command: "net; echo st=$?",
+		In: strings.NewReader(""), Command: "bsshnet; echo st=$?",
 		Out: &out, Err: &errOut, Log: io.Discard,
 	}}
 	_ = s.shell(context.Background())
-	want := `bssh: "net": no command (net is a machine of net, not a command: ` +
-		"`cd /net` runs commands there)\nst=127\n"
+	want := `bssh: "bsshnet": no command (bsshnet is a machine of bsshnet, but /bsshnet is not here: ` +
+		"run `bssh join bsshnet` first, then `cd /bsshnet` runs commands there)\nst=127\n"
 	if got := errOut.String() + out.String(); got != want {
 		t.Errorf("stderr+stdout = %q, want %q", got, want)
 	}

@@ -191,9 +191,12 @@ Piped or redirected commands get no terminal.
   the current directory.
 - **There is no `bssh home beta CMD`.** To run on another member, stand there:
   `cd /beta` and run the command, or use `/<machine>/...` paths. Typing a
-  member's name as a command is told how to fix it: `bssh: "beta": no command`
-  followed by "(beta is a machine of home, not a command: cd /beta runs
-  commands there)". In a shell, the network's own name (`home ls`, ssh's
+  member's name as a command is told how to fix it, and the fix is one that
+  works: `bssh: "beta": no command` followed by "(beta is a machine of home,
+  not a command: cd /beta runs commands there)" when `/beta` is there. On a
+  member that is not joined yet the line says so instead ("/beta is not here:
+  run `bssh join home` first"), and on one left out of the session ("it does
+  not answer now"). In a shell, the network's own name (`home ls`, ssh's
   form) is no command either: run `ls`.
 - **A network named like one of its machines.** When the network's name is
   also a member's (a network `router` with a machine `router`), a command like

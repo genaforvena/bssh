@@ -270,10 +270,27 @@ func (s *session) noCommandHint(name string) string {
 		return " (" + unk.details() + ")"
 	}
 	for _, m := range s.net.Machines {
-		if m.Name == name {
+		if m.Name != name {
+			continue
+		}
+		// /<name> is there only when something made it: join mounts it on
+		// the driver, a light member's mount is taken on first use, and a
+		// local member is / itself (no /<name> is ever made for it). A line
+		// naming `cd /<name>` as the fix is wrong whenever it is absent.
+		if s.offline[m.Name] {
+			return fmt.Sprintf(" (%s is a machine of %s, left out of this session: it does not answer now)",
+				name, s.net.Name)
+		}
+		if _, err := os.Stat("/" + name); err == nil {
 			return fmt.Sprintf(" (%s is a machine of %s, not a command: `cd /%s` runs commands there)",
 				name, s.net.Name, name)
 		}
+		if m.Light() {
+			return fmt.Sprintf(" (%s is a machine of %s, not mounted yet: `cd /%s` takes its mount on first use)",
+				name, s.net.Name, name)
+		}
+		return fmt.Sprintf(" (%s is a machine of %s, but /%s is not here: run `bssh join %s` first, then `cd /%s` runs commands there)",
+			name, s.net.Name, name, s.net.Name, name)
 	}
 	if name == s.net.Name {
 		return fmt.Sprintf(" (%s is the network, not a command: `bssh %s ls` runs ls; in a shell run the command itself)", name, name)
