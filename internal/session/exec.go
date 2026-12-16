@@ -254,14 +254,14 @@ func (s *session) noCommandHint(name string) string {
 	if unk := s.unknownMember(name); unk != nil {
 		return " (" + unk.details() + ")"
 	}
-	if name == s.net.Name {
-		return fmt.Sprintf(" (%s is the network, not a command: `bssh %s ls` runs ls; in a shell run the command itself)", name, name)
-	}
 	for _, m := range s.net.Machines {
 		if m.Name == name {
 			return fmt.Sprintf(" (%s is a machine of %s, not a command: `cd /%s` runs commands there)",
 				name, s.net.Name, name)
 		}
+	}
+	if name == s.net.Name {
+		return fmt.Sprintf(" (%s is the network, not a command: `bssh %s ls` runs ls; in a shell run the command itself)", name, name)
 	}
 	return s.elsewhereHint(name)
 }

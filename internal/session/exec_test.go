@@ -492,6 +492,26 @@ func TestMemberNameIsNotACommand(t *testing.T) {
 	}
 }
 
+// A member may carry its network's name (row 9.12): the member branch runs
+// first, so the word is the machine `/net`, not "the network".
+func TestMemberNamedLikeItsNetwork(t *testing.T) {
+	net := &netfile.Network{Name: "net", Machines: []netfile.Machine{
+		{Name: "alpha", Host: ""},
+		{Name: "net", Host: ""},
+	}}
+	var out, errOut bytes.Buffer
+	s := &session{net: net, opts: Options{
+		In: strings.NewReader(""), Command: "net; echo st=$?",
+		Out: &out, Err: &errOut, Log: io.Discard,
+	}}
+	_ = s.shell(context.Background())
+	want := `bssh: "net": no command (net is a machine of net, not a command: ` +
+		"`cd /net` runs commands there)\nst=127\n"
+	if got := errOut.String() + out.String(); got != want {
+		t.Errorf("stderr+stdout = %q, want %q", got, want)
+	}
+}
+
 // wait on a pid which is not a child is silent and returns 127,
 // carrying on as dash does; it used to print bash's message and return 1.
 func TestWaitNotChild(t *testing.T) {
