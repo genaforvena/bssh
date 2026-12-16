@@ -71,9 +71,11 @@ installed bssh, on a one-machine network (`alpha.net`), against dash 0.5.12 and
   dash and nothing in bssh. Both exit 2; the family is
   `arith-parse-error-subshell.sh`'s (bssh parses the whole script, dash one
   command unit at a time).
-- `alias.sh` moved to `cases/202-alias-listing.sh` (2026-12-16): bssh now
-  matches dash on the listing and the `unalias` status, and `bash --posix`
-  agrees on this script.
+- `alias.sh` stayed here (renamed `alias-listing.sh`, 2026-12-16): it briefly
+  became `cases/202-alias-listing.sh` and made CI red on 33a869a, because a
+  bare `alias` listing is `ll='ls -l'` in bssh and dash 0.5.12 and
+  `'ll=ls -l'` in alpine's 0.5.13.5 (row 2.1's reference). The `unalias`
+  status matches both dashes; the listing cannot match both.
 - `kill-job-finished-status.sh` and `getopts-status.sh` moved to
   `cases/203-kill-job-finished-status.sh` and
   `cases/204-getopts-joined-optind.sh` (2026-12-16): on a one-machine network
