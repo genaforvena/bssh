@@ -42,6 +42,20 @@ dash when comparing:
   `kill-finished-job-message.sh`, `kill-jobspec-setu.sh`, `printf-errors.sh`,
   `time-keyword.sh`, `trap-chld-status.sh`).
 
+Added to this directory since the lists above (measure them yourself: the
+lists are dated snapshots). Measured 2026-12-16 at HEAD `657c659` with the
+installed bssh, on a one-machine network (`alpha.net`), against dash 0.5.12 and
+`bash --posix`, comparing stdout and exit status:
+- `getopts-joined-group.sh` now matches dash line for line (the getopts
+  OPTIND scan rework, `f977e62`), so it is ready to move to `cases/` (it keeps
+  its `.no-sanity` note for `bash --posix`); the header's `bssh:` column is
+  from 2026-12-15 and stale.
+- `jobs-after-wait-list.sh` matches dash in a sample run, but the `wait %2;
+  jobs` race the header describes is why it stays here; `bash --posix` lists
+  its own format.
+- `bash-only-syntax.sh`, `command-fg-jobs.sh`, `local-dash-export-p.sh` and
+  `param-count-length.sh` still differ from dash (header details hold).
+
 Re-measured 2026-12-13 at `7332bcc`: `if-keyword-position.sh` differs from
 dash only in stderr -- dash says `Syntax error: "then" unexpected` on
 `x=1 if true; then ...`, bssh prints `"if": no command` first and then the
