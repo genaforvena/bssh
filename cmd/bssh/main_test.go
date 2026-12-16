@@ -1,12 +1,15 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/genaforvena/bssh/internal/netfile"
 	"github.com/genaforvena/bssh/internal/usage"
 )
 
@@ -70,7 +73,7 @@ func TestShowLightMembers(t *testing.T) {
 	})
 	for _, want := range []string{
 		"1. alpha (local",
-		"2. router (light, ssh 192.0.2.1, read-only; unreachable, never joined)",
+		"2. router (light, ssh 192.0.2.1, read-only; unreachable (refused), never joined)",
 		"3. phone (light, adb good, read-only; answers (device), never joined)",
 		"4. other (light, adb bad, read-only; does not answer: adb bad: error: device not found, never joined)",
 	} {
@@ -127,6 +130,49 @@ func TestShowUnreachableMember(t *testing.T) {
 	}
 	if strings.Contains(out, "exit status") || strings.Contains(out, "1. alpha (local, the machine you type on; reachable, not joined") {
 		t.Errorf("show repeats a raw error or calls the local machine not joined:\n%s", out)
+	}
+}
+
+// TestShowSaysWhyALightMemberDidNotAnswer (#799): the owner saw
+// `router ...; unreachable` in show while `bssh router ...` worked, with
+// nothing to act on. The reason ssh gave is now named: a refusal, a timeout,
+// a refused key (with the join command) or the bound being hit. The member's
+// name, which bssh puts in front of ssh's error, is not repeated inside the
+// parentheses.
+func TestShowSaysWhyALightMemberDidNotAnswer(t *testing.T) {
+	router := netfile.Machine{Name: "router", Host: "router", Kind: netfile.Light}
+	ctx := context.Background()
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{
+		{
+			errors.New("router: ssh: connect to host router port 22: Connection refused: exit status 255"),
+			"unreachable (refused)",
+		},
+		{
+			errors.New("router: ssh: connect to host router port 22: Connection timed out: exit status 255"),
+			"unreachable (timed out)",
+		},
+		{
+			errors.New("router: router@router: Permission denied (publickey,password).: exit status 255"),
+			"unreachable (permission denied, the key was refused; run bssh join router)",
+		},
+		{
+			errors.New("router: ssh: Could not resolve hostname router: Name or service not known: exit status 255"),
+			"unreachable (unknown host name)",
+		},
+		{errors.New("router: something new: exit status 255"), "unreachable (something new)"},
+	} {
+		if got := "unreachable (" + sshReason(ctx, router, tc.err) + ")"; got != tc.want {
+			t.Errorf("sshReason(%q) = %q, want %q", tc.err, got, tc.want)
+		}
+	}
+	// The show bound being hit is named as such, whatever ssh was saying.
+	cut, stop := context.WithCancel(ctx)
+	stop()
+	if got := sshReason(cut, router, errors.New("router: hanging")); got != "no answer within 2s" {
+		t.Errorf("sshReason on a cut context = %q, want the bound", got)
 	}
 }
 

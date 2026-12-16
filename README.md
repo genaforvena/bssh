@@ -45,7 +45,11 @@ whether it is joined. Machines are checked at once and each gets two seconds,
 so a machine that does not answer is called `unreachable (not checked)`: it
 was checked, the check failed (refused, timed out or no route), and since
 joining happens over that same check it is also listed `not joined`; the next
-run checks it again. A network is just a text file, `~/.config/bssh/home.net`,
+run checks it again. A light member (a router, a phone) is never joined, so
+its line names the reason ssh gave instead: `unreachable (refused)`,
+`(timed out)`, `(no answer within 2s)`, or `(permission denied, the key was
+refused; run bssh join NAME)`. A network is just a text file,
+`~/.config/bssh/home.net`,
 one machine per line in lookup order:
 
 ```

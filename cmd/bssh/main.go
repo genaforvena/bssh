@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -527,6 +528,10 @@ func memberLine(m netfile.Machine, joined string, failed bool, answer string) st
 // is the device's state as adb reports it, for ssh a connection test bounded by
 // wait. A member that does not answer is not an error here: `bssh show` still
 // lists it, and the session leaves it out like an offline member.
+//
+// A failed test says why, in ssh's own short words (refused, timed out,
+// permission denied): "unreachable" alone read as "down" while the same machine
+// ran commands fine, and left nothing to act on (#799).
 func answerState(ctx context.Context, m netfile.Machine, wait time.Duration) string {
 	if m.ADB != "" {
 		if _, err := exec.LookPath("adb"); err != nil {
@@ -541,9 +546,37 @@ func answerState(ctx context.Context, m netfile.Machine, wait time.Duration) str
 		return "answers (" + state + ")"
 	}
 	if _, err := join.SSHWithin(m, wait)(ctx, "", "true"); err != nil {
-		return "unreachable"
+		return "unreachable (" + sshReason(ctx, m, err) + ")"
 	}
 	return "reachable"
+}
+
+// sshReason is a failed ssh test in a few words: whether it was cut by the
+// show bound, else ssh's own words without the member name bssh puts in
+// front. A known failure gets the one phrase that names it; anything else is
+// kept as ssh said it, since that is the only evidence there is.
+func sshReason(ctx context.Context, m netfile.Machine, err error) string {
+	if ctx.Err() != nil {
+		return "no answer within " + strconv.Itoa(int(showWait/time.Second)) + "s"
+	}
+	_, msg, _ := strings.Cut(err.Error(), ": ")
+	for _, known := range []struct{ ssh, reason string }{
+		{"Connection refused", "refused"},
+		{"Connection timed out", "timed out"},
+		{"Permission denied", "permission denied, the key was refused; run bssh join " + m.Name},
+		{"Could not resolve hostname", "unknown host name"},
+		{"No route to host", "no route to host"},
+	} {
+		if strings.Contains(msg, known.ssh) {
+			return known.reason
+		}
+	}
+	if first, _, _ := strings.Cut(msg, ": "); first != "" {
+		// One line inside the parentheses: ssh's text can run on, and the
+		// listing is one line per member.
+		return first
+	}
+	return "no reason given"
 }
 
 // noJoinFromWake refuses the commands that change a network or a member
