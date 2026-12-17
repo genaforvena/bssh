@@ -671,6 +671,15 @@ nested `$(( ))` (`1 @ $(( $y + ))`) is dash's inner error
 expanding everything before reporting, which changes which error is printed
 and what side effects run.
 
+Partially fixed 2026-12-17: a runtime arithmetic error now quotes the
+expansion as evaluated, as dash does (`y=0; echo $(( 1 / $y ))` is
+`division by zero: " 1 / 0 "` in both): `arithmExpanded` in
+`shellquirk/mvdan/expand/arith.go` replaces each expansion in the source
+slice with its expanded text. A parse error still quotes the source as
+written, because bssh parses the line before it runs it and has no expanded
+text at that point (`1 + $y @` stays `" 1 + $y @ "`); the case file and its
+probes record that remaining gap.
+
 Resolved 2026-12-15: `arith-quoted-word.sh` -- a quoted word in an
 arithmetic expression. bssh now rejects a quote in an arithmetic word as
 dash does (`expecting primary`, or the innermost construct's word after a

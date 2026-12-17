@@ -68,6 +68,53 @@ func (e *expander) arithmSource(ae *syntax.ArithmExp) string {
 	return e.Source[start:end]
 }
 
+// arithmExpanded is arithmSource with the expansions in it replaced by what
+// they expanded to, which is the text dash quotes in an arithmetic error:
+// dash expands the whole expansion before it parses it, so `y=7; echo
+// $(( 1 + $y @ ))` is `expecting EOF: " 1 + 7 @ "`. A word it cannot expand
+// (an error, or a command substitution with nothing to run it) keeps its
+// source text, and so does any expansion whose text dash quotes differently,
+// since only the written text is known for certain.
+func (e *expander) arithmExpanded(ae *syntax.ArithmExp) string {
+	src := e.arithmSource(ae)
+	if src == "" {
+		return ""
+	}
+	var b strings.Builder
+	last := int(ae.Left.Offset())
+	if ae.Bracket {
+		last += 2
+	} else {
+		last += 3
+	}
+	end := last + len(src)
+	syntax.Walk(ae.X, func(node syntax.Node) bool {
+		part, ok := node.(syntax.WordPart)
+		if !ok {
+			return true
+		}
+		switch part.(type) {
+		case *syntax.ParamExp, *syntax.CmdSubst, *syntax.ArithmExp:
+		default:
+			return true
+		}
+		start := int(part.Pos().Offset())
+		if start < last || start > end {
+			return true
+		}
+		text, err := e.literal(&syntax.Word{Parts: []syntax.WordPart{part}})
+		if err != nil || text == "" {
+			return true
+		}
+		b.WriteString(e.Source[last:start])
+		b.WriteString(text)
+		last = int(part.End().Offset())
+		return true
+	})
+	b.WriteString(e.Source[last:end])
+	return b.String()
+}
+
 func (e *expander) arithm(expr syntax.ArithmExpr) (int, error) {
 	// Each expansion is a fresh dash grammar: est() starts at its top
 	// level. Nested evaluations (an operand, a subscript, a variable's

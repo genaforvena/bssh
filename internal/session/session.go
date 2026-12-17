@@ -927,7 +927,7 @@ func completeStmts(stmts []*syntax.Stmt) []*syntax.Stmt {
 
 // printParseError prints a script parse error and exits 2, as sh and bash
 // --posix do. Inside $(( )) dash words the error its own way, quoting the
-// expression as written; elsewhere the message says the line and column.
+// expression; elsewhere the message says the line and column.
 func (s *session) printParseError(err error, name, source string) {
 	if msg, ok := arithmParseMessage(err, name, source); ok {
 		// A joined COMMAND line still loses the user's quotes: keep the

@@ -1283,26 +1283,29 @@ func (e *expander) arithmExpansion(ae *syntax.ArithmExp) (string, error) {
 	n, err := e.arithmExp(ae.X)
 	if err != nil {
 		// sh names the failing expansion and quotes the expression as
-		// written: `arithmetic expression: division by zero: "1 % 0"`.
-		// An unset-parameter error from inside keeps its own message,
-		// which already names the parameter.
+		// it evaluated it: `arithmetic expression: division by zero:
+		// "1 % 0"`. dash expands the whole expansion first, so a
+		// parameter in it is replaced by its value (`" 1 + 7 @ "`),
+		// not kept as written. An unset-parameter error from inside
+		// keeps its own message, which already names the parameter.
 		var unset UnsetParameterError
 		if errors.As(err, &unset) {
 			return "", err
 		}
+		expr := e.arithmExpanded(ae)
 		// dash prints "Illegal number" alone, without naming the
 		// expansion or quoting the expression.
 		if strings.HasPrefix(err.Error(), "Illegal number: ") {
-			return "", internal.Fatal(internal.ArithmExpressionError{Expr: e.arithmSource(ae), Err: err})
+			return "", internal.Fatal(internal.ArithmExpressionError{Expr: expr, Err: err})
 		}
-		// dash puts the expression between double quotes as written,
+		// dash puts the expression between double quotes as evaluated,
 		// with no escaping of its own quotes or backslashes
 		// (`expecting primary: " "1" + 2 "`).
 		msg := fmt.Errorf("arithmetic expression: %w", err)
-		if expr := e.arithmSource(ae); expr != "" {
+		if expr != "" {
 			msg = fmt.Errorf("%s: \"%s\"", msg, expr)
 		}
-		return "", internal.Fatal(internal.ArithmExpressionError{Expr: e.arithmSource(ae), Err: msg})
+		return "", internal.Fatal(internal.ArithmExpressionError{Expr: expr, Err: msg})
 	}
 	return strconv.Itoa(n), nil
 }

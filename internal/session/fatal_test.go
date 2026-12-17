@@ -560,6 +560,12 @@ func TestArithmErrorSaysWhere(t *testing.T) {
 		{"spacing kept", "", "echo $(( 1 % 0 ))", "bssh: 1: arithmetic expression: division by zero: \" 1 % 0 \"\n"},
 		// dash has no `**` token: it is two stars, so `2**-1` has no primary after the second.
 		{"no power", "", "echo $((2**-1))", "bssh: 1: arithmetic expression: expecting primary: \"2**-1\"\n"},
+		// A runtime error quotes the expression as dash evaluated it,
+		// expansions replaced (`dash` expands the whole expansion first).
+		// A parse error still quotes the source: bssh parses the line before
+		// it runs it (known-divergence/arith-error-quotes-expanded.sh).
+		// Measured with dash 0.5.12.
+		{"expanded at a division", "", "y=0; echo $(( 1 / $y ))", "bssh: 1: arithmetic expression: division by zero: \" 1 / 0 \"\n"},
 		{"in a script", script, "", script + ": 2: arithmetic expression: division by zero: \" 1 % 0 \"\n"},
 		// A single bad token: dash stops a number at its first bad digit
 		// ("08" is "0" then "8") and expects an operator, while a token
@@ -824,21 +830,19 @@ func TestArithmParsesUntakenArm(t *testing.T) {
 		{"untaken || arm, no primary", "echo $(( 1 || @ ))", 2, "bssh: 1: arithmetic expression: expecting primary: \" 1 || @ \"\n"},
 		// A subscript read in an arm leaves est() at its level, as everywhere
 		// else; a standalone `x[1]` is still a separate, older divergence.
-		// The error quotes the expression as written, not as expanded: dash
-		// says " 0 && @" for $(echo @) too. bssh now quotes the source,
-		// which is the remaining gap for these two; the row checks the
-		// parse, so only the exit status and the wording are pinned here.
+		// The error quotes the expression as dash evaluated it (expansions
+		// replaced), so only the parse and the wording are pinned here.
 		{"untaken false arm, no primary", "echo $(( 1 ? 1 : @ ))", 2, "bssh: 1: arithmetic expression: expecting primary: \" 1 ? 1 : @ \"\n"},
 		{"untaken arm, incomplete operand", "echo $(( 0 && 1 + ))", 2, "bssh: 1: arithmetic expression: expecting primary: \" 0 && 1 + \"\n"},
 		{"untaken arm, assignment without parens", "echo $(( 0 && x+=1 ))", 2, "bssh: 1: arithmetic expression: expecting EOF: \" 0 && x+=1 \"\n"},
 		// Words are expanded in the untaken arm, as dash's lexer does.
-		{"untaken arm, command substitution is expanded", "echo $(( 0 && $(echo @) ))", 2, "bssh: 1: arithmetic expression: expecting primary: \" 0 && $(echo @) \"\n"},
+		{"untaken arm, command substitution is expanded", "echo $(( 0 && $(echo @) ))", 2, "bssh: 1: arithmetic expression: expecting primary: \" 0 && @ \"\n"},
 		// ...but the expanded expression is not evaluated: no division.
 		{"untaken arm, division is not evaluated", "echo $(( 0 && 1/0 ))", 0, "0\n"},
 		{"untaken arm, overflow is not evaluated", "echo $(( 0 && 9223372036854775808 ))", 0, "0\n"},
 		// A variable's value is not expanded into an expression there.
 		{"untaken arm, a name is not expanded", "y=1+2; echo $(( 0 && y ))", 0, "0\n"},
-		{"untaken arm, an expanded value is parsed", "y=@; echo $(( 0 && $y ))", 2, "bssh: 1: arithmetic expression: expecting primary: \" 0 && $y \"\n"},
+		{"untaken arm, an expanded value is parsed", "y=@; echo $(( 0 && $y ))", 2, "bssh: 1: arithmetic expression: expecting primary: \" 0 && @ \"\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out, errOut bytes.Buffer

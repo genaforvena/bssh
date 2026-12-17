@@ -196,10 +196,12 @@ never holds file contents and never changes a run's output.
    (`$(( '1' ))` is `expecting primary`), and bssh says the same since 2026-12-15. A `BASE#DIGITS`
    literal (`2#101`) is not a number either, as in dash, which reads the base and stops at the
    junk: bssh and dash both word it `expecting EOF`, since 2026-12-16.
-   An arithmetic error quotes the expression as dash does -- as written,
-   between double quotes (`y=7; $(( 1 + $y @ ))` is `expecting EOF: " 1 + $y @ "`
-   in bssh, `" 1 + 7 @ "` in dash, which quotes it after expanding) -- the same
-   line and status 2 in both.
+   An arithmetic error quotes the expression as dash does, between double quotes,
+   with the same line and status 2: a runtime error quotes it as evaluated, expansions
+   replaced (`y=0; $(( 1 / $y ))` is `division by zero: " 1 / 0 "` in both), while a
+   parse error still quotes the source as written (`y=7; $(( 1 + $y @ ))` is
+   `expecting EOF: " 1 + $y @ "` in bssh, `" 1 + 7 @ "` in dash, which parses after
+   expanding; see the known-divergence README).
    A redirect that cannot open its file says why in dash's words (`cannot create FILE: File exists`,
    `cannot open FILE: No such file`), not Go's `open FILE: reason`.
    A syntax error also exits 2 with dash's words: a script file is named as dash names it,
