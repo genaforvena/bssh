@@ -192,8 +192,10 @@ never holds file contents and never changes a run's output.
    literal past the int64 range
    (`$(( 9223372036854775808 ))` is `-9223372036854775808` in bssh and clamped to
    `9223372036854775807` in dash, where every later operation works on the clamped value),
-   and a `1.5` or `f(1)` literal, which dash reads as junk and words `expecting EOF`
-   and bssh rejects as a zsh feature. The `getopts` scan follows dash since 2026-12-15 (a joined
+   and a `1.5` literal, which dash reads as junk and words `expecting EOF`
+   and bssh rejects as a zsh feature. `f(1)` and `(f(1))` are dash's own words now
+   (`expecting EOF` and `expecting ')'`): a name followed by `(` is a zsh math call
+   only in zsh. The `getopts` scan follows dash since 2026-12-15 (a joined
    group advances one letter per call, `set --` and `shift` restart it, a function body starts at 1
    and restores the caller's). `getopts` with fewer than two operands is dash's
    `Usage: getopts optstring var [arg...]` (status 2, not fatal). A write to `OPTIND` with a value
