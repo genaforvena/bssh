@@ -293,3 +293,31 @@ func TestSSHWithinShortensOnlyTheConnectTimeout(t *testing.T) {
 		t.Errorf("ssh args %q keep the full wait", got)
 	}
 }
+
+// TestSSHWithinReturnsAtItsWait: the wait is a promise, so a check returns at
+// it even when ssh's child still holds the output pipe. ssh dies at the
+// ConnectTimeout, but a ControlMaster or ProxyCommand child can outlive it,
+// and cmd.Run then waits for the pipe: `bssh show` took 30 s with a stub ssh
+// that left a sleeping child behind, while the README says two seconds.
+func TestSSHWithinReturnsAtItsWait(t *testing.T) {
+	dir := t.TempDir()
+	stub := "#!/bin/sh\nsleep 30 &\nwait\n"
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(stub), 0o700); err != nil { //nolint:gosec // a test stub
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	m := netfile.Machine{Name: "beta", Host: "user@host", Kind: netfile.SSH}
+	// The real caller's context is bounded too (`bssh show` gives the whole
+	// check showWait); the stub ignores the ConnectTimeout option, so the
+	// context is what ends it here.
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	_, err := SSHWithin(m, 500*time.Millisecond)(ctx, "", "true")
+	if err == nil {
+		t.Fatal("a stub that never answers was reported as answering")
+	}
+	if elapsed := time.Since(start); elapsed > 3*time.Second {
+		t.Fatalf("the check took %s, want about its wait (500ms)", elapsed)
+	}
+}

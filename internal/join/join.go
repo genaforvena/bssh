@@ -57,6 +57,12 @@ func SSHWithin(m netfile.Machine, wait time.Duration) Runner {
 			cmd = exec.CommandContext(ctx, name, args...)
 		} else {
 			cmd = exec.CommandContext(ctx, "ssh", append(append(opts, m.Host), append([]string{name}, args...)...)...)
+			// The wait is a promise to the person watching (`bssh show`: two
+			// seconds per member). ssh itself ends by then, but a child of it
+			// holding the output pipe (a ControlMaster, a ProxyCommand) would
+			// keep cmd.Run waiting after the kill: WaitDelay closes the pipes
+			// and returns at the wait, whatever is left.
+			cmd.WaitDelay = wait
 		}
 		cmd.Stdin = strings.NewReader(in)
 		var out, errOut bytes.Buffer
