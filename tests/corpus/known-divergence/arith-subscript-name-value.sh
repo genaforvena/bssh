@@ -2,7 +2,8 @@
 # A name read before an arithmetic parse error inside one statement: dash
 # converts the name's value (its assignment already ran, earlier in the same
 # line) and reports `Illegal number`, while bssh reports the parse error.
-# Found by breaker 2026-12-17 (dash 0.5.12, bssh 1b05b61).
+# Found by breaker 2026-12-17 (dash 0.5.12, bssh 1b05b61); re-measured
+# 2026-12-17 at 61113e3.
 #
 #   x=abc; echo $(( x[1] ))
 #     dash: Illegal number: abc                                  (2)
@@ -14,6 +15,11 @@
 # so it is the same-line case that differs: a script runs line by line, and
 # within one line the partial-expression name conversion does not see the
 # assignment.
+#
+# Two lines differ too, when the line before is not a plain assignment:
+#   x=abc
+#   echo $(( x"1" ))     dash Illegal number: abc; bssh expecting EOF
+# while `x=abc` then `echo $(( 1 + x[1] ))` matches.
 #
 # Measured one probe at a time; each line exits 2, so the file keeps them in
 # comments and the last one runs.
