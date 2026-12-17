@@ -2,7 +2,7 @@
 # Two networks, one member name, two machines: a session of each mounts its
 # /beta at once, and the second must read its own member, not the first's.
 #
-#   tests/harness/mount-same-point.sh
+#   tests/harness/row-9.9.sh
 #
 # Runs inside tests/harness/two-containers.sh with BSSH_NODES=3. node1 is
 # alpha (where bssh runs); network one is "alpha local, beta node2", network
@@ -63,7 +63,7 @@ EOF
 	while ! docker exec "$node1" grep -q " /beta fuse.sshfs" /proc/mounts; do
 		i=$((i + 1))
 		[ "$i" -lt 60 ] || {
-			echo "mount-same-point: session one never mounted /beta" >&2
+			echo "row-9.9: session one never mounted /beta" >&2
 			docker exec "$node1" cat /proc/mounts >&2 || :
 			exit 1
 		}
@@ -89,7 +89,7 @@ EOF
 		say | grep -q "already mounted" && break
 		i=$((i + 1))
 		[ "$i" -lt 80 ] || {
-			echo "mount-same-point: session two neither read /beta nor was refused" >&2
+			echo "row-9.9: session two neither read /beta nor was refused" >&2
 			say | sed "s/^/  /" >&2
 			exit 1
 		}
@@ -99,11 +99,11 @@ EOF
 	# Network two either reads its own member (a mount per point) or is told the
 	# point is taken (one point, one mount): never the first network tree.
 	if [ "$got" = "$node3" ]; then
-		echo "mount-same-point: session two read its own member"
+		echo "row-9.9: session two read its own member"
 	elif [ -z "$got" ] && say | grep -q "already mounted"; then
-		echo "mount-same-point: session two was refused: $(say | grep "already mounted" | sed -n 1p)"
+		echo "row-9.9: session two was refused: $(say | grep "already mounted" | sed -n 1p)"
 	else
-		echo "mount-same-point: a /beta read in network two got \"$got\", want $node3 or a refusal" >&2
+		echo "row-9.9: a /beta read in network two got \"$got\", want $node3 or a refusal" >&2
 		echo "  (network one holds /beta for $node2; its mount answered instead)" >&2
 		echo "  session two said:" >&2
 		say >&2
@@ -118,8 +118,8 @@ EOF
 	i=0
 	while docker exec "$node1" grep -q " /beta " /proc/mounts; do
 		i=$((i + 1))
-		[ "$i" -lt 30 ] || { echo "mount-same-point: /beta is still mounted" >&2; exit 1; }
+		[ "$i" -lt 30 ] || { echo "row-9.9: /beta is still mounted" >&2; exit 1; }
 		sleep 1
 	done
 '
-echo "PASS mount-same-point: two networks mounting /beta at once each read their own member, and nothing stays mounted"
+echo "PASS row-9.9: two networks mounting /beta at once each read their own member, and nothing stays mounted"

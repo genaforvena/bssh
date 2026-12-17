@@ -168,6 +168,88 @@ func mountKey(point string, args []string) string {
 	return point
 }
 
+// pointOwner names the holder whose mount covers point, if any. The point is
+// one name in /, shared by every network: a member of the same name in another
+// network must not be served the first network's tree (the kernel refuses the
+// second mount and the second holder read that as success). Only a mount at
+// this machine's own point counts: the reverse kind mounts the driver on a
+// member, where the same point is a different machine's.
+func pointOwner(point, key string) (string, bool) {
+	if !mountedAt(point, "/proc/self/mounts") {
+		return "", false
+	}
+	return holderAt(point, key, mountStateDir())
+}
+
+// holderAt is pointOwner without the mount check: the live holder in dir whose
+// key names point, other than key's own.
+func holderAt(point, key, dir string) (string, bool) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", false
+	}
+	own := filepath.Base(pathsFor(key).state)
+	prefix := strings.ReplaceAll(strings.TrimPrefix(point, "/"), "/", "_")
+	for _, e := range entries {
+		name := e.Name()
+		if !strings.HasSuffix(name, ".state") || name == own {
+			continue
+		}
+		stem := strings.TrimSuffix(name, ".state")
+		if stem != prefix && !strings.HasPrefix(stem, prefix+"@") {
+			continue
+		}
+		refs := &mountRefs{state: filepath.Join(dir, name)}
+		if ref, pid := refs.read(); ref > 0 && processAlive(pid) {
+			return holderMember(stem), true
+		}
+	}
+	return "", false
+}
+
+// mountedAt reports whether point is a mount point in the mount table at path.
+func mountedAt(point, path string) bool {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		if f := strings.Fields(line); len(f) > 1 && unescapeMount(f[1]) == point {
+			return true
+		}
+	}
+	return false
+}
+
+// unescapeMount decodes the octal escapes (/proc/mounts writes a space as
+// \040) of a mount table field.
+func unescapeMount(s string) string {
+	if !strings.Contains(s, "\\") {
+		return s
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+3 < len(s) {
+			if n, err := strconv.ParseUint(s[i+1:i+4], 8, 8); err == nil {
+				b.WriteByte(byte(n))
+				i += 3
+				continue
+			}
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
+}
+
+// holderMember names the member a holder key's mount is for: the machine part
+// after "@", or the whole key for a point without one.
+func holderMember(key string) string {
+	if i := strings.IndexByte(key, '@'); i >= 0 {
+		return key[i+1:]
+	}
+	return key
+}
+
 // acquireMount takes a reference to point's mount, starting a holder with
 // args (the mount kind followed by its own arguments) when none is running.
 func acquireMount(point string, args []string) (*sharedMount, error) {
@@ -333,7 +415,16 @@ func RunHolder(args []string) error {
 		return err
 	}
 	ref, pid := refs.read()
+	// A member of the same name in another network must not be served the
+	// first network's tree: the point is one name in /, the kernel refuses
+	// the second mount there, and this holder used to read that as success.
+	// Refuse it here, before anything is mounted, while the state lock is
+	// held so no other holder can start meanwhile.
+	other, taken := pointOwner(point, key)
 	_ = refs.unlockFile()
+	if taken {
+		return fmt.Errorf("%s is already mounted by %s; unmount it or use one network", point, other)
+	}
 	if ref < 1 || pid != os.Getpid() {
 		// A newer holder took over; this one has nothing.
 		return nil

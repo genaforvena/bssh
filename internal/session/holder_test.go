@@ -173,3 +173,72 @@ func TestMountKeyNamesTheMachine(t *testing.T) {
 		t.Fatalf("two machines at /alpha share the reverse key %q", a)
 	}
 }
+
+// Two networks with a member of the same name on different machines want one
+// point: the second mount must be refused, naming the first network's member,
+// not silently serve the first network's tree (tests/harness/row-9.9.sh).
+func TestHolderAtNamesTheLiveHolderOfAPoint(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("TMPDIR", dir)
+	point := "/beta"
+	key := mountKey(point, []string{"sshfs", "one:/", point})
+	other := mountKey(point, []string{"sshfs", "two:/", point})
+	gamma := mountKey("/gamma", []string{"sshfs", "two:/", "/gamma"})
+	held := func(k string, pid int) {
+		t.Helper()
+		refs, err := openMountRefs(k)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := refs.write(1, pid); err != nil {
+			t.Fatal(err)
+		}
+		refs.close()
+	}
+	if got, taken := holderAt(point, key, mountStateDir()); taken {
+		t.Fatalf("an empty state dir reports %q as taken", got)
+	}
+	held(other, os.Getpid())
+	if got, taken := holderAt(point, key, mountStateDir()); !taken || got != "two" {
+		t.Fatalf("holderAt = %q, %v; want %q, true", got, taken, "two")
+	}
+	if _, taken := holderAt(point, other, dir); taken {
+		t.Fatal("a holder conflicts with itself")
+	}
+	held(gamma, os.Getpid())
+	if err := os.Remove(pathsFor(other).state); err != nil {
+		t.Fatal(err)
+	}
+	if got, taken := holderAt(point, key, mountStateDir()); taken {
+		t.Fatalf("/gamma's holder (%q) blocks /beta", got)
+	}
+	// A dead holder's leftover state blocks nothing: the next session
+	// starts a fresh holder.
+	held(other, 1<<30)
+	if got, taken := holderAt(point, key, mountStateDir()); taken {
+		t.Fatalf("a dead holder (%q) still blocks the point", got)
+	}
+}
+
+// A conflict is only one at this machine's own point: the reverse mount puts
+// /<driver> on a member, where another network's /<driver> is another machine.
+func TestMountedAtReadsTheMountTable(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "mounts")
+	table := "sshfs:/ /beta fuse.sshfs rw 0 0\n" +
+		"tmpfs /tmp/a\\040b tmpfs rw 0 0\n"
+	if err := os.WriteFile(path, []byte(table), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !mountedAt("/beta", path) {
+		t.Fatal("/beta is in the table")
+	}
+	if !mountedAt("/tmp/a b", path) {
+		t.Fatal("a \\040 escape is a space")
+	}
+	if mountedAt("/alpha", path) {
+		t.Fatal("/alpha is not in the table")
+	}
+	if mountedAt("/beta", filepath.Join(t.TempDir(), "none")) {
+		t.Fatal("a missing table mounts nothing")
+	}
+}
