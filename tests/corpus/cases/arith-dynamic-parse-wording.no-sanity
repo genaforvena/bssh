@@ -1,0 +1,1 @@
+bash --posix words a dynamic arithmetic error differently from dash (operand expected), so the sanity run is skipped; dash 0.5.12 is the reference.

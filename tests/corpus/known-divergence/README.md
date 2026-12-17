@@ -10,15 +10,19 @@ when a program bssh starts writes to stderr and the interpreter writes to
 stdout, and the two share one descriptor (`>&1`); bssh's own builtin writes
 keep their order.
 
-`arith-dynamic-parse-wording.sh` (2026-12-17, HEAD `4c47364`, dash 0.5.12):
-a syntax error in an expression expanded from a variable was dash's
-`expecting primary/EOF/')'` but bssh's `arithmetic syntax error in
-expression`; both exit 2. Since the expander now maps (2026-12-17) the parser's
-message with the same table as the literal `$(( ))` path, so `x="1 +"`,
-`x="+"`, `x="1 ?"`, `x="1 ? 2"` and the other mapped errors now match dash;
-`x="1 2"`, `x="1 @"`, `x="(1"`, `x[1] +` (dash: `Illegal number`) and the rest
-still differ.
+`arith-dynamic-parse-wording.sh` (2026-12-17, HEAD `4c47364`, dash 0.5.12)
+used to differ: a syntax error in an expression expanded from a variable was
+dash's `expecting primary/EOF/')'` but bssh's `arithmetic syntax error in
+expression`; both exit 2. The expander now maps (2026-12-17) the parser's
+message with the same table as the literal `$(( ))` path, and breaker
+re-measured it at HEAD `9ef92d1`: every probe agrees, so it moved to
+`cases/` as the regression test.
 
+`arith-assign-old-value.sh` (2026-12-17, HEAD `9ef92d1`, dash 0.5.12): a
+compound assignment whose old value is not a number. `i=abc; echo $(( i += 1 ))`
+is dash's `Illegal number: abc` (2), bssh's `1` (0), and bssh leaves `i` as
+`1` -- it overwrites the value it could not read. `-=`, `*=` and `i="1+2"`
+differ the same way.
 
 The reference matters: bssh aims at plain `sh` (design rule 5), and the
 reference shells disagree with each other, so say which dash when comparing.
