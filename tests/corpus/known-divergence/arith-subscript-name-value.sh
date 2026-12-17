@@ -9,17 +9,21 @@
 #     dash: Illegal number: abc                                  (2)
 #     bssh: arithmetic expression: expecting EOF: " x[1] "       (2)
 #
-# With the assignment on its own line bssh matches dash:
+# With the assignment on its own line bssh matches dash for `x[1]`:
 #   x=abc
 #   echo $(( x[1] ))     dash and bssh: c.sh: 2: Illegal number: abc
 # so it is the same-line case that differs: a script runs line by line, and
 # within one line the partial-expression name conversion does not see the
 # assignment.
 #
-# Two lines differ too, when the line before is not a plain assignment:
+# A quoted name is a different gap, not this one (re-measured at HEAD
+# 61113e3, dash 0.5.12), with the assignment on the line before:
 #   x=abc
 #   echo $(( x"1" ))     dash Illegal number: abc; bssh expecting EOF
-# while `x=abc` then `echo $(( 1 + x[1] ))` matches.
+#   echo $(( x'1' ))     the same
+# while `x=abc` then `echo $(( 1 + x[1] ))` matches. dash's lexer ends the
+# name at the quote and converts it; bssh reads the whole word first, so it
+# never gets to the name.
 #
 # Measured one probe at a time; each line exits 2, so the file keeps them in
 # comments and the last one runs.
