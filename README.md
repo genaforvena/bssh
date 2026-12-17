@@ -206,8 +206,9 @@ never holds file contents and never changes a run's output.
    `cannot open FILE: No such file`), not Go's `open FILE: reason`.
    A syntax error also exits 2 with dash's words: a script file is named as dash names it,
    `FILE: LINE: Syntax error: ";" unexpected` (the line is where dash reports it, the line
-   after the last one for an error at the end of the input), and a command line keeps bssh's
-   own line and column (`bssh:1:8: Syntax error: end of file unexpected`). A construct left
+   after the last one for an error at the end of the input), and a command line is
+   `bssh: LINE: Syntax error: ...`, as `dash -c` words it (`echo a )` is
+   `bssh: 1: Syntax error: ")" unexpected`), with no column. A construct left
    unclosed at the end of the input can still be worded differently, and a parse error in a
    sourced file names a different line (see the known-divergence README).
    The reference shells disagree with each other, and the cases are measured on dash (run.sh
