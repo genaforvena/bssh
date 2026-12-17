@@ -113,12 +113,21 @@ EOF
 		exit 1
 	fi
 
-	# Nothing stays mounted after both sessions are gone.
-	docker exec "$node1" sh -c "for p in \$(pidof bssh); do kill \$p; done" || :
+	# Nothing stays mounted after both sessions are gone. The mounts belong
+	# to the holders, not to bssh: killing the sessions must make each holder
+	# unmount and exit, which is where a stale holder tore down the other mount.
+	docker exec "$node1" pkill -f /tmp/hold || :
+	docker exec "$node1" pkill -f /tmp/hold2 || :
 	i=0
 	while docker exec "$node1" grep -q " /beta " /proc/mounts; do
 		i=$((i + 1))
 		[ "$i" -lt 30 ] || { echo "row-9.9: /beta is still mounted" >&2; exit 1; }
+		sleep 1
+	done
+	i=0
+	while docker exec "$node1" pgrep -f __mount-holder >/dev/null; do
+		i=$((i + 1))
+		[ "$i" -lt 30 ] || { echo "row-9.9: a mount holder is still running" >&2; docker exec "$node1" ps -eo pid,args >&2; exit 1; }
 		sleep 1
 	done
 '
