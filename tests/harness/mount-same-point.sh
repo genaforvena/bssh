@@ -75,20 +75,39 @@ EOF
 	# happened. It keeps running while the evidence is collected: the holder
 	# that failed to mount is cleaned up when its last session ends, and its
 	# log is what says why.
+	#
+	# A refused session never runs hold2, so the wait also ends when bssh says
+	# the point is taken: that is a loud failure, not a silent wrong tree.
 	docker exec "$node1" sh -c "printf \"#!/bin/sh\ncat /beta/etc/hostname > /tmp/same-point-2-got 2>/tmp/same-point-2-err\ngrep \\\" /beta \\\" /proc/mounts > /tmp/same-point-2-mounts\nsleep 120\n\" > /tmp/hold2; chmod 755 /tmp/hold2"
 	docker exec "$node1" rm -f /tmp/same-point-2-got /tmp/same-point-2-err /tmp/same-point-2-mounts
-	docker exec -u mesh -e HOME=/home/mesh -d "$node1" /bssh /two.net /tmp/hold2 >/tmp/same-point-2.log 2>&1 || :
+	# -d detaches, so the session output is kept inside the container:
+	# a redirect here would only hold the output of docker exec.
+	docker exec -u mesh -e HOME=/home/mesh -d "$node1" sh -c "/bssh /two.net /tmp/hold2 > /tmp/same-point-2-bssh.log 2>&1" || :
 	i=0
+	say() { docker exec "$node1" cat /tmp/same-point-2-bssh.log 2>/dev/null || :; }
 	while ! docker exec "$node1" test -e /tmp/same-point-2-mounts; do
+		say | grep -q "already mounted" && break
 		i=$((i + 1))
-		[ "$i" -lt 80 ] || { echo "mount-same-point: session two never finished its read" >&2; exit 1; }
+		[ "$i" -lt 80 ] || {
+			echo "mount-same-point: session two neither read /beta nor was refused" >&2
+			say | sed "s/^/  /" >&2
+			exit 1
+		}
 		sleep 0.5
 	done
-	docker exec "$node1" cat /tmp/same-point-2-got /tmp/same-point-2-err /tmp/same-point-2-mounts || :
 	got=$(docker exec "$node1" cat /tmp/same-point-2-got 2>/dev/null | sed -n 1p)
-	if [ "$got" != "$node3" ]; then
-		echo "mount-same-point: a /beta read in network two got \"$got\", want $node3" >&2
+	# Network two either reads its own member (a mount per point) or is told the
+	# point is taken (one point, one mount): never the first network tree.
+	if [ "$got" = "$node3" ]; then
+		echo "mount-same-point: session two read its own member"
+	elif [ -z "$got" ] && say | grep -q "already mounted"; then
+		echo "mount-same-point: session two was refused: $(say | grep "already mounted" | sed -n 1p)"
+	else
+		echo "mount-same-point: a /beta read in network two got \"$got\", want $node3 or a refusal" >&2
 		echo "  (network one holds /beta for $node2; its mount answered instead)" >&2
+		echo "  session two said:" >&2
+		say >&2
+		docker exec "$node1" cat /tmp/same-point-2-err 2>/dev/null | sed "s/^/  /" >&2 || :
 		echo "  holder logs:" >&2
 		docker exec "$node1" sh -c "for f in /tmp/bssh-mounts-*/beta@*.log; do echo \"  --- \$f\"; sed \"s/^/  /\" \$f; done" >&2 || :
 		exit 1
