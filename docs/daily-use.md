@@ -426,8 +426,9 @@ others get of the machine you typed on, and `mounting <name> at /<name>
 (light, read-only)` for a light member. They mean the mount is starting, not
 that something is wrong. A mount that fails prints the reason after them (for
 example `fuse: bad mount point`), and the member is then treated as offline:
-a path under it says `<name> is offline` instead of showing an empty
-directory. A mount that will never appear is not waited out in full: once
+`bssh: <name> is offline` follows the mount line, and a path under it says
+`<name> is offline` again instead of showing an empty directory. A mount that
+will never appear is not waited out in full: once
 the mount process has ended (no FUSE, a member that dropped right after it
 answered), the 10 s wait stops there. A command that never touches a member
 prints none. In the usage log they are not counted as the run's error. The

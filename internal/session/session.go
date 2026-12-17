@@ -362,10 +362,14 @@ func (s *session) mountAll() error {
 		// this session with an announced mount that is an empty
 		// directory, and paths under it would fail as if the files were
 		// missing. The member is left out like an unreachable one (design:
-		// Daily use) and named when something touches it.
+		// Daily use), and named here: the "mounting" line above promised an
+		// outcome, and a silent drop leaves the reader with a mount line and
+		// nothing else (#962). A path under it says it is offline again only
+		// as the command's own error.
 		if !mountAppeared(sm) {
 			_ = sm.close()
 			s.offline[m.Name] = true
+			s.noteOffline(m.Name)
 			continue
 		}
 		s.shared = append(s.shared, sm)
