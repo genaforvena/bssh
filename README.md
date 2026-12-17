@@ -42,9 +42,10 @@ commit you are running.
 
 `tools/install.sh` puts `bssh` in `~/.local/bin`; if your shell says `bssh:
 command not found`, add that directory to `PATH` (or call the full path).
-A bare environment such as `env -i PATH=/usr/bin:/bin` has the same problem:
-keep the install directory in the `PATH` you pass. `docs/daily-use.md` has the
-details.
+A bare environment such as `env -i PATH=/usr/bin:/bin` has the same problem,
+since that PATH does not hold bssh: keep the install directory in the `PATH`
+you pass, or call bssh by its full path (`~/.local/bin/bssh`). `docs/daily-use.md`
+has the details.
 
 `bssh show home` tells you, for each machine, whether it answers right now and
 whether it is joined. Machines are checked at once and each gets two seconds,
