@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"mvdan.cc/sh/v3/arithword"
 	"mvdan.cc/sh/v3/internal"
 	"mvdan.cc/sh/v3/syntax"
 )
@@ -383,6 +384,22 @@ func (e *expander) arithmParseOnly(expr syntax.ArithmExpr) error {
 	}
 }
 
+// arithmParseError words a syntax error in an arithmetic expression held in
+// a string as dash words it: the expanded text is parsed by dash's grammar
+// before anything in it is evaluated, so the error is about the token it
+// could not read, not about the value. arithword.ParseWord maps the parser's
+// message to dash's word; when it knows none, the parser's own message is
+// kept, naming the text that failed.
+func (e *expander) arithmParseError(err error, str string) error {
+	var perr syntax.ParseError
+	if errors.As(err, &perr) {
+		if word, ok := arithword.ParseWord(perr.Text, str, int(perr.Pos.Offset()), true); ok {
+			return errors.New(word)
+		}
+	}
+	return fmt.Errorf("%s: arithmetic syntax error in expression", str)
+}
+
 // arithmStringParseOnly is [expander.arithmString] without the evaluation:
 // a name is a value as it stands (its value is never expanded into an
 // expression here), and an expanded text is parsed and checked by
@@ -406,7 +423,7 @@ func (e *expander) arithmStringParseOnly(str string) error {
 	}
 	expr, err := e.parseArithm(str)
 	if err != nil {
-		return fmt.Errorf("%s: arithmetic syntax error in expression", str)
+		return e.arithmParseError(err, str)
 	}
 	if !arithmValueExpr(expr) {
 		return fmt.Errorf("%s: arithmetic syntax error: operand expected", str)
@@ -481,7 +498,7 @@ func (e *expander) arithmString(str, token string) (int, error) {
 	}
 	expr, err := e.parseArithm(str)
 	if err != nil {
-		return 0, fmt.Errorf("%s: arithmetic syntax error in expression", str)
+		return 0, e.arithmParseError(err, str)
 	}
 	if !arithmValueExpr(expr) {
 		return 0, fmt.Errorf("%s: arithmetic syntax error: operand expected", str)

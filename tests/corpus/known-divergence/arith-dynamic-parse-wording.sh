@@ -18,9 +18,9 @@
 # dynamic path differs.
 #
 # Measured one probe at a time, dash 0.5.12 against bssh:
-#   x="1 +"        dash expecting primary: " 1 + "     bssh arithmetic syntax error in expression
+#   x="1 +"        dash expecting primary: " 1 + "     bssh the same (since 2026-12-17)
 #   x="+"          dash expecting primary: " + "       bssh the same
-#   x="1 2"        dash expecting EOF: " 1 2 "         bssh the same
+#   x="1 2"        dash expecting EOF: " 1 2 "         bssh arithmetic syntax error in expression
 #   x="1 @"        dash expecting EOF: " 1 @"          bssh the same
 #   x="(1"         dash expecting ')': " (1 "         bssh the same
 #   x="1 ?"        dash expecting primary: " 1 ? "     bssh the same

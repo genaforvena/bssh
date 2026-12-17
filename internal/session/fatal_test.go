@@ -595,6 +595,13 @@ func TestArithmErrorSaysWhere(t *testing.T) {
 		{"quoted word after a value", "", "echo $(( 1'2' ))", "bssh: 1: arithmetic expression: expecting EOF: \" 1'2' \"\n"},
 		{"quoted word after a value in parentheses", "", "echo $(( ( 1'2' ) ))", "bssh: 1: arithmetic expression: expecting ')': \" ( 1'2' ) \"\n"},
 		{"quoted word after a value in the true arm", "", "echo $(( 1 ? 2'2' : 3 ))", "bssh: 1: arithmetic expression: expecting ':': \" 1 ? 2'2' : 3 \"\n"},
+		// An expression held in a variable is parsed at run time, by the
+		// expander; its syntax errors are worded as dash words the literal
+		// path's (arithword.ParseWord), not with the parser's own message.
+		// Measured with dash 0.5.12.
+		{"dynamic expression, no operand", "", `x="1 +"; echo $(( $x ))`, "bssh: 1: arithmetic expression: expecting primary: \" 1 + \"\n"},
+		{"dynamic expression, no operand tight", "", `x="+"; echo $(( $x ))`, "bssh: 1: arithmetic expression: expecting primary: \" + \"\n"},
+		{"dynamic expression, missing colon", "", `x="1 ? 2"; echo $(( $x ))`, "bssh: 1: arithmetic expression: expecting ':': \" 1 ? 2 \"\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out, errOut bytes.Buffer

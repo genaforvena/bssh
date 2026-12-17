@@ -11,9 +11,13 @@ stdout, and the two share one descriptor (`>&1`); bssh's own builtin writes
 keep their order.
 
 `arith-dynamic-parse-wording.sh` (2026-12-17, HEAD `4c47364`, dash 0.5.12):
-a syntax error in an expression expanded from a variable is dash's
+a syntax error in an expression expanded from a variable was dash's
 `expecting primary/EOF/')'` but bssh's `arithmetic syntax error in
-expression`; both exit 2. The literal `$(( 1 + ))` is already dash's.
+expression`; both exit 2. Since the expander now maps (2026-12-17) the parser's
+message with the same table as the literal `$(( ))` path, so `x="1 +"`,
+`x="+"`, `x="1 ?"`, `x="1 ? 2"` and the other mapped errors now match dash;
+`x="1 2"`, `x="1 @"`, `x="(1"`, `x[1] +` (dash: `Illegal number`) and the rest
+still differ.
 
 
 The reference matters: bssh aims at plain `sh` (design rule 5), and the

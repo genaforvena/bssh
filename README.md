@@ -209,7 +209,11 @@ never holds file contents and never changes a run's output.
    replaced (`y=0; $(( 1 / $y ))` is `division by zero: " 1 / 0 "` in both), while a
    parse error still quotes the source as written (`y=7; $(( 1 + $y @ ))` is
    `expecting EOF: " 1 + $y @ "` in bssh, `" 1 + 7 @ "` in dash, which parses after
-   expanding; see the known-divergence README).
+   expanding; see the known-divergence README). A syntax error in an expression
+   held in a variable (`x="1 +"; $(( $x ))`) is worded as dash words it
+   (`expecting primary: " 1 + "`) for the errors the mapping knows; the rest keep
+   bssh's own `VALUE: arithmetic syntax error in expression` (see the
+   known-divergence README).
    A redirect that cannot open its file says why in dash's words (`cannot create FILE: File exists`,
    `cannot open FILE: No such file`), not Go's `open FILE: reason`.
    A syntax error also exits 2 with dash's words: a script file is named as dash names it,
