@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -210,13 +211,38 @@ func (s *session) mountLazy(l *lazyMember, path string) error {
 	if deadMount(l.point) {
 		return deadMountError{l.m.Name}
 	}
-	if err := os.MkdirAll(l.point, 0o755); err != nil { //nolint:gosec // a mount point in /, like any other
+	if err := makeMountPoint(l.point); err != nil {
 		return fmt.Errorf("%s: %w", l.point, err)
 	}
 	if _, err := l.acquire(s.logf); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
 	return nil
+}
+
+// makeMountPoint makes point a directory to mount on.
+//
+// A mount point left behind by an earlier session (a member unmounted only
+// lazily, or a holder that died) can still be a mount the kernel holds: a
+// stat of it then fails with EIO, and MkdirAll words that as
+// `mkdir /router: file exists`, which names neither the mount nor a fix.
+// The owner hit exactly that (`cat /router/etc/hostname`, 2026-12-17). A
+// path that is there but cannot be read says what it is instead; a real
+// directory, or a missing one, is made as before.
+func makeMountPoint(point string) error {
+	if err := os.MkdirAll(point, 0o755); err == nil { //nolint:gosec // a mount point in /, like any other
+		return nil
+	} else if !errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	// MkdirAll says "file exists" both for a present directory and for a
+	// mount whose stat failed; only the latter is a problem.
+	if err := statWithin(point, 5*time.Second); err == nil {
+		return nil
+	} else if errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return deadMountError{name: strings.TrimPrefix(point, "/")}
 }
 
 // deadMountError is a light member mounted at /<name> that cannot be read:
@@ -296,7 +322,7 @@ func (s *session) mountAll() error {
 			s.lazy[m.Name] = &lazyMember{m: m, point: point}
 			continue
 		}
-		if err := os.MkdirAll(point, 0o755); err != nil { //nolint:gosec // a mount point in /, like any other
+		if err := makeMountPoint(point); err != nil {
 			return fmt.Errorf("%s: %w", point, err)
 		}
 		s.logf("mounting %s:/ at %s", m.Host, point)
