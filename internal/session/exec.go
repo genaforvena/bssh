@@ -110,6 +110,13 @@ func (s *session) execHandler(next interp.ExecHandlerFunc) interp.ExecHandlerFun
 				}
 				return s.runOn(ctx, hc, m, args)
 			}
+			// A command from another machine's tree still ran here (this
+			// machine is the driver, so there is no ssh hop), and row 3.4
+			// asks for that to be said: the notice is the same one runOn
+			// prints after its cd.
+			if here := s.currentMachine(hc.Dir); here.name != m.name {
+				fmt.Fprintf(hc.Stderr, "bssh: %s: running on %s\n", args[0], m.name)
+			}
 		}
 		// Running here: no member holds the program, or the member holding
 		// it is this machine. Every machine's filesystem is here at /<name>,

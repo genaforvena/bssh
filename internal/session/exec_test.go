@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"testing"
 
+	"mvdan.cc/sh/v3/expand"
+	"mvdan.cc/sh/v3/interp"
 	"mvdan.cc/sh/v3/syntax"
 
 	"github.com/genaforvena/bssh/internal/netfile"
@@ -177,6 +179,44 @@ func TestRemoteCommandCdFailure(t *testing.T) {
 				t.Errorf("stdout = %q, want %q", out.String(), tc.wantOut)
 			}
 		})
+	}
+}
+
+// Row 3.4: a program under one machine's tree run from another machine's
+// directory is announced, also when the program's machine is the driver. The
+// notice must come from the directory the shell was in, before any cd: on the
+// member the cd moves the shell into that member's own tree, where it is
+// trivially the current machine, and the notice was lost (the container
+// harness row-3.4.sh caught it: /alpha/tmp/tool.sh from /beta/tmp said
+// nothing).
+func TestDriverCommandFromMemberTreeIsAnnounced(t *testing.T) {
+	net := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "alpha", Host: ""},
+		{Name: "beta", Host: "me@beta", Kind: netfile.SSH},
+	}}
+	s := &session{net: net}
+	var errOut bytes.Buffer
+	// The shell stands in /beta/tmp and runs a program under /alpha: alpha
+	// holds the program and is this machine, so it runs in-process here.
+	// /alpha/tmp is a real directory on the driver (the mount point /alpha
+	// is this machine's tree), so the program is found there.
+	progDir := filepath.Join(t.TempDir(), "tool")
+	if err := os.MkdirAll(progDir, 0o755); err != nil { //nolint:gosec // a test directory
+		t.Fatal(err)
+	}
+	prog := filepath.Join(progDir, "tool.sh")
+	if err := os.WriteFile(prog, []byte("#!/bin/sh\n"), 0o700); err != nil { //nolint:gosec // a test program
+		t.Fatal(err)
+	}
+	ctx := interp.WithHandlerContext(context.Background(), interp.HandlerContext{
+		Dir:    "/beta/tmp",
+		Env:    expand.ListEnviron("PATH=/usr/bin:/bin"),
+		Stderr: &errOut,
+	})
+	next := func(context.Context, []string) error { return nil }
+	_ = s.execHandler(next)(ctx, []string{"/alpha/tmp/tool.sh"})
+	if !strings.Contains(errOut.String(), "running on alpha") {
+		t.Errorf("stderr = %q, want a running-on alpha notice", errOut.String())
 	}
 }
 
