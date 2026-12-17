@@ -242,3 +242,64 @@ func TestMountedAtReadsTheMountTable(t *testing.T) {
 		t.Fatal("a missing table mounts nothing")
 	}
 }
+
+// The mount now at a point decides whether an old holder is reused: a holder
+// whose mount went away must not be attached to, or its session's end unmounts
+// the mount a later holder made (measured for row 9.9).
+func TestMountSourceIsTheTopMount(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "mounts")
+	table := "sshfs:/ /beta fuse.sshfs rw 0 0\n" +
+		"n3:/ /beta fuse.sshfs rw 0 0\n" +
+		"tmpfs /tmp/a\\040b tmpfs rw 0 0\n"
+	if err := os.WriteFile(path, []byte(table), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := mountSource("/beta", path); got != "n3:/" {
+		t.Fatalf("mountSource(/beta) = %q, want the top mount %q", got, "n3:/")
+	}
+	if got := mountSource("/tmp/a b", path); got != "tmpfs" {
+		t.Fatalf("mountSource(/tmp/a b) = %q, want tmpfs", got)
+	}
+	if got := mountSource("/alpha", path); got != "" {
+		t.Fatalf("mountSource(/alpha) = %q, want none", got)
+	}
+}
+
+func TestHolderServesMountNamesItsMember(t *testing.T) {
+	key := mountKey("/beta", []string{"sshfs", "n2:/", "/beta"})
+	if !holderServesMount(key, "n2:/") {
+		t.Fatal("the holder of n2 does not serve n2's mount")
+	}
+	if holderServesMount(key, "n3:/") {
+		t.Fatal("the holder of n2 serves n3's mount")
+	}
+	if holderServesMount(key, "") {
+		t.Fatal("no mount is served by a holder")
+	}
+	back := mountKey("/alpha", []string{"back", "n2", "/alpha"})
+	if !holderServesMount(back, "n2:/") || holderServesMount(back, "n3:/") {
+		t.Fatal("the reverse holder is not matched by its host")
+	}
+}
+
+// The reuse check is the forward sshfs mount's alone: a back mount's source is
+// dummy:/ on the member, and a light mount's is bssh:NAME, so neither could be
+// matched against its key without refusing every reuse (TestBackMountIsShared-
+// PerMember caught the back one).
+func TestHolderReuseCheckIsTheForwardMounts(t *testing.T) {
+	for _, args := range [][]string{
+		{"back", "n2", "/alpha"},
+		{"light", "n2", "SSH", "n2"},
+		{"nfs", "n2"},
+	} {
+		if !holderReuseServes("", "", args) {
+			t.Fatalf("%v is refused by a mount source that does not name its member", args)
+		}
+	}
+	// The forward mount is checked: a holder of n2 is not reused under a
+	// mount whose source is another member. (/proc/self/mounts is this
+	// machine's, so the table is the real one.)
+	if holderReuseServes(mountKey("/beta", []string{"sshfs", "n2:/", "/beta"}), "/", []string{"sshfs", "n2:/", "/beta"}) {
+		t.Fatal("a holder is reused under another member's mount at its point")
+	}
+}

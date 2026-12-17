@@ -250,6 +250,51 @@ func holderMember(key string) string {
 	return key
 }
 
+// mountSource is the source field of the topmost mount at point in the mount
+// table at path, or "" when nothing is mounted there. A later line is a mount
+// on top of an earlier one, so the last match is the one a path reaches.
+func mountSource(point, path string) string {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	src := ""
+	for _, line := range strings.Split(string(b), "\n") {
+		if f := strings.Fields(line); len(f) > 1 && unescapeMount(f[1]) == point {
+			src = f[0]
+		}
+	}
+	return src
+}
+
+// holderServesMount reports whether the mount now at point is the one the
+// holder named by key made, rather than one a later holder made after that
+// holder's mount went away. The member is what a key and a mount source share:
+// the key's part after "@" (HOST for sshfs, nfs:..., or HIDE-less back), and
+// the source's HOST before ":".
+func holderServesMount(key, src string) bool {
+	if src == "" {
+		return false
+	}
+	want := holderMember(key)
+	if i := strings.IndexByte(src, ':'); i >= 0 {
+		return src[:i] == want
+	}
+	return src == want
+}
+
+// holderReuseServes reports whether a running holder for key may be reused:
+// the mount now at point must be its own. Only the forward sshfs mount is
+// checked, since only its source is HOST:/: a back mount's source is dummy:/
+// on the member (not this machine's table), a light mount's is bssh:NAME, and
+// an nfs source is the loopback export, none naming the holder's member.
+func holderReuseServes(key, point string, args []string) bool {
+	if len(args) > 0 && args[0] == "sshfs" {
+		return holderServesMount(key, mountSource(point, "/proc/self/mounts"))
+	}
+	return true
+}
+
 // acquireMount takes a reference to point's mount, starting a holder with
 // args (the mount kind followed by its own arguments) when none is running.
 func acquireMount(point string, args []string) (*sharedMount, error) {
@@ -265,7 +310,14 @@ func acquireMount(point string, args []string) (*sharedMount, error) {
 		return nil, err
 	}
 	ref, pid := refs.read()
-	if ref > 0 && processAlive(pid) {
+	// A holder whose mount went away (the sshfs died and was unmounted, or a
+	// session lazily unmounted the point) still runs and answers, but serves
+	// nothing: a session attached to it would find a missing directory and,
+	// when it ended, unmount whatever a later holder mounted there (measured
+	// for row 9.9). The live mount's source names its member, so the holder is
+	// reused only while the mount at the point is its own.
+	serves := holderReuseServes(key, point, args)
+	if ref > 0 && processAlive(pid) && serves {
 		if err := refs.write(ref+1, pid); err != nil {
 			_ = refs.unlockFile()
 			return nil, err
@@ -471,7 +523,10 @@ func RunHolder(args []string) error {
 		return err
 	}
 
-	h := &holder{point: point, paths: p, refs: refs, stop: stop, ln: ln, light: kind == "light"}
+	h := &holder{
+		point: point, key: key, paths: p, refs: refs, stop: stop, ln: ln,
+		light: kind == "light", forward: kind == "sshfs",
+	}
 	return h.serve()
 }
 
@@ -539,12 +594,14 @@ func startBack(host, point string, hide []string) (func(), error) {
 // holder owns one mount: it serves the sessions attached to it and unmounts
 // when the last one is gone.
 type holder struct {
-	point string
-	paths mountPaths
-	refs  *mountRefs
-	stop  func() // waits for the mount's process to end after the unmount
-	ln    net.Listener
-	light bool // stop is the FUSE server, which unmounts itself
+	point   string
+	key     string // the mount state key: the point, and for a reverse mount its member
+	paths   mountPaths
+	refs    *mountRefs
+	stop    func() // waits for the mount's process to end after the unmount
+	ln      net.Listener
+	light   bool // stop is the FUSE server, which unmounts itself
+	forward bool // the mount is sshfs HOST:/ at the point, whose source names its member
 
 	mu   sync.Mutex
 	done bool
@@ -629,7 +686,7 @@ func (h *holder) drop() (last bool, finish func()) {
 		defer h.refs.unlockFile() //nolint:errcheck // nothing left to report to
 		// A light member's stop is the FUSE server, which unmounts
 		// itself: an extra fusermount here would only race it.
-		if h.needsUnmount() {
+		if h.needsUnmount() && h.ownsMount() {
 			// Lazy: unmounting a mount whose machine went away waits for the
 			// server forever with a plain unmount, and this holder is the last
 			// one: nobody is served by the mount any more, and the session
@@ -643,6 +700,20 @@ func (h *holder) drop() (last bool, finish func()) {
 		h.removeFilesLocked(stateErr)
 		_ = h.ln.Close()
 	}
+}
+
+// ownsMount reports whether the mount now at the holder's point is the one
+// this holder made. A holder whose mount went away behind it (a lazy unmount
+// when the sshfs died) must not unmount a later holder's mount at the same
+// point: measured for row 9.9, where ending the stale holder's session tore
+// down the second network's mount. Only the forward sshfs mount is checked,
+// as in holderReuseServes: the other kinds' sources do not name the holder's
+// member in this machine's table.
+func (h *holder) ownsMount() bool {
+	if !h.forward {
+		return true
+	}
+	return holderServesMount(h.key, mountSource(h.point, "/proc/self/mounts"))
 }
 
 // needsUnmount reports whether the mount's process must be unmounted before
