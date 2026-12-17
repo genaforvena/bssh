@@ -615,6 +615,22 @@ func TestArithmErrorSaysWhere(t *testing.T) {
 		// number, so the expansion's source text is quoted instead).
 		// Measured with dash 0.5.12.
 		{"name from a variable, then junk", "", `x=abc; y="x[1]"; echo $(( $y ))`, "bssh: 1: Illegal number: abc\n"},
+		// A name followed by `(` is a call in zsh only: dash reads the
+		// name as a value and then cannot read `(` as an operator.
+		// Measured with dash 0.5.12.
+		{"call in a plain expression", "", `echo $(( f(1) ))`, "bssh: 1: arithmetic expression: expecting EOF: \" f(1) \"\n"},
+		{"call in parentheses", "", `echo $(( (f(1)) ))`, "bssh: 1: arithmetic expression: expecting ')': \" (f(1)) \"\n"},
+		// dash parses and evaluates in one descent, so a name is converted
+		// as soon as it is read, before the junk after it: a taken arm, or
+		// a plain operator, is still Illegal number, while an untaken arm
+		// is only parsed. Measured with dash 0.5.12.
+		{"name from a variable, then junk after an operand", "", `x=abc; y="1 + x[1]"; echo $(( $y ))`, "bssh: 1: Illegal number: abc\n"},
+		{"name from a variable, in a taken and arm", "", `x=abc; y="1 && x[1]"; echo $(( $y ))`, "bssh: 1: Illegal number: abc\n"},
+		{"name from a variable, in a taken or arm", "", `x=abc; y="0 || x[1]"; echo $(( $y ))`, "bssh: 1: Illegal number: abc\n"},
+		{"name from a variable, in a taken false arm", "", `x=abc; y="0 ? 2 : x[1]"; echo $(( $y ))`, "bssh: 1: Illegal number: abc\n"},
+		{"name from a variable, in a paren", "", `x=abc; y="(x[1])"; echo $(( $y ))`, "bssh: 1: Illegal number: abc\n"},
+		{"name from a variable, in an untaken arm", "", `x=abc; y="0 && x[1]"; echo $(( $y ))`, "bssh: 1: arithmetic expression: expecting EOF: \" 0 && x[1] \"\n"},
+		{"name from a variable, in an untaken true arm", "", `x=abc; y="1 ? 2 : x[1]"; echo $(( $y ))`, "bssh: 1: arithmetic expression: expecting EOF: \" 1 ? 2 : x[1] \"\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out, errOut bytes.Buffer

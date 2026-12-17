@@ -506,6 +506,9 @@ func (e *expander) arithmString(str, token string) (int, error) {
 	}
 	expr, err := e.parseArithm(str)
 	if err != nil {
+		if nameErr := e.arithmPartialNameError(expr); nameErr != nil {
+			return 0, nameErr
+		}
 		return 0, e.arithmParseError(err, str)
 	}
 	if !arithmValueExpr(expr) {
@@ -962,4 +965,139 @@ func (e *expander) arithmNameValueError(s string) error {
 		return nil
 	}
 	return fmt.Errorf("Illegal number: %s", value)
+}
+
+// arithmPartialNameError is dash's fatal error when the parser gave up after
+// reading a name whose value is not a number: dash parses and evaluates in
+// one descent, converting a name as soon as its primary is reduced, so
+// `x[1]`, `1 + x[1]` and `1 && x[1]` with x=abc are all `Illegal number: abc`
+// while `0 && x[1]` is still a parse error (the untaken arm is only parsed).
+// The parser returns the part it did read with its error; this walks that
+// part in dash's evaluation order and converts only what dash would have.
+func (e *expander) arithmPartialNameError(expr syntax.ArithmExpr) error {
+	if expr == nil {
+		return nil
+	}
+	_, _, err := e.arithmPartialExpr(expr, true)
+	return err
+}
+
+// arithmPartialExpr evaluates the part of an expression the parser read, for
+// [expander.arithmPartialNameError]: it returns the value when it is known
+// (a number, or a name whose value is one) and whether it is, reporting
+// `Illegal number` for a name whose value is not a number. eval is false in
+// an arm dash only parses. Nothing is assigned and no error but `Illegal
+// number` is reported: an operation it cannot decide is unknown.
+func (e *expander) arithmPartialExpr(expr syntax.ArithmExpr, eval bool) (int, bool, error) {
+	unknown := func() (int, bool, error) { return 0, false, nil }
+	switch expr := expr.(type) {
+	case *syntax.Word:
+		if !eval {
+			return unknown()
+		}
+		str, err := e.literal(expr)
+		if err != nil {
+			return unknown()
+		}
+		str = strings.TrimSpace(str)
+		if syntax.ValidName(str) {
+			value := strings.TrimSpace(e.envGet(str))
+			if n, ok := dashArithmNum(value); ok {
+				return int(n), true, nil
+			}
+			if value == "" {
+				return 0, true, nil
+			}
+			return 0, false, fmt.Errorf("Illegal number: %s", value)
+		}
+		if n, ok := parseArithmNum(str); ok {
+			return int(n), true, nil
+		}
+		return unknown()
+	case *syntax.ParenArithm:
+		return e.arithmPartialExpr(expr.X, eval)
+	case *syntax.UnaryArithm:
+		val, ok, err := e.arithmPartialExpr(expr.X, eval)
+		if err != nil || !ok || !eval {
+			return 0, false, err
+		}
+		switch expr.Op {
+		case syntax.Not:
+			return oneIf(val == 0), true, nil
+		case syntax.BitNegation:
+			return ^val, true, nil
+		case syntax.Plus:
+			return val, true, nil
+		case syntax.Minus:
+			return -val, true, nil
+		}
+		return unknown()
+	case *syntax.BinaryArithm:
+		switch expr.Op {
+		case syntax.AndArit, syntax.OrArit:
+			left, ok, err := e.arithmPartialExpr(expr.X, eval)
+			if err != nil || !ok || !eval {
+				return 0, false, err
+			}
+			if expr.Op == syntax.AndArit && left == 0 || expr.Op == syntax.OrArit && left != 0 {
+				// dash short-circuits: the right side is only parsed.
+				if _, _, err := e.arithmPartialExpr(expr.Y, false); err != nil {
+					return 0, false, err
+				}
+				if expr.Op == syntax.AndArit {
+					return 0, true, nil
+				}
+				return 1, true, nil
+			}
+			right, ok, err := e.arithmPartialExpr(expr.Y, true)
+			if err != nil || !ok {
+				return 0, false, err
+			}
+			return oneIf(right != 0), true, nil
+		case syntax.TernQuest: // TernColon can't happen here
+			cond, ok, err := e.arithmPartialExpr(expr.X, eval)
+			if err != nil || !ok || !eval {
+				return 0, false, err
+			}
+			b2, ok := expr.Y.(*syntax.BinaryArithm)
+			if !ok || b2.Op != syntax.TernColon {
+				return unknown()
+			}
+			if cond != 0 {
+				if _, _, err := e.arithmPartialExpr(b2.X, true); err != nil {
+					return 0, false, err
+				}
+				return e.arithmPartialExpr(b2.Y, false)
+			}
+			if _, _, err := e.arithmPartialExpr(b2.X, false); err != nil {
+				return 0, false, err
+			}
+			return e.arithmPartialExpr(b2.Y, true)
+		case syntax.Assgn, syntax.AddAssgn, syntax.SubAssgn,
+			syntax.MulAssgn, syntax.QuoAssgn, syntax.RemAssgn,
+			syntax.AndAssgn, syntax.OrAssgn, syntax.XorAssgn,
+			syntax.ShlAssgn, syntax.ShrAssgn:
+			if _, _, err := e.arithmPartialExpr(expr.X, eval); err != nil {
+				return 0, false, err
+			}
+			return e.arithmPartialExpr(expr.Y, eval)
+		}
+		left, lok, err := e.arithmPartialExpr(expr.X, eval)
+		if err != nil {
+			return 0, false, err
+		}
+		right, rok, err := e.arithmPartialExpr(expr.Y, eval)
+		if err != nil {
+			return 0, false, err
+		}
+		if !eval || !lok || !rok {
+			return unknown()
+		}
+		n, err := binArit(expr.Op, int64(left), int64(right))
+		if err != nil {
+			return unknown()
+		}
+		return int(n), true, nil
+	}
+	return unknown()
 }
