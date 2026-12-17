@@ -688,6 +688,60 @@ func TestArithmLiteralNameConverts(t *testing.T) {
 	}
 }
 
+// TestArithmOldValueMatchesDash: the old value of a compound assignment or
+// an increment is one number to dash, never a name it looks up, and a value
+// outside int64 does not wrap. bssh read `abc` as the variable abc (unset is
+// 0) and wrapped a too-large number, then overwrote i with the result.
+// Measured with dash 0.5.12: every bad value is `Illegal number` and exits 2,
+// quoting the value as written, blanks included.
+func TestArithmOldValueMatchesDash(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		command, out, errOut string
+		code                 int
+	}{
+		{"i=abc; echo $(( i += 1 ))", "", "bssh: 1: Illegal number: abc\n", 2},
+		{"i=abc; abc=5; echo $(( i += 1 ))", "", "bssh: 1: Illegal number: abc\n", 2},
+		{"i=abc; echo $(( ++i ))", "", "bssh: 1: Illegal number: abc\n", 2},
+		{`i="1+2"; echo $(( i += 1 ))`, "", "bssh: 1: Illegal number: 1+2\n", 2},
+		{`i=" 1+2 "; echo $(( i += 1 ))`, "", "bssh: 1: Illegal number:  1+2 \n", 2},
+		{"i=08; echo $(( i += 1 ))", "", "bssh: 1: Illegal number: 08\n", 2},
+		{"i=9223372036854775808; echo $(( i += 1 ))", "", "bssh: 1: Illegal number: 9223372036854775808\n", 2},
+		{"i=0x8000000000000000; echo $(( i += 1 ))", "", "bssh: 1: Illegal number: 0x8000000000000000\n", 2},
+		// A number dash reads: blanks, octal, binary, an empty value (0),
+		// and the extreme negative value.
+		{`i=" 5 "; echo $(( i += 1 ))`, "6\n", "", 0},
+		{"i=010; echo $(( i += 1 ))", "9\n", "", 0},
+		{"i=0b101; echo $(( i += 1 ))", "6\n", "", 0},
+		{"i=; echo $(( i += 1 ))", "1\n", "", 0},
+		{`i="-9223372036854775808"; echo $(( i += 1 ))`, "-9223372036854775807\n", "", 0},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			err := s.shell(context.Background())
+			var status ExitStatus
+			switch {
+			case tc.code == 0:
+				if err != nil {
+					t.Fatalf("shell = %v, want nil", err)
+				}
+			case !errors.As(err, &status) || status.ExitCode() != tc.code:
+				t.Fatalf("shell = %v, want exit status %d", err, tc.code)
+			}
+			if out.String() != tc.out {
+				t.Errorf("stdout = %q, want %q", out.String(), tc.out)
+			}
+			if errOut.String() != tc.errOut {
+				t.Errorf("stderr = %q, want %q", errOut.String(), tc.errOut)
+			}
+		})
+	}
+}
+
 // TestArithmParseErrorMatchesDash: a syntax error inside $(( )) is worded
 // as dash words it, with the expression as written and the script's name,
 // and exits 2, as dash does for `echo $(( 1 + ))`:

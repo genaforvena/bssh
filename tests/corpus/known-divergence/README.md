@@ -18,14 +18,13 @@ message with the same table as the literal `$(( ))` path, and breaker
 re-measured it at HEAD `9ef92d1`: every probe agrees, so it moved to
 `cases/` as the regression test.
 
-`arith-assign-old-value.sh` (2026-12-17, HEAD `ea23af1`, dash 0.5.12): a
-compound assignment whose old value is not a number. `i=abc; echo $(( i += 1 ))`
-is dash's `Illegal number: abc` (2), bssh's `1` (0), and bssh leaves `i` as
-`1` -- it overwrites the value it could not read. `-=`, `*=` and `i="1+2"`
-differ the same way. A name that is a set variable is looked up instead:
-`i=abc; abc=5` is bssh's `6`. A number too large for 64 bits wraps instead
-of failing: `i=9223372036854775808` and `i=0x8000000000000000` are dash's
-`Illegal number` and bssh's `-9223372036854775807`.
+`arith-assign-old-value.sh` (2026-12-17, HEAD `ea23af1`, dash 0.5.12) used to
+differ: a compound assignment or increment whose old value is not a number
+read a name as a variable to look up (`i=abc; abc=5; $(( i += 1 ))` was 6) and
+wrapped a number too large for 64 bits. dash converts the old value as one
+number and says `Illegal number` (2) without changing `i`. Fixed by
+`arithmOldValue` (`shellquirk/mvdan/expand/arith.go`); the script moved to
+`cases/208-arith-assign-old-value.sh`.
 
 The reference matters: bssh aims at plain `sh` (design rule 5), and the
 reference shells disagree with each other, so say which dash when comparing.

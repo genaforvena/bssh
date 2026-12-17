@@ -163,7 +163,7 @@ func (e *expander) arithmExpr(expr syntax.ArithmExpr) (int, error) {
 			if err != nil {
 				return 0, err
 			}
-			old, err := e.arithmValue(oldStr)
+			old, err := arithmOldValue(oldStr)
 			if err != nil {
 				return 0, err
 			}
@@ -484,6 +484,21 @@ func (e *expander) arithmValue(str string) (int, error) {
 		return 0, fmt.Errorf("Illegal number: %s", value)
 	}
 	return e.arithmString(str, str)
+}
+
+// arithmOldValue converts the old value of an assignment or increment
+// target as dash does: the value is one number, never a name to look up
+// (`i=abc; abc=5; $((i+=1))` is `Illegal number: abc`, not 6), surrounding
+// blanks are allowed, and a value outside int64 is an error rather than a
+// wrapped one. The message quotes the value as written, blanks included.
+func arithmOldValue(s string) (int, error) {
+	if n, ok := dashArithmNum(s); ok {
+		return int(n), nil
+	}
+	if strings.TrimSpace(s) == "" {
+		return 0, nil
+	}
+	return 0, fmt.Errorf("Illegal number: %s", s)
 }
 
 // arithmString evaluates a string as an arithmetic expression, where token
@@ -838,7 +853,7 @@ func (e *expander) assgnArit(b *syntax.BinaryArithm) (int, error) {
 	val := int64(arg)
 	if b.Op != syntax.Assgn {
 		// A plain assignment does not need the old value.
-		old, err := e.arithmValue(oldStr)
+		old, err := arithmOldValue(oldStr)
 		if err != nil {
 			return 0, err
 		}
