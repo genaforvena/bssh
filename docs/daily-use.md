@@ -79,6 +79,14 @@ The shell's own line editing, history and completion work (row 5.1). That row
 was verified on a one-machine network; on a network with several machines it
 has not been tested yet.
 
+`bssh home` with no command is a shell only when its input is a terminal. When
+it is not (a pipe, `< file`, `</dev/null`), the input is read as one script and
+run, as `sh` reads stdin: `printf 'echo hi\n' | bssh home` prints `hi` and
+exits 0, and `bssh home </dev/null` runs an empty script and exits 0 with no
+output. Offline members are still named in one line at the start, and nothing
+says the shell was not interactive. To run a script you already have, name it
+instead (`bssh home deploy.sh`).
+
 ## One command
 
 ```console
