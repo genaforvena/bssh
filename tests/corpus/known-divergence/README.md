@@ -10,6 +10,11 @@ when a program bssh starts writes to stderr and the interpreter writes to
 stdout, and the two share one descriptor (`>&1`); bssh's own builtin writes
 keep their order.
 
+`arith-dynamic-parse-wording.sh` (2026-12-17, HEAD `4c47364`, dash 0.5.12):
+a syntax error in an expression expanded from a variable is dash's
+`expecting primary/EOF/')'` but bssh's `arithmetic syntax error in
+expression`; both exit 2. The literal `$(( 1 + ))` is already dash's.
+
 
 The reference matters: bssh aims at plain `sh` (design rule 5), and the
 reference shells disagree with each other, so say which dash when comparing.
