@@ -421,7 +421,9 @@ A path with no `/<name>` prefix is the machine you typed on.
   when demo exists: it is the file
   `$BSSH_CONFIG_DIR/demo.net` (else `~/.config/bssh/demo.net`), which
   `bssh networks` lists and `bssh show demo` reads (a network just made is
-  empty, so show says `no machines`). Pick another name, or edit this one.
+  empty, so show prints `bssh: <path>: no machines` and exits 1, like a
+  command that has nothing to run; the `bssh:` prefix is the file's error
+  line, not a broken network). Pick another name, or edit this one.
 - `bssh: join changes a network or a machine and is not allowed from a mind's wake (BSSH_NO_JOIN=1); ask the owner to run bssh join`
   (exit 2; `new`, `add` and `remove` say the same with their own name) - this
   shell is an automated wake, not the owner's, and the command would touch the
@@ -429,6 +431,11 @@ A path with no `/<name>` prefix is the machine you typed on.
   scratch directory, `new`, `add` and `remove` are allowed (a scratch
   directory or network file that is a symlink into the owner's config
   directory is not scratch); ask the owner to run `join`.
+- `bssh: <path>: no machines` (exit 1) - the network file exists but lists no
+  machine, so there is nothing to show or run: `bssh show demo` and
+  `bssh demo ls` both print it until one is added (`bssh add demo NAME DEST`,
+  or edit the file). `bssh networks` still lists the network, and show reads
+  it normally once it has one.
 - `cat: /alpha/nosuch: No such file or directory` - the shell's own line: the
   path on a real machine does not exist. `ls /alpha/` shows what the machine
   has.
