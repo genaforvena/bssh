@@ -1,0 +1,1 @@
+bash --posix disagrees with dash on this script: it converts the old value of a compound assignment leniently (prints 1 and continues, exit 0) where dash says `Illegal number` and exits 2. dash is the reference (row 2.1), so the sanity run is skipped; the script still runs against bssh with --bssh.
