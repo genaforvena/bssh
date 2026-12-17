@@ -341,7 +341,9 @@ $ bssh --version       # which build is running (the commit it was made from)
 ```
 
 Listing the open sessions on a network (pid, since when, terminal) is part of
-`bssh show` (row 9.6), verified by the breaker.
+`bssh show` (row 9.6), verified by the breaker. It reads the sessions recorded
+in `/tmp` and in `$TMPDIR` when that is another directory, so a session started
+under either is listed once.
 
 Every run also appends one line to a private log at
 `~/.local/state/bssh/usage.jsonl` (`$XDG_STATE_HOME` or `$BSSH_STATE_DIR`
@@ -424,6 +426,13 @@ A path with no `/<name>` prefix is the machine you typed on.
   such directory, and `cd /nope` alone is an ordinary path: `can't cd to
   /nope` (2). A real directory of that name in `/` (or on a local member) is
   an ordinary path.
+- `bssh: "/alpha/hostname": no command (/alpha is / on alpha, so this is
+  /hostname, not a program: for a command, cd /alpha and run it, or type its
+  real path)` - the path is under the machine you typed on, whose
+  `/<own name>` is a link to `/` once joined: `/alpha/hostname` really is
+  `/hostname`, and no program lives there. `cd /alpha && hostname` (or
+  `/usr/bin/hostname`) is what you meant. On a network not joined yet the
+  plain `no command` is said instead, since `/alpha` is not there.
 - `bssh: "-c": no command (quote the command line: bssh home 'sh -c "..."')` - bssh takes no flags after the network (no `-c` like ssh); quote the whole line instead. A `--` after the network is fine and is dropped, as ssh does.
 - `bssh: no network --; known networks: ...` - the leading `--` was read as a network name. It is now dropped, as ssh does, so `bssh -- home` is `bssh home`; a build older than that fix says this. A `--` after the network is dropped too.
 - `bssh: add: "bad/name" is not a machine name: use letters, digits, '.', '_' or '-'`
