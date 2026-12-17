@@ -938,17 +938,15 @@ func (s *session) printParseError(err error, name, source string) {
 		fmt.Fprintln(s.opts.Err, msg)
 		return
 	}
-	// A script (a file or piped stdin) gets dash's prefix: `NAME: LINE: `,
-	// with no column, and dash's line for an error it finds at the end of
-	// the input (dash reads to the end, so it names one past the last
-	// line). A COMMAND line keeps the parser's position, which names the
-	// column where the user's own line is.
-	if s.opts.Script != "" || (s.opts.Command == "" && name == "bssh") {
-		var perr syntax.ParseError
-		if errors.As(err, &perr) {
-			fmt.Fprintf(s.opts.Err, "%s: %d: %s\n", name, dashErrorLine(perr, source), perr.Text)
-			return
-		}
+	// A parse error gets dash's prefix: `NAME: LINE: `, with no column. A
+	// script (a file or piped stdin) is named by its path (or bssh); a
+	// COMMAND line is named bssh, like dash run as `dash -c`. The line is
+	// dash's too: it reads to the end of the input, so an error it finds
+	// there is named one past the last line.
+	var perr syntax.ParseError
+	if errors.As(err, &perr) {
+		fmt.Fprintf(s.opts.Err, "%s: %d: %s\n", name, dashErrorLine(perr, source), perr.Text)
+		return
 	}
 	fmt.Fprintf(s.opts.Err, "bssh: %v\n", s.commandParseError(err))
 }

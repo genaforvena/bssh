@@ -769,28 +769,29 @@ func TestArithmParseErrorMatchesDash(t *testing.T) {
 		{"unclosed with a trailing line", "echo hi\necho $(( (1))\necho after", 0, "bssh: 3: Syntax error: Missing '))'\n"},
 		{"unclosed with two trailing newlines", "echo $(( (1))\n\n", 0, "bssh: 3: Syntax error: Missing '))'\n"},
 		{"unclosed after a leading line", "echo hi\necho $(( (1))", 0, "bssh: 2: Syntax error: Missing '))'\n"},
-		// A parse error outside an arithmetic expansion keeps the parser's
-		// own message, which names the line and column; at the end of the
-		// input dash names what it was waiting for. Measured with dash
-		// 0.5.12: `if true; then` is `end of file unexpected (expecting
-		// "fi")`.
-		{"outside arithmetic", "if true; then", 0, "bssh: bssh:1:10: Syntax error: end of file unexpected (expecting \"fi\")\n"},
+		// A parse error outside an arithmetic expansion gets dash's prefix too:
+		// `bssh: LINE: `, with the parser's own text (no column; dash run as
+		// `dash -c` names itself, bssh is bssh). At the end of the input dash
+		// names what it was waiting for. Measured with dash 0.5.12:
+		// `if true; then` is `1: Syntax error: end of file unexpected
+		// (expecting "fi")`.
+		{"outside arithmetic", "if true; then", 0, "bssh: 1: Syntax error: end of file unexpected (expecting \"fi\")\n"},
 		// A word where a function's "(" wants its ")": dash words it as a
 		// syntax error naming the word, not the paren. Measured with dash
 		// 0.5.12: `foo ( a )` and `test ( 1` both say
 		// `Syntax error: word unexpected (expecting ")")`.
-		{"word in function parens", "foo ( a )", 0, "bssh: bssh:1:7: Syntax error: word unexpected (expecting \")\")\n"},
-		{"test paren", "test ( 1", 0, "bssh: bssh:1:8: Syntax error: word unexpected (expecting \")\")\n"},
+		{"word in function parens", "foo ( a )", 0, "bssh: 1: Syntax error: word unexpected (expecting \")\")\n"},
+		{"test paren", "test ( 1", 0, "bssh: 1: Syntax error: word unexpected (expecting \")\")\n"},
 		// An operator, a redirect or the end of the input is named as dash
 		// names it.
-		{"operator in function parens", "foo ( ; )", 0, "bssh: bssh:1:7: Syntax error: \";\" unexpected (expecting \")\")\n"},
-		{"redirect in function parens", "foo ( >f )", 0, "bssh: bssh:1:7: Syntax error: redirection unexpected (expecting \")\")\n"},
-		{"empty function parens", "foo ( )", 0, "bssh: bssh:1:7: Syntax error: end of file unexpected\n"},
+		{"operator in function parens", "foo ( ; )", 0, "bssh: 1: Syntax error: \";\" unexpected (expecting \")\")\n"},
+		{"redirect in function parens", "foo ( >f )", 0, "bssh: 1: Syntax error: redirection unexpected (expecting \")\")\n"},
+		{"empty function parens", "foo ( )", 0, "bssh: 1: Syntax error: end of file unexpected\n"},
 		// A paren where a command word is expected words it as dash's
 		// grammar does: unexpected, naming what is open. Measured with
 		// dash 0.5.12: `echo a )`, `echo a ( b`.
-		{"close paren after a word", "echo a )", 0, "bssh: bssh:1:8: Syntax error: \")\" unexpected\n"},
-		{"open paren after a word", "echo a ( b", 0, "bssh: bssh:1:8: Syntax error: \"(\" unexpected\n"},
+		{"close paren after a word", "echo a )", 0, "bssh: 1: Syntax error: \")\" unexpected\n"},
+		{"open paren after a word", "echo a ( b", 0, "bssh: 1: Syntax error: \"(\" unexpected\n"},
 		// A COMMAND line joined from several words still says how to pass
 		// it whole, as it does for any other parse error.
 		{"joined words", "echo $(( 1 + ))", 3, "bssh: 1: arithmetic expression: expecting primary: \" 1 + \"\nquote the whole line: bssh home 'sh -c \"...\"'\n"},
@@ -2485,54 +2486,51 @@ func TestTestEqualEqualMatchesDash(t *testing.T) {
 // open says dash's `Syntax error: "fi" unexpected`, with
 // `(expecting "...")` naming what the innermost open construct wants,
 // and exits 2. bssh said "`fi` can only be used to end an `if`". Every
-// line was measured against /bin/dash; the prefix is bssh's own
-// (`bssh: LINE:COL: `) where dash has `dash: N: `.
+// line was measured against /bin/dash; the prefix is dash's
+// (`NAME: LINE: `), with bssh as the name, as dash calls itself dash.
 func TestStrayKeywordMatchesDash(t *testing.T) {
 	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
-	for _, tc := range []struct {
-		command string
-		want    string
-	}{
-		{"echo hi; fi", `bssh: bssh:1:10: Syntax error: "fi" unexpected` + "\n"},
-		{"if true; fi", `bssh: bssh:1:10: Syntax error: "fi" unexpected (expecting "then")` + "\n"},
-		{"if true; then :; done", `bssh: bssh:1:18: Syntax error: "done" unexpected (expecting "fi")` + "\n"},
-		{"if true; then :; else :; done", `bssh: bssh:1:26: Syntax error: "done" unexpected (expecting "fi")` + "\n"},
-		{"while true; fi", `bssh: bssh:1:13: Syntax error: "fi" unexpected (expecting "do")` + "\n"},
-		{"while true; esac", `bssh: bssh:1:13: Syntax error: "esac" unexpected (expecting "do")` + "\n"},
-		{"while true; do :; fi", `bssh: bssh:1:19: Syntax error: "fi" unexpected (expecting "done")` + "\n"},
-		{"for i in a; do :; fi", `bssh: bssh:1:19: Syntax error: "fi" unexpected (expecting "done")` + "\n"},
-		{"case x in x) :; fi", `bssh: bssh:1:17: Syntax error: "fi" unexpected (expecting ";;")` + "\n"},
-		{"case x in x) :; done", `bssh: bssh:1:17: Syntax error: "done" unexpected (expecting ";;")` + "\n"},
-		{`{ echo hi; fi }`, `bssh: bssh:1:12: Syntax error: "fi" unexpected (expecting "}")` + "\n"},
-		{`( echo hi; fi`, `bssh: bssh:1:12: Syntax error: "fi" unexpected (expecting ")")` + "\n"},
-		{`echo $(fi)`, `bssh: bssh:1:8: Syntax error: "fi" unexpected (expecting ")")` + "\n"},
-		{`( echo hi; esac`, `bssh: bssh:1:12: Syntax error: "esac" unexpected (expecting ")")` + "\n"},
-		{"if true; then :; esac", `bssh: bssh:1:18: Syntax error: "esac" unexpected (expecting "fi")` + "\n"},
+	for command, want := range map[string]string{
+		"echo hi; fi":                   `Syntax error: "fi" unexpected`,
+		"if true; fi":                   `Syntax error: "fi" unexpected (expecting "then")`,
+		"if true; then :; done":         `Syntax error: "done" unexpected (expecting "fi")`,
+		"if true; then :; else :; done": `Syntax error: "done" unexpected (expecting "fi")`,
+		"while true; fi":                `Syntax error: "fi" unexpected (expecting "do")`,
+		"while true; esac":              `Syntax error: "esac" unexpected (expecting "do")`,
+		"while true; do :; fi":          `Syntax error: "fi" unexpected (expecting "done")`,
+		"for i in a; do :; fi":          `Syntax error: "fi" unexpected (expecting "done")`,
+		"case x in x) :; fi":            `Syntax error: "fi" unexpected (expecting ";;")`,
+		"case x in x) :; done":          `Syntax error: "done" unexpected (expecting ";;")`,
+		`{ echo hi; fi }`:               `Syntax error: "fi" unexpected (expecting "}")`,
+		`( echo hi; fi`:                 `Syntax error: "fi" unexpected (expecting ")")`,
+		`echo $(fi)`:                    `Syntax error: "fi" unexpected (expecting ")")`,
+		`( echo hi; esac`:               `Syntax error: "esac" unexpected (expecting ")")`,
+		"if true; then :; esac":         `Syntax error: "esac" unexpected (expecting "fi")`,
 		// No open construct: dash names the word alone.
-		{"echo hi; esac", `bssh: bssh:1:10: Syntax error: "esac" unexpected` + "\n"},
-		{"echo hi; }", `bssh: bssh:1:10: Syntax error: "}" unexpected` + "\n"},
-		{"echo hi; )", `bssh: bssh:1:10: Syntax error: ")" unexpected` + "\n"},
-		{"echo hi; then", `bssh: bssh:1:10: Syntax error: "then" unexpected` + "\n"},
-		{"echo hi; do", `bssh: bssh:1:10: Syntax error: "do" unexpected` + "\n"},
-		{"echo hi; done", `bssh: bssh:1:10: Syntax error: "done" unexpected` + "\n"},
-		{"echo hi; else", `bssh: bssh:1:10: Syntax error: "else" unexpected` + "\n"},
-		{"echo hi; elif", `bssh: bssh:1:10: Syntax error: "elif" unexpected` + "\n"},
+		"echo hi; esac": `Syntax error: "esac" unexpected`,
+		"echo hi; }":    `Syntax error: "}" unexpected`,
+		"echo hi; )":    `Syntax error: ")" unexpected`,
+		"echo hi; then": `Syntax error: "then" unexpected`,
+		"echo hi; do":   `Syntax error: "do" unexpected`,
+		"echo hi; done": `Syntax error: "done" unexpected`,
+		"echo hi; else": `Syntax error: "else" unexpected`,
+		"echo hi; elif": `Syntax error: "elif" unexpected`,
 		// The word could end the innermost construct: dash says nothing
 		// more, as after a second fi.
-		{"if true; then :; fi fi", `bssh: bssh:1:21: Syntax error: "fi" unexpected` + "\n"},
+		"if true; then :; fi fi": `Syntax error: "fi" unexpected`,
 	} {
-		t.Run(tc.command, func(t *testing.T) {
+		t.Run(command, func(t *testing.T) {
 			var out, errOut bytes.Buffer
 			s := &session{net: n, opts: Options{
-				In: strings.NewReader(""), Command: tc.command,
+				In: strings.NewReader(""), Command: command,
 				Out: &out, Err: &errOut, Log: io.Discard,
 			}}
 			var status ExitStatus
 			if err := s.shell(context.Background()); !errors.As(err, &status) || status.ExitCode() != 2 {
 				t.Fatalf("shell = %v, want exit status 2", err)
 			}
-			if got := errOut.String(); got != tc.want {
-				t.Errorf("stderr = %q, want %q", got, tc.want)
+			if got, want := errOut.String(), "bssh: 1: "+want+"\n"; got != want {
+				t.Errorf("stderr = %q, want %q", got, want)
 			}
 		})
 	}
