@@ -998,6 +998,40 @@ func TestBuiltinWriteErrorFailsTheBuiltin(t *testing.T) {
 	}
 }
 
+// A builtin writing into a pipe whose reader exited first gets EPIPE, and
+// dash reports nothing: `echo hi | false` is silent and succeeds. bssh
+// printed "echo: I/O error" there (found 2026-12-17 while checking the
+// arithmetic-fatal scope), and a closed descriptor must still be an error
+// (TestExecClosedStdoutFailsLaterWrites).
+func TestBrokenPipeWriteIsNotAnError(t *testing.T) {
+	for _, tc := range []struct {
+		command string
+		code    int
+	}{
+		// The pipeline's status is its last element's, as in dash; the
+		// write into the broken pipe is not an error.
+		{"echo hi | false", 1},
+		{"{ echo hi; } | true", 0},
+	} {
+		var out, errOut bytes.Buffer
+		s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
+			In: strings.NewReader(""), Command: tc.command,
+			Out: &out, Err: &errOut, Log: io.Discard,
+		}}
+		err := s.shell(context.Background())
+		var status ExitStatus
+		switch {
+		case tc.code == 0 && err != nil:
+			t.Errorf("%q: shell = %v, want no error", tc.command, err)
+		case tc.code != 0 && (!errors.As(err, &status) || status.ExitCode() != tc.code):
+			t.Errorf("%q: shell = %v, want exit status %d", tc.command, err, tc.code)
+		}
+		if got := errOut.String(); got != "" {
+			t.Errorf("%q: stderr = %q, want none", tc.command, got)
+		}
+	}
+}
+
 // `exec 1>&-` closes the shell's stdout for good: dash then fails every
 // later builtin write ("echo: I/O error", the last command's status) instead
 // of silently discarding it. A plain `echo x >&-` is only that one command,

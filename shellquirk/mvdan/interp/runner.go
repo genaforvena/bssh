@@ -393,9 +393,16 @@ func (r *Runner) outf(format string, a ...any) {
 func (r *Runner) writeOut(fn func(io.Writer)) {
 	werr := &writeErrWriter{w: r.stdout}
 	fn(werr)
-	if werr.err != nil && r.outErr == nil {
-		r.outErr = werr.err
+	if werr.err == nil || r.outErr != nil {
+		return
 	}
+	if errors.Is(werr.err, syscall.EPIPE) {
+		// A reader which exited first is no error dash reports: a builtin
+		// writing into `... | false` is silent and succeeds (0), as its
+		// write would to a pipe the reader closed after reading it.
+		return
+	}
+	r.outErr = werr.err
 }
 
 // writeErrWriter keeps the first error a write to the wrapped writer returns.
