@@ -37,7 +37,15 @@ one of them is `local` (this same machine), each member still needs its
 or `bssh demo "echo hi"`, stops with `demo is not joined yet (... missing);
 run bssh join demo from the owner's shell` (`bssh show demo` says the same
 per member, so the two agree; a member that does not answer is left out
-instead, so the others still run). A leading `~` or `~/` in `BSSH_CONFIG_DIR`
+instead, so the others still run). In that two-member case the missing list
+is written `alpha:/beta, beta:/alpha missing`: each `MAIN:/NAME` pair is the
+entry `/NAME` that is absent on machine MAIN, so `/alpha` counts as missing
+for beta and `/beta` for alpha -- every member needs every other's name,
+its own included. With one member it is the short form `not joined: /alpha
+missing` (the `/<own name>` link above), which is why the two lines read
+differently. After `bssh remove demo beta`, alpha's line is again the short
+`/alpha missing` form: only members listed in the file are checked. A leading
+`~` or `~/` in `BSSH_CONFIG_DIR`
 is expanded to your home directory, as a shell would
 (`BSSH_CONFIG_DIR=~/bssh-test`), so
 a quoted value is fine too.
