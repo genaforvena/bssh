@@ -113,6 +113,24 @@ func TestOfflineRunNamesMemberOnce(t *testing.T) {
 			}
 		})
 	}
+
+	// A redirect into an offline member is the same open: it says the member
+	// is offline, once, and fails the statement with status 2 as dash does
+	// for any failed open -- the rest of the line still runs, as it does
+	// locally (#952). The shell here prints nothing for the echo: its output
+	// goes to Out, which this test discards, and only stderr is kept.
+	var errOut bytes.Buffer
+	s := &session{net: n, opts: Options{
+		In: strings.NewReader(""), Command: "echo x > /beta/tmp/x; echo rc=$?",
+		Out: io.Discard, Err: &errOut, Log: io.Discard,
+	}, offline: map[string]bool{"beta": true}}
+	if err := s.shell(context.Background()); err != nil {
+		t.Fatalf("Run = %v, want the echo's success", err)
+	}
+	want := "bssh: 1: cannot create /beta/tmp/x: beta is offline\n"
+	if errOut.String() != want {
+		t.Fatalf("stderr = %q, want %q", errOut.String(), want)
+	}
 }
 
 // TestApplySkip: BSSH_SKIP leaves members out as if offline, and an unknown
