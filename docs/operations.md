@@ -165,8 +165,9 @@ and 1 CPU each, removed afterwards; the safety rules are in
   holder whose mount vanished (a lazy unmount after a dead sshfs) is not
   reused for a later mount at the same point and, ending, unmounts only a
   mount that is its own: `internal/session/holder_test.go` checks the mount
-  table reading, the member match and that the reuse check covers only the
-  forward sshfs mount.
+  table reading for a forward sshfs mount, the member match, and that a back or
+  nfs mount is asked for on the member over ssh (a stub answers as one with and
+  without it) instead of being trusted.
 - `tests/harness/row-10.1.sh` checks row 10.1 in one container: the network file
   accepts `NAME DEST light` and `NAME adb:SERIAL`, `bssh show` marks them light
   and says whether each answers, and a bad serial or destination is explained.

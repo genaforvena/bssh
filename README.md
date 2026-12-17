@@ -284,7 +284,11 @@ shell's current directory on the machine the name is looked up on, so
   one network`. End the other session first (or `fusermount3 -uz /<name>`).
   A session ending unmounts only the mount it made itself: if its own mount
   was already gone (lazily unmounted after a dead sshfs) and another session
-  mounted the same point meanwhile, that other mount stays.
+  mounted the same point meanwhile, that other mount stays. The same holds
+  for a member's reverse mount (this machine's tree on the member): it is
+  reused, and unmounted at the end, only while the member still has it
+  mounted, asked over ssh; a member that does not answer counts as not
+  mounted, so a session never waits on a machine that went away.
 
 What is tested, and what is not there yet, is listed in
 [docs/acceptance.md](docs/acceptance.md): every row is one behaviour with an
