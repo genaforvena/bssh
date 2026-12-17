@@ -104,6 +104,12 @@ such file or directory` (127): the program never starts. `env -i` also drops
 but any tool the command runs sees no HOME either, so pass `HOME=$HOME` unless
 you want that. Row 9.3 is the verified case.
 
+A service example: `bssh home 'systemctl --user is-active dbus'` prints
+`active` (exit 0) when the unit runs, `inactive` or `failed` otherwise. A
+plain command runs on the machine you typed on, the driver, so that is your
+own user manager; for another member's, stand there first:
+`bssh home 'cd /alpha && systemctl --user is-active dbus'` runs it on alpha.
+
 `bssh home COMMAND...` returns the command's exit status like `ssh`. Pipes,
 redirects and quotes inside the quoted line are understood by bssh's shell.
 Quote the whole line: your shell removes the quotes before bssh sees them, so
@@ -375,15 +381,30 @@ A path with no `/<name>` prefix is the machine you typed on.
 
 ## How to read an error
 
+Not everything bssh prints is an error. When a command first touches a member
+that is not mounted yet, bssh prints a progress line on stderr and goes on:
+`mounting <host>:/ at /<name>` for a member over ssh, `mounting this machine
+at /<name> on <machine>` (or `... (nfs)` on a macOS member) for the view the
+others get of the machine you typed on, and `mounting <name> at /<name>
+(light, read-only)` for a light member. They mean the mount is starting, not
+that something is wrong; a real failure follows them with the reason (for
+example `fuse: bad mount point`). A command that never touches a member prints
+none. In the usage log they are not counted as the run's error.
+
 - `bssh: no network nosuch; known networks: home, router` - the name is not a
   network in the config directory; `bssh networks` lists the known ones. When
   the name is a machine of a network, the line says so:
   `no network alpha (alpha is a member of home, not a network: run on it with /alpha/... paths, e.g. 'bssh home "/alpha/CMD"')`.
-  That command runs on the driver with the member's path, which reaches alpha;
-  `bssh home CMD` alone runs on the driver itself. A `/<member>/...` path gets
-  the same line with the path kept: `no network /router/uptime (router is a
-  member of home, not a network: run 'bssh home /router/uptime')`. The list
-  names networks, not machines, and `bssh show home` lists home's machines.
+  That command runs on the driver with the member's path, which reaches alpha
+  when the first word is a real program path on it
+  (`/alpha/usr/bin/hostname`), not a shell builtin or a bare command name:
+  `/alpha/ls` is `/ls`, and `bssh home "/alpha/ls"` fails with `no command`.
+  For anything else, stand on the member: `bssh home 'cd /alpha && ls'`.
+  `bssh home CMD` alone runs on the driver itself. A `/<member>/...` path in
+  the network slot gets the same line with the path kept: `no network
+  /router/uptime (router is a member of home, not a network: run 'bssh home
+  /router/uptime')`. The list names networks, not machines, and `bssh show
+  home` lists home's machines.
 - `bssh: no network nosuchmachine (no machine is named nosuchmachine: bssh show home lists them); known networks: home`
   - a bare name that is no network is read as a machine you meant to run on
   (`bssh MACHINE CMD`). It says no machine is named so -- bssh cannot know a
