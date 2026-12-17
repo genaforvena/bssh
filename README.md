@@ -261,7 +261,10 @@ shell's current directory on the machine the name is looked up on, so
   still runs. A resize signal is ignored unless trapped, as in `sh`. So is a
   kernel-delivered SIGPIPE (a write into a pipe whose reader is gone): it
   never ends the shell and never runs a PIPE trap, as `sh` ignores it in the
-  shell itself. An explicit `kill -PIPE $$` is a signal like any other.
+  shell itself, and a builtin's write into that pipe is silent (`echo hi |
+  false` prints nothing and the pipeline's status is `false`'s), while a
+  write to a closed descriptor is still the builtin's `I/O error`. An
+  explicit `kill -PIPE $$` is a signal like any other.
 - Many sessions at once; ending or killing one never takes another's files away.
 - A private usage log and `bssh usage` to read it: runs and failures per day,
   each error with an example command (the 20 most common, then how many more),
