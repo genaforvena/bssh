@@ -413,7 +413,7 @@ func knownNetworks(dir string) string {
 	for i, path := range paths {
 		names[i] = strings.TrimSuffix(filepath.Base(path), netfile.Ext)
 	}
-	return "known networks: " + strings.Join(names, " ")
+	return "known networks: " + strings.Join(names, ", ")
 }
 
 // memberOfNetworkHint names the network an argument is a member of, for the

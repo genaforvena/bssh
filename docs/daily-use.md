@@ -362,7 +362,7 @@ A path with no `/<name>` prefix is the machine you typed on.
 
 ## How to read an error
 
-- `bssh: no network nosuch; known networks: home router` - the name is not a
+- `bssh: no network nosuch; known networks: home, router` - the name is not a
   network in the config directory; `bssh networks` lists the known ones. When
   the name is a machine of a network, the line says so:
   `no network alpha (alpha is a member of home, not a network: run on it with /alpha/... paths, e.g. 'bssh home "/alpha/CMD"')`.

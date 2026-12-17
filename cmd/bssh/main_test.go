@@ -68,7 +68,7 @@ func TestLoadNetworkByNameFileNameAndPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = loadNetwork("nosuchmachine")
-	want = "no network nosuchmachine (no machine is named nosuchmachine: bssh show NETWORK lists a network's machines, e.g. bssh show home); known networks: home lab"
+	want = "no network nosuchmachine (no machine is named nosuchmachine: bssh show NETWORK lists a network's machines, e.g. bssh show home); known networks: home, lab"
 	if err == nil || err.Error() != want {
 		t.Errorf("unknown machine with several networks = %v; want %q", err, want)
 	}
