@@ -365,11 +365,12 @@ A path with no `/<name>` prefix is the machine you typed on.
 - `bssh: no network nosuch; known networks: home router` - the name is not a
   network in the config directory; `bssh networks` lists the known ones. When
   the name is a machine of a network, the line says so:
-  `no network alpha (alpha is a member of home, not a network: run 'bssh home CMD' there)`.
-  A `/<member>/...` path gets the same line with the path kept: `no network
-  /router/uptime (router is a member of home, not a network: run 'bssh home
-  /router/uptime')`. The list names networks, not machines, so type the
-  network first (`bssh home`), and `bssh show home` lists home's machines.
+  `no network alpha (alpha is a member of home, not a network: run on it with /alpha/... paths, e.g. 'bssh home "/alpha/CMD"')`.
+  That command runs on the driver with the member's path, which reaches alpha;
+  `bssh home CMD` alone runs on the driver itself. A `/<member>/...` path gets
+  the same line with the path kept: `no network /router/uptime (router is a
+  member of home, not a network: run 'bssh home /router/uptime')`. The list
+  names networks, not machines, and `bssh show home` lists home's machines.
 - `bssh: no network nosuchmachine (no machine is named nosuchmachine: bssh show home lists them); known networks: home`
   - a bare name that is no network is read as a machine you meant to run on
   (`bssh MACHINE CMD`). It says no machine is named so -- bssh cannot know a

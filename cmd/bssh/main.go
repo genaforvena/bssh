@@ -445,7 +445,7 @@ func memberOfNetworkHint(dir, arg string) string {
 			if rest != "" {
 				return fmt.Sprintf(" (%s is a member of %s, not a network: run 'bssh %s /%s%s')", member, n.Name, n.Name, member, rest)
 			}
-			return fmt.Sprintf(" (%s is a member of %s, not a network: run 'bssh %s CMD' there)", arg, n.Name, n.Name)
+			return fmt.Sprintf(" (%s is a member of %s, not a network: run on it with /%s/... paths, e.g. 'bssh %s \"/%s/CMD\"')", arg, n.Name, member, n.Name, member)
 		}
 	}
 	return ""

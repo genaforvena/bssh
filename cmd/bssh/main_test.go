@@ -34,8 +34,11 @@ func TestLoadNetworkByNameFileNameAndPath(t *testing.T) {
 	// A member's name in the network slot names the network to use instead
 	// (#806): the file holds alpha, so `bssh alpha ls` reads as a typo in a
 	// network name unless the line says alpha is a member.
+	// (#915 the owner was told `bssh home CMD` for `bssh alpha ...`, but that
+	// runs on the driver, not alpha: the hint now gives the path form that
+	// reaches the member, which is what docs/daily-use.md documents.)
 	_, err := loadNetwork("alpha")
-	want := "no network alpha (alpha is a member of home, not a network: run 'bssh home CMD' there); known networks: home"
+	want := "no network alpha (alpha is a member of home, not a network: run on it with /alpha/... paths, e.g. 'bssh home \"/alpha/CMD\"'); known networks: home"
 	if err == nil || err.Error() != want {
 		t.Errorf("member name in the network slot = %v; want %q", err, want)
 	}
