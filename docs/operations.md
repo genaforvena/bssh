@@ -156,6 +156,12 @@ and 1 CPU each, removed afterwards; the safety rules are in
   on a scratch clone, against a fake CI source, must install the newest commit
   with a passing run (never a newer one), keep the previous copy as `bssh.prev`,
   and the `installed` signal must say which commit and whether CI passed.
+- `tests/harness/row-9.9.sh` checks row 9.9 with three nodes in two networks:
+  network one is `alpha local, beta node2`, network two `alpha local, beta
+  node3`, so both sessions want `/beta` on alpha for a different machine. The
+  first session holds `/beta`; the second must either read its own member or be
+  refused with "already mounted by ...", never read network one's tree, and
+  after both end nothing may stay mounted. Needs the FUSE arguments.
 - `tests/harness/row-10.1.sh` checks row 10.1 in one container: the network file
   accepts `NAME DEST light` and `NAME adb:SERIAL`, `bssh show` marks them light
   and says whether each answers, and a bad serial or destination is explained.

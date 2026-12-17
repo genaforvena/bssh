@@ -260,6 +260,11 @@ shell's current directory on the machine the name is looked up on, so
   dead mount); unmount it: fusermount3 -uz /<name>, or restart bssh` -- not
   "offline", since the member itself may answer -- and the session that ends
   it detaches the mount lazily instead of waiting on a gone machine.
+- One mount point, one network's tree: `/<name>` is one path in `/`, so if a
+  session of another network already holds it (a member of the same name
+  there), a second network's session is refused, not served the first
+  network's files: `/<name> is already mounted by <member>; unmount it or use
+  one network`. End the other session first (or `fusermount3 -uz /<name>`).
 
 What is tested, and what is not there yet, is listed in
 [docs/acceptance.md](docs/acceptance.md): every row is one behaviour with an
