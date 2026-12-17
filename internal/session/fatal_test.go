@@ -543,9 +543,9 @@ func TestParamErrorSaysWhy(t *testing.T) {
 }
 
 // TestArithmErrorSaysWhere: an error in $(( )) says what failed and quotes
-// the expression as written, with the script and line, and exits 2, as dash
-// does ("bssh: 1: arithmetic expression: division by zero: "1/0""). The
-// spacing inside the expression is kept, as dash keeps it.
+// the expression, with the script and line, and exits 2, as dash does
+// ("bssh: 1: arithmetic expression: division by zero: "1/0""). The spacing
+// inside the expression is kept, as dash keeps it.
 func TestArithmErrorSaysWhere(t *testing.T) {
 	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
 	dir := t.TempDir()
