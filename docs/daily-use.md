@@ -89,17 +89,20 @@ $ bssh home 'exit 3'; echo $? # 3
 
 These examples assume `bssh` is on your `PATH`. `tools/install.sh` puts it in
 `~/.local/bin` (or `BSSH_INSTALL_DIR`), which most systems add to `PATH`; if
-`bssh` is "not found", that directory is missing from `PATH` (or use its full path).
+`bssh` is "not found", that directory is missing from `PATH` -- or call bssh by
+its full path, `~/.local/bin/bssh`.
+
 That bites when you run bssh from a program with a bare environment, for
-example `env -i PATH=$HOME/.local/bin:/usr/bin:/bin bssh home ...` from a
-systemd unit: keep the directory bssh is installed in (`~/.local/bin` by
-default, `bssh --version` does not say where) in the PATH you pass, or call
-bssh by its full path. Leave it out and `env` says
-`env: 'bssh': No such file or directory` (127); under `timeout`,
-`timeout: failed to run command 'bssh': No such file or directory` (127):
-the program never starts. `env -i` also drops `HOME`: bssh still finds your
-networks through your account's home directory, but any tool the command runs
-sees no HOME either, so pass `HOME=$HOME` unless you want that.
+example a systemd unit: `env -i PATH=/usr/bin:/bin bssh home ...` fails, because
+`/usr/bin:/bin` does not hold bssh. Write the full path --
+`env -i PATH=/usr/bin:/bin ~/.local/bin/bssh home ...` -- or keep the install
+directory in the PATH you pass: `env -i PATH=$HOME/.local/bin:/usr/bin:/bin
+bssh home ...`. Leave it out and `env` says `env: 'bssh': No such file or
+directory` (127); under `timeout`, `timeout: failed to run command 'bssh': No
+such file or directory` (127): the program never starts. `env -i` also drops
+`HOME`: bssh still finds your networks through your account's home directory,
+but any tool the command runs sees no HOME either, so pass `HOME=$HOME` unless
+you want that. Row 9.3 is the verified case.
 
 `bssh home COMMAND...` returns the command's exit status like `ssh`. Pipes,
 redirects and quotes inside the quoted line are understood by bssh's shell.
