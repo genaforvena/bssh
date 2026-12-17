@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -2322,13 +2323,29 @@ func TestBrokenPipeKeepsShell(t *testing.T) {
 	signals := make(chan os.Signal, 8)
 	signal.Notify(signals, interp.ProcessSignals...)
 	defer signal.Stop(signals)
-	var out bytes.Buffer
+	var out syncBuffer
 	s := &session{net: n, signals: signals, opts: Options{
 		In: strings.NewReader(""), Command: `i=0; while [ $i -lt 3 ]; do i=$((i+1)); echo hi | false; echo iter $i; done; echo end`,
 		Out: &out, Err: io.Discard, Log: io.Discard,
 	}}
-	if err := s.shell(context.Background()); err != nil {
-		t.Fatalf("shell = %v, want nil", err)
+	// The gate hung here for 10 minutes once (2026-12-17): the shell never
+	// returned, and the package timeout dumped it inside echo's write to the
+	// broken pipe, with every other goroutine idle. It has not reproduced
+	// (hundreds of runs), so the wait is bounded: a recurrence fails this
+	// test by name in seconds instead of hiding as a package timeout.
+	done := make(chan error, 1)
+	go func() { done <- s.shell(context.Background()) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("shell = %v, want nil", err)
+		}
+	case <-time.After(20 * time.Second):
+		// The stuck shell is still running: dump every goroutine so the
+		// failure names where, not just that.
+		buf := make([]byte, 1<<20)
+		n := runtime.Stack(buf, true)
+		t.Fatalf("the shell did not return in 20s (stdout so far %q): a builtin's write into the broken pipe is stuck\n%s", out.String(), buf[:n])
 	}
 	if want := "iter 1\niter 2\niter 3\nend\n"; out.String() != want {
 		t.Errorf("stdout = %q, want %q", out.String(), want)
