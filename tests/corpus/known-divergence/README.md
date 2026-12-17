@@ -26,6 +26,14 @@ number and says `Illegal number` (2) without changing `i`. Fixed by
 `arithmOldValue` (`shellquirk/mvdan/expand/arith.go`); the script moved to
 `cases/208-arith-assign-old-value.sh`.
 
+`arith-readonly-wording.sh` (2026-12-17, HEAD `5a4ea05`, dash 0.5.12): an
+assignment to a readonly variable inside `$(( ))` is dash's plain
+`i: is read only`, and bssh wraps it as an arithmetic error and quotes the
+expression (`arithmetic expression: i: is read only: " i = 1 "`). Both exit
+2 and abandon the command; only the wording differs. The wrapper is
+`arithmExpansion` in `shellquirk/mvdan/expand/expand.go`, which prefixes
+every error but `Illegal number`; dash prints this one bare.
+
 The reference matters: bssh aims at plain `sh` (design rule 5), and the
 reference shells disagree with each other, so say which dash when comparing.
 The list below was measured 2026-12-11 with bssh `bb08e0c` and re-checked
