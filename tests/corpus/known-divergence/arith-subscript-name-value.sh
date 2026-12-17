@@ -17,13 +17,18 @@
 # assignment.
 #
 # A quoted name is a different gap, not this one (re-measured at HEAD
-# 61113e3, dash 0.5.12), with the assignment on the line before:
+# 0cf3d63, dash 0.5.12), with the assignment on the line before:
 #   x=abc
-#   echo $(( x"1" ))     dash Illegal number: abc; bssh expecting EOF
-#   echo $(( x'1' ))     the same
-# while `x=abc` then `echo $(( 1 + x[1] ))` matches. dash's lexer ends the
-# name at the quote and converts it; bssh reads the whole word first, so it
-# never gets to the name.
+#   echo $(( x"1" ))          dash Illegal number: abc; bssh expecting EOF
+#   echo $(( x'1' ))          the same
+#   echo $(( 1 + x"1" ))      the same
+# while `x=abc` then `echo $(( 1 + x[1] ))` matches, and so do
+# `echo $(( (x)"1" ))` and `echo $(( x[1]"2" ))` (a subscript or a paren
+# read a value first). x=5 then `echo $(( x"1" ))` is expecting EOF in both:
+# a numeric value is not Illegal number. dash's lexer ends the name at the
+# quote and converts it; bssh reads the whole word first, so it never gets
+# to the name. In an untaken arm dash only parses: `x=abc; echo $(( 0 && x"1" ))`
+# is expecting EOF in both.
 #
 # Measured one probe at a time; each line exits 2, so the file keeps them in
 # comments and the last one runs.
