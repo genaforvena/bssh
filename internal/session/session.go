@@ -148,6 +148,10 @@ type session struct {
 // without a FUSE mount or a holder process.
 var mountForTest = acquireMount
 
+// mountAppeared is forwardMounted, replaced in tests so a session's mount
+// check is decided without a FUSE mount.
+var mountAppeared = forwardMounted
+
 // lazyMember is a light member whose mount is taken only when something
 // touches /<name> (row 10.8): a session that never touches it costs no mount,
 // and one that does mounts it once, however many paths under it are used.
@@ -340,7 +344,7 @@ func (s *session) mountAll() error {
 		// The mount is shared with any other session on this network (row
 		// 9.2): a holder owns the sshfs, and this session only references
 		// it, so ending this one never unmounts another's view.
-		sm, err := acquireMount(point, []string{
+		sm, err := mountForTest(point, []string{
 			"sshfs",
 			m.Host + ":/", point, "-f",
 			"-o", "reconnect",
@@ -351,6 +355,18 @@ func (s *session) mountAll() error {
 		})
 		if err != nil {
 			return fmt.Errorf("mounting %s at %s: %w", m.Host, point, err)
+		}
+		// The holder answers as soon as it serves its socket, which is
+		// before its sshfs has mounted: a failed sshfs (a member that
+		// dropped after the probe, FUSE refused) would otherwise leave
+		// this session with an announced mount that is an empty
+		// directory, and paths under it would fail as if the files were
+		// missing. The member is left out like an unreachable one (design:
+		// Daily use) and named when something touches it.
+		if !mountAppeared(point, mountWait) {
+			_ = sm.close()
+			s.offline[m.Name] = true
+			continue
 		}
 		s.shared = append(s.shared, sm)
 	}

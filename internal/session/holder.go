@@ -299,6 +299,24 @@ func holderReuseServes(key, point string, args []string) bool {
 	return true
 }
 
+// forwardMounted reports whether point is a mount here, within wait: the
+// session's own table says so as soon as the holder's sshfs has mounted.
+// The mount table is a file the kernel fills in, so this is a read, not a
+// dial to the member: a forward mount that never appears (the sshfs failed,
+// or the harness forbids FUSE) is found without waiting on the network.
+func forwardMounted(point string, wait time.Duration) bool {
+	deadline := time.Now().Add(wait)
+	for {
+		if mountedAt(point, "/proc/self/mounts") {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
 // remotelyMounted asks host, over ssh within mountWait, whether point is a
 // mount point there. A host that does not answer is not mounted: a holder for
 // it serves nothing, and a session must not wait on it (a mount whose machine
