@@ -140,7 +140,11 @@ never holds file contents and never changes a run's output.
    that is the path there), and `~` is the home of the shell running the
    command (`$HOME`), never a `/<name>` path. On the machine you type on,
    `/<own name>` is `/` itself once joined (a symlink), so `/alpha/tmp` there is
-   `/tmp`; before `join` there is no `/<name>` at all, even for it.
+   `/tmp`; before `join` there is no `/<name>` at all, even for it. A program
+   path under that name says so when it is missing: `/alpha/hostname` is
+   `bssh: "/alpha/hostname": no command (/alpha is / on alpha, so this is
+   /hostname, not a program: for a command, cd /alpha and run it, or type its
+   real path)`.
 2. **A path to a program picks the machine.** `/alpha/.../tool` runs on alpha
    wherever you stand.
 3. **A bare name follows where you are.** `tool` runs on the machine that holds
@@ -258,7 +262,9 @@ shell's current directory on the machine the name is looked up on, so
   the slowest commands and who ran them
   (`--since 24h` keeps the last day, `--last N` lists the recent runs with
   their exit codes, a failed one with the first error the log kept, its long
-  command cut from the start with a leading `…`).
+  command cut from the start with a leading `…`; `--last` lists only what
+  `--since` kept, and a span with no runs in a log that has some says how many
+  the log holds and their oldest and newest time).
 - A machine that is offline or asks for a password gives a clear message, not a hang: a
   session's start dials every member at once, a second at most, so sleeping machines cost
   your command almost nothing.
