@@ -602,6 +602,14 @@ func TestArithmErrorSaysWhere(t *testing.T) {
 		{"dynamic expression, no operand", "", `x="1 +"; echo $(( $x ))`, "bssh: 1: arithmetic expression: expecting primary: \" 1 + \"\n"},
 		{"dynamic expression, no operand tight", "", `x="+"; echo $(( $x ))`, "bssh: 1: arithmetic expression: expecting primary: \" + \"\n"},
 		{"dynamic expression, missing colon", "", `x="1 ? 2"; echo $(( $x ))`, "bssh: 1: arithmetic expression: expecting ':': \" 1 ? 2 \"\n"},
+		// Junk after a value is an operator dash wanted, or the `)` of the
+		// parenthesis it was in; a token that starts no primary with no
+		// value yet is the primary it wanted instead.
+		{"dynamic expression, junk after a value", "", `x="1 2"; echo $(( $x ))`, "bssh: 1: arithmetic expression: expecting EOF: \" 1 2 \"\n"},
+		{"dynamic expression, at sign after a value", "", `x="1 @"; echo $(( $x ))`, "bssh: 1: arithmetic expression: expecting EOF: \" 1 @ \"\n"},
+		{"dynamic expression, at sign before a value", "", `x="@ 1"; echo $(( $x ))`, "bssh: 1: arithmetic expression: expecting primary: \" @ 1 \"\n"},
+		{"dynamic expression, unclosed parenthesis", "", `x="(1"; echo $(( $x ))`, "bssh: 1: arithmetic expression: expecting ')': \" (1 \"\n"},
+		{"dynamic expression, call", "", `x="f(1)"; echo $(( $x ))`, "bssh: 1: arithmetic expression: expecting EOF: \" f(1) \"\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out, errOut bytes.Buffer

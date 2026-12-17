@@ -397,6 +397,14 @@ func (e *expander) arithmParseError(err error, str string) error {
 			return errors.New(word)
 		}
 	}
+	var lerr syntax.LangError
+	if errors.As(err, &lerr) {
+		// A feature dash has no token for (`1.5`, `f(1)`): the parser
+		// stopped where dash's lexer would have read the token.
+		if word, ok := arithword.ParseWord(lerr.Feature, str, int(lerr.Pos.Offset()), true); ok {
+			return errors.New(word)
+		}
+	}
 	return fmt.Errorf("%s: arithmetic syntax error in expression", str)
 }
 
@@ -601,46 +609,10 @@ func (e *expander) arithmQuoteError(prefix string) error {
 		}
 		return errors.New("expecting EOF")
 	}
-	if arithmQuoteWantsOperand(prefix) {
+	if arithword.WantsOperand(prefix) {
 		return errors.New("expecting primary")
 	}
 	return e.arithmContextError()
-}
-
-// arithmQuoteWantsOperand reports whether the text before a quote leaves
-// dash's arithmetic lexer expecting an operand, which words the quote as
-// `expecting primary`. It scans tokens as dash does: a number or name is a
-// value, an operator, `(`, `?` and `:` want one, a `)` ends a value, and
-// anything else (`@`, `#`) starts no primary so one is still wanted.
-func arithmQuoteWantsOperand(prefix string) bool {
-	operand := true
-	for i := 0; i < len(prefix); {
-		c := prefix[i]
-		switch {
-		case c == ' ' || c == '\t' || c == '\n':
-			i++
-		case c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_':
-			// A number or a name: dash consumes it as one token.
-			for i < len(prefix) && (prefix[i] == '_' || prefix[i] >= '0' && prefix[i] <= '9' ||
-				prefix[i] >= 'a' && prefix[i] <= 'z' || prefix[i] >= 'A' && prefix[i] <= 'Z') {
-				i++
-			}
-			operand = false
-		case c == ')':
-			operand = false
-			i++
-		case c == '!' && i+1 < len(prefix) && prefix[i+1] == '=':
-			operand = true
-			i += 2
-		case c == '(' || c == '?' || c == ':' || strings.IndexByte("+-*/%<>=&|^~!", c) >= 0:
-			operand = true
-			i++
-		default:
-			// A token that starts no primary: dash still expects one.
-			i++
-		}
-	}
-	return operand
 }
 
 // dashArithmNum parses a variable's value as dash does: a number that fits

@@ -47,6 +47,45 @@ func ParseWord(msg, expr string, off int, closed bool) (string, bool) {
 	case strings.Contains(msg, "reached LitWord without matching"), strings.Contains(msg, "reached `#` without matching"),
 		strings.Contains(msg, "without matching `(` with `)`"):
 		return arithmJunkWord(expr, off, parens), true
+	case strings.Contains(msg, "end of file unexpected"):
+		// A `(` still open at the end (`$(( (1 ))`, `$(( 1 , (2 ))`): dash
+		// wants the `)` that closes it, at the level a comma or subscript
+		// left est() at, which may be above it (`$(( 1 , (2 ))` is EOF).
+		if depth, ok := valueDepth(expr, off); ok {
+			if depth > 0 {
+				return "expecting ')'", true
+			}
+			return "expecting EOF", true
+		}
+		return "expecting ')'", true
+	case strings.Contains(msg, "unexpected `"):
+		// Junk after a value (`$(( 1 2 ))`, `$(( 1.5 ))`, `$(( 1 ) 2 ))`):
+		// dash had read a value and wants the next operator, or the `)`
+		// of the parenthesis it is in -- a `(` opened after the value is
+		// junk too, not a parenthesis (`x="1 (2"` is EOF). A token that
+		// starts no primary (`@`, `.`) is the same when a value came
+		// before it, while with no value yet (`x="@ 1"`) dash wants a
+		// primary instead. Measured with dash 0.5.12: `x="1 2"` is EOF,
+		// `x="(1.5)"` is `)`, `x="@ 1"` is primary.
+		if WantsOperand(expr[:off]) {
+			return "expecting primary", true
+		}
+		fallback := "expecting EOF"
+		if parens > 0 {
+			fallback = "expecting ')'"
+		}
+		return valueLevelWord(expr, off, fallback), true
+	case strings.Contains(msg, "math function calls"), strings.Contains(msg, "floating point arithmetic"):
+		// `f(1)`, `1.5`: dash reads `f` or `1` as a value and then cannot
+		// read `(` or `.` as an operator, so it wants one -- or the `)` of
+		// the parenthesis it is in (`$(( (f(1)) ))` is `)`). Measured with
+		// dash 0.5.12: `x="f(1)"` is EOF, `x="(f(1))"` is `)`,
+		// `x="1 + f(2)"` is EOF, `x="(1.5)"` is `)`.
+		fallback := "expecting EOF"
+		if parens > 0 {
+			fallback = "expecting ')'"
+		}
+		return valueLevelWord(expr, off, fallback), true
 	case strings.Contains(msg, "not a valid arithmetic operator"):
 		// A token that is no operator where dash had a value: it wants the
 		// next operator, or the `)` at the level a comma or subscript left
@@ -339,4 +378,41 @@ func parenDepth(expr string, off int) int {
 // ParenDepth counts the parentheses open at off in expr.
 func ParenDepth(expr string, off int) int {
 	return parenDepth(expr, off)
+}
+
+// WantsOperand reports whether prefix, the text of an arithmetic expression
+// read so far, leaves dash's arithmetic lexer expecting an operand: a
+// number or name is a value, an operator, `(`, `?` and `:` want one, a `)`
+// ends a value, and anything else (`@`, `#`) starts no primary so one is
+// still wanted. It words a quote (`expecting primary`, arithmQuoteError)
+// and junk the parser could not place.
+func WantsOperand(prefix string) bool {
+	operand := true
+	for i := 0; i < len(prefix); {
+		c := prefix[i]
+		switch {
+		case c == ' ' || c == '\t' || c == '\n':
+			i++
+		case c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_':
+			// A number or a name: dash consumes it as one token.
+			for i < len(prefix) && (prefix[i] == '_' || prefix[i] >= '0' && prefix[i] <= '9' ||
+				prefix[i] >= 'a' && prefix[i] <= 'z' || prefix[i] >= 'A' && prefix[i] <= 'Z') {
+				i++
+			}
+			operand = false
+		case c == ')':
+			operand = false
+			i++
+		case c == '!' && i+1 < len(prefix) && prefix[i+1] == '=':
+			operand = true
+			i += 2
+		case c == '(' || c == '?' || c == ':' || strings.IndexByte("+-*/%<>=&|^~!", c) >= 0:
+			operand = true
+			i++
+		default:
+			// A token that starts no primary: dash still expects one.
+			i++
+		}
+	}
+	return operand
 }
