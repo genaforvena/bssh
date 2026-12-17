@@ -363,7 +363,7 @@ func (s *session) mountAll() error {
 		// directory, and paths under it would fail as if the files were
 		// missing. The member is left out like an unreachable one (design:
 		// Daily use) and named when something touches it.
-		if !mountAppeared(point, mountWait) {
+		if !mountAppeared(sm) {
 			_ = sm.close()
 			s.offline[m.Name] = true
 			continue

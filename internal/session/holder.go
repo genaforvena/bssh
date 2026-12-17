@@ -146,9 +146,16 @@ func processAlive(pid int) bool {
 
 // sharedMount is one session's reference to a mount owned by a holder.
 type sharedMount struct {
-	point string
-	conn  net.Conn
+	point  string
+	conn   net.Conn
+	holder int    // the holder's pid
+	log    string // the holder's log: a mount that failed says so there
 }
+
+// mountEnded is what a holder writes to its log when its mount process ended
+// while the holder still serves: the mount will never appear, so a session
+// waiting for it stops instead of spending the whole timeout.
+const mountEnded = "mount ended"
 
 // mountKey names one mount's holder state: the mount point, and the machine it
 // is on, since /beta on one machine and /beta on another are two mounts. The
@@ -299,16 +306,24 @@ func holderReuseServes(key, point string, args []string) bool {
 	return true
 }
 
-// forwardMounted reports whether point is a mount here, within wait: the
+// forwardMounted reports whether m's mount is here, within mountWait: the
 // session's own table says so as soon as the holder's sshfs has mounted.
 // The mount table is a file the kernel fills in, so this is a read, not a
 // dial to the member: a forward mount that never appears (the sshfs failed,
 // or the harness forbids FUSE) is found without waiting on the network.
-func forwardMounted(point string, wait time.Duration) bool {
-	deadline := time.Now().Add(wait)
+//
+// A holder whose mount process died at once (no FUSE, a member that dropped
+// after the probe) keeps serving its socket, but the mount will never appear:
+// mountFailed is checked each round, so the wait ends on the holder's own
+// word instead of spending the timeout on a certain failure.
+func forwardMounted(m *sharedMount) bool {
+	deadline := time.Now().Add(mountWait)
 	for {
-		if mountedAt(point, "/proc/self/mounts") {
+		if mountedAt(m.point, "/proc/self/mounts") {
 			return true
+		}
+		if mountFailed(m) {
+			return false
 		}
 		if time.Now().After(deadline) {
 			return false
@@ -370,7 +385,7 @@ func acquireMount(point string, args []string) (*sharedMount, error) {
 		// holder, and one below is started instead.
 		conn, err := waitDial(p.sock, holderDialWait)
 		if err == nil {
-			return &sharedMount{point: point, conn: conn}, nil
+			return &sharedMount{point: point, conn: conn, holder: pid}, nil
 		}
 		// The holder went away between the check and the dial: give the
 		// reference back and start a fresh one below.
@@ -417,7 +432,17 @@ func acquireMount(point string, args []string) (*sharedMount, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %s", point, logTail(p.log, err))
 	}
-	return &sharedMount{point: point, conn: conn}, nil
+	return &sharedMount{point: point, conn: conn, holder: holderPID, log: p.log}, nil
+}
+
+// mountFailed reports whether m's holder logged that its mount process ended
+// before the mount appeared.
+func mountFailed(m *sharedMount) bool {
+	if m.log == "" {
+		return false
+	}
+	b, err := os.ReadFile(m.log)
+	return err == nil && strings.Contains(string(b), mountEnded)
 }
 
 // waitDial connects to a holder's socket until it answers or the deadline.
@@ -576,7 +601,10 @@ func RunHolder(args []string) error {
 }
 
 // startSSHFS mounts args (sshfs's own arguments, starting with the remote and
-// the point) and returns the wait for it to end.
+// the point) and returns the wait for it to end. sshfs's end is logged even
+// when nobody asked for an unmount: a holder whose mount died at once still
+// serves its socket, and a session waiting for the mount reads that line and
+// stops instead of spending its whole timeout.
 func startSSHFS(args []string) (func(), error) {
 	sshfsBin, err := exec.LookPath("sshfs")
 	if err != nil {
@@ -590,7 +618,13 @@ func startSSHFS(args []string) (func(), error) {
 	if err := sshfs.Start(); err != nil {
 		return nil, err
 	}
-	return func() { _ = sshfs.Wait() }, nil
+	done := make(chan struct{})
+	go func() {
+		_ = sshfs.Wait()
+		fmt.Fprintf(os.Stderr, "bssh: %s\n", mountEnded)
+		close(done)
+	}()
+	return func() { <-done }, nil
 }
 
 // startBack gives host this machine at point: ssh runs sshfs -o passive there,

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/genaforvena/bssh/internal/netfile"
 )
@@ -24,9 +23,9 @@ func TestMountAllLeavesOutAMemberWhoseMountNeverAppears(t *testing.T) {
 	mountForTest = func(point string, _ []string) (*sharedMount, error) {
 		return &sharedMount{point: point}, nil
 	}
-	mountAppeared = func(point string, wait time.Duration) bool {
-		if wait <= 0 {
-			t.Errorf("the wait for %s is not bounded: %s", point, wait)
+	mountAppeared = func(m *sharedMount) bool {
+		if m.point != "/tmp" {
+			t.Errorf("the wait is for %s, not the mount's point", m.point)
 		}
 		return false
 	}
