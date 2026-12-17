@@ -320,14 +320,18 @@ There is no single "run on every machine" command; loop over the members
 
 ```console
 $ for m in $(bssh show home | sed -n 's/^ *[0-9]*\. \([^ ]*\) .*/\1/p'); do
-    echo "== $m"; bssh home "/$m/hostname" || echo "failed on $m"
+    echo "== $m"; bssh home "cd /$m && hostname" || echo "failed on $m"
   done
 ```
 
-An offline member makes its own command fail (exit 1, `bssh: /beta/hostname:
-beta is offline`) without stopping the others; `|| echo` keeps the loop going
-and marks which one failed. Run on a two-member network with one member
-offline.
+`cd /$m && hostname`, not `/$m/hostname`: `/hostname` is not a program on any
+machine, and for the machine you typed on `/<own name>` is `/` itself, so
+`/$m/hostname` there is just `/hostname`. `cd` switches to the member first,
+so a bare command runs there; an unjoined member fails on the `cd`.
+
+An offline member makes its own command fail (exit 1, `bssh: 1: cd: beta is
+offline`) without stopping the others; `|| echo` keeps the loop going and
+marks which one failed. Run on a two-member network with one member offline.
 
 ## How to see state
 

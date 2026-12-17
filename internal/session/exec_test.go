@@ -351,12 +351,18 @@ func TestLocalMemberPathNoCommand(t *testing.T) {
 	}}
 	for _, tc := range []struct {
 		command string
+		mounted []string
 		wantErr string
 	}{
-		// /alpha is this machine's mount point, and nothing is there.
-		{"/alpha/nosuch_xyz; echo st=$?", "bssh: \"/alpha/nosuch_xyz\": no command\n"},
+		// /alpha is this machine's mount point, and nothing is there. It is
+		// a link to / (row 1.5), so /alpha/x is /x: the line says that and
+		// the spelling that works, instead of a bare `no command` (#928).
+		{"/alpha/nosuch_xyz; echo st=$?", []string{"/alpha"}, "bssh: \"/alpha/nosuch_xyz\": no command " +
+			"(/alpha is / on alpha, so this is /nosuch_xyz, not a program: for a command, cd /alpha and run it, or type its real path)\n"},
+		// Not joined: /alpha is not there, so the line stays the plain one.
+		{"/alpha/nosuch_xyz; echo st=$?", nil, "bssh: \"/alpha/nosuch_xyz\": no command\n"},
 		// A path under no member already had the wording, with the hint.
-		{"/nosuch_xyz/nosuch_xyz; echo st=$?", "bssh: \"/nosuch_xyz/nosuch_xyz\": no command " +
+		{"/nosuch_xyz/nosuch_xyz; echo st=$?", nil, "bssh: \"/nosuch_xyz/nosuch_xyz\": no command " +
 			"(nosuch_xyz is not a machine of home: it has alpha, beta; bssh show home lists them)\n"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
@@ -365,6 +371,9 @@ func TestLocalMemberPathNoCommand(t *testing.T) {
 				In: strings.NewReader(""), Command: tc.command,
 				Out: &out, Err: &errOut, Log: io.Discard,
 			}}
+			for _, point := range tc.mounted {
+				s.shared = append(s.shared, &sharedMount{point: point})
+			}
 			_ = s.shell(context.Background())
 			if got := errOut.String(); got != tc.wantErr {
 				t.Errorf("stderr = %q, want %q", got, tc.wantErr)

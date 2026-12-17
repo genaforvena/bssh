@@ -276,6 +276,9 @@ func (s *session) noCommandHint(name string) string {
 	if strings.HasPrefix(name, "-") {
 		return fmt.Sprintf(" (quote the command line: bssh %s 'sh -c \"...\"')", s.net.Name)
 	}
+	if hint := s.ownPathHint(name); hint != "" {
+		return " (" + hint + ")"
+	}
 	if unk := s.unknownMember(name); unk != nil {
 		return " (" + unk.details() + ")"
 	}
@@ -323,6 +326,33 @@ func (s *session) noCommandHint(name string) string {
 				s.net.Name, strings.Join(leftOut, ", "))
 		}
 		return fmt.Sprintf(" (no machine of %s has it: bssh show %s lists them)", s.net.Name, s.net.Name)
+	}
+	return ""
+}
+
+// ownPathHint explains a missing program named by a path under this machine's
+// own name, /<own name>/...: join makes that a link to / (row 1.5), so the
+// path is the driver's own /... and only a program there can run. A person
+// who typed /alpha/hostname meant alpha's /hostname, but alpha is this
+// machine, whose hostname is /usr/bin/hostname, not /hostname: the line says
+// what the path is and which spelling works. Empty for every other name.
+func (s *session) ownPathHint(name string) string {
+	if !strings.ContainsRune(name, '/') {
+		return ""
+	}
+	for _, m := range s.net.Machines {
+		if !m.Local() {
+			continue
+		}
+		// Only when /<name> is really there: on a network that was never
+		// joined it is not, and the line must not claim it is.
+		path := filepath.Clean(name)
+		if !strings.HasPrefix(path, "/"+m.Name+"/") || !s.memberMounted(m) {
+			return ""
+		}
+		// /<name> is a link to /, so the path it names is the rest at /.
+		return fmt.Sprintf("/%s is / on %s, so this is %s, not a program: for a command, cd /%s and run it, or type its real path",
+			m.Name, m.Name, strings.TrimPrefix(path, "/"+m.Name), m.Name)
 	}
 	return ""
 }
