@@ -474,6 +474,14 @@ A path with no `/<name>` prefix is the machine you typed on.
 - `bssh: <command>: running on <name>` - a notice, not an error: the command
   ran on a machine other than the one holding your directory (rules 2-4).
   A successful run may end with it; a failed one has its real error after it.
+- `bssh: cannot cd to <dir> on <name>` - the command did not run: your
+  directory does not exist on that machine. This happens when the machine
+  has no view of this machine's filesystem (the reverse mount is missing or
+  failed), so a path here has no meaning there. It is not the "running on"
+  notice: that one is printed only after the command really started, on the
+  machine it names. The command's own run finds the directory when it is
+  under the machine's tree (`cd /<name>/...`); otherwise `cd /<name>` first
+  and run from a directory the machine has.
 
 ## In progress
 

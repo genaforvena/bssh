@@ -102,9 +102,6 @@ func (s *session) execHandler(next interp.ExecHandlerFunc) interp.ExecHandlerFun
 		}
 		m, ok := s.commandMachine(hc.Dir, hc.Env, args[0])
 		if ok {
-			if here := s.currentMachine(hc.Dir); here.name != m.name {
-				fmt.Fprintf(hc.Stderr, "bssh: %s: running on %s\n", args[0], m.name)
-			}
 			if !m.local() {
 				// A shell builtin (echo, cd, pwd, ...) is not a program on m,
 				// so it runs here, in the shell, as it does on the driver.
@@ -596,7 +593,19 @@ func (s *session) runOn(ctx context.Context, hc interp.HandlerContext, m member,
 			args = append([]string{strings.TrimPrefix(args[0], m.point)}, args[1:]...)
 		}
 	}
-	remote := "cd " + shellQuote(dir) + " && exec " + shellJoin(args)
+	// The cd comes first and is the only thing that may stop the command: a
+	// directory that does not exist on m (a driver path when m has no
+	// reverse mount of this machine, or a member left out) is reported
+	// instead of silently running the command somewhere else, and the
+	// "running on" notice is only printed once the cd succeeded, so it never
+	// claims a command ran on m when it did not (#934).
+	cd := "cd " + shellQuote(dir) + " 2>/dev/null"
+	remote := "if ! " + cd + "; then echo " +
+		shellQuote("bssh: cannot cd to "+dir+" on "+m.name) + " >&2; exit 1; fi; "
+	if here := s.currentMachine(hc.Dir); here.name != m.name {
+		remote += "echo " + shellQuote("bssh: "+args[0]+": running on "+m.name) + " >&2; "
+	}
+	remote += "exec " + shellJoin(args)
 	if term, ok := knownTerm(hc.Env.Get("TERM").String(), m.point); ok {
 		remote = "TERM=" + shellQuote(term) + " " + remote
 	}

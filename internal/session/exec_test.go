@@ -113,6 +113,73 @@ func TestRemoteDir(t *testing.T) {
 	}
 }
 
+// #934: the command on a member must not be lost to a failed cd, and the
+// "running on" notice must not claim it ran there when the cd failed. The
+// shell's directory is a driver path the member does not have unless this
+// machine is mounted back on it; before, `cd /<driver>/... && exec cmd` failed
+// after bssh had already said "running on <member>", and the run's status was
+// the failed cd's or the command's depending on the shell.
+func TestRemoteCommandCdFailure(t *testing.T) {
+	dir := t.TempDir()
+	stub := filepath.Join(dir, "ssh")
+	// The last argument is the remote line; run it in a plain sh standing in
+	// for the member's shell, where /beta is / (the member's own tree).
+	script := "#!/bin/sh\nfor a in \"$@\"; do last=$a; done\nexec sh -c \"$(printf %s \"$last\" | sed 's#/beta##g')\"\n"
+	if err := os.WriteFile(stub, []byte(script), 0o755); err != nil { //nolint:gosec // a test stub
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	prog := filepath.Join(dir, "prog")
+	if err := os.WriteFile(prog, []byte("#!/bin/sh\necho RAN\n"), 0o700); err != nil { //nolint:gosec // a test program
+		t.Fatal(err)
+	}
+	withLocal := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "alpha", Host: ""},
+		{Name: "beta", Host: "me@beta", Kind: netfile.SSH},
+	}}
+	noLocal := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "beta", Host: "me@beta", Kind: netfile.SSH},
+	}}
+	for _, tc := range []struct {
+		name, command       string
+		net                 *netfile.Network
+		wantErr, wantOut    string
+		wantRunningOnMember bool
+	}{
+		// The driver's directory is not on beta: the line says so, the
+		// command does not run, and the notice is not printed.
+		{
+			name: "cd fails", command: "/beta" + prog + "; echo st=$?", net: withLocal,
+			wantErr: "cannot cd to /alpha", wantOut: "st=1\n",
+		},
+		// No local member: there is no /<driver> mapping, the directory is the
+		// one as written and exists, so the command runs -- and the notice is
+		// printed after it, because it really ran on beta.
+		{
+			name: "cd succeeds", command: "/beta" + prog, net: noLocal,
+			wantOut: "RAN\n", wantRunningOnMember: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: tc.net, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			_ = s.shell(context.Background())
+			if !strings.Contains(errOut.String(), tc.wantErr) {
+				t.Errorf("stderr = %q, want %q", errOut.String(), tc.wantErr)
+			}
+			if got := strings.Contains(errOut.String(), "running on"); got != tc.wantRunningOnMember {
+				t.Errorf("running-on notice = %v, want %v: stderr %q", got, tc.wantRunningOnMember, errOut.String())
+			}
+			if out.String() != tc.wantOut {
+				t.Errorf("stdout = %q, want %q", out.String(), tc.wantOut)
+			}
+		})
+	}
+}
+
 // A member written `local` is this machine, whatever the code path: it is
 // never handed to ssh as a destination, and a light member beside it keeps its
 // own destination. Before, the file's word "local" went to ssh, which failed
