@@ -610,6 +610,11 @@ func TestArithmErrorSaysWhere(t *testing.T) {
 		{"dynamic expression, at sign before a value", "", `x="@ 1"; echo $(( $x ))`, "bssh: 1: arithmetic expression: expecting primary: \" @ 1 \"\n"},
 		{"dynamic expression, unclosed parenthesis", "", `x="(1"; echo $(( $x ))`, "bssh: 1: arithmetic expression: expecting ')': \" (1 \"\n"},
 		{"dynamic expression, call", "", `x="f(1)"; echo $(( $x ))`, "bssh: 1: arithmetic expression: expecting EOF: \" f(1) \"\n"},
+		// A name in expanded text converts too: y="x[1]" with x=abc is
+		// dash's Illegal number (while `$x[1]` is `abc[1]`, junk after a
+		// number, so the expansion's source text is quoted instead).
+		// Measured with dash 0.5.12.
+		{"name from a variable, then junk", "", `x=abc; y="x[1]"; echo $(( $y ))`, "bssh: 1: Illegal number: abc\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out, errOut bytes.Buffer

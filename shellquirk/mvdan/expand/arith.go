@@ -501,8 +501,8 @@ func (e *expander) arithmString(str, token string) (int, error) {
 	}
 	e.arithmRecursion++
 	defer func() { e.arithmRecursion-- }()
-	if syntax.ValidName(str) {
-		return e.arithmString(e.envGet(str), str)
+	if err := e.arithmNameValueError(str); err != nil {
+		return 0, err
 	}
 	expr, err := e.parseArithm(str)
 	if err != nil {
@@ -929,4 +929,37 @@ func binArit(op syntax.BinAritOperator, x, y int64) (int64, error) {
 	default:
 		return 0, fmt.Errorf("unsupported binary arithmetic operator: %q", op)
 	}
+}
+
+// arithmNamePrefix returns the variable name at the start of s, if any:
+// dash's arithmetic lexer reads a name as far as its characters go and
+// converts its value as the operand, even when more text follows it.
+func arithmNamePrefix(s string) string {
+	i := 0
+	for i < len(s) {
+		c := s[i]
+		if c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || i > 0 && c >= '0' && c <= '9' {
+			i++
+			continue
+		}
+		break
+	}
+	return s[:i]
+}
+
+// arithmNameValueError is dash's fatal error when s starts with a name whose
+// value is not a number: dash's lexer reads the name as far as its characters
+// go and converts its value as the operand before it reads the next token,
+// so `x[1]`, `x 1` and `x"1"` with x=abc are all `Illegal number: abc` (an
+// unset or empty name is zero, and a number leaves the rest to the grammar).
+func (e *expander) arithmNameValueError(s string) error {
+	name := arithmNamePrefix(s)
+	if name == "" {
+		return nil
+	}
+	value := strings.TrimSpace(e.envGet(name))
+	if _, ok := dashArithmNum(value); ok || value == "" {
+		return nil
+	}
+	return fmt.Errorf("Illegal number: %s", value)
 }
