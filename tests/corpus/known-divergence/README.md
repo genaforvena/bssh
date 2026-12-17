@@ -26,6 +26,12 @@ number and says `Illegal number` (2) without changing `i`. Fixed by
 `arithmOldValue` (`shellquirk/mvdan/expand/arith.go`); the script moved to
 `cases/208-arith-assign-old-value.sh`.
 
+`arith-assign-old-value-overflow.sh` (2026-12-17, split out of cases/208
+after CI 50181470396 failed row 2.1): the two dashes disagree on a compound
+assignment whose old value does not fit in int64. Host dash 0.5.12 says
+`Illegal number` (2); alpine's 0.5.13, row 2.1's reference, wraps the value
+(0), so no single case can match both. bssh follows 0.5.12.
+
 `arith-readonly-wording.sh` (2026-12-17, HEAD `5a4ea05`, dash 0.5.12): an
 assignment to a readonly variable inside `$(( ))` is dash's plain
 `i: is read only`, and bssh wraps it as an arithmetic error and quotes the
