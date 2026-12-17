@@ -143,6 +143,10 @@ $ bssh home deploy.sh one two
 
 The file runs as a script; `$1` and `$2` are `one` and `two` inside it.
 
+Keep the file anywhere you can read it: `~/bssh-test` on a member is
+`$HOME/bssh-test` there, and a `/NAME/...` path starts at that machine's
+root, so `/alpha/bssh-test` is a directory under alpha's `/`, not alpha's home.
+
 ## Copy a file
 
 There is no separate `scp`/`rsync` step: in a session every machine's tree is
