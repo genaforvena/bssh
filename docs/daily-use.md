@@ -390,6 +390,13 @@ argument that failed -- stays readable. An empty or missing log says so in one
 line; a span with no runs inside a log that has runs says how many the log
 holds and their oldest and newest time, so a `--since` that is too short is
 not mistaken for an empty log.
+There is no flag to show only failed runs or only your own: the `last:` lines
+carry the exit code (`rc N`) and the summary's `who:` line counts callers, so
+narrow with an ordinary filter. `bssh usage --last 50 | grep -v 'rc 0'` keeps
+the failures. The log itself is one JSON object per run (`ts`, `who`, `net`,
+`cmd`, `rc`, `ms`, `err`), so `jq -c 'select(.rc != 0)' ~/.local/state/bssh/usage.jsonl`
+lists every failed run with its error, and `select(.who == "NAME")` keeps one
+caller's runs.
 
 How big a file is, and which is biggest, is an ordinary command, not a bssh
 feature. `ls -S DIR | head` lists the biggest names in one directory
@@ -412,12 +419,14 @@ others get of the machine you typed on, and `mounting <name> at /<name>
 that something is wrong. A mount that fails prints the reason after them (for
 example `fuse: bad mount point`), and the member is then treated as offline:
 a path under it says `<name> is offline` instead of showing an empty
-directory. A command that never touches a member prints none. In the usage log
-they are not counted as the run's error. The line for a member over ssh is
-printed in a bare environment too (a service, `env -i`): `mounting
-me@alpha:/ at /alpha` names the ssh destination from the network file (here
-`me@alpha`) and the mount point `/<name>` -- nothing more, and it is not an
-error by itself; a quick mount prints nothing after it.
+directory. A mount that will never appear is not waited out in full: once
+the mount process has ended (no FUSE, a member that dropped right after it
+answered), the 10 s wait stops there. A command that never touches a member
+prints none. In the usage log they are not counted as the run's error. The
+line for a member over ssh is printed in a bare environment too (a service,
+`env -i`): `mounting me@alpha:/ at /alpha` names the ssh destination from the
+network file (here `me@alpha`) and the mount point `/<name>` -- nothing more,
+and it is not an error by itself; a quick mount prints nothing after it.
 
 - `bssh: no network nosuch; known networks: home, router` - the name is not a
   network in the config directory; `bssh networks` lists the known ones. When
@@ -508,7 +517,12 @@ error by itself; a quick mount prints nothing after it.
   it normally once it has one.
 - `cat: /alpha/nosuch: No such file or directory` - the shell's own line: the
   path on a real machine does not exist. `ls /alpha/` shows what the machine
-  has.
+  has. bssh does not rewrite it, so it names the path but not the fix: check
+  the spelling against `ls DIR`, and that DIR is the one you meant
+  (`pwd` on that machine, `cd /alpha && pwd`). A path with no `/<name>`
+  prefix is a plain local path and gets the same line
+  (`cat: /nonexistent-file-xyz: No such file or directory`, exit 1) - no
+  machine is involved, so `bssh show home` cannot help.
 - `bssh: BSSH_SKIP: no member note3` - a notice, not an error: `BSSH_SKIP`
   (set by the program that started bssh, not by you) names a member this
   network does not have, so it is skipped on every run, and the line comes

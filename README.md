@@ -273,7 +273,9 @@ shell's current directory on the machine the name is looked up on, so
   the log holds and their oldest and newest time).
 - A machine that is offline or asks for a password gives a clear message, not a hang: a
   session's start dials every member at once, a second at most, so sleeping machines cost
-  your command almost nothing.
+  your command almost nothing. A mount whose process has already ended (no
+  FUSE, a member that dropped right after it answered) is given up at once,
+  not after its 10 s wait, and its member reads as offline.
 - A mount a crashed session left behind is named, not hung on: a command
   touching it (or `cd /<name>`) says `/<name> is mounted but not answering (a
   dead mount); unmount it: fusermount3 -uz /<name>, or restart bssh` -- not
