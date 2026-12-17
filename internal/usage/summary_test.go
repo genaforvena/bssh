@@ -67,6 +67,42 @@ func TestSummarizeSince(t *testing.T) {
 	}
 }
 
+// TestSummarizeSinceKeepsLast: --since and --last together list only runs of
+// the same span the counts are about, so the two sections of one report never
+// disagree about which runs are in it.
+func TestSummarizeSinceKeepsLast(t *testing.T) {
+	entries, _, err := ReadLog(fixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := Summarize(entries, time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC), 10)
+	if len(r.Last) != 2 {
+		t.Fatalf("last = %+v, want the 2 runs since 2026-12-09", r.Last)
+	}
+	for _, run := range r.Last {
+		if run.When.Before(time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)) {
+			t.Errorf("last kept %+v, before the since cutoff", run)
+		}
+	}
+}
+
+// TestEmptySpanSaysTheLogHasRuns: a --since span with no runs inside a log
+// that has runs names the log's own range, so "no runs" is not mistaken for an
+// empty log: the owner reported exactly that disagreement with --last (#924).
+func TestEmptySpanSaysTheLogHasRuns(t *testing.T) {
+	entries, _, err := ReadLog(fixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := Summarize(entries, day(11), 0).Lines()
+	if len(lines) != 1 || !strings.HasPrefix(lines[0], "no runs since 2026-12-11T12:00:00Z: ") {
+		t.Fatalf("Lines() = %q, want one line naming the span", lines)
+	}
+	if !strings.Contains(lines[0], "4 runs in the log") || !strings.Contains(lines[0], "newest 2026-12-09T12:00:00Z") {
+		t.Errorf("line = %q, want the log's count and newest run", lines[0])
+	}
+}
+
 // TestSummarizeLast: --last keeps the newest N runs with their exit codes,
 // newest first whatever order the log holds them in, and prints them last.
 func TestSummarizeLast(t *testing.T) {

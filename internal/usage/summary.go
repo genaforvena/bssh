@@ -61,6 +61,7 @@ type Report struct {
 	Slowest []RunRef     // slowest first, at most slowestShown
 	Who     []WhoCount   // terminal, service, program
 	Last    []RunRef     // newest first, only when lastN was asked for
+	Empty   string       // why the span has no runs, when the log itself was not empty
 	Bad     int          // lines that were not a whole record
 }
 
@@ -155,7 +156,9 @@ func readLine(r *bufio.Reader) (line []byte, tooLong bool, err error) {
 
 // Summarize counts the runs of entries whose start is after since (all of
 // them when since is zero), and keeps the lastN newest runs in Last (none
-// when lastN is 0).
+// when lastN is 0). since keeps the last list to the same span as the counts:
+// a run outside it is not one of "the runs" the summary is about, so --since
+// and --last together never disagree on which runs are in the span.
 func Summarize(entries []Entry, since time.Time, lastN int) Report {
 	r := Report{Since: since}
 	days := map[string]*DayCount{}
@@ -238,7 +241,19 @@ func Summarize(entries []Entry, since time.Time, lastN int) Report {
 		}
 		return a.Who < b.Who
 	})
+	r.Empty = emptySpan(r.Runs, entries)
 	return r
+}
+
+// emptySpan explains a since span with no runs inside a log that has runs:
+// saying "no runs in the usage log" there would hide that --since, not the
+// log, is why nothing shows. Empty when the span has runs or the log is empty.
+func emptySpan(runs int, entries []Entry) string {
+	if runs > 0 || len(entries) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%d runs in the log, none in this span (oldest %s, newest %s)",
+		len(entries), entries[0].When.UTC().Format(time.RFC3339), entries[len(entries)-1].When.UTC().Format(time.RFC3339))
 }
 
 // whoWord names a log's who value as docs/daily-use.md promises: a terminal, a
@@ -309,6 +324,9 @@ func oneLine(s string) string {
 // span, else the counts, then days, errors, slowest commands and callers.
 func (r Report) Lines() []string {
 	if r.Runs == 0 {
+		if r.Empty != "" {
+			return []string{fmt.Sprintf("no runs since %s: %s", r.Since.UTC().Format(time.RFC3339), r.Empty)}
+		}
 		if !r.Since.IsZero() {
 			return []string{fmt.Sprintf("no runs since %s", r.Since.UTC().Format(time.RFC3339))}
 		}

@@ -349,9 +349,13 @@ says how many more there are), the slowest commands and who ran them (a
 terminal, a service or another program); `bssh usage --since 24h`
 keeps only the last day, and `--last N` adds the N most recent runs, newest
 first, each with its exit code, and for a failed run the first error the log
-kept (`--last` alone shows the last 10). A long command is cut from its
-start, marked with a leading `…`, so its end -- the script or argument that
-failed -- stays readable. An empty or missing log says so in one line.
+kept (`--last` alone shows the last 10). `--since` and `--last` together cover
+the same span: `--last` lists only runs `--since` kept. A long command is cut
+from its start, marked with a leading `…`, so its end -- the script or
+argument that failed -- stays readable. An empty or missing log says so in one
+line; a span with no runs inside a log that has runs says how many the log
+holds and their oldest and newest time, so a `--since` that is too short is
+not mistaken for an empty log.
 
 How big a file is, and which is biggest, is an ordinary command, not a bssh
 feature. `ls -S DIR | head` lists the biggest names in one directory
