@@ -265,6 +265,9 @@ shell's current directory on the machine the name is looked up on, so
   there), a second network's session is refused, not served the first
   network's files: `/<name> is already mounted by <member>; unmount it or use
   one network`. End the other session first (or `fusermount3 -uz /<name>`).
+  A session ending unmounts only the mount it made itself: if its own mount
+  was already gone (lazily unmounted after a dead sshfs) and another session
+  mounted the same point meanwhile, that other mount stays.
 
 What is tested, and what is not there yet, is listed in
 [docs/acceptance.md](docs/acceptance.md): every row is one behaviour with an

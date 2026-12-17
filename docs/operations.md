@@ -161,7 +161,12 @@ and 1 CPU each, removed afterwards; the safety rules are in
   node3`, so both sessions want `/beta` on alpha for a different machine. The
   first session holds `/beta`; the second must either read its own member or be
   refused with "already mounted by ...", never read network one's tree, and
-  after both end nothing may stay mounted. Needs the FUSE arguments.
+  after both end nothing may stay mounted. Needs the FUSE arguments. A
+  holder whose mount vanished (a lazy unmount after a dead sshfs) is not
+  reused for a later mount at the same point and, ending, unmounts only a
+  mount that is its own: `internal/session/holder_test.go` checks the mount
+  table reading, the member match and that the reuse check covers only the
+  forward sshfs mount.
 - `tests/harness/row-10.1.sh` checks row 10.1 in one container: the network file
   accepts `NAME DEST light` and `NAME adb:SERIAL`, `bssh show` marks them light
   and says whether each answers, and a bad serial or destination is explained.
