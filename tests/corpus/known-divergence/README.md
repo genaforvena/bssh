@@ -84,6 +84,19 @@ installed bssh, on a one-machine network (`alpha.net`), against dash 0.5.12 and
   dash and nothing in bssh. Both exit 2; the family is
   `arith-parse-error-subshell.sh`'s (bssh parses the whole script, dash one
   command unit at a time).
+  Re-measured 2026-12-17 (builder, dash 0.5.12, one-machine network): the
+  line's complete statements before the error are lost too (`echo before;
+  echo $((1+)); echo after` prints `before` in dash, nothing in bssh), and
+  the child contexts extend past `( )` to a pipeline element, a background
+  job, a command substitution and a brace group used as one: dash prints the
+  error, continues, and gives `pipe st=0`, `bg st=0`, `assign st=2 x=[]`,
+  `brace-pipe st=0`, while bssh stops at the first. Top level and an `if`
+  condition are fatal in both. A genuine syntax error (`fi`, an unclosed
+  quote or `if`) also loses the line's earlier statements in dash, so only
+  arithmetic errors continue. Cause in bssh: `errPass` sets the parser to
+  EOF on the first error and `InteractiveSeq` yields the line only after
+  parsing it; `syntax.RecoverErrors(1)` was probed and does not recover
+  these.
 - `alias.sh` stayed here (renamed `alias-listing.sh`, 2026-12-16): it briefly
   became `cases/202-alias-listing.sh` and made CI red on 33a869a, because a
   bare `alias` listing is `ll='ls -l'` in bssh and dash 0.5.12 and
