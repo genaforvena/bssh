@@ -391,9 +391,11 @@ that is not mounted yet, bssh prints a progress line on stderr and goes on:
 at /<name> on <machine>` (or `... (nfs)` on a macOS member) for the view the
 others get of the machine you typed on, and `mounting <name> at /<name>
 (light, read-only)` for a light member. They mean the mount is starting, not
-that something is wrong; a real failure follows them with the reason (for
-example `fuse: bad mount point`). A command that never touches a member prints
-none. In the usage log they are not counted as the run's error.
+that something is wrong. A mount that fails prints the reason after them (for
+example `fuse: bad mount point`), and the member is then treated as offline:
+a path under it says `<name> is offline` instead of showing an empty
+directory. A command that never touches a member prints none. In the usage log
+they are not counted as the run's error.
 
 - `bssh: no network nosuch; known networks: home, router` - the name is not a
   network in the config directory; `bssh networks` lists the known ones. When
