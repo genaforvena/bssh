@@ -85,6 +85,9 @@ $ BSSH_CONFIG_DIR=/tmp/bssh-test bssh show demo
 $ BSSH_CONFIG_DIR=/tmp/bssh-test bssh demo 'echo hi'   # one member, on this machine: works
 ```
 
+Unset `BSSH_SKIP` first: a member name left over from another network is
+reported on every command (`unset BSSH_SKIP`).
+
 `join` is always the owner's act in such a session, so a scratch network of
 one member (this machine) runs commands as it is. Add a second member that
 answers -- even another name for this same machine (`... local`) -- and its
@@ -281,6 +284,8 @@ work for the tested cases: a light ssh member without `sftp` or `stat`, a phone
 over `adb:`, `BSSH_SKIP` to leave members out (a name the network does not
 have prints the notice `bssh: BSSH_SKIP: no member NAME` on every run, not an
 error), giving up on a stalled one
+Unset `BSSH_SKIP` before building a scratch network: a name from another
+network is reported on every command.
 within 30 s, a listing that costs one round trip per directory (a fifo in it is
 never opened), and a member that does not answer left out like any other
 offline one.

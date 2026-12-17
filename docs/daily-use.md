@@ -451,6 +451,9 @@ A path with no `/<name>` prefix is the machine you typed on.
   `bssh show home`; the command's own error, if any, is the one worth
   reading. The line comes from the environment, not from bssh's own config:
   `env -u BSSH_SKIP bssh home ...` runs without it.
+  If you build a scratch network, unset it first (`unset BSSH_SKIP`): a name
+  left over from your home network is reported on every command, so a fresh
+  demo network seems broken when it is not.
 - `bssh: <command>: running on <name>` - a notice, not an error: the command
   ran on a machine other than the one holding your directory (rules 2-4).
   A successful run may end with it; a failed one has its real error after it.
