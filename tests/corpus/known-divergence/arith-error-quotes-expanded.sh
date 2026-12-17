@@ -15,12 +15,17 @@
 # Both exit 2 and both name the same line: only the quoted text differs.
 # A name with no assignment agrees (`zz @` is `" zz @ "` in both).
 #
-# The quoted text comes from arithmSource
-# (shellquirk/mvdan/expand/arith.go), which slices the program's source
-# between $(( and )): a source string, not the one dash builds by
-# replacing expansions. bssh's own evaluation is right (arithmValue
-# expands a value and lets the expression inside it be parsed); the text
-# is the only thing that differs.
+# The quoted text comes from two places. arithmExpanded
+# (shellquirk/mvdan/expand/arith.go) replaces the expansions in the source
+# slice with their values for an error the expander reports, and a parse
+# error is then worded by arithmParseMessage (internal/session/session.go),
+# which quotes the expression sliced from the source text. Re-measured
+# 2026-12-17 at HEAD 01f0d2f: a `$y` before junk is kept as written (the
+# probes above), while a quoted one is replaced -- `y=abc; $(( "$y" 1 ))`
+# is dash `" "abc" 1 "` and bssh `" "$y" 1 "` -- which is why
+# arithmQuotePrefix sees the quote in one path and not the other.
+# bssh's own evaluation is right (arithmValue expands a value and lets the
+# expression inside it be parsed); the text is the only thing that differs.
 #
 # Re-measured 2026-12-14 at 0c9147a: mostly, the wording differs where
 # dash expanded further before it reported. dash expands every `$...` in
