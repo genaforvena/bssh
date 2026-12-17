@@ -719,3 +719,12 @@ while dash prints the error, ends only that subshell and carries on
 forms. A runtime error (`1/0`) in the same places is not fatal in either
 shell, and at top level both shells end on the parse error. Not yet
 resolved.
+Measured 2026-12-17 at HEAD `1f2aebf` (breaker; dash 0.5.12 on the host,
+alpine's 0.5.13.5 checked for the first probe, one-machine `alpha.net`):
+`arith-empty-operand.sh` -- an empty expansion where dash still wants an
+operand. dash parses the expanded text, so `$y` (unset or empty) leaves `1+`
+with no right operand: `expecting primary: "1+"`, exit 2. bssh drops the
+empty expansion and the mvdan parser reads `1+` as 1 (exit 0), and `2 * $y`
+is 0 where dash errors. With an operand after it (`1+$y+2` is 3) both agree.
+In a script the probes are fatal in dash and harmless in bssh, so it is one
+file of lines, not a case.
