@@ -284,15 +284,38 @@ func holderServesMount(key, src string) bool {
 }
 
 // holderReuseServes reports whether a running holder for key may be reused:
-// the mount now at point must be its own. Only the forward sshfs mount is
-// checked, since only its source is HOST:/: a back mount's source is dummy:/
-// on the member (not this machine's table), a light mount's is bssh:NAME, and
-// an nfs source is the loopback export, none naming the holder's member.
+// the mount now at point must be its own. A forward sshfs mount's source in
+// this machine's table is HOST:/, so it is checked there. A back or nfs mount
+// is this machine's at point on the member: its source there (dummy:/, the
+// loopback export) names no member, so the member itself is asked, over its
+// sshd, within mountWait (remotelyMounted).
 func holderReuseServes(key, point string, args []string) bool {
-	if len(args) > 0 && args[0] == "sshfs" {
+	switch {
+	case len(args) > 0 && args[0] == "sshfs":
 		return holderServesMount(key, mountSource(point, "/proc/self/mounts"))
+	case len(args) > 0 && (args[0] == "back" || args[0] == "nfs"):
+		return remotelyMounted(holderMember(key), point)
 	}
 	return true
+}
+
+// remotelyMounted asks host, over ssh within mountWait, whether point is a
+// mount point there. A host that does not answer is not mounted: a holder for
+// it serves nothing, and a session must not wait on it (a mount whose machine
+// went away keeps its ssh forever).
+//
+// The check is /proc/self/mounts read there, not mountpoint(1): macOS 10.13 has
+// no mountpoint, and the Darwin member's mount is the NFS one this exists for.
+// The point is passed as the shell's own word, not pasted into the command.
+func remotelyMounted(host, point string) bool {
+	if host == "" || point == "" {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), mountWait)
+	defer cancel()
+	// #nosec G204 -- host is the network file's SSH destination; the command is fixed and the point is quoted.
+	return exec.CommandContext(ctx, "ssh", "-o", "BatchMode=yes", host,
+		"grep -qsF -- "+shellQuote(" "+point+" ")+" /proc/self/mounts").Run() == nil
 }
 
 // acquireMount takes a reference to point's mount, starting a holder with
@@ -523,8 +546,12 @@ func RunHolder(args []string) error {
 		return err
 	}
 
+	var host string
+	if kind == "back" || kind == "nfs" {
+		host = rest[0]
+	}
 	h := &holder{
-		point: point, key: key, paths: p, refs: refs, stop: stop, ln: ln,
+		point: point, key: key, paths: p, refs: refs, stop: stop, ln: ln, host: host,
 		light: kind == "light", forward: kind == "sshfs",
 	}
 	return h.serve()
@@ -599,6 +626,7 @@ type holder struct {
 	paths   mountPaths
 	refs    *mountRefs
 	stop    func() // waits for the mount's process to end after the unmount
+	host    string // the member a back or nfs mount is on; "" for the others
 	ln      net.Listener
 	light   bool // stop is the FUSE server, which unmounts itself
 	forward bool // the mount is sshfs HOST:/ at the point, whose source names its member
@@ -706,14 +734,17 @@ func (h *holder) drop() (last bool, finish func()) {
 // this holder made. A holder whose mount went away behind it (a lazy unmount
 // when the sshfs died) must not unmount a later holder's mount at the same
 // point: measured for row 9.9, where ending the stale holder's session tore
-// down the second network's mount. Only the forward sshfs mount is checked,
-// as in holderReuseServes: the other kinds' sources do not name the holder's
-// member in this machine's table.
+// down the second network's mount. The forward sshfs mount is checked in this
+// machine's table, as in holderReuseServes; a back or nfs mount is checked on
+// the member instead (remotelyMounted), since its source names no member here.
 func (h *holder) ownsMount() bool {
-	if !h.forward {
-		return true
+	switch {
+	case h.forward:
+		return holderServesMount(h.key, mountSource(h.point, "/proc/self/mounts"))
+	case h.host != "":
+		return remotelyMounted(h.host, h.point)
 	}
-	return holderServesMount(h.key, mountSource(h.point, "/proc/self/mounts"))
+	return true
 }
 
 // needsUnmount reports whether the mount's process must be unmounted before

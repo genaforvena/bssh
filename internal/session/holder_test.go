@@ -4,6 +4,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -282,24 +283,53 @@ func TestHolderServesMountNamesItsMember(t *testing.T) {
 	}
 }
 
-// The reuse check is the forward sshfs mount's alone: a back mount's source is
-// dummy:/ on the member, and a light mount's is bssh:NAME, so neither could be
-// matched against its key without refusing every reuse (TestBackMountIsShared-
-// PerMember caught the back one).
-func TestHolderReuseCheckIsTheForwardMounts(t *testing.T) {
-	for _, args := range [][]string{
-		{"back", "n2", "/alpha"},
-		{"light", "n2", "SSH", "n2"},
-		{"nfs", "n2"},
-	} {
-		if !holderReuseServes("", "", args) {
-			t.Fatalf("%v is refused by a mount source that does not name its member", args)
+// A running holder is reused only while its mount is still there: a light
+// mount's source (bssh:NAME) is not in this machine's table at all, so it is
+// not checked, but a back or nfs mount is this machine's at the point on the
+// member, and the member is asked (over ssh: a stub answers as a member with
+// and without the mount).
+func TestHolderReuseCheckIsTheLiveMount(t *testing.T) {
+	dir := t.TempDir()
+	log := filepath.Join(dir, "ssh.log")
+	stub := filepath.Join(dir, "ssh")
+	if err := os.WriteFile(stub, []byte("#!/bin/sh\necho \"$*\" >> "+log+"\nexit 0\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(stub, 0o755); err != nil { //nolint:gosec // a test stub must be executable
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	if !holderReuseServes("", "", []string{"light", "n2", "SSH", "n2"}) {
+		t.Fatal("a light holder is refused by a mount source that does not name its member")
+	}
+	for _, kind := range []string{"back", "nfs"} {
+		key := mountKey("/alpha", []string{kind, "n2"})
+		if !holderReuseServes(key, "/alpha", []string{kind, "n2"}) {
+			t.Fatalf("%s: a holder is refused while its mount is on the member", kind)
 		}
+		stubExit(t, stub, 1)
+		if holderReuseServes(key, "/alpha", []string{kind, "n2"}) {
+			t.Fatalf("%s: a holder is reused after its mount went away on the member", kind)
+		}
+		stubExit(t, stub, 0)
+	}
+	if !strings.Contains(lines(t, log), "n2 grep -qsF -- ' /alpha ' /proc/self/mounts") {
+		t.Fatalf("the member was not asked about the point:\n%s", lines(t, log))
 	}
 	// The forward mount is checked: a holder of n2 is not reused under a
 	// mount whose source is another member. (/proc/self/mounts is this
 	// machine's, so the table is the real one.)
 	if holderReuseServes(mountKey("/beta", []string{"sshfs", "n2:/", "/beta"}), "/", []string{"sshfs", "n2:/", "/beta"}) {
 		t.Fatal("a holder is reused under another member's mount at its point")
+	}
+}
+
+// stubExit rewrites the ssh stub to exit with status.
+func stubExit(t *testing.T, stub string, status int) {
+	t.Helper()
+	script := "#!/bin/sh\nexit " + strconv.Itoa(status) + "\n"
+	if err := os.WriteFile(stub, []byte(script), 0o600); err != nil {
+		t.Fatal(err)
 	}
 }

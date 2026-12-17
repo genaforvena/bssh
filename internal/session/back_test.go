@@ -17,15 +17,16 @@ import (
 // same remote point and the losers' starts failed with "failed to access
 // mountpoint /alpha: Permission denied" (row 9.6 in CI).
 //
-// A stub ssh stands in for the member: it answers the mountpoint check as a
-// mounted point would, and otherwise stays running like sshfs -o passive.
+// A stub ssh stands in for the member: it says the point is mounted (the
+// mountpoint wait and the holder's mounts read), and otherwise stays running
+// like sshfs -o passive.
 func TestBackMountIsSharedPerMember(t *testing.T) {
 	dir := t.TempDir()
 	log := filepath.Join(dir, "ssh.log")
 	script := "#!/bin/sh\n" +
 		"echo \"$*\" >> " + log + "\n" +
 		"case \"$*\" in\n" +
-		"*mountpoint*) exit 0;;\n" +
+		"*mountpoint*|*mounts*) exit 0;;\n" +
 		"*\" uname -s\") echo Linux; exit 0;;\n" +
 		"esac\n" +
 		"exec sleep 300\n"
