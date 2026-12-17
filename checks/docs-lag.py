@@ -3,7 +3,8 @@
 the last change to README.md and has been waiting that long, 3 if undecidable. Other files under
 docs/ do not count: authors edit them as they go, which would hide a front page that no longer
 tells the truth. Only *.go counts as code, so a shell or docs change never turns this RED by
-itself."""
+itself, and *_test.go is left out: a test can pin a wording but cannot change what the README
+tells a person."""
 import argparse
 import subprocess
 import sys
@@ -25,7 +26,7 @@ def main() -> int:
     try:
         readme = subprocess.run(["git", "-C", repo, "log", "-1", "--format=%H", "--", "README.md"],
                                 capture_output=True, text=True, timeout=60, check=True).stdout.strip()
-        waiting = times(repo, f"{readme}..HEAD" if readme else "HEAD", "--", "*.go")
+        waiting = times(repo, f"{readme}..HEAD" if readme else "HEAD", "--", "*.go", ":(exclude)*_test.go")
     except (OSError, subprocess.SubprocessError, ValueError) as exc:
         print(f"UNKNOWN: {exc}")
         return 3
