@@ -791,6 +791,10 @@ func TestArithmParseErrorMatchesDash(t *testing.T) {
 		// grammar does: unexpected, naming what is open. Measured with
 		// dash 0.5.12: `echo a )`, `echo a ( b`.
 		{"close paren after a word", "echo a )", 0, "bssh: 1: Syntax error: \")\" unexpected\n"},
+		// A token error names the line it is on, not the next blank one:
+		// measured with dash 0.5.12, `echo hi\nif true; then :\necho done )\n`
+		// is `3: Syntax error: ")" unexpected (expecting "fi")`.
+		{"close paren on the third line", "echo hi\nif true; then :\necho done )\n", 0, "bssh: 3: Syntax error: \")\" unexpected (expecting \"fi\")\n"},
 		{"open paren after a word", "echo a ( b", 0, "bssh: 1: Syntax error: \"(\" unexpected\n"},
 		// A COMMAND line joined from several words still says how to pass
 		// it whole, as it does for any other parse error.
@@ -810,6 +814,25 @@ func TestArithmParseErrorMatchesDash(t *testing.T) {
 				t.Errorf("stderr = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestAtEOF: only a message found at the end of the input is named on the
+// last line; a token error keeps its own line. dash names the line of the
+// token it read, and for an error at EOF it has read every line.
+func TestAtEOF(t *testing.T) {
+	for text, want := range map[string]bool{
+		`Syntax error: end of file unexpected`:                  true,
+		`Syntax error: end of file unexpected (expecting "fi")`: true,
+		`Syntax error: Unterminated quoted string`:              true,
+		`Syntax error: EOF in backquote substitution`:           true,
+		`Syntax error: ")" unexpected`:                          false,
+		`Syntax error: newline unexpected`:                      false,
+		`Syntax error: Missing '))'`:                            false,
+	} {
+		if got := atEOF(text); got != want {
+			t.Errorf("atEOF(%q) = %v, want %v", text, got, want)
+		}
 	}
 }
 
