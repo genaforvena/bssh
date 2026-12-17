@@ -198,7 +198,7 @@ func (p *Parser) arithmExprValue(compact bool) ArithmExpr {
 		p.curErr("ternary operator missing %#q before %#q", quest, colon)
 	case _LitWord:
 		l := p.getLit()
-		if p.tok == leftParen && !p.spaced && ValidName(l.Value) {
+		if p.tok == leftParen && !p.spaced && ValidName(l.Value) && p.lang.in(LangZsh) {
 			x = p.callArithm(l)
 			break
 		}
