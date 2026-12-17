@@ -881,8 +881,8 @@ func runSession(ctx context.Context, r *run, netPath string, args []string) erro
 	// command runs, and how to really stand on the member.
 	if opts.Command != "" && memberNamed(n, n.Name) {
 		if !strings.Contains(opts.Command, "/"+n.Name) {
-			fmt.Fprintf(r.stderr(), "bssh: %s is a member of %s; a bare command runs where your directory is and exits with its status, not %s's: for %s, use /%s/... or open the shell with bssh %s and cd /%s\n",
-				n.Name, n.Name, n.Name, n.Name, n.Name, n.Name, n.Name)
+			fmt.Fprintf(r.stderr(), "bssh: %s is both a network and a member of it; a bare command runs in the driver's shell, not on %s, and exits with that shell's status: for %s, use /%s/... or open the shell with bssh %s and cd /%s\n",
+				n.Name, n.Name, n.Name, n.Name, n.Name, n.Name)
 		}
 	}
 	return session.Run(ctx, n, opts)

@@ -246,10 +246,10 @@ Piped or redirected commands get no terminal.
 - **A network named like one of its machines.** When the network's name is
   also a member's (a network `router` with a machine `router`), a command like
   `bssh router ls` still runs on the network, and bssh first prints one line:
-  `bssh: router is a member of router; a bare command runs where your directory
-  is and exits with its status, not router's: for router, use /router/... or
-  open the shell with bssh router and cd /router`. The exit status is the
-  driver shell's: `bssh router ls` exits 0, and `bssh router cat
+  `bssh: router is both a network and a member of it; a bare command runs in
+  the driver's shell, not on router, and exits with that shell's status: for
+  router, use /router/... or open the shell with bssh router and cd /router`.
+  The exit status is the driver shell's: `bssh router ls` exits 0, and `bssh router cat
   /router/etc/hostname` exits 1 ("router is offline" on stderr) when router
   does not answer. `cd /router` is not a way onto a remote member either: it
   exits 2 with `cd: router is offline` when router is unreachable (and so
