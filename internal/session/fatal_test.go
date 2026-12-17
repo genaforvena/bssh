@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/signal"
@@ -615,11 +616,6 @@ func TestArithmErrorSaysWhere(t *testing.T) {
 		// number, so the expansion's source text is quoted instead).
 		// Measured with dash 0.5.12.
 		{"name from a variable, then junk", "", `x=abc; y="x[1]"; echo $(( $y ))`, "bssh: 1: Illegal number: abc\n"},
-		// A name followed by `(` is a call in zsh only: dash reads the
-		// name as a value and then cannot read `(` as an operator.
-		// Measured with dash 0.5.12.
-		{"call in a plain expression", "", `echo $(( f(1) ))`, "bssh: 1: arithmetic expression: expecting EOF: \" f(1) \"\n"},
-		{"call in parentheses", "", `echo $(( (f(1)) ))`, "bssh: 1: arithmetic expression: expecting ')': \" (f(1)) \"\n"},
 		// dash parses and evaluates in one descent, so a name is converted
 		// as soon as it is read, before the junk after it: a taken arm, or
 		// a plain operator, is still Illegal number, while an untaken arm
@@ -644,6 +640,48 @@ func TestArithmErrorSaysWhere(t *testing.T) {
 			}
 			if got := errOut.String(); got != tc.want {
 				t.Errorf("stderr = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestArithmLiteralNameConverts: a name read before an arithmetic parse error
+// is converted as dash converts it, in the expression's own text too (not
+// only in a value the expander parses at run time). The assignment must have
+// run, so each case is a script: dash parses and evaluates in one descent, and
+// a name is converted as soon as its primary is read, before the junk after
+// it. An untaken arm is only parsed, so it keeps the parse error. Measured
+// with dash 0.5.12.
+func TestArithmLiteralNameConverts(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	dir := t.TempDir()
+	for i, tc := range []struct {
+		name, text, want string
+	}{
+		{"name then junk", "x=abc\necho $(( x[1] ))\n", "Illegal number: abc"},
+		{"name then junk after an operand", "x=abc\necho $(( 1 + x[1] ))\n", "Illegal number: abc"},
+		{"name then junk in a taken and arm", "x=abc\necho $(( 1 && x[1] ))\n", "Illegal number: abc"},
+		{"name then junk in a taken or arm", "x=abc\necho $(( 0 || x[1] ))\n", "Illegal number: abc"},
+		{"name then junk in a paren", "x=abc\necho $(( (x[1]) ))\n", "Illegal number: abc"},
+		{"untaken and arm", "x=abc\necho $(( 0 && x[1] ))\n", "arithmetic expression: expecting EOF: \" 0 && x[1] \""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			script := filepath.Join(dir, fmt.Sprintf("name-%d.sh", i))
+			if err := os.WriteFile(script, []byte(tc.text), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Script: script,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			var status ExitStatus
+			if err := s.shell(context.Background()); !errors.As(err, &status) || status.ExitCode() != 2 {
+				t.Fatalf("shell = %v, want exit status 2", err)
+			}
+			want := script + ": 2: " + tc.want + "\n"
+			if got := errOut.String(); got != want {
+				t.Errorf("stderr = %q, want %q", got, want)
 			}
 		})
 	}

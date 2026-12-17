@@ -967,6 +967,22 @@ func (e *expander) arithmNameValueError(s string) error {
 	return fmt.Errorf("Illegal number: %s", value)
 }
 
+// PartialNameError walks the part of an expression the parser read before it
+// failed, as dash evaluates it, and reports `Illegal number` for a name whose
+// value is not a number. The parser gives up mid-expression (`x[1]`, `1 + x[1]`)
+// but returns what it read; dash parses and evaluates in one descent, so it has
+// already converted that name. cfg is the expansion's environment, which is the
+// shell's live variables. A nil expr reports nothing.
+func PartialNameError(cfg *Config, expr syntax.ArithmExpr) error {
+	if expr == nil {
+		return nil
+	}
+	e := newExpander(cfg)
+	defer e.release()
+	_, _, err := e.arithmPartialExpr(expr, true)
+	return err
+}
+
 // arithmPartialNameError is dash's fatal error when the parser gave up after
 // reading a name whose value is not a number: dash parses and evaluates in
 // one descent, converting a name as soon as its primary is reduced, so

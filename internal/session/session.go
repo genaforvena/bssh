@@ -886,7 +886,7 @@ func (s *session) script(ctx context.Context, runner *interp.Runner, parser *syn
 			}
 			err = perr
 		}
-		s.printParseError(err, name, source)
+		s.printParseError(runner, err, name, source)
 		return s.endProgram(ctx, runner, ExitStatus(2))
 	}
 	// The status of the last line run is the shell's, as one File's would
@@ -945,8 +945,8 @@ func completeStmts(stmts []*syntax.Stmt) []*syntax.Stmt {
 // printParseError prints a script parse error and exits 2, as sh and bash
 // --posix do. Inside $(( )) dash words the error its own way, quoting the
 // expression; elsewhere the message says the line and column.
-func (s *session) printParseError(err error, name, source string) {
-	if msg, ok := arithmParseMessage(err, name, source); ok {
+func (s *session) printParseError(runner *interp.Runner, err error, name, source string) {
+	if msg, ok := arithmParseMessage(runner, err, name, source); ok {
 		// A joined COMMAND line still loses the user's quotes: keep the
 		// hint that says how to pass it whole.
 		if s.opts.JoinedArgs >= 2 {
@@ -1009,7 +1009,7 @@ func atEOF(text string) bool {
 // COMMAND line). ok is false when the error is not inside an arithmetic
 // expansion, or its dash wording is not known: the parser's message is
 // kept then.
-func arithmParseMessage(err error, name, source string) (string, bool) {
+func arithmParseMessage(runner *interp.Runner, err error, name, source string) (string, bool) {
 	var perr syntax.ParseError
 	if !errors.As(err, &perr) || source == "" || perr.Pos.Line() == 0 {
 		return "", false
@@ -1033,6 +1033,19 @@ func arithmParseMessage(err error, name, source string) (string, bool) {
 	}
 	if word == arithword.MissingEnd {
 		return fmt.Sprintf("%s: %d: Syntax error: Missing '))'", name, arithmMissingLine(source)), true
+	}
+	// dash parses and evaluates in one descent: a name it read before the
+	// error is already converted, and a non-number is fatal (Illegal
+	// number). The parser returns the part it read; re-parse the
+	// expression and walk it in dash's order with the shell's live
+	// variables. A name it only parsed (an untaken arm) is not converted.
+	// An unclosed expansion is a syntax error before any of it runs, as
+	// dash reads the whole expression first.
+	parser := syntax.NewParser()
+	if partial, reparsed := parser.Arithmetic(strings.NewReader(expr)); reparsed != nil {
+		if nameErr := runner.PartialNameError(partial); nameErr != nil {
+			return fmt.Sprintf("%s: %d: %v", name, perr.Pos.Line(), nameErr), true
+		}
 	}
 	// dash puts the expression between double quotes as written, with
 	// no escaping of its own quotes or backslashes (`" x["1"] "`).

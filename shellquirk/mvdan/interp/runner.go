@@ -275,6 +275,25 @@ func (r *Runner) arithm(expr syntax.ArithmExpr) (int, error) {
 	return n, err
 }
 
+// PartialNameError walks the part of an arithmetic expression a failed parse
+// returned, in dash's evaluation order, against this shell's live variables:
+// dash parses and evaluates in one descent, so a name it read before the error
+// is already converted, and a non-number is fatal (`Illegal number`). It is
+// for a caller wording a parse error, which has only the partial tree.
+func (r *Runner) PartialNameError(expr syntax.ArithmExpr) error {
+	if expr == nil {
+		return nil
+	}
+	// A Runner used before its first Reset has no writeEnv yet; its Env is
+	// then all there is.
+	var env expand.Environ = r.Env
+	if r.writeEnv != nil {
+		env = expandEnv{r}
+	}
+	cfg := expand.Config{Env: env}
+	return expand.PartialNameError(&cfg, expr)
+}
+
 // subscript evaluates the subscript of an indexed array element, like i+1
 // in a[i+1]=x. Like in Bash, an error doing so abandons the current commands.
 func (r *Runner) subscript(expr syntax.ArithmExpr) (int, error) {
