@@ -1,28 +1,29 @@
 #!/bin/sh
-# A subscript in a ternary's condition is not dash's arithmetic at all (dash
-# has no `name[expr]`), so it fails where it stands and dash words that
-# failure with the token it wanted NEXT in the ternary: the `:`.
-# bssh parses the subscript as bash's index and only then finds the
-# expression bad, so it said expecting EOF. Fixed 2026-12-18 (HEAD 16bc4b7,
-# dash 0.5.12, one-machine network): arithword asks whether the value was
-# read inside the arm. What still differs is a subscript inside the TRUE arm
-# of an OUTER ternary when an inner `?` follows it (the arm's level is found
-# but the inner ternary's is taken), and a `?` with no `:` at all, where
-# bssh's parser reports the missing `:` while dash words what est() wanted:
+# Per-line wording here now agrees with dash (dash 0.5.12, one-machine
+# network, 2026-12-18): a subscript in a ternary's arm words the error as the
+# `:` the arm still wants, at any nesting. bssh parses `name[expr]` as bash's
+# index while dash has no subscript and stops at the `[`, so the two reach
+# the error differently but word it the same. Kept as the record of the
+# measurements behind arithword.armLevel/inArmValue and because the script
+# as a whole still differs: bssh ends the script at the first error while
+# dash runs each subshell and continues (param-substitution-error-in-child.sh
+# has the same cause), so under bssh only the first line shows.
 #
-#   echo $(( 1 ? y[1] ? 3 : 4 : 5 ))
-#     dash: arithmetic expression: expecting ':': " 1 ? y[1] ? 3 : 4 : 5 "
-#     bssh: arithmetic expression: expecting EOF: " 1 ? y[1] ? 3 : 4 : 5 "
-#   echo $(( (1 ? y[1] ? 3 : 4 : 5) ))
-#     dash: expecting ':'; bssh: expecting ')' (the same case in parentheses)
+#   echo $(( 1 ? x[1] : 4 ))
+#     both: arithmetic expression: expecting ':': " 1 ? x[1] : 4 "
+#   echo $(( 0 ? 1 : x[1] ))
+#     both: arithmetic expression: expecting EOF: " 0 ? 1 : x[1] "
 #   echo $(( x[1] ? 2 ))    with no `:` anywhere
 #     both: arithmetic expression: expecting EOF: " x[1] ? 2 "
+#   echo $(( 1 ? y[1] ? 3 : 4 : 5 ))
+#     both: arithmetic expression: expecting ':': " 1 ? y[1] ? 3 : 4 : 5 "
+#   echo $(( (1 ? y[1] ? 3 : 4 : 5) ))
+#     both: arithmetic expression: expecting ':': " (1 ? y[1] ? 3 : 4 : 5) "
 #
-# bssh ends the script at the first error (param-substitution-error-in-child.sh
-# has the same cause), so under bssh only the first line shows: run each line
-# on its own to see its wording.
-#   dash arith-ternary-subscript-wording.sh
-#   bssh net arith-ternary-subscript-wording.sh
+# Wording is pinned by TestArithmParseErrorMatchesDash
+# (internal/session/fatal_test.go); run each line on its own to see it:
+#   dash -c '( echo $(( 1 ? y[1] ? 3 : 4 : 5 )) )'
+#   bssh net -c '( echo $(( 1 ? y[1] ? 3 : 4 : 5 )) )'
 ( echo $(( 1 ? x[1] : 4 )) )
 ( echo $(( 0 ? 1 : x[1] )) )
 ( echo $(( x[1] ? 2 )) )

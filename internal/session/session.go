@@ -1153,12 +1153,19 @@ func arithmMissingLine(source string) int {
 	return strings.Count(source, "\n") + 1
 }
 
-// arithmTokenOffset moves off forward to the token a parser message names
-// ("reached `!` without matching..."), when the token appears later in the
-// expression: the position of that message is the start of the construct it
-// was parsing, not the token. The token is in backquotes, except for a
-// LitWord, found by its first character. off is kept when it is not found.
+// arithmTokenOffset moves off forward to the token a "reached" parser message
+// names ("reached `!` without matching..."), when the token appears later in
+// the expression: the position of that message is the start of the construct
+// it was parsing, not the token. The token is in backquotes, except for a
+// LitWord, found by its first character. off is kept when it is not found,
+// and for every other message: "ternary operator missing `:` after `?`" also
+// names a backquoted token, but its position is already the `?` the error is
+// about, and moving it to the first `:` words the error at a later token
+// (`$(( 1 ? y[1] ? 3 : 4 : 5 ))` is `:` there, not EOF).
 func arithmTokenOffset(msg, expr string, off int) int {
+	if !strings.Contains(msg, "reached") {
+		return off
+	}
 	tok := ""
 	if i := strings.IndexByte(msg, '`'); i >= 0 {
 		if j := strings.IndexByte(msg[i+1:], '`'); j >= 0 {
