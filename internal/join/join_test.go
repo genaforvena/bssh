@@ -176,7 +176,7 @@ func TestJoinSkipsBSSHSkip(t *testing.T) {
 	if !strings.Contains(out.String(), "beta: left out (BSSH_SKIP)") {
 		t.Errorf("log = %q: the skipped member is not named", out.String())
 	}
-	if !strings.Contains(out.String(), "BSSH_SKIP: no member gamma") {
+	if !strings.Contains(out.String(), "BSSH_SKIP names gamma, which is not a machine of home") {
 		t.Errorf("log = %q: the unknown name is not reported", out.String())
 	}
 	if !strings.Contains(out.String(), "alpha: already joined") {

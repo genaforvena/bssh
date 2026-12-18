@@ -312,8 +312,8 @@ automated test on throwaway Docker machines, and only `verified` rows are
 claimed. Read-only **light members** (a router, an Android phone over `adb`)
 work for the tested cases: a light ssh member without `sftp` or `stat`, a phone
 over `adb:`, `BSSH_SKIP` to leave members out (a name the network does not
-have prints the notice `bssh: BSSH_SKIP: no member NAME` on every run, not an
-error), giving up on a stalled one
+have prints the notice `bssh: BSSH_SKIP names NAME, which is not a machine of
+NETWORK` on every run, not an error), giving up on a stalled one
 Unset `BSSH_SKIP` before building a scratch network: a name from another
 network is reported on every command.
 within 30 s, a listing that costs one round trip per directory (a fifo in it is

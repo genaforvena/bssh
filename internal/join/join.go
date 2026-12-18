@@ -216,7 +216,7 @@ func skipMembers(n *netfile.Network, list string, logf func(string, ...any)) map
 		logf("%s: left out (BSSH_SKIP)", name)
 	}
 	for _, name := range unknown {
-		logf("BSSH_SKIP: no member %s", name)
+		logf("BSSH_SKIP names %s, which is not a machine of %s: it is skipped; bssh show %s lists them", name, n.Name, n.Name)
 	}
 	return skip
 }

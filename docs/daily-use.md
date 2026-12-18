@@ -537,14 +537,16 @@ and it is not an error by itself; a quick mount prints nothing after it.
   prefix is a plain local path and gets the same line
   (`cat: /nonexistent-file-xyz: No such file or directory`, exit 1) - no
   machine is involved, so `bssh show home` cannot help.
-- `bssh: BSSH_SKIP: no member note3` - a notice, not an error: `BSSH_SKIP`
+- `bssh: BSSH_SKIP names note3, which is not a machine of home: it is
+  skipped; bssh show home lists them` - a notice, not an error: `BSSH_SKIP`
   (set by the program that started bssh, not by you) names a member this
   network does not have, so it is skipped on every run, and the line comes
-  once per run, successful or not. It is printed by commands that use a
-  network, not by `bssh show` or `bssh networks`. Check the name against
-  `bssh show home`; the command's own error, if any, is the one worth
-  reading. The line comes from the environment, not from bssh's own config:
-  `env -u BSSH_SKIP bssh home ...` runs without it.
+  once per run, successful or not. The same line without `bssh:` is printed by
+  `bssh join`. It is printed by commands that use a network, not by `bssh
+  show` or `bssh networks`. The name in it is a leftover from another
+  network: check it against `bssh show home`; the command's own error, if
+  any, is the one worth reading. The line comes from the environment, not
+  from bssh's own config: `env -u BSSH_SKIP bssh home ...` runs without it.
   If you build a scratch network, unset it first (`unset BSSH_SKIP`): a name
   left over from your home network is reported on every command, so a fresh
   demo network seems broken when it is not.

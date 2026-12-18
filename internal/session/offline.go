@@ -94,8 +94,9 @@ func (s *session) nameOffline() {
 // touched, or at the start of a bare shell (nameOffline) -- never on a
 // command that does not mention it, and never as if it were known offline
 // when it was only skipped (#434). A name that is not a member is reported
-// at once rather than silently dropped. This is set by software that has no
-// business on a phone or router (docs/design.md, Light members).
+// at once, with the network's name and what to type, rather than silently
+// dropped. This is set by software that has no business on a phone or router
+// (docs/design.md, Light members).
 func (s *session) applySkip() {
 	skipped, unknown := s.net.ApplySkip(s.opts.Skip)
 	for _, name := range skipped {
@@ -111,7 +112,9 @@ func (s *session) applySkip() {
 			continue
 		}
 		s.said[name] = true
-		fmt.Fprintf(s.opts.Err, "bssh: BSSH_SKIP: no member %s\n", name)
+		fmt.Fprintf(s.opts.Err,
+			"bssh: BSSH_SKIP names %s, which is not a machine of %s: it is skipped; bssh show %s lists them\n",
+			name, s.net.Name, s.net.Name)
 	}
 }
 
