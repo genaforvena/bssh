@@ -388,7 +388,11 @@ the first error. It is a record for debugging and for steering development,
 not something you edit. `bssh usage` summarises it: runs and failures per day,
 each error with a count and an example command (the 20 most common; a line
 says how many more there are), the slowest commands and who ran them (a
-terminal, a service or another program); `bssh usage --since 24h`
+terminal when both input and output are one; otherwise a service when bssh
+runs inside a systemd unit or service, which sets `INVOCATION_ID`; otherwise
+another program -- so a run from a mind's or a task's shell, itself under a
+service, counts as a service; the log's raw `who` field is `tty`, `unit` or
+`other`); `bssh usage --since 24h`
 keeps only the last day, and `--last N` adds the N most recent runs, newest
 first, each with its exit code, and for a failed run the first error the log
 kept (`--last` alone shows the last 10). `--since` and `--last` together cover
