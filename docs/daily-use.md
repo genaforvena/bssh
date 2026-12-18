@@ -439,8 +439,9 @@ others get of the machine you typed on, and `mounting <name> at /<name>
 (light, read-only)` for a light member. They mean the mount is starting, not
 that something is wrong. A mount that fails prints the reason after them (for
 example `fuse: bad mount point`), and the member is then treated as offline:
-`bssh: <name> is offline` follows the mount line, and a path under it says
-`<name> is offline` again instead of showing an empty directory. A mount that
+a path under it says `<name> is offline` instead of showing an empty
+directory, once: a command that never touches the member is not told about
+it. A mount that
 will never appear is not waited out in full: once
 the mount process has ended (no FUSE, a member that dropped right after it
 answered), the 10 s wait stops there. A command that never touches a member

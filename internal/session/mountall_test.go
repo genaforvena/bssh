@@ -52,9 +52,9 @@ func TestMountAllLeavesOutAMemberWhoseMountNeverAppears(t *testing.T) {
 	if !strings.Contains(errb.String(), "mounting beta:/ at /tmp") {
 		t.Fatalf("the attempt is not announced:\n%s", errb.String())
 	}
-	// The announcement needs its outcome: a mount line followed by nothing
-	// reads as a mount that worked (#962).
-	if !strings.Contains(errb.String(), "bssh: tmp is offline") {
-		t.Fatalf("the member left out is not named after the announcement:\n%s", errb.String())
+	// One line for one failure: a COMMAND run says "<name> is offline" in the
+	// error of the path that touches it, not also at mount time (#998).
+	if strings.Contains(errb.String(), "bssh: tmp is offline") {
+		t.Fatalf("the member is named at mount time, before anything touched it:\n%s", errb.String())
 	}
 }
