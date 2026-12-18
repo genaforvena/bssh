@@ -750,12 +750,56 @@ func TestArithmLiteralNameConverts(t *testing.T) {
 	}
 }
 
+// TestArithmPartialEvaluationError: dash parses and evaluates in one
+// descent, so an error hit while evaluating the part it read is reported
+// before a later parse error: a division by zero, or a read-only assignment
+// target. The expression is quoted as dash evaluated it, and a read-only
+// target is dash's bare message. Measured with dash 0.5.12.
+func TestArithmPartialEvaluationError(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct{ name, command, want string }{
+		{"division then junk", "echo $(( 1/0 2 ))", "bssh: 1: arithmetic expression: division by zero: \" 1/0 2 \"\n"},
+		{"remainder then junk", "echo $(( 1 % 0 2 ))", "bssh: 1: arithmetic expression: division by zero: \" 1 % 0 2 \"\n"},
+		{"division in parens then junk", "echo $(( (1/0) 2 ))", "bssh: 1: arithmetic expression: division by zero: \" (1/0) 2 \"\n"},
+		{"division then no primary", "echo $(( 1/0 + ))", "bssh: 1: arithmetic expression: division by zero: \" 1/0 + \"\n"},
+		{"division in taken true arm", "echo $(( 1 ? 1/0 : 3 4 ))", "bssh: 1: arithmetic expression: division by zero: \" 1 ? 1/0 : 3 4 \"\n"},
+		{"readonly then junk", "readonly i=5; echo $(( i = 1 2 ))", "bssh: 1: i: is read only\n"},
+		{"readonly compound then junk", "readonly i=5; echo $(( i += 1 2 ))", "bssh: 1: i: is read only\n"},
+		{"readonly inner target", "i=5; readonly j=1; echo $(( i = j = 1 2 ))", "bssh: 1: j: is read only\n"},
+		// The assignment is not reached when the parser stopped inside the
+		// right side: dash reports that parse error, not the read-only name.
+		{"readonly then no primary", "readonly i=5; echo $(( i = 1 + ))", "bssh: 1: arithmetic expression: expecting primary: \" i = 1 + \"\n"},
+		{"readonly then unclosed paren", "readonly i=5; echo $(( i = (1 2) ))", "bssh: 1: arithmetic expression: expecting ')': \" i = (1 2) \"\n"},
+		{"readonly then cut ternary", "readonly i=5; echo $(( i = 1 ? 2 ))", "bssh: 1: arithmetic expression: expecting ':': \" i = 1 ? 2 \"\n"},
+		// A division by zero wins over the read-only target.
+		{"readonly after division", "readonly i=5; echo $(( i = 1/0 2 ))", "bssh: 1: arithmetic expression: division by zero: \" i = 1/0 2 \"\n"},
+		// An arm dash only parses is not evaluated.
+		{"division in untaken and arm", "echo $(( 0 && 1/0 2 ))", "bssh: 1: arithmetic expression: expecting EOF: \" 0 && 1/0 2 \"\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			var status ExitStatus
+			if err := s.shell(context.Background()); !errors.As(err, &status) || status.ExitCode() != 2 {
+				t.Fatalf("shell = %v, want exit status 2", err)
+			}
+			if got := errOut.String(); got != tc.want {
+				t.Errorf("stderr = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // TestArithmErrorInDeclAssignmentExits2: an expansion error in a declaration
 // assignment (export, readonly, local, also inside a function) exits 2 in a
 // script, as dash does, and runs nothing after it. bssh kept 1 for it, the
 // code the declaration path set for a non-expansion error. Measured with dash
 // 0.5.12: `export y=$(( 1/0 )); echo after` prints the error, exits 2, and
 // prints no `after`; the same for a `${x?}` or a nounset error.
+
 func TestArithmErrorInDeclAssignmentExits2(t *testing.T) {
 	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
 	dir := t.TempDir()

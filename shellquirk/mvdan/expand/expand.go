@@ -171,6 +171,9 @@ type expander struct {
 	// `?:` whose `:` is still to be read. dash words an error after a
 	// comma against the innermost one; see [expander.arithmContextError].
 	arithmFrames []arithmFrame
+	// partialEnd is the offset the parser stopped at while walking a
+	// partial arithmetic expression; see [expander.partialReadWhole].
+	partialEnd int
 
 	// fields counts the fields produced so far, including glob matches,
 	// which may not exceed [internal.MaxExpandFields].

@@ -1101,9 +1101,22 @@ func arithmParseMessage(runner *interp.Runner, err error, name, source string) (
 	// An unclosed expansion is a syntax error before any of it runs, as
 	// dash reads the whole expression first.
 	parser := syntax.NewParser()
-	if partial, reparsed := parser.Arithmetic(strings.NewReader(expr)); reparsed != nil {
-		if nameErr := runner.PartialNameError(partial); nameErr != nil {
-			return fmt.Sprintf("%s: %d: %v", name, perr.Pos.Line(), nameErr), true
+	partial, reparsed := parser.Arithmetic(strings.NewReader(expr))
+	if reparsed != nil {
+		end := -1
+		var rerr syntax.ParseError
+		if errors.As(reparsed, &rerr) {
+			end = int(rerr.Pos.Offset())
+		}
+		if nameErr := runner.PartialNameError(partial, end); nameErr != nil {
+			msg := nameErr.Error()
+			// A read-only target and a bad name are dash's bare message;
+			// anything else (a division by zero) is worded like the parse
+			// error, quoting the expression.
+			if !strings.HasSuffix(msg, ": is read only") && !strings.HasPrefix(msg, "Illegal number: ") {
+				msg = fmt.Sprintf("arithmetic expression: %s: \"%s\"", msg, expr)
+			}
+			return fmt.Sprintf("%s: %d: %s", name, perr.Pos.Line(), msg), true
 		}
 	}
 	// dash puts the expression between double quotes as written, with

@@ -521,7 +521,12 @@ func (e *expander) arithmString(str, token string) (int, error) {
 	}
 	expr, err := e.parseArithm(str)
 	if err != nil {
-		if nameErr := e.arithmPartialNameError(expr); nameErr != nil {
+		end := -1
+		var perr syntax.ParseError
+		if errors.As(err, &perr) {
+			end = int(perr.Pos.Offset())
+		}
+		if nameErr := e.arithmPartialNameError(expr, end); nameErr != nil {
 			return 0, nameErr
 		}
 		return 0, e.arithmParseError(err, str)
@@ -983,17 +988,21 @@ func (e *expander) arithmNameValueError(s string) error {
 }
 
 // PartialNameError walks the part of an expression the parser read before it
-// failed, as dash evaluates it, and reports `Illegal number` for a name whose
-// value is not a number. The parser gives up mid-expression (`x[1]`, `1 + x[1]`)
-// but returns what it read; dash parses and evaluates in one descent, so it has
-// already converted that name. cfg is the expansion's environment, which is the
-// shell's live variables. A nil expr reports nothing.
-func PartialNameError(cfg *Config, expr syntax.ArithmExpr) error {
+// failed, as dash evaluates it, and reports the error dash would have hit:
+// `Illegal number` for a name whose value is not a number, a division by
+// zero, or a read-only assignment target. The parser gives up
+// mid-expression (`x[1]`, `1 + x[1]`) but returns what it read; dash parses
+// and evaluates in one descent, so it has already evaluated that part. end
+// is the offset the parser stopped at (the error's position); a node
+// reaching past it was not read whole. cfg is the expansion's environment,
+// which is the shell's live variables. A nil expr reports nothing.
+func PartialNameError(cfg *Config, expr syntax.ArithmExpr, end int) error {
 	if expr == nil {
 		return nil
 	}
 	e := newExpander(cfg)
 	defer e.release()
+	e.partialEnd = end
 	_, _, err := e.arithmPartialExpr(expr, true)
 	return err
 }
@@ -1005,20 +1014,85 @@ func PartialNameError(cfg *Config, expr syntax.ArithmExpr) error {
 // while `0 && x[1]` is still a parse error (the untaken arm is only parsed).
 // The parser returns the part it did read with its error; this walks that
 // part in dash's evaluation order and converts only what dash would have.
-func (e *expander) arithmPartialNameError(expr syntax.ArithmExpr) error {
+// end is the offset the parser stopped at; a node reaching past it was not
+// read whole.
+func (e *expander) arithmPartialNameError(expr syntax.ArithmExpr, end int) error {
 	if expr == nil {
 		return nil
 	}
+	e.partialEnd = end
 	_, _, err := e.arithmPartialExpr(expr, true)
 	return err
+}
+
+// partialReadWhole reports whether n ended at or before the parser's error,
+// so dash would have finished reading it and evaluated it.
+func (e *expander) partialReadWhole(n syntax.Node) bool {
+	if n == nil {
+		return false
+	}
+	if e.partialEnd <= 0 {
+		return true
+	}
+	defer func() { recover() }() // a half-built node has no end
+	return int(n.End().Offset()) <= e.partialEnd
+}
+
+// partialComplete reports whether dash read n whole as a value before the
+// parse error, so it would have finished evaluating it and gone on to
+// assign: a number or name, a subscript, a whole parenthesized or binary
+// expression. In `i = 1 2` the right side is complete (dash assigns, then
+// chokes on `2`), while in `i = @ 2`, `i = 1 +`, `i = (1 2)` and
+// `i = 1 ? 2` it is not, and dash reports the parse error alone.
+func (e *expander) partialComplete(n syntax.ArithmExpr) bool {
+	if n == nil {
+		return false
+	}
+	if !e.partialReadWhole(n) {
+		return false
+	}
+	switch n := n.(type) {
+	case *syntax.Word:
+		str, err := e.literal(n)
+		if err != nil {
+			return false
+		}
+		str = strings.TrimSpace(str)
+		if syntax.ValidName(str) {
+			return true
+		}
+		if _, ok := parseArithmNum(str); ok {
+			return true
+		}
+		// A subscript is read (and its value taken) as part of the token.
+		for _, part := range n.Parts {
+			if pe, ok := part.(*syntax.ParamExp); ok && pe.Index != nil {
+				return true
+			}
+		}
+		return false
+	case *syntax.ParenArithm:
+		return e.partialComplete(n.X)
+	case *syntax.UnaryArithm:
+		return e.partialComplete(n.X)
+	case *syntax.BinaryArithm:
+		if n.Op == syntax.TernQuest {
+			b2, ok := n.Y.(*syntax.BinaryArithm)
+			return ok && b2.Op == syntax.TernColon &&
+				e.partialComplete(n.X) && e.partialComplete(b2.X) && e.partialComplete(b2.Y)
+		}
+		return e.partialComplete(n.X) && e.partialComplete(n.Y)
+	}
+	return false
 }
 
 // arithmPartialExpr evaluates the part of an expression the parser read, for
 // [expander.arithmPartialNameError]: it returns the value when it is known
 // (a number, or a name whose value is one) and whether it is, reporting
-// `Illegal number` for a name whose value is not a number. eval is false in
-// an arm dash only parses. Nothing is assigned and no error but `Illegal
-// number` is reported: an operation it cannot decide is unknown.
+// `Illegal number` for a name whose value is not a number or a division by
+// zero, the errors dash hits while evaluating. eval is false in an arm dash
+// only parses. Nothing is assigned. A read-only assignment target is
+// reported only when the whole assignment was read.
 func (e *expander) arithmPartialExpr(expr syntax.ArithmExpr, eval bool) (int, bool, error) {
 	unknown := func() (int, bool, error) { return 0, false, nil }
 	switch expr := expr.(type) {
@@ -1104,14 +1178,50 @@ func (e *expander) arithmPartialExpr(expr syntax.ArithmExpr, eval bool) (int, bo
 				return 0, false, err
 			}
 			return e.arithmPartialExpr(b2.Y, true)
-		case syntax.Assgn, syntax.AddAssgn, syntax.SubAssgn,
-			syntax.MulAssgn, syntax.QuoAssgn, syntax.RemAssgn,
-			syntax.AndAssgn, syntax.OrAssgn, syntax.XorAssgn,
-			syntax.ShlAssgn, syntax.ShrAssgn:
-			if _, _, err := e.arithmPartialExpr(expr.X, eval); err != nil {
+		case syntax.Assgn:
+			// dash evaluates the right side first and assigns after it,
+			// so an error there wins, and only then is a read-only
+			// target reported. A target that is a plain name keeps its
+			// value: `i = 1 2` with i=abc is a parse error in dash, not
+			// `Illegal number`. The assignment is only reached when the
+			// parser read it whole: in `i = 1 +` it stopped inside the
+			// right side and dash reports that first.
+			_, _, err := e.arithmPartialExpr(expr.Y, eval)
+			if err != nil {
 				return 0, false, err
 			}
-			return e.arithmPartialExpr(expr.Y, eval)
+			// The target is assigned, and checked, only after the right
+			// side was read whole and evaluated: in `i = 1 +` dash
+			// reports the parse error, not the read-only name.
+			if !eval || !e.partialComplete(expr.Y) {
+				return 0, false, nil
+			}
+			if name, _, _, nameErr := e.arithmVar(expr.X); nameErr == nil {
+				if vr := e.Env.Get(name); vr.ReadOnly {
+					return 0, false, fmt.Errorf("%s: is read only", name)
+				}
+			}
+			return 0, false, nil
+		case syntax.AddAssgn, syntax.SubAssgn, syntax.MulAssgn,
+			syntax.QuoAssgn, syntax.RemAssgn, syntax.AndAssgn,
+			syntax.OrAssgn, syntax.XorAssgn, syntax.ShlAssgn, syntax.ShrAssgn:
+			// dash reads the target's old value, evaluates the right
+			// side, then assigns: an error there wins over a read-only
+			// target (`i += 1/0`), while a parse error inside it does
+			// not (`i += 1 +`).
+			name, _, _, nameErr := e.arithmVar(expr.X)
+			if _, _, err := e.arithmPartialExpr(expr.Y, eval); err != nil {
+				return 0, false, err
+			}
+			if !eval || !e.partialComplete(expr.Y) {
+				return 0, false, nil
+			}
+			if nameErr == nil {
+				if vr := e.Env.Get(name); vr.ReadOnly {
+					return 0, false, fmt.Errorf("%s: is read only", name)
+				}
+			}
+			return 0, false, nil
 		}
 		left, lok, err := e.arithmPartialExpr(expr.X, eval)
 		if err != nil {
@@ -1126,7 +1236,7 @@ func (e *expander) arithmPartialExpr(expr syntax.ArithmExpr, eval bool) (int, bo
 		}
 		n, err := binArit(expr.Op, int64(left), int64(right))
 		if err != nil {
-			return unknown()
+			return 0, false, err
 		}
 		return int(n), true, nil
 	}
