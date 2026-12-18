@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -315,6 +316,42 @@ func TestKnownTerm(t *testing.T) {
 	entry("tmux-256color")
 	if got, ok := knownTerm("tmux-256color", point); ok {
 		t.Errorf("knownTerm replaced a term the member knows: got %q", got)
+	}
+}
+
+// A member without the user's terminal type gets a TERM it knows, on the
+// exec itself: an assignment at the front of the remote line is a syntax
+// error before the cd's `if`, so the command never ran (#1013).
+func TestRemoteTermFallbackRuns(t *testing.T) {
+	point := t.TempDir()
+	// The member knows xterm but not the user's tmux-256color.
+	info := filepath.Join(point, "usr/share/terminfo", "x")
+	if err := os.MkdirAll(info, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(info, "xterm"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := member{name: "beta", point: point, host: "me@beta"}
+	line := remoteCommand("/", m, []string{"echo", "RAN"}, "tmux-256color", true)
+	if !strings.Contains(line, "TERM='xterm' exec ") {
+		t.Errorf("the fallback TERM is not on the exec: %s", line)
+	}
+	// Run it as the member's shell would: the cd succeeds, the notice is
+	// printed, and the command runs with the fallback TERM.
+	cmd := exec.Command("sh", "-c", line)
+	cmd.Dir = "/"
+	cmd.Env = []string{"TERM=tmux-256color"}
+	var out, errOut bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errOut
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("the line did not run: %v: %s", err, errOut.String())
+	}
+	if out.String() != "RAN\n" {
+		t.Errorf("stdout = %q, want RAN: stderr %q", out.String(), errOut.String())
+	}
+	if !strings.Contains(errOut.String(), "running on beta") {
+		t.Errorf("no running-on notice: stderr %q", errOut.String())
 	}
 }
 

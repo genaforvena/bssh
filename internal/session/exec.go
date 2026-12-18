@@ -615,22 +615,7 @@ func (s *session) runOn(ctx context.Context, hc interp.HandlerContext, m member,
 			args = append([]string{strings.TrimPrefix(args[0], m.point)}, args[1:]...)
 		}
 	}
-	// The cd comes first and is the only thing that may stop the command: a
-	// directory that does not exist on m (a driver path when m has no
-	// reverse mount of this machine, or a member left out) is reported
-	// instead of silently running the command somewhere else, and the
-	// "running on" notice is only printed once the cd succeeded, so it never
-	// claims a command ran on m when it did not (#934).
-	cd := "cd " + shellQuote(dir) + " 2>/dev/null"
-	remote := "if ! " + cd + "; then echo " +
-		shellQuote("bssh: cannot cd to "+dir+" on "+m.name) + " >&2; exit 1; fi; "
-	if here := s.currentMachine(hc.Dir); here.name != m.name {
-		remote += "echo " + shellQuote("bssh: "+args[0]+": running on "+m.name) + " >&2; "
-	}
-	remote += "exec " + shellJoin(args)
-	if term, ok := knownTerm(hc.Env.Get("TERM").String(), m.point); ok {
-		remote = "TERM=" + shellQuote(term) + " " + remote
-	}
+	remote := remoteCommand(dir, m, args, hc.Env.Get("TERM").String(), s.currentMachine(hc.Dir).name != m.name)
 	// A command whose input and output are both the user's terminal gets a
 	// real terminal on m (design: Terminals); any other gets none, so pipes
 	// carry bytes unchanged and stderr stays apart.
@@ -665,6 +650,29 @@ func (s *session) runOn(ctx context.Context, hc interp.HandlerContext, m member,
 		return interp.ExitStatus(127)
 	}
 	return nil
+}
+
+// remoteCommand is the line ssh runs on member m for args, from dir.
+//
+// The cd comes first and is the only thing that may stop the command: a
+// directory that does not exist on m (a driver path when m has no reverse
+// mount of this machine, or a member left out) is reported instead of
+// silently running the command somewhere else, and the "running on" notice
+// is only printed once the cd succeeded, so it never claims a command ran on
+// m when it did not (#934).
+//
+// A TERM the member knows goes on the exec, the last simple command: an
+// assignment at the front of the line is a syntax error before `if` (#1013).
+func remoteCommand(dir string, m member, args []string, term string, announce bool) string {
+	remote := "if ! cd " + shellQuote(dir) + " 2>/dev/null; then echo " +
+		shellQuote("bssh: cannot cd to "+dir+" on "+m.name) + " >&2; exit 1; fi; "
+	if announce {
+		remote += "echo " + shellQuote("bssh: "+args[0]+": running on "+m.name) + " >&2; "
+	}
+	if t, ok := knownTerm(term, m.point); ok {
+		remote += "TERM=" + shellQuote(t) + " "
+	}
+	return remote + "exec " + shellJoin(args)
 }
 
 // sshArgv is the ssh command that runs remote on host. A vanished machine
