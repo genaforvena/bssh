@@ -181,9 +181,13 @@ never holds file contents and never changes a run's output.
    blank checks the next word -- since 2026-12-15), plus status
    differences such as the `export -p`/`set -o` listings, `shopt` (a bash builtin bssh keeps), a
    builtin's write-error wording on stderr (the builtin's name once in bssh, twice in dash), a parse
-   error in `$(( ))` ending the script in bssh where dash carries on (inside a subshell, or in a
-   body that never runs: bssh parses the whole script, dash one command at a time -- so
-   `echo one; echo $((1 +))` prints `one` in dash and nothing in bssh), and an EXIT trap that runs
+   error in `$(( ))` ending the script in bssh where dash carries on: bssh parses the whole script,
+   dash one command unit at a time. Since `fb7e54e` a line's statements before the error still run,
+   as in dash (`echo before; echo $((1+))` prints `before` in both). Inside a subshell, a pipeline
+   element or a command substitution dash ends only that unit and bssh still ends the script
+   (`( echo $((1 +)); echo after )` prints `after` in dash, not in bssh), and an arith error in a
+   body that never runs is eager in bssh: `f() { echo in; echo $((1+)); }` alone is exit 0 in dash
+   and exit 2 in bssh, and an EXIT trap that runs
    in bssh after a successful `exec`
    (dash and bash do not run it: the exec replaces the shell), a `?:` wording gap: a bad token
    in the true arm, or after a comma, is worded differently (`$(( 0 ? @ : 2 ))` is
