@@ -1,0 +1,4 @@
+# bash --posix words a bad subscript as `${a[1}: bad substitution` and
+# an unclosed one as `unexpected EOF while looking for matching `}'`, where
+# dash (the reference) says `Bad substitution` and `Syntax error: Missing
+# '}'`; see the case header.
