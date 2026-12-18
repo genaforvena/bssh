@@ -25,3 +25,16 @@ child's exit state (`( exit 2 ); echo after $?` is `after 2` in both): the
 line yields no statement at all, because the arith error stops the parse and
 the enclosing `( )`/pipeline/cmd-subst statement is discarded. `RecoverErrors`
 1, 4, 10 and 50 were probed: no statement is yielded for the line.
+
+Probed further 2026-12-18 (builder, HEAD): merely keeping the partial
+statement is not enough. Handing the runner `( echo $((1+)) ); echo after`
+with the arith node left dangling (BinaryArithm with Y=nil) panics in
+`expand.(*expander).arithmExpr` at shellquirk/mvdan/expand/arith.go:273
+("unexpected arithm expr: <nil>"): the interpreter evaluates the tree, so a
+recovered node must carry the arith error itself and return it when
+evaluated, not just be syntactically partial. Also, `errPass` sets
+tok=_EOF, so the parser never sees the closing `))`, `)` or the rest of the
+line: recovery has to resume lexing after the failed expression, then
+`getStmt` (parser.go:2640, `s == nil || p.err != nil`) has to yield the
+enclosing statement instead of nil. `RecoverErrors(10)` changes none of
+this (probed: same `stmts=0 err=...`).
