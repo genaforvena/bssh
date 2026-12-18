@@ -125,9 +125,12 @@ full walk-through, case by case, is [docs/daily-use.md](docs/daily-use.md).
 `$1`, `$2` and `$#`, as `sh FILE one two` would.
 
 `bssh` takes no flags after the network (no `-c` like ssh: quote the whole
-line instead, and the error says so). A `--` is dropped, as ssh does, wherever
-it stands: `bssh -- home` is `bssh home`, and `bssh home -- uname -s` is
-`bssh home uname -s`.
+line instead, and the error says so). A dash-leading word in the network slot
+is answered as what it is, not as a missing machine: `bssh -c 'echo hi'` says
+`no network -c (-c is not a network: bssh takes a network name first, and for
+a shell command line use bssh NETWORK 'sh -c "..."')`. A `--` is dropped, as
+ssh does, wherever it stands: `bssh -- home` is `bssh home`, and `bssh home --
+uname -s` is `bssh home uname -s`.
 
 Every run also appends one line to a private usage log (`bssh usage` reads
 it): time, who ran it, network, command words, exit code, duration and the
