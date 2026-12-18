@@ -120,7 +120,19 @@ installed bssh, on a one-machine network (`alpha.net`), against dash 0.5.12 and
   `TestScriptArithErrorKeepsEarlierStmts` fails without the parser change).
   The subshell forms above still differ: a static arith error inside `( )`,
   a pipeline element or a command substitution still ends the whole script.
-  Untaken bodies were not re-measured.
+  Untaken bodies: measured below.
+
+  Re-measured 2026-12-18 (breaker, `dc41d0e`, dash 0.5.12, one-machine `home`
+  network, HEAD build): the untaken-body half is unfixed for a function
+  definition, and it is the arith error that is eager, not the statement.
+  `f() { echo in; echo $((1+)); }` alone in a script is exit 0 in dash and
+  the error, exit 2, in bssh; `echo top` after it prints in dash and not in
+  bssh. A runtime error in the same body (`1/0`, `$((x))`) runs nothing in
+  either. When the function is called, both print the error and exit 2, but
+  dash prints `in` first and bssh does not: a static arith error in a
+  function body still loses the body's earlier statements. The installed
+  binary from before `fb7e54e` behaves the same, so this is not a
+  regression of that commit.
 - `alias.sh` stayed here (renamed `alias-listing.sh`, 2026-12-16): it briefly
   became `cases/202-alias-listing.sh` and made CI red on 33a869a, because a
   bare `alias` listing is `ll='ls -l'` in bssh and dash 0.5.12 and
