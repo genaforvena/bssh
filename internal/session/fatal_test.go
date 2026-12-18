@@ -643,6 +643,14 @@ func TestArithmErrorSaysWhere(t *testing.T) {
 		// waiting for the `)` (`$(( (08) ))`). Measured with dash 0.5.12.
 		{"no primary in parentheses", "", "echo $(( ( @ ) ))", "bssh: 1: arithmetic expression: expecting primary: \" ( @ ) \"\n"},
 		{"no primary in parentheses, spaced", "", "echo $(( (@@) ))", "bssh: 1: arithmetic expression: expecting primary: \" (@@) \"\n"},
+		// After an operator with no value read yet, a token that starts no
+		// primary is the primary dash wanted, not the operator after one:
+		// `$(( @ 2 ))` is "expecting primary", while a value before the
+		// junk keeps "expecting EOF" (`$(( 1 @ 2 ))`). Measured with dash
+		// 0.5.12.
+		{"no primary after an operator", "", "echo $(( @ 2 ))", "bssh: 1: arithmetic expression: expecting primary: \" @ 2 \"\n"},
+		{"no primary after a binary operator", "", "echo $(( 1 + @ 2 ))", "bssh: 1: arithmetic expression: expecting primary: \" 1 + @ 2 \"\n"},
+		{"junk after a value", "", "echo $(( 1 @ 2 ))", "bssh: 1: arithmetic expression: expecting EOF: \" 1 @ 2 \"\n"},
 		// A number token dash rejects while reading it: a hex literal
 		// with a bad digit is still one token, so dash has read a value
 		// and expects an operator after it.

@@ -94,6 +94,12 @@ func ParseWord(msg, expr string, off int, closed bool) (string, bool) {
 		if parens > 0 {
 			fallback = "expecting ')'"
 		}
+		// With no value read yet (`$(( @ 2 ))`, `$(( 1 + @ 2 ))`) dash's est()
+		// has just taken the `@` as the start of a primary and wants the rest
+		// of one, not an operator.
+		if WantsOperand(expr[:off]) {
+			return "expecting primary", true
+		}
 		return valueLevelWord(expr, off, fallback), true
 	case strings.Contains(msg, "ternary operator missing `?` before"):
 		// A comma or subscript read a value: dash's est() is at that
