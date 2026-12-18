@@ -86,7 +86,8 @@ $ BSSH_CONFIG_DIR=/tmp/bssh-test bssh demo 'echo hi'   # one member, on this mac
 ```
 
 Unset `BSSH_SKIP` first: a member name left over from another network is
-reported on every command (`unset BSSH_SKIP`).
+reported on every command (`unset BSSH_SKIP`; an empty value, `BSSH_SKIP=`,
+skips nothing and is fine).
 
 `join` is always the owner's act in such a session, so a scratch network of
 one member (this machine) runs commands as it is. Add a second member that
@@ -321,9 +322,8 @@ claimed. Read-only **light members** (a router, an Android phone over `adb`)
 work for the tested cases: a light ssh member without `sftp` or `stat`, a phone
 over `adb:`, `BSSH_SKIP` to leave members out (a name the network does not
 have prints the notice `bssh: BSSH_SKIP names NAME, which is not a machine of
-NETWORK` on every run, not an error), giving up on a stalled one
-Unset `BSSH_SKIP` before building a scratch network: a name from another
-network is reported on every command.
+NETWORK` on every run, not an error; `BSSH_SKIP=` empty skips nothing),
+giving up on a stalled one
 within 30 s, a listing that costs one round trip per directory (a fifo in it is
 never opened), and a member that does not answer left out like any other
 offline one.

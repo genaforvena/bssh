@@ -559,7 +559,8 @@ and it is not an error by itself; a quick mount prints nothing after it.
   show` or `bssh networks`. The name in it is a leftover from another
   network: check it against `bssh show home`; the command's own error, if
   any, is the one worth reading. The line comes from the environment, not
-  from bssh's own config: `env -u BSSH_SKIP bssh home ...` runs without it.
+  from bssh's own config: `env -u BSSH_SKIP bssh home ...` runs without it,
+  and an empty value (`BSSH_SKIP=`) skips nothing, so it prints no line.
   If you build a scratch network, unset it first (`unset BSSH_SKIP`): a name
   left over from your home network is reported on every command, so a fresh
   demo network seems broken when it is not.
