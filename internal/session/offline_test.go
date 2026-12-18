@@ -153,17 +153,17 @@ func TestApplySkip(t *testing.T) {
 	if !s.offline["beta"] || !s.offline["router"] || s.offline["alpha"] {
 		t.Fatalf("offline = %v, want beta and router", s.offline)
 	}
-	if got, want := errOut.String(), "bssh: BSSH_SKIP names gamma, which is not a machine of home: it is skipped; bssh show home lists them\n"; got != want {
+	if got, want := errOut.String(), "bssh: BSSH_SKIP names gamma, which is not a machine of home: it is skipped; bssh show home lists them, and unset BSSH_SKIP (env -u BSSH_SKIP) to stop skipping\n"; got != want {
 		t.Fatalf("applySkip printed %q, want only %q: skipped members are named when touched, not here (#434)", got, want)
 	}
 	// Run applies the list a second time after the start probe; the unknown
 	// name must not be reported again (#845: one command printed it twice).
 	s.applySkip()
-	if got, want := errOut.String(), "bssh: BSSH_SKIP names gamma, which is not a machine of home: it is skipped; bssh show home lists them\n"; got != want {
+	if got, want := errOut.String(), "bssh: BSSH_SKIP names gamma, which is not a machine of home: it is skipped; bssh show home lists them, and unset BSSH_SKIP (env -u BSSH_SKIP) to stop skipping\n"; got != want {
 		t.Fatalf("a second applySkip printed %q, want %q once per run", got, want)
 	}
 	s.nameOffline()
-	want := "bssh: BSSH_SKIP names gamma, which is not a machine of home: it is skipped; bssh show home lists them\nbssh: beta is offline\nbssh: router is offline\n"
+	want := "bssh: BSSH_SKIP names gamma, which is not a machine of home: it is skipped; bssh show home lists them, and unset BSSH_SKIP (env -u BSSH_SKIP) to stop skipping\nbssh: beta is offline\nbssh: router is offline\n"
 	if errOut.String() != want {
 		t.Fatalf("bare shell start printed %q, want %q", errOut.String(), want)
 	}

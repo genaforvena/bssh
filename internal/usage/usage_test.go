@@ -255,11 +255,11 @@ func TestFirstError(t *testing.T) {
 		// the command's failure: the command's own error is what the log keeps
 		// (the owner's real row: a skipped phone on every run, rc 1 for cat).
 		{
-			[]string{"bssh: BSSH_SKIP names note3, which is not a machine of home: it is skipped; bssh show home lists them\n", "cat: /no/such/file: No such file or directory\n"},
+			[]string{"bssh: BSSH_SKIP names note3, which is not a machine of home: it is skipped; bssh show home lists them, and unset BSSH_SKIP (env -u BSSH_SKIP) to stop skipping\n", "cat: /no/such/file: No such file or directory\n"},
 			"cat: /no/such/file: No such file or directory",
 		},
 		// Alone, it is not an error at all: nothing failed.
-		{[]string{"bssh: BSSH_SKIP names note3, which is not a machine of home: it is skipped; bssh show home lists them"}, ""},
+		{[]string{"bssh: BSSH_SKIP names note3, which is not a machine of home: it is skipped; bssh show home lists them, and unset BSSH_SKIP (env -u BSSH_SKIP) to stop skipping"}, ""},
 		// "bssh: <cmd>: running on <member>" (design rule 4) says where a
 		// command ran, not that it failed: a later bssh error still wins.
 		{

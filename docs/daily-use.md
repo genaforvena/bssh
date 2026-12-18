@@ -554,7 +554,8 @@ and it is not an error by itself; a quick mount prints nothing after it.
   (`cat: /nonexistent-file-xyz: No such file or directory`, exit 1) - no
   machine is involved, so `bssh show home` cannot help.
 - `bssh: BSSH_SKIP names note3, which is not a machine of home: it is
-  skipped; bssh show home lists them` - a notice, not an error: `BSSH_SKIP`
+  skipped; bssh show home lists them, and unset BSSH_SKIP (env -u BSSH_SKIP)
+  to stop skipping` - a notice, not an error: `BSSH_SKIP`
   (set by the program that started bssh, not by you) names a member this
   network does not have, so it is skipped on every run, and the line comes
   once per run, successful or not. The same line without `bssh:` is printed by

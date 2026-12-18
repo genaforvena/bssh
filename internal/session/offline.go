@@ -113,7 +113,7 @@ func (s *session) applySkip() {
 		}
 		s.said[name] = true
 		fmt.Fprintf(s.opts.Err,
-			"bssh: BSSH_SKIP names %s, which is not a machine of %s: it is skipped; bssh show %s lists them\n",
+			"bssh: BSSH_SKIP names %s, which is not a machine of %s: it is skipped; bssh show %s lists them, and unset BSSH_SKIP (env -u BSSH_SKIP) to stop skipping\n",
 			name, s.net.Name, s.net.Name)
 	}
 }
