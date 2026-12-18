@@ -50,6 +50,11 @@ is expanded to your home directory, as a shell would
 (`BSSH_CONFIG_DIR=~/bssh-test`), so
 a quoted value is fine too.
 
+Unset `BSSH_SKIP` first if your shell has one: a name left over from your home
+network is not a machine of demo, so every command on it starts with a notice
+about that name (`unset BSSH_SKIP`, or `env -u BSSH_SKIP bssh demo ...`), and a
+fresh demo network seems broken when it is not.
+
 It is safe to run a join again after one that stopped (for example at a
 password): it finishes the members that are missing and says which were
 already done. A member that cannot be reached is named and left out, the
