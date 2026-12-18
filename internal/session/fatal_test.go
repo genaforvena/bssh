@@ -3048,6 +3048,13 @@ func TestBadSubstitutionWordingMatchesDash(t *testing.T) {
 		{"empty name", "echo ${}\n"},
 		{"at operator", "echo ${a@}\n"},
 		{"index at brace", "echo ${a[}\n"},
+		// A subscript is no dash syntax at all: whatever fails inside it,
+		// dash rejects the closed expansion whole. (A subscript that parses
+		// is a separate, recorded divergence: bssh evaluates it.)
+		{"index unclosed bracket", "echo ${a[1}\n"},
+		{"index dangling operator", "echo ${a[1+]}\n"},
+		{"index colon", "echo ${a[:]}\n"},
+		{"index special parameter", "echo ${@[1]}\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "construct.sh")

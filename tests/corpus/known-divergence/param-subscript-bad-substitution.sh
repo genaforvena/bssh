@@ -9,8 +9,11 @@
 #                    bssh: prints an empty line (0)
 #   echo ${a[b]}     dash: Bad substitution (2)
 #                    bssh: prints an empty line (0)
-#   echo ${a[1}      dash: Bad substitution (2)
-#                    bssh: reached `}` without matching `[` with `]` (2)
+#
+# A subscript that does not parse now matches dash (`Bad substitution`,
+# parser.go subscriptErr): `echo ${a[1}` and `echo ${a[1+]}` are both
+# `1: Bad substitution` in each shell. What remains is a subscript that
+# parses: bssh evaluates it as bash's index, dash has no subscript at all.
 #
 # cases/arith-subscript-wording.sh records that ${x[1]} "stays a separate
 # divergence (dash: Bad substitution; bssh: evaluates it)": this is its
@@ -20,4 +23,3 @@
 #   bssh net param-subscript-bad-substitution.sh
 ( echo ${a[1+1]} )
 ( echo ${a[b]} )
-( echo ${a[1} )

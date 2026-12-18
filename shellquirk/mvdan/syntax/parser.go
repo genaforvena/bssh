@@ -1211,6 +1211,55 @@ func (p *Parser) paramExpCloses() bool {
 	}
 }
 
+// lexSave is the lexer state at a point in the input, so a failed nested
+// parse can still scan what follows it. It is only valid while the input
+// buffer has not been refilled ([Parser.offs] unchanged).
+type lexSave struct {
+	err             error
+	bsp             uint
+	r               rune
+	w               int
+	tok             token
+	offs, line, col int64
+}
+
+func (p *Parser) saveLex() lexSave {
+	return lexSave{p.err, p.bsp, p.r, p.w, p.tok, p.offs, p.line, p.col}
+}
+
+func (p *Parser) restoreLex(s lexSave) {
+	p.err, p.bsp, p.r, p.w, p.tok, p.offs, p.line, p.col =
+		s.err, s.bsp, s.r, s.w, s.tok, s.offs, s.line, s.col
+}
+
+// subscriptErr words a failed subscript in ${name[...] as dash does. dash
+// has no subscript: it scans the expansion to its closing brace and rejects
+// the whole expansion as `Bad substitution`; when the input ends first, it
+// is `Syntax error: Missing '}'`. The arithmetic parser's own wording is not
+// dash's (`reached ... without matching`, “ `+` must be followed by an
+// expression “, a missing ternary `?`), so it is replaced whole. dollar is
+// the position of the expansion's `$`.
+func (p *Parser) subscriptErr(saved lexSave, dollar Pos) {
+	if p.readEOF && p.bsp >= uint(len(p.bs)) {
+		// The input ended inside the subscript, so no closing brace is
+		// left to find.
+		p.err = nil
+		p.paramExpErr()
+		return
+	}
+	if p.offs != saved.offs {
+		// The buffer was refilled under us, so the saved position no longer
+		// maps into it: keep the parser's own wording rather than guess.
+		return
+	}
+	p.restoreLex(saved)
+	if !p.paramExpCloses() {
+		p.paramExpErr()
+		return
+	}
+	p.posErr(dollar, "Bad substitution")
+}
+
 // closedQuote is like [Parser.matched] for quotes.
 func (p *Parser) closedQuote(lpos Pos, quote token) Pos {
 	pos := p.pos
@@ -2054,6 +2103,16 @@ zshPrefixLoop:
 	// like ${foo[@]//replace/with}.
 	if p.r == '[' {
 		p.checkLang(p.nextPos(), langBashLike|LangMirBSDKorn|LangZsh, "arrays")
+		// dash has no subscript: it scans the expansion to its closing `}`
+		// and rejects the whole expansion as `Bad substitution`, whatever
+		// failed inside. Save the lexer state, which an error discards, so
+		// the rest of the input can still be scanned for `}` afterwards.
+		// zsh parses subscripts for real, so its own errors stay.
+		var saved lexSave
+		dash := !p.lang.in(LangZsh)
+		if dash {
+			saved = p.saveLex()
+		}
 		// In zsh some of these like ${@[-1]} or ${*[1,3]} work,
 		// so we don't do this sort of check at all.
 		if !p.lang.in(LangZsh) && pe.Param != nil && !ValidName(pe.Param.Value) {
@@ -2067,6 +2126,9 @@ zshPrefixLoop:
 			p.pos = p.nextPos()
 			p.rune()
 			pe.Subscripts = append(pe.Subscripts, p.eitherIndex())
+		}
+		if dash && p.err != nil && saved.err == nil {
+			p.subscriptErr(saved, pe.Dollar)
 		}
 	}
 	p.pos = p.nextPos()
