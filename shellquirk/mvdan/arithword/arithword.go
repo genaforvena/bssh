@@ -197,6 +197,14 @@ func valueLevelWord(expr string, off int, fallback string) string {
 func valueDepth(expr string, off int) (depth int, ok bool) {
 	before := expr[:min(off+1, len(expr))]
 	k := valueComma(before)
+	// A malformed number is where dash stopped: it had read a value there,
+	// before any comma or subscript after it is reached (`$(( 1 , 08 + ))`
+	// is EOF at the `08`).
+	if b := badNumberPos(before); b >= 0 && (k < 0 || b < k) {
+		if j := firstSubscriptName(before); j < 0 || b < j {
+			return parenDepth(before, b), true
+		}
+	}
 	if k >= 0 {
 		depth, ok = parenDepth(before, k), true
 	}
@@ -399,8 +407,19 @@ func WantsOperand(prefix string) bool {
 		switch {
 		case c == ' ' || c == '\t' || c == '\n':
 			i++
-		case c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_':
-			// A number or a name: dash consumes it as one token.
+		case c >= '0' && c <= '9':
+			// A number: dash reads it as one token, and stops there when it
+			// is malformed (`08`, `0x1g`): what follows is never reached.
+			if n := badNumberLen(prefix[i:]); n > 0 {
+				return false
+			}
+			for i < len(prefix) && (prefix[i] == '_' || prefix[i] >= '0' && prefix[i] <= '9' ||
+				prefix[i] >= 'a' && prefix[i] <= 'z' || prefix[i] >= 'A' && prefix[i] <= 'Z') {
+				i++
+			}
+			operand = false
+		case c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_':
+			// A name.
 			for i < len(prefix) && (prefix[i] == '_' || prefix[i] >= '0' && prefix[i] <= '9' ||
 				prefix[i] >= 'a' && prefix[i] <= 'z' || prefix[i] >= 'A' && prefix[i] <= 'Z') {
 				i++
@@ -421,4 +440,64 @@ func WantsOperand(prefix string) bool {
 		}
 	}
 	return operand
+}
+
+// badNumberLen is the length of the number token at the start of s that
+// dash's arithmetic lexer rejects, or 0: a bad digit in a base (`08`,
+// `0x1g`), a `0x` with none, or a fractional part (`1.5`). dash reports the
+// error there, having read a value, so the lexer never reads what follows it.
+func badNumberLen(s string) int {
+	n := 0
+	for n < len(s) && (s[n] == '_' || s[n] >= '0' && s[n] <= '9' ||
+		s[n] >= 'a' && s[n] <= 'z' || s[n] >= 'A' && s[n] <= 'Z') {
+		n++
+	}
+	tok := s[:n]
+	digits, base, bad := tok, 10, false
+	if len(tok) > 1 && tok[0] == '0' {
+		switch tok[1] {
+		case 'x', 'X':
+			digits, base = tok[2:], 16
+			bad = digits == "" // `0x` with no digits
+		default:
+			digits, base = tok[1:], 8
+		}
+	}
+	for i := 0; i < len(digits) && !bad; i++ {
+		var d int
+		switch c := digits[i]; {
+		case c >= '0' && c <= '9':
+			d = int(c - '0')
+		case c >= 'a' && c <= 'f':
+			d = int(c-'a') + 10
+		case c >= 'A' && c <= 'F':
+			d = int(c-'A') + 10
+		default:
+			bad = true
+		}
+		if d >= base {
+			bad = true
+		}
+	}
+	// A `.` after the digits: dash reads a fraction and then has no operator.
+	if !bad && n < len(s) && s[n] == '.' && n+1 < len(s) && s[n+1] >= '0' && s[n+1] <= '9' {
+		bad = true
+	}
+	if !bad {
+		return 0
+	}
+	return n
+}
+
+// badNumberPos is the position in before of the first malformed number, or -1.
+func badNumberPos(before string) int {
+	for i := 0; i < len(before); {
+		if before[i] >= '0' && before[i] <= '9' {
+			if n := badNumberLen(before[i:]); n > 0 {
+				return i
+			}
+		}
+		i++
+	}
+	return -1
 }

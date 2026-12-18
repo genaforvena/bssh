@@ -671,6 +671,14 @@ func TestArithmErrorSaysWhere(t *testing.T) {
 		// with a bad digit is still one token, so dash has read a value
 		// and expects an operator after it.
 		{"bad hex digit", "", "echo $((0x1g))", "bssh: 1: arithmetic expression: expecting EOF: \"0x1g\"\n"},
+		// A number token dash rejects while reading it is where it stops,
+		// so a dangling operator after it does not get to say it wants a
+		// primary: dash has read a value and wants an operator (or the `)`
+		// of its parenthesis) at that point. Measured with dash 0.5.12.
+		{"bad octal, then an operator", "", "echo $(( 08 + ))", "bssh: 1: arithmetic expression: expecting EOF: \" 08 + \"\n"},
+		{"bad octal, then an operator after a value", "", "echo $(( 1 + 08 + ))", "bssh: 1: arithmetic expression: expecting EOF: \" 1 + 08 + \"\n"},
+		{"bad hex digit, then an operator", "", "echo $(( 0x1g + ))", "bssh: 1: arithmetic expression: expecting EOF: \" 0x1g + \"\n"},
+		{"bad octal, then an operator in parentheses", "", "echo $(( (08 + ) ))", "bssh: 1: arithmetic expression: expecting ')': \" (08 + ) \"\n"},
 		// A quote is a token dash's arithmetic lexer never accepts: it
 		// starts no primary, so with no value yet dash wants one, and
 		// after a value it wants an operator, worded by the innermost
