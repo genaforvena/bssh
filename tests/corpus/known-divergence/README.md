@@ -49,6 +49,13 @@ It is the other side of `set-u-redirect.sh` (bssh honors `2>&1`, dash does
 not): bssh opens the redirections before expanding the words. Not
 `f7681d5`'s regression; the pre-fix binary does the same.
 
+`param-subscript-bad-substitution.sh` (2026-12-18, HEAD `a93723e`, dash
+0.5.12): `${a[1+1]}` and `${a[b]}` are dash's `Bad substitution` (exit 2)
+because dash has no array subscript, while bssh evaluates the index and
+exits 0; `${a[1}` is `Bad substitution` in dash and `reached `}` without
+matching `[` with `]` in bssh. `cases/arith-subscript-wording.sh` already
+names this as a separate divergence; the script now reproduces it.
+
 The reference matters: bssh aims at plain `sh` (design rule 5), and the
 reference shells disagree with each other, so say which dash when comparing.
 The list below was measured 2026-12-11 with bssh `bb08e0c` and re-checked
