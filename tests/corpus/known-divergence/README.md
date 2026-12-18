@@ -40,6 +40,14 @@ now passes a `: is read only` error through bare (it still prefixes the others,
 but `Illegal number`). The script moved to `cases/210-arith-readonly-wording.sh`
 (2026-12-18); `TestScriptArithReadonlyWording` fails without the fix.
 
+`arith-division-before-parse-error.sh` (2026-12-18, HEAD `4be7359`, dash
+0.5.12): a division by zero before a later parse error in the same `$(( ))`:
+dash parses and evaluates in one descent and reports the division
+(`arithmetic expression: division by zero: " 1/0 2 "`), while bssh parses
+the whole expression first and reports the parse error (`expecting EOF:
+" 1/0 2 "`; `1/0 +` is `expecting primary`). Same for `1 % 0 2` and
+`(1/0) 2`. Both exit 2; an error with no later parse error agrees.
+
 `expand-error-redirect-order.sh` (2026-12-18, HEAD `328acb5`, dash 0.5.12):
 a fatal expansion error on a command with a stderr redirection is written to
 the shell's original stderr by dash and through the statement's redirection
