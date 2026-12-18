@@ -274,7 +274,7 @@ Piped or redirected commands get no terminal.
   `cd /beta` and run the command, or use `/<machine>/...` paths. Typing a
   member's name as a command is told how to fix it, and the fix is one that
   works: `bssh: "beta": no command` followed by "(beta is a machine of home,
-  not a command: cd /beta runs commands there)" when `/beta` is there. On a
+  not a command: cd /beta runs commands there; write files under $HOME there)" when `/beta` is there. On a
   member that is not joined yet the line says so instead ("/beta is not here:
   run `bssh join home` first, then `cd /beta` runs commands there"), on one
   left out of the session ("left out of this session: it does not answer

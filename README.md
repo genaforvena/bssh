@@ -157,7 +157,8 @@ never holds file contents and never changes a run's output.
    your current directory, else on the first machine in the file that has it,
    else `bssh: "tool": no command` (127). Typing a machine's own name as a
    command is told how to run there instead: `cd /alpha` when `/alpha` really
-   is the member's tree, `but /alpha is not here: run bssh join home first,
+   is the member's tree (writing there needs a writable path: your files go
+   under `$HOME` on that machine, not `/`), `but /alpha is not here: run bssh join home first,
    then cd /alpha runs commands there` when it is not joined, and `left out of
    this session: it does not answer now` for a member that is offline or left
    out by `BSSH_SKIP` (a light member not mounted yet is told its `cd` takes

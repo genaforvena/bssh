@@ -730,7 +730,7 @@ func TestMemberNameIsNotACommand(t *testing.T) {
 			nil,
 			[]string{"/gamma"},
 			`bssh: "gamma": no command (gamma is a machine of home, not a command: ` +
-				"`cd /gamma` runs commands there)\nst=127\n",
+				"`cd /gamma` runs commands there; write files under $HOME there)\nst=127\n",
 		},
 		{
 			// Left out of the session: a machine that does not answer now.

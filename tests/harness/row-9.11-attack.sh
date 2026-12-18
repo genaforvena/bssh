@@ -117,7 +117,7 @@ st=1") ;;
 	got=$(printf "beta command -v sh 2>&1; echo st=\$?\nnosuchcmd 2>&1; echo st=\$?\n" | bsshrun)
 	echo "run 4: $got"
 	case $got in
-	*"\"beta\": no command (beta is a machine of home, not a command: \`cd /beta\` runs commands there)
+	*"\"beta\": no command (beta is a machine of home, not a command: \`cd /beta\` runs commands there; write files under \$HOME there)
 st=127
 "*) ;;
 	*) fail "a member name as a command does not say how to run there" ;;

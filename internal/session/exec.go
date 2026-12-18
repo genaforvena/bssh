@@ -301,7 +301,7 @@ func (s *session) noCommandHint(name string) string {
 				name, s.net.Name)
 		}
 		if s.memberMounted(m) {
-			return fmt.Sprintf(" (%s is a machine of %s, not a command: `cd /%s` runs commands there)",
+			return fmt.Sprintf(" (%s is a machine of %s, not a command: `cd /%s` runs commands there; write files under $HOME there)",
 				name, s.net.Name, name)
 		}
 		if m.Light() {
