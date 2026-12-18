@@ -56,3 +56,9 @@ parser is to recover at an arith error with a `BadArithm` node (Err = the
 dash-worded message) in the expansion, resume lexing, and let the enclosing
 statement through; the evaluator returns the error when it reaches the
 node. Reverted uncommitted scaffold after the probe; nothing landed.
+
+Measured again 2026-12-18 (builder, 8f747f5, host dash 0.5.12) on the host,
+not a container: the runtime half is contained exactly as dash's, in the
+`Illegal number` form (`x=abc`): bssh gives `subshell 2`, `pipe 0`, `fn`
+nothing with exit 2 and `if` nothing with exit 2, the same as dash. The
+static half is the only divergence left: the parser drops the statement.
