@@ -49,12 +49,43 @@ func TestMountAllLeavesOutAMemberWhoseMountNeverAppears(t *testing.T) {
 	if got := s.offlineMember("/tmp/x"); got == nil || got.Error() != "tmp is offline" {
 		t.Fatalf("a path under it = %v, want tmp is offline", got)
 	}
-	if !strings.Contains(errb.String(), "mounting beta:/ at /tmp") {
-		t.Fatalf("the attempt is not announced:\n%s", errb.String())
+	// A mount that never appeared is not announced (#1003): the line would
+	// name a member the command never mentioned, and the member is left out.
+	if strings.Contains(errb.String(), "mounting beta:/ at /tmp") {
+		t.Fatalf("a failed mount is announced:\n%s", errb.String())
 	}
 	// One line for one failure: a COMMAND run says "<name> is offline" in the
 	// error of the path that touches it, not also at mount time (#998).
 	if strings.Contains(errb.String(), "bssh: tmp is offline") {
 		t.Fatalf("the member is named at mount time, before anything touched it:\n%s", errb.String())
+	}
+}
+
+// TestMountAllAnnouncesAMountThatAppeared: the progress line is kept for a
+// mount that is really there (#1003 moved it after the wait, it was not
+// dropped): one line per member, after it serves.
+func TestMountAllAnnouncesAMountThatAppeared(t *testing.T) {
+	origMount, origAppeared := mountForTest, mountAppeared
+	defer func() { mountForTest, mountAppeared = origMount, origAppeared }()
+	mountForTest = func(point string, _ []string) (*sharedMount, error) {
+		return &sharedMount{point: point}, nil
+	}
+	mountAppeared = func(*sharedMount) bool { return true }
+	var errb bytes.Buffer
+	s := &session{
+		net: &netfile.Network{Name: "home", Machines: []netfile.Machine{
+			{Name: "tmp", Host: "beta", Kind: netfile.SSH},
+		}},
+		opts:    Options{Err: &errb, Log: &errb},
+		offline: map[string]bool{},
+	}
+	if err := s.mountAll(); err != nil {
+		t.Fatalf("mountAll = %v\n%s", err, errb.String())
+	}
+	if len(s.shared) != 1 {
+		t.Fatalf("an appeared mount was not kept: %d shared mounts", len(s.shared))
+	}
+	if got := strings.Count(errb.String(), "mounting beta:/ at /tmp"); got != 1 {
+		t.Fatalf("the mount line appears %d times, want 1:\n%s", got, errb.String())
 	}
 }

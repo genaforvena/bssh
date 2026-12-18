@@ -436,12 +436,12 @@ that is not mounted yet, bssh prints a progress line on stderr and goes on:
 `mounting <host>:/ at /<name>` for a member over ssh, `mounting this machine
 at /<name> on <machine>` (or `... (nfs)` on a macOS member) for the view the
 others get of the machine you typed on, and `mounting <name> at /<name>
-(light, read-only)` for a light member. They mean the mount is starting, not
-that something is wrong. A mount that fails prints the reason after them (for
-example `fuse: bad mount point`), and the member is then treated as offline:
-a path under it says `<name> is offline` instead of showing an empty
-directory, once: a command that never touches the member is not told about
-it. A mount that
+(light, read-only)` for a light member. They mean the mount is there, not
+that something is wrong. A mount is announced only once it appeared: a member
+whose mount fails (for example `fuse: bad mount point`) gets no `mounting`
+line, and is treated as offline -- a path under it says `<name> is offline`
+instead of showing an empty directory, once: a command that never touches the
+member is not told about it at all (#1003). A mount that
 will never appear is not waited out in full: once
 the mount process has ended (no FUSE, a member that dropped right after it
 answered), the 10 s wait stops there. A command that never touches a member

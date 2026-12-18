@@ -330,7 +330,6 @@ func (s *session) mountAll() error {
 		if err := makeMountPoint(point); err != nil {
 			return fmt.Errorf("%s: %w", point, err)
 		}
-		s.logf("mounting %s:/ at %s", m.Host, point)
 		// -f keeps sshfs in the foreground: by default it forks away from
 		// bssh, and nothing would then tie the mount's process to the session.
 		// Started in the background, it carries the parent-death signal, so a
@@ -372,6 +371,10 @@ func (s *session) mountAll() error {
 			s.offline[m.Name] = true
 			continue
 		}
+		// Announced only now that it serves (#1003): a member that dropped
+		// after the probe would otherwise print a mount line for a command
+		// that never mentions it, and then say nothing else.
+		s.logf("mounting %s:/ at %s", m.Host, point)
 		s.shared = append(s.shared, sm)
 	}
 	return s.mountBack()
