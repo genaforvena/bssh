@@ -1137,7 +1137,12 @@ func (p *Parser) matchingErr(lpos Pos, left, right token) {
 	if p.tok == _EOF {
 		// dash words an unclosed construct at the end of the input by
 		// what it was expecting: `end of file unexpected (expecting
-		// ")")`, not by the pair it never closed.
+		// ")")`, not by the pair it never closed. An unclosed `${` is
+		// the exception: dash says `Syntax error: Missing '}'`.
+		if left == dollBrace {
+			p.curErr("Syntax error: Missing '}'")
+			return
+		}
 		p.curErr("Syntax error: end of file unexpected (expecting %q)", right)
 		return
 	}
