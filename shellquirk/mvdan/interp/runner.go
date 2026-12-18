@@ -928,8 +928,13 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 					// read-only variable abandons the current commands.
 					// Like dash, a read-only variable or an OPTIND value
 					// which is no number is a fatal error, status 2.
+					// An expansion error was already reported where it
+					// failed (dash prints it once, with the script and
+					// line), so errAbandoned is not reported again.
 					if !r.optindErr(err) {
-						r.varErr(err)
+						if err != errAbandoned {
+							r.varErr(err)
+						}
 						r.exit.discard()
 						if errors.Is(err, errReadOnly) {
 							if r.scriptMode {

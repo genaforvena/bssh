@@ -736,6 +736,9 @@ func TestArithmOldValueMatchesDash(t *testing.T) {
 		{"i=08; echo $(( i += 1 ))", "", "bssh: 1: Illegal number: 08\n", 2},
 		{"i=9223372036854775808; echo $(( i += 1 ))", "", "bssh: 1: Illegal number: 9223372036854775808\n", 2},
 		{"i=0x8000000000000000; echo $(( i += 1 ))", "", "bssh: 1: Illegal number: 0x8000000000000000\n", 2},
+		// An expansion error in an assignment is reported once, as dash
+		// does: the abandoned assignment adds no second line.
+		{`x="1/0"; y=$(( x ))`, "", "bssh: 1: Illegal number: 1/0\n", 2},
 		// A number dash reads: blanks, octal, binary, an empty value (0),
 		// and the extreme negative value.
 		{`i=" 5 "; echo $(( i += 1 ))`, "6\n", "", 0},
