@@ -76,6 +76,14 @@ func TestLoadNetworkByNameFileNameAndPath(t *testing.T) {
 	if _, err := loadNetwork("home"); err != nil {
 		t.Errorf("a network name was read as a machine: %v", err)
 	}
+	// A dash-leading word is a flag, not a network: `bssh -c 'echo hi'` was
+	// answered "no machine is named -c" (91 runs), which never says that -c is
+	// ssh's flag and bssh wants the quoted line after the network.
+	_, err = loadNetwork("-c")
+	want = `no network -c (-c is not a network: bssh takes a network name first, and for a shell command line use bssh NETWORK 'sh -c "..."'); known networks: home, lab`
+	if err == nil || err.Error() != want {
+		t.Errorf("dash word in the network slot = %v; want %q", err, want)
+	}
 }
 
 // TestNewExistsNamesTheNetwork: `bssh new demo` when demo exists says which

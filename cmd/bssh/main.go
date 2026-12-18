@@ -486,6 +486,12 @@ func loadNetwork(arg string) (*netfile.Network, error) {
 	path, err := netfile.Find(dir, arg)
 	if errors.Is(err, os.ErrNotExist) {
 		hint := memberOfNetworkHint(dir, arg)
+		if hint == "" && strings.HasPrefix(arg, "-") {
+			// A dash-leading word is a flag from ssh's habits, not a network:
+			// `bssh -c 'echo hi'` is a shell command line without the shell
+			// (91 runs read "no machine is named -c"). Name the form that runs it.
+			hint = fmt.Sprintf(" (%s is not a network: bssh takes a network name first, and for a shell command line use bssh NETWORK 'sh %s \"...\"')", arg, arg)
+		}
 		if hint == "" {
 			hint = machineHint(dir, arg)
 		}
