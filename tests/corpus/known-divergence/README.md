@@ -64,6 +64,14 @@ value (empty line, 0), reads `[1]` as an index on `x` (prints 0) and treats
 `param-subscript-bad-substitution.sh`; `${!x}` and `${x@Q}` stay in
 `param-bad-substitution.sh`.
 
+`param-bash-case-fix.sh` (2026-12-18, HEAD `90c88ca`, dash 0.5.12):
+`${v^}`, `${v^^}`, `${v,}`, `${v,,}`, `${v/[}`, `${v//}`, `${v:1[}` and
+`${v:%%}` are all dash's `Bad substitution` (exit 2), while bssh converts
+case (`XYz`, `XYZ`, `xYz`, `xyz`), returns the value unchanged for the fix
+forms, and words the bad index as ``[`` must follow a name like a[i] or
+``%`` must follow an expression. `${v/[}` is the no-replacement side of
+`param-bad-substitution.sh`'s `${x/foo}` and `param-bash-substring-replace.sh`.
+
 The reference matters: bssh aims at plain `sh` (design rule 5), and the
 reference shells disagree with each other, so say which dash when comparing.
 The list below was measured 2026-12-11 with bssh `bb08e0c` and re-checked
