@@ -966,10 +966,50 @@ func (s *session) printParseError(runner *interp.Runner, err error, name, source
 	// there is named one past the last line.
 	var perr syntax.ParseError
 	if errors.As(err, &perr) {
-		fmt.Fprintf(s.opts.Err, "%s: %d: %s\n", name, dashErrorLine(perr, source), perr.Text)
+		line := dashErrorLine(perr, source)
+		if hint := s.prefixedKeywordHint(source, line); hint != "" {
+			fmt.Fprintf(s.opts.Err, "%s: %d: %s\n%s\n", name, line, perr.Text, hint)
+			return
+		}
+		fmt.Fprintf(s.opts.Err, "%s: %d: %s\n", name, line, perr.Text)
 		return
 	}
 	fmt.Fprintf(s.opts.Err, "bssh: %v\n", s.commandParseError(err))
+}
+
+// prefixedKeywordHint explains a parse error that comes from a /<member>/
+// prefix on a compound command: the prefix is part of the first WORD, so
+// `/router/if` is a command named "/router/if" and the `then` that follows is
+// a stray keyword (`Syntax error: "then" unexpected`), exactly as dash says
+// for the same text (#984). The /NAME/ prefix runs one program; it cannot
+// stand before a keyword or a loop. The line names what to type instead.
+// Empty when the failing line's first word is not a /<member>/ path or the
+// error is not a stray keyword.
+func (s *session) prefixedKeywordHint(source string, line uint) string {
+	lines := strings.Split(source, "\n")
+	if line == 0 || int(line) > len(lines) {
+		return ""
+	}
+	fields := strings.Fields(lines[line-1])
+	if len(fields) < 2 || !strings.HasPrefix(fields[0], "/") || !syntax.IsKeyword(fields[len(fields)-1]) {
+		return ""
+	}
+	name, rest, ok := strings.Cut(fields[0][1:], "/")
+	if !ok || name == "" || rest == "" {
+		return ""
+	}
+	for _, m := range s.net.Machines {
+		if m.Name != name {
+			continue
+		}
+		if s.offline[name] {
+			return fmt.Sprintf("bssh: /%s/ runs one program, so a compound command after it is a syntax error: %s is offline in this session, and cd /%s would fail too; bssh show %s lists its machines",
+				name, name, name, s.net.Name)
+		}
+		return fmt.Sprintf("bssh: /%s/ runs one program: for a compound command, stand on %s first: cd /%s && ... (or open bssh %s and cd /%s)",
+			name, name, name, s.net.Name, name)
+	}
+	return ""
 }
 
 // dashErrorLine is the line dash names for a script's parse error. dash

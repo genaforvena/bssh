@@ -3069,3 +3069,53 @@ func TestBadSubstitutionWordingMatchesDash(t *testing.T) {
 		})
 	}
 }
+
+// TestPrefixedCompoundCommandSaysHow: a /<member>/ prefix is part of the first
+// WORD, so `/router/if ...; then ...` is a command named "/router/if" and the
+// `then` is a stray keyword, as dash says for the same text (#984). The line
+// that follows says the prefix runs one program and what to type instead: for
+// a compound command, stand on the member first. A member left out of the
+// session says it is offline, since cd there would fail too.
+func TestPrefixedCompoundCommandSaysHow(t *testing.T) {
+	net := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "alpha", Host: ""},
+		{Name: "router", Host: "me@router", Kind: netfile.SSH},
+	}}
+	standHint := "bssh: /router/ runs one program: for a compound command, stand on router first: cd /router && ... (or open bssh home and cd /router)"
+	offlineHint := "bssh: /router/ runs one program, so a compound command after it is a syntax error: router is offline in this session, and cd /router would fail too; bssh show home lists its machines"
+	// The line is printed after the parse error the shell already words as
+	// dash does; the case itself is checked here.
+	for _, tc := range []struct {
+		name, command, want string
+		offline             bool
+	}{
+		{"loop", "/router/for p in a b; do echo $p; done", standHint, false},
+		{"if", "/router/if true; then echo hi; fi", standHint, false},
+		{"offline", "/router/for p in a b; do echo $p; done", offlineHint, true},
+		// One program after the prefix is the documented use: no line.
+		{"one program", "/router/ls -l", "", false},
+		// A network has no member by that name: no line.
+		{"no member", "/nosuch/for p in a; do echo $p; done", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &session{net: net, offline: map[string]bool{}}
+			if tc.offline {
+				s.offline["router"] = true
+			}
+			if got := s.prefixedKeywordHint(tc.command+"\n", 1); got != tc.want {
+				t.Errorf("prefixedKeywordHint(%q) = %q, want %q", tc.command, got, tc.want)
+			}
+		})
+	}
+	// Through the shell: the error is dash's, and the line follows it.
+	var out, errOut bytes.Buffer
+	s := &session{net: net, offline: map[string]bool{"router": true}, opts: Options{
+		In: strings.NewReader(""), Command: "/router/for p in a b; do echo $p; done",
+		Out: &out, Err: &errOut, Log: io.Discard,
+	}}
+	_ = s.shell(context.Background())
+	want := "bssh: 1: Syntax error: \"do\" unexpected\n" + offlineHint + "\n"
+	if got := errOut.String(); got != want {
+		t.Errorf("stderr = %q, want %q", got, want)
+	}
+}
