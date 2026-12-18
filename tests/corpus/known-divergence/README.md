@@ -366,9 +366,12 @@ bssh and are syntax errors in dash; re-measured 2026-12-14 at `f2e32fe`, `((x++)
 is now an error in bssh too (`+` must be followed by an expression).
 And on `9453af9`: `hash-listing.sh` -- a bare `hash` prints the remembered
 command paths in dash once a command was looked up or run, and nothing in bssh.
-Also on `9453af9`: `param-bad-substitution.sh` -- `${x@Q}`, `${x/foo}` and
-`${%x}` are `Bad substitution` (exit 2) in dash and expand in bssh. `${!x}`
-was bssh's `invalid indirect expansion` (status 1) and is now `Bad
+Also on `9453af9`: `param-bad-substitution.sh` -- `${x@Q}` and `${x/foo}` are
+`Bad substitution` (exit 2) in dash and expand in bssh (nothing, 0, when `x`
+is unset). `${%x}` is `Bad substitution` in dash too, but bssh stops in the
+parser with `` `${%foo}` is a mksh feature; tried parsing as bash `` (exit 2,
+line and column), so only the wording differs. `${!x}` was bssh's `invalid
+indirect expansion` (status 1) and is now `Bad
 substitution` too (520d39b, 2026-12-18); `${x y}` and `${x!}` already agreed.
 And on `21b8598`: `builtin-word.sh` -- `builtin CMD` runs CMD as a builtin
 in bssh; dash has no `builtin` word and fails with `builtin: not found`
