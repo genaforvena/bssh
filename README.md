@@ -229,9 +229,17 @@ never holds file contents and never changes a run's output.
    `FILE: LINE: Syntax error: ";" unexpected` (the line is where dash reports it, the line
    after the last one for an error at the end of the input), and a command line is
    `bssh: LINE: Syntax error: ...`, as `dash -c` words it (`echo a )` is
-   `bssh: 1: Syntax error: ")" unexpected`), with no column. A construct left
-   unclosed at the end of the input can still be worded differently, and a parse error in a
-   sourced file names a different line (see the known-divergence README).
+   `bssh: 1: Syntax error: ")" unexpected`), with no column. Many unclosed
+   constructs at the end of the input are worded as dash words them now
+   (`${a`, `echo $(`, `echo $((1+`, an unclosed quote: `Missing '}'`, `end of
+   file unexpected (expecting ")")`, `Missing '))'`, `Unterminated quoted
+   string`); others still differ (`( }` and `if }` add `(expecting ...)` after
+   dash's `"}" unexpected`, `((1` asks for `"))"` where dash asks for `")"`,
+   `case a in b|` followed by a newline says `newline unexpected` where dash
+   says `end of file unexpected`, and `for )` is bssh's `` `for` must be
+   followed by a literal `` where dash says `Bad for loop variable`), and a
+   parse error in a sourced file names a different line (see the
+   known-divergence README).
    The reference shells disagree with each other, and the cases are measured on dash (run.sh
    uses dash when it is installed, plain `sh` otherwise): some kept scripts match dash and
    differ only from `bash --posix`, and some match the alpine container's busybox ash but not

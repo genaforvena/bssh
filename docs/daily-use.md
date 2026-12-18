@@ -420,6 +420,15 @@ member holding the directory), and `find`/`du` write unreadable directories to
 stderr while the exit status is `head`'s 0, so errors do not stop the listing.
 A path with no `/<name>` prefix is the machine you typed on.
 
+These commands print nothing until the walk ends: `find`, `du` and the `sort`
+after them have no progress line, and a big tree (a whole `/var/tmp`, a home
+directory) can take minutes with only a blinking cursor, on this machine as
+over a mount. bssh passes their output through as it comes, so the silence is
+the commands', not a hang. For one directory `ls -lS DIR | head -6` answers at
+once; for a tree, bound the walk (`timeout 20 du -xh --max-depth=1 DIR`) or
+start it from the directory you care about, and press Ctrl-C if you only
+wanted a name.
+
 ## How to read an error
 
 Not everything bssh prints is an error. When a command first touches a member
