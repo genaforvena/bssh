@@ -163,7 +163,11 @@ never holds file contents and never changes a run's output.
    this session: it does not answer now` for a member that is offline or left
    out by `BSSH_SKIP` (a light member not mounted yet is told its `cd` takes
    the mount on first use). The network's
-   own name (`home ls`, ssh's form) is told to run the command itself. A
+   own name (`home ls`, ssh's form) is told to run the command itself, and a
+   bare name that is no network either is read as a machine you meant:
+   `bssh nosuchmachine hostname` says `no machine is named nosuchmachine: home
+   has laptop, alpha; bssh show home lists them`, naming the first network's
+   machines (home sorts first). A
    program path under a machine the network does not have says so: `bssh:
    "/nope/bin/ls": no command (nope is not a machine of home: it has alpha,
    beta; bssh show home lists them, and /nope/bin/ls does not exist)`.
