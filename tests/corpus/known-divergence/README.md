@@ -32,13 +32,13 @@ assignment whose old value does not fit in int64. Host dash 0.5.12 says
 `Illegal number` (2); alpine's 0.5.13, row 2.1's reference, wraps the value
 (0), so no single case can match both. bssh follows 0.5.12.
 
-`arith-readonly-wording.sh` (2026-12-17, HEAD `5a4ea05`, dash 0.5.12): an
-assignment to a readonly variable inside `$(( ))` is dash's plain
-`i: is read only`, and bssh wraps it as an arithmetic error and quotes the
-expression (`arithmetic expression: i: is read only: " i = 1 "`). Both exit
-2 and abandon the command; only the wording differs. The wrapper is
-`arithmExpansion` in `shellquirk/mvdan/expand/expand.go`, which prefixes
-every error but `Illegal number`; dash prints this one bare.
+`arith-readonly-wording.sh` (2026-12-17, HEAD `5a4ea05`, dash 0.5.12) used to
+differ: an assignment to a readonly variable inside `$(( ))` was bssh's
+`arithmetic expression: i: is read only: " i = 1 "` where dash prints the plain
+`i: is read only`. `arithmExpansion` in `shellquirk/mvdan/expand/expand.go`
+now passes a `: is read only` error through bare (it still prefixes the others,
+but `Illegal number`). The script moved to `cases/210-arith-readonly-wording.sh`
+(2026-12-18); `TestScriptArithReadonlyWording` fails without the fix.
 
 `expand-error-redirect-order.sh` (2026-12-18, HEAD `328acb5`, dash 0.5.12):
 a fatal expansion error on a command with a stderr redirection is written to

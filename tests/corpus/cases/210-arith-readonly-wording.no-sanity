@@ -1,0 +1,3 @@
+bash --posix words it `i: readonly variable` where dash says
+`i: is read only`, so the sanity run is skipped; the dash side is the
+reference.

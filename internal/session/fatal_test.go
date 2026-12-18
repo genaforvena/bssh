@@ -294,6 +294,40 @@ func TestScriptArithErrorKeepsEarlierStmts(t *testing.T) {
 	}
 }
 
+// TestScriptArithReadonlyWording: an assignment to a read-only variable in
+// $(( )) is dash's bare `name: is read only`, not an `arithmetic expression:`
+// wrapper quoting the expression. Measured against dash 0.5.12, which
+// reports it per line and continues the script's next lines, so each line is
+// its own shell here.
+func TestScriptArithReadonlyWording(t *testing.T) {
+	for _, expr := range []string{"i = 1", "i += 1", "1 + (i = 1)", "x = i = 1"} {
+		t.Run(expr, func(t *testing.T) {
+			n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+			path := filepath.Join(t.TempDir(), "ro.sh")
+			script := "readonly i=5\n( echo $((" + expr + ")) )\necho st=$?\n"
+			if err := os.WriteFile(path, []byte(script), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Script: path,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			var status ExitStatus
+			err := s.shell(context.Background())
+			if err != nil && (!errors.As(err, &status) || status.ExitCode() != 0) {
+				t.Fatalf("shell = %v, want exit status 0", err)
+			}
+			if got, want := errOut.String(), path+": 2: i: is read only\n"; got != want {
+				t.Errorf("stderr = %q, want %q", got, want)
+			}
+			if got, want := out.String(), "st=2\n"; got != want {
+				t.Errorf("stdout = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 // TestNotAloneMatchesDash: `!` with no command after it is worded as dash
 // words it. dash reads `!` as an ordinary word and fails only when it wants
 // a command next, so the message is the generic one for what follows:

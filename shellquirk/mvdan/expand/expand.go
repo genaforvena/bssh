@@ -1293,6 +1293,11 @@ func (e *expander) arithmExpansion(ae *syntax.ArithmExp) (string, error) {
 			return "", err
 		}
 		expr := e.arithmExpanded(ae)
+		// A read-only variable is dash's bare `name: is read only`: no
+		// arithmetic wrapper, no quoted expression.
+		if strings.HasSuffix(err.Error(), ": is read only") {
+			return "", internal.Fatal(internal.ArithmExpressionError{Err: err})
+		}
 		// dash prints "Illegal number" alone, without naming the
 		// expansion or quoting the expression.
 		if strings.HasPrefix(err.Error(), "Illegal number: ") {
