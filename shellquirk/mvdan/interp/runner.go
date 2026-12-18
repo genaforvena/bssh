@@ -1521,6 +1521,15 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 			} else {
 				var err error
 				if name, vr, err = r.assignVal(name, vr, as, valType); err != nil {
+					if err == errAbandoned {
+						// The expansion error already reported by
+						// [Runner.expandErr]: dash exits a
+						// non-interactive shell with status 2, as it
+						// does for a plain assignment.
+						r.exit.code = 2
+						r.exit.exiting = true
+						continue
+					}
 					r.exit.code = 1
 					continue
 				}

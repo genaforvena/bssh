@@ -716,6 +716,51 @@ func TestArithmLiteralNameConverts(t *testing.T) {
 	}
 }
 
+// TestArithmErrorInDeclAssignmentExits2: an expansion error in a declaration
+// assignment (export, readonly, local, also inside a function) exits 2 in a
+// script, as dash does, and runs nothing after it. bssh kept 1 for it, the
+// code the declaration path set for a non-expansion error. Measured with dash
+// 0.5.12: `export y=$(( 1/0 )); echo after` prints the error, exits 2, and
+// prints no `after`; the same for a `${x?}` or a nounset error.
+func TestArithmErrorInDeclAssignmentExits2(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	dir := t.TempDir()
+	for i, tc := range []struct {
+		name, text, want string
+	}{
+		{"export division", "export y=$(( 1/0 ))\n", "arithmetic expression: division by zero: \" 1/0 \""},
+		{"readonly division", "readonly y=$(( 1/0 ))\n", "arithmetic expression: division by zero: \" 1/0 \""},
+		{"second assignment", "export y=ok z=$(( 1/0 ))\n", "arithmetic expression: division by zero: \" 1/0 \""},
+		{"local in a function", "f() { local y=$(( 1/0 )); }\nf\n", "arithmetic expression: division by zero: \" 1/0 \""},
+		{"parameter error", "export y=${x?}\n", "x: parameter not set"},
+		{"nounset", "set -u; export y=$x\n", "x: parameter not set"},
+		{"parse error", "export y=$(( 1 + ))\n", "arithmetic expression: expecting primary: \" 1 + \""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			script := filepath.Join(dir, fmt.Sprintf("decl-%d.sh", i))
+			if err := os.WriteFile(script, []byte(tc.text+"echo after\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Script: script,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			var status ExitStatus
+			if err := s.shell(context.Background()); !errors.As(err, &status) || status.ExitCode() != 2 {
+				t.Fatalf("shell = %v, want exit status 2", err)
+			}
+			if got := out.String(); got != "" {
+				t.Errorf("stdout = %q, want nothing: the script is abandoned", got)
+			}
+			want := script + ": 1: " + tc.want + "\n"
+			if got := errOut.String(); got != want {
+				t.Errorf("stderr = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 // TestArithmOldValueMatchesDash: the old value of a compound assignment or
 // an increment is one number to dash, never a name it looks up, and a value
 // outside int64 does not wrap. bssh read `abc` as the variable abc (unset is
