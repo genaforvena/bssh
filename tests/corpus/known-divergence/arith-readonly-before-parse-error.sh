@@ -16,13 +16,17 @@
 #
 # Re-measured 2026-12-18 at HEAD b3ea62e (breaker, after builder's b68086e):
 # at top level both now say `i: is read only`, so the two lines below are the
-# remaining scope split: a readonly set in the same subshell or function that
+# remaining split: a readonly set in the same subshell or function that
 # reads it still loses to the parse error in bssh, while
 # `readonly i=5; ( echo $(( i = 1 2 )) )` (set in the parent) matches. Same
 # for `f() { readonly i=5; echo $(( i = 1 2 )); }; f`, `i = x[1]`, `i = abc 2`
 # and `i += 1 2`. And in a subshell a runtime error in the value loses too:
 # `( readonly i=5; x=abc; echo $(( i = x[1] )) )` is dash's `Illegal number:
-# abc` and bssh's `expecting EOF`, though `i = 1/0` agrees.
+# abc` and bssh's `expecting EOF`, though `i = 1/0` agrees. The cause is not
+# readonly: bssh parses a whole compound command before running any of it,
+# while dash runs it statement by statement, so the readonly has not run when
+# bssh words the error (`{ echo hi; echo $(( 1+ )); }` loses `hi` in bssh and
+# not in dash). See arith-parse-error-preempts-earlier-commands.sh.
 #
 # bssh ends at the first parse error, so the second line's bssh output was
 # measured on its own (( readonly i=5; echo $(( i += x[1] )) )).
