@@ -3037,3 +3037,35 @@ func TestCaseWordingMatchesDash(t *testing.T) {
 		})
 	}
 }
+
+// TestBadSubstitutionWordingMatchesDash: dash scans ${...} to its closing `}`
+// before judging the expansion, so a malformed one that does close is `Bad
+// substitution`, whatever inside it failed: an empty name, an `@` operator it
+// does not know, or a subscript it does not have. Measured with dash 0.5.12.
+func TestBadSubstitutionWordingMatchesDash(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct{ name, script string }{
+		{"empty name", "echo ${}\n"},
+		{"at operator", "echo ${a@}\n"},
+		{"index at brace", "echo ${a[}\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "construct.sh")
+			if err := os.WriteFile(path, []byte(tc.script), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Script: path,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			var status ExitStatus
+			if err := s.shell(context.Background()); !errors.As(err, &status) || status.ExitCode() != 2 {
+				t.Fatalf("shell = %v, want exit status 2", err)
+			}
+			if want := "Bad substitution"; !strings.Contains(errOut.String(), want) {
+				t.Errorf("stderr = %q, want %q", errOut.String(), want)
+			}
+		})
+	}
+}

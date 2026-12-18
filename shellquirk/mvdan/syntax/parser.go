@@ -1156,9 +1156,13 @@ func (p *Parser) matchingErr(lpos Pos, left, right token) {
 // `echo ${a` and `echo ${a b` are Missing '}', `echo ${a b}` and
 // `echo ${x }` are Bad substitution, and `echo ${a "}"` is Missing '}'
 // because the quote hides the brace.
+//
+// A caller may already have consumed the closing `}` (p.tok is rightBrace),
+// as when a subscript is followed by one: then the expansion did close, so
+// the input's end is not what failed.
 func (p *Parser) paramExpErr() {
 	pos := p.pos
-	if !p.paramExpCloses() {
+	if p.tok != rightBrace && !p.paramExpCloses() {
 		p.posErr(pos, "Syntax error: Missing '}'")
 		return
 	}
@@ -2279,7 +2283,7 @@ func (p *Parser) paramExpParameter(pe *ParamExp) *ParamExp {
 					// Zsh allows omitting the parameter name, e.g. ${:-word}.
 					return pe
 				}
-				p.posErr(pos, "invalid parameter name")
+				p.paramExpErr()
 			}
 		}
 		pe.Param = p.lit(pos, p.val)
@@ -2297,7 +2301,7 @@ func (p *Parser) paramExpExp() *Expansion {
 	p.next()
 	if op == OtherParamOps {
 		if !p.tok.isLit() {
-			p.curErr("@ expansion operator requires a literal")
+			p.paramExpErr()
 		}
 		switch p.val {
 		case "a", "k", "u", "A", "E", "K", "L", "P", "U":
