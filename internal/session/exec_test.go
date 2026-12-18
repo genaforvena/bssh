@@ -1686,7 +1686,10 @@ func TestUmaskInherited(t *testing.T) {
 // A umask set inside a subshell, a command substitution or a pipeline
 // element stays there: the parent's mask and the process mask the next
 // command inherits are unchanged, as under sh and bash. bssh used to panic
-// on the first and leak the mask on the others.
+// on the first and leak the mask on the others. It also leaked from a
+// pipeline's left element, which restores its mask only after the right one
+// has exited: a slow left element put 077 back after the parent had
+// restored 022, so the file below was 0600 in ~0.5% of runs.
 func TestUmaskSubshellIsolated(t *testing.T) {
 	old := syscall.Umask(0o022)
 	defer syscall.Umask(old)
@@ -1696,13 +1699,14 @@ func TestUmaskSubshellIsolated(t *testing.T) {
 		In: strings.NewReader(""),
 		Command: "umask 022; ( umask 077 ); echo sub=$(umask); " +
 			"x=$(umask 077; umask); echo cmd=$x now=$(umask); " +
-			"umask 077 | cat; echo pipe=$(umask); ( touch f ); ls -l f | cut -c1-10",
+			"umask 077 | cat; echo pipe=$(umask); ( touch f ); ls -l f | cut -c1-10; " +
+			"sleep 0.05 && umask 077 | cat; touch slow; ls -l slow | cut -c1-10",
 		Out: &out, Err: &errOut, Log: io.Discard,
 	}}
 	if err := s.shell(context.Background()); err != nil {
 		t.Fatalf("shell = %v (stderr %q)", err, errOut.String())
 	}
-	want := "sub=0022\ncmd=0077 now=0022\npipe=0022\n-rw-r--r--\n"
+	want := "sub=0022\ncmd=0077 now=0022\npipe=0022\n-rw-r--r--\n-rw-r--r--\n"
 	if got := out.String(); got != want {
 		t.Errorf("stdout = %q, want %q (stderr %q)", got, want, errOut.String())
 	}

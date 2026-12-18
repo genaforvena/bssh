@@ -1084,6 +1084,12 @@ func (r *Runner) cmd(ctx context.Context, cm syntax.Command) {
 				r.pipeProcSubsts = append(r.pipeProcSubsts, r3.pipeProcSubsts...)
 			}
 			wg.Wait()
+			// A pipeline element is a background subshell: it does not put
+			// back the mask it set (it may outlive the parent's next umask),
+			// so the parent's own mask is restored here, once both elements
+			// are done. Without this, `umask 077 | cat` left 077 in the
+			// process mask of every later command.
+			setProcessUmask(r.umaskOnce, r.umask)
 			if r2.exit.fatalExit {
 				r.exit.fatal(r2.exit.err) // surface fatal errors immediately
 			}
