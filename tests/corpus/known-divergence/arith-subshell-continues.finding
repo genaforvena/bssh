@@ -62,3 +62,22 @@ not a container: the runtime half is contained exactly as dash's, in the
 `Illegal number` form (`x=abc`): bssh gives `subshell 2`, `pipe 0`, `fn`
 nothing with exit 2 and `if` nothing with exit 2, the same as dash. The
 static half is the only divergence left: the parser drops the statement.
+
+
+Re-measured 2026-12-18 (builder, a6c891e, host dash 0.5.12, one-machine
+`me local` netfile, HEAD build): the form dash contains is wider than a
+subshell, and it is dash parsing and running ONE COMMAND UNIT at a time:
+any child context inside the unit -- `( )`, a pipeline element, a command
+substitution, the body of an `if`/`for`/function CALLED from one of those --
+ends with status 2 and the parent goes on. Measured: `( if true; then echo
+$((1+)); fi ); echo after` prints `after` (rc 0); a function called inside
+`( )` too. Multi-line forms are no different (`after` after a 3-line `if`
+inside `( )`). Fatal in both: top level, a brace group on its own, an
+`if`/`for` body at top level, a function body called directly, and
+`echo $((1+)) && echo after` (the arith error abandons the rest of the
+and-or list). bssh at HEAD: `echo before; echo $((1+)); echo after` now
+prints `before` then exits 2 (the line's earlier statements run), but
+`( echo in; echo $((1+)); echo more ); echo after` still exits 2 with no
+`after`, so the gap is still the parser dropping the enclosing statement
+when the arith error stops it (and `script` in internal/session ending
+the program on the line's error), not the interpreter's containment.
