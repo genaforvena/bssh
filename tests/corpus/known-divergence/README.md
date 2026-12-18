@@ -40,6 +40,15 @@ expression (`arithmetic expression: i: is read only: " i = 1 "`). Both exit
 `arithmExpansion` in `shellquirk/mvdan/expand/expand.go`, which prefixes
 every error but `Illegal number`; dash prints this one bare.
 
+`expand-error-redirect-order.sh` (2026-12-18, HEAD `328acb5`, dash 0.5.12):
+a fatal expansion error on a command with a stderr redirection is written to
+the shell's original stderr by dash and through the statement's redirection
+by bssh (`echo $(( 1/0 )) 2>/dev/null` prints nothing in bssh; `2>FILE` puts
+it in the file). Same for `${x?}` and for export/readonly/local. Both exit 2.
+It is the other side of `set-u-redirect.sh` (bssh honors `2>&1`, dash does
+not): bssh opens the redirections before expanding the words. Not
+`f7681d5`'s regression; the pre-fix binary does the same.
+
 The reference matters: bssh aims at plain `sh` (design rule 5), and the
 reference shells disagree with each other, so say which dash when comparing.
 The list below was measured 2026-12-11 with bssh `bb08e0c` and re-checked
