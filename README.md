@@ -332,8 +332,8 @@ work for the tested cases: a light ssh member without `sftp` or `stat`, a phone
 over `adb:`, `BSSH_SKIP` to leave members out (a name the network does not
 have prints the notice `bssh: BSSH_SKIP names NAME, which is not a machine of
 NETWORK` on every run, not an error; `BSSH_SKIP=` empty skips nothing),
-giving up on a stalled one
-within 30 s, a listing that costs one round trip per directory (a fifo in it is
+giving up on a stalled one within 30 s,
+a listing that costs one round trip per directory (a fifo in it is
 never opened), and a member that does not answer left out like any other
 offline one.
 
