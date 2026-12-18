@@ -2984,6 +2984,48 @@ func TestUnclosedConstructWordingMatchesDash(t *testing.T) {
 	}
 }
 
+// TestUnclosedParameterExpansionLineMatchesDash: dash names `Missing '}'`
+// on the line the last newline completed, not one past it, since it rescans
+// the expansion to the end of the input: `echo ${a\n` is line 1 (bssh said 2),
+// `\n\necho ${a` is line 3 (bssh said 1: it named the expansion's own line
+// and ignored the blank lines), and `echo ${a\nb\nc\n` is 3. The expansion's
+// own line still wins when it is later: `echo hi\necho ${a` is 2. Measured
+// with dash 0.5.12.
+func TestUnclosedParameterExpansionLineMatchesDash(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		name     string
+		script   string
+		wantLine string
+	}{
+		{"one line", "echo ${a\n", "1"},
+		{"no trailing newline", "echo ${a", "1"},
+		{"blank line after", "echo ${a\n\n", "2"},
+		{"two lines after", "echo ${a\nb\nc\n", "3"},
+		{"blank lines before", "\n\necho ${a", "3"},
+		{"blank lines before and after", "\n\necho ${a\nx\n", "4"},
+		{"expansion on a later line", "echo hi\necho ${a\n", "2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "construct.sh")
+			if err := os.WriteFile(path, []byte(tc.script), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Script: path,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			if err := s.shell(context.Background()); err == nil {
+				t.Fatal("shell = nil, want a syntax error")
+			}
+			if want := ": " + tc.wantLine + ": Syntax error: Missing '}'"; !strings.Contains(errOut.String(), want) {
+				t.Errorf("stderr = %q, want %q", errOut.String(), want)
+			}
+		})
+	}
+}
+
 // TestCaseWordingMatchesDash: the case header and pattern errors are worded
 // by dash as the token it found and what it was waiting for, not by the
 // construct: `case` + newline is `newline unexpected (expecting word)`,

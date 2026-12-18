@@ -1012,6 +1012,9 @@ func (s *session) prefixedKeywordHint(source string, line uint) string {
 	return ""
 }
 
+// missingBrace is dash's wording for an unclosed ${...}.
+const missingBrace = "Syntax error: Missing '}'"
+
 // dashErrorLine is the line dash names for a script's parse error. dash
 // reads to the end of the input before reporting, so an error it finds
 // there (an unclosed construct, a quote, a backquote, a redirect or an
@@ -1022,6 +1025,18 @@ func (s *session) prefixedKeywordHint(source string, line uint) string {
 // unexpected`, and `a |\n\n;\n` is `3: ... ";" unexpected`.
 func dashErrorLine(perr syntax.ParseError, source string) uint {
 	lines := strings.Split(source, "\n")
+	// An unclosed ${ is dash's `Missing '}'`, and dash names it on the
+	// last line a newline completed, not one past it: it rescans the
+	// expansion to the end and the error keeps the line of the last line
+	// it read whole, so `echo ${a` is 1 but `echo ${a\n` + `b\n` is 2.
+	// The expansion's own line wins when it is later. Measured with dash
+	// 0.5.12.
+	if perr.Text == missingBrace {
+		if n := uint(strings.Count(source, "\n")); n > perr.Pos.Line() {
+			return n
+		}
+		return perr.Pos.Line()
+	}
 	if atEOF(perr.Text) {
 		return uint(len(lines))
 	}
