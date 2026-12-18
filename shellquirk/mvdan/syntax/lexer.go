@@ -186,6 +186,14 @@ func (p *Parser) fill() (n int) {
 		// If we decided to stop for any reason, do not bother reading either.
 		return 0
 	}
+	if p.keepBytes > 0 && p.bsp > 0 {
+		// A failed subscript is rescanned from these bytes, which the
+		// slide below would otherwise discard.
+		if len(p.kept) == 0 {
+			p.keptBase = p.offs
+		}
+		p.kept = append(p.kept, p.readBuf[:p.bsp]...)
+	}
 	p.offs += int64(p.bsp)
 	left := len(p.bs) - int(p.bsp)
 	copy(p.readBuf[:left], p.readBuf[p.bsp:])

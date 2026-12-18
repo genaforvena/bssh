@@ -635,6 +635,14 @@ type Parser struct {
 	// on a later line when it follows escaped newlines.
 	lineCom Pos
 
+	// kept holds the input bytes discarded by [Parser.fill] while a
+	// subscript is parsed, so that a failed subscript can still be scanned
+	// for the expansion's closing brace. keptBase is the absolute offset of
+	// kept[0], and keepBytes counts the open subscript parses keeping bytes.
+	kept      []byte
+	keptBase  int64
+	keepBytes int
+
 	litBatch  []Lit
 	wordBatch []wordAlloc
 
@@ -694,6 +702,7 @@ func (p *Parser) reset() {
 	p.litBatch = nil
 	p.wordBatch = nil
 	p.litBs = nil
+	p.kept, p.keptBase, p.keepBytes = p.kept[:0], 0, 0
 }
 
 // nextPos returns the position of the next rune, [Parser.r].
@@ -1173,10 +1182,16 @@ func (p *Parser) paramExpErr() {
 // closes the expansion being parsed, as dash scans it: a quote hides a `}`,
 // a backslash escapes one, and a nested `${` needs its own.
 func (p *Parser) paramExpCloses() bool {
+	return scanCloses(p.r, p.rune)
+}
+
+// scanCloses reports whether the runes from r on, read with next, hold a
+// `}` closing a parameter expansion. See [Parser.paramExpCloses].
+func scanCloses(r rune, next func() rune) bool {
 	depth := 0
 	var quote rune
 	prevDollar := false
-	for r := p.r; ; r = p.rune() {
+	for {
 		switch {
 		case r == runeEOF:
 			return false
@@ -1190,14 +1205,14 @@ func (p *Parser) paramExpCloses() bool {
 			case '"':
 				quote = 0
 			case '\\':
-				r = p.rune()
+				r = next()
 			}
 		case quote == '`':
 			if r == '`' {
 				quote = 0
 			}
 		case r == '\\':
-			r = p.rune()
+			r = next()
 		case r == '\'', r == '"', r == '`':
 			quote = r
 		case r == '{' && prevDollar:
@@ -1208,28 +1223,42 @@ func (p *Parser) paramExpCloses() bool {
 			depth--
 		}
 		prevDollar = r == '$'
+		r = next()
 	}
 }
 
 // lexSave is the lexer state at a point in the input, so a failed nested
 // parse can still scan what follows it. It is only valid while the input
-// buffer has not been refilled ([Parser.offs] unchanged).
+// buffer has not been refilled ([Parser.offs] unchanged), unless the refill
+// kept its discarded bytes, as an open subscript does ([Parser.kept]).
 type lexSave struct {
 	err             error
 	bsp             uint
 	r               rune
 	w               int
 	tok             token
+	kept            int
 	offs, line, col int64
 }
 
 func (p *Parser) saveLex() lexSave {
-	return lexSave{p.err, p.bsp, p.r, p.w, p.tok, p.offs, p.line, p.col}
+	// keepBytes>0 makes every refill from here keep its discarded bytes,
+	// so a scan from this state can still see the whole input.
+	p.keepBytes++
+	return lexSave{p.err, p.bsp, p.r, p.w, p.tok, len(p.kept), p.offs, p.line, p.col}
 }
 
 func (p *Parser) restoreLex(s lexSave) {
 	p.err, p.bsp, p.r, p.w, p.tok, p.offs, p.line, p.col =
 		s.err, s.bsp, s.r, s.w, s.tok, s.offs, s.line, s.col
+}
+
+// releaseLex ends the keeping started by [Parser.saveLex].
+func (p *Parser) releaseLex(s lexSave) {
+	p.keepBytes--
+	if p.keepBytes == 0 {
+		p.kept = p.kept[:s.kept]
+	}
 }
 
 // subscriptErr words a failed subscript in ${name[...] as dash does. dash
@@ -1248,8 +1277,19 @@ func (p *Parser) subscriptErr(saved lexSave, dollar Pos) {
 		return
 	}
 	if p.offs != saved.offs {
-		// The buffer was refilled under us, so the saved position no longer
-		// maps into it: keep the parser's own wording rather than guess.
+		// The buffer was refilled under us. [Parser.kept] holds the
+		// discarded bytes, so scan from the saved position in them.
+		start := saved.offs + int64(saved.bsp) - int64(saved.w) - p.keptBase
+		if start < 0 {
+			start = 0
+		}
+		closed := p.closesKept(int(start))
+		p.err = nil
+		if closed {
+			p.posErr(dollar, "Bad substitution")
+		} else {
+			p.posErr(p.pos, "Syntax error: Missing '}'")
+		}
 		return
 	}
 	p.restoreLex(saved)
@@ -1258,6 +1298,24 @@ func (p *Parser) subscriptErr(saved lexSave, dollar Pos) {
 		return
 	}
 	p.posErr(dollar, "Bad substitution")
+}
+
+// closesKept reports whether the input from kept[start:] on holds the `}`
+// closing a parameter expansion; the kept bytes are followed by the current
+// buffer, which is rescanned whole from its start, then by the input.
+func (p *Parser) closesKept(start int) bool {
+	kept := p.kept
+	i := start
+	p.bsp, p.w, p.r = 0, 0, 0
+	next := func() rune {
+		if i < len(kept) {
+			r, w := utf8.DecodeRune(kept[i:])
+			i += w
+			return r
+		}
+		return p.rune()
+	}
+	return scanCloses(next(), next)
 }
 
 // closedQuote is like [Parser.matched] for quotes.
@@ -2127,8 +2185,11 @@ zshPrefixLoop:
 			p.rune()
 			pe.Subscripts = append(pe.Subscripts, p.eitherIndex())
 		}
-		if dash && p.err != nil && saved.err == nil {
-			p.subscriptErr(saved, pe.Dollar)
+		if dash {
+			if p.err != nil && saved.err == nil {
+				p.subscriptErr(saved, pe.Dollar)
+			}
+			p.releaseLex(saved)
 		}
 	}
 	p.pos = p.nextPos()

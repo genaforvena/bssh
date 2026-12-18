@@ -1,0 +1,3 @@
+# bash --posix words a bad subscript as an arithmetic operand error and
+# exits 1, where dash (the reference) rejects the expansion as `Bad
+# substitution` and exits 2; see the case header.

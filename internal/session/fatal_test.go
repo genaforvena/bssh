@@ -3264,6 +3264,10 @@ func TestBadSubstitutionWordingMatchesDash(t *testing.T) {
 		{"index dangling operator", "echo ${a[1+]}\n"},
 		{"index colon", "echo ${a[:]}\n"},
 		{"index special parameter", "echo ${@[1]}\n"},
+		// Past the parser's first 1 KiB read the buffer is refilled while
+		// the subscript is parsed; the discarded bytes are kept so the
+		// closing `}` can still be found.
+		{"index past first read", "echo ${a[" + strings.Repeat("1+", 1000) + "]}\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "construct.sh")
