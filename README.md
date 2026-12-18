@@ -302,9 +302,10 @@ shell's current directory on the machine the name is looked up on, so
   session's start dials every member at once, a second at most, so sleeping machines cost
   your command almost nothing. A mount whose process has already ended (no
   FUSE, a member that dropped right after it answered) is given up at once,
-  not after its 10 s wait, and its member reads as offline:
-  `bssh: <name> is offline` follows the mount line, and a path under it says
-  `<name> is offline` again instead of showing an empty directory.
+  not after its 10 s wait, and its member reads as offline: a path under it
+  says `<name> is offline` instead of showing an empty directory, once (a
+  command that never touches the member is not told about it; a bare shell
+  names it at the start with the other offline members).
 - A mount a crashed session left behind is named, not hung on: a command
   touching it (or `cd /<name>`) says `/<name> is mounted but not answering (a
   dead mount); unmount it: fusermount3 -uz /<name>, or restart bssh` -- not
