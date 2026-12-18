@@ -314,10 +314,12 @@ opens with the rest. A bare shell names it in one line at the start; a
 command or script (`bssh home COMMAND`) names it only when the first thing
 touches it (a path under it, or a program on it), once, in the line that
 fails: `bssh: cat: <name> is offline` (or `open /<name>/...: <name> is
-offline`), never a hang. A command that never mentions it is not told about
-it. Start a new session after it returns and it is included again. A machine
-that drops mid-session fails in bounded time and works again on return (row
-4.3).
+offline`), never a hang. The file is never looked at: the error names the
+machine, not a missing file, so a path under an offline member fails before
+anything is read there. `bssh show home` lists which machines answer now. A
+command that never mentions it is not told about it. Start a new session
+after it returns and it is included again. A machine that drops mid-session
+fails in bounded time and works again on return (row 4.3).
 
 A mount left behind (a dead mount) is not a sleeping machine: `<name>` is
 mounted but nothing can be read through it, and the command stops with the
