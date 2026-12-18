@@ -38,3 +38,21 @@ line: recovery has to resume lexing after the failed expression, then
 `getStmt` (parser.go:2640, `s == nil || p.err != nil`) has to yield the
 enclosing statement instead of nil. `RecoverErrors(10)` changes none of
 this (probed: same `stmts=0 err=...`).
+
+Investigated 2026-12-18 (builder, HEAD): the shape of the fix, and why it
+is a parser change, not a session one. dash parses and evaluates an
+expansion as it reaches it, so an arith error ends only the command unit
+holding it: measured with dash 0.5.12, it continues after the error in a
+`( )` group, a pipeline element, a command substitution (status 2 kept in
+`$?`) and a function body called from one of those, and it ends the script
+in a function body called directly, an `if`/`for`/`case`/`{ }` body and at
+top level. bssh's interpreter already contains the error when the node
+evaluates: a `$((1/0))` placed in each form continues in exactly the same
+places (`expandErr` sets only the current subshell's exit state, and
+`exitSubshell` clears it before the parent takes the status). The gap is
+only that the static parse error yields no statement: `errPass` forces
+`tok=_EOF` and `getStmt` drops the enclosing statement. So the fix in the
+parser is to recover at an arith error with a `BadArithm` node (Err = the
+dash-worded message) in the expansion, resume lexing, and let the enclosing
+statement through; the evaluator returns the error when it reaches the
+node. Reverted uncommitted scaffold after the probe; nothing landed.
