@@ -107,6 +107,28 @@ func TestNewExistsNamesTheNetwork(t *testing.T) {
 	}
 }
 
+// TestHintWithAnEmptyNetworkName: a file named ".net" is a network whose name
+// is the empty string, and netfile.List sorts it first, so the machine hint
+// read "no machine is named x:  has alpha; bssh show  lists them". The empty
+// name is still accepted elsewhere (`bssh show` prints the path for it), so
+// this pins exactly what the line says instead of pretending the file cannot
+// exist.
+func TestHintWithAnEmptyNetworkName(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("BSSH_CONFIG_DIR", dir)
+	if err := os.WriteFile(filepath.Join(dir, ".net"), []byte("zulu local\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "home.net"), []byte("alpha local\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := loadNetwork("nosuchmachine")
+	want := "no network nosuchmachine (no machine is named nosuchmachine:  has zulu; bssh show  lists them); known networks: , home"
+	if err == nil || err.Error() != want {
+		t.Errorf("unknown machine with an empty network name = %v; want %q", err, want)
+	}
+}
+
 // TestShowLightMembers: `bssh show` marks a light member as light, says it is
 // never joined, and says whether it answers (row 10.1). The adb stand-in on
 // PATH answers for one serial and refuses another; the ssh light member is
