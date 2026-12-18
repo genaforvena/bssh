@@ -42,6 +42,14 @@ type ArithmExpressionError struct {
 func (e ArithmExpressionError) Error() string { return e.Err.Error() }
 func (e ArithmExpressionError) Unwrap() error { return e.Err }
 
+// BadSubstitutionError is a parameter expansion dash rejects whole as
+// `Bad substitution`, such as an indirect expansion naming something which
+// is not a parameter. The interpreter words it with the script and line and
+// exits 2, as dash does, instead of treating it like any fatal error.
+type BadSubstitutionError struct{}
+
+func (BadSubstitutionError) Error() string { return "Bad substitution" }
+
 // Fatal wraps a non-nil error as a [FatalError], unless it already is one.
 func Fatal(err error) error {
 	if err == nil {

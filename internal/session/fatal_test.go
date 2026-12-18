@@ -606,6 +606,42 @@ func TestParamErrorSaysWhy(t *testing.T) {
 	}
 }
 
+// TestBadSubstitutionMatchesDash: an indirect expansion naming something
+// which is not a parameter is dash's `Bad substitution`, with the script
+// and line, and it exits a script with status 2. bssh used to say
+// `a: invalid indirect expansion` (or, for a value that is not a name,
+// `a b: invalid variable name`) with status 1.
+func TestBadSubstitutionMatchesDash(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		name, command, want string
+		code                int
+	}{
+		{"unset name", "echo ${!a}", "bssh: 1: Bad substitution\n", 2},
+		{"value not a name", "x='a b'; echo ${!x}", "bssh: 1: Bad substitution\n", 2},
+		{"stops the script", "echo ${!a}; echo after", "bssh: 1: Bad substitution\n", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			var status ExitStatus
+			err := s.shell(context.Background())
+			if !errors.As(err, &status) || status.ExitCode() != tc.code {
+				t.Fatalf("shell = %v, want exit status %d", err, tc.code)
+			}
+			if got := errOut.String(); got != tc.want {
+				t.Errorf("stderr = %q, want %q", got, tc.want)
+			}
+			if got := out.String(); got != "" {
+				t.Errorf("stdout = %q, want nothing after the error", got)
+			}
+		})
+	}
+}
+
 // TestArithmErrorSaysWhere: an error in $(( )) says what failed and quotes
 // the expression, with the script and line, and exits 2, as dash does
 // ("bssh: 1: arithmetic expression: division by zero: "1/0""). The spacing

@@ -230,19 +230,20 @@ func (r *Runner) expandErr(err error) {
 	}
 	_, unsetParam := errors.AsType[expand.UnsetParameterError](err)
 	_, arithmExpr := errors.AsType[internal.ArithmExpressionError](err)
-	if (unsetParam || arithmExpr) && r.curLine > 0 {
-		// dash names the script and line for an unset parameter or an
-		// arithmetic error, as it does for a builtin error
-		// ("dash: 1: arithmetic expression: division by zero: "1/0"").
+	_, badSubst := errors.AsType[internal.BadSubstitutionError](err)
+	if (unsetParam || arithmExpr || badSubst) && r.curLine > 0 {
+		// dash names the script and line for an unset parameter, a bad
+		// substitution or an arithmetic error, as it does for a builtin
+		// error ("dash: 1: arithmetic expression: division by zero: "1/0"").
 		fmt.Fprintf(r.stderr, "%s: %d: %v\n", r.shellName(), r.curLine, err)
 	} else {
 		fmt.Fprintln(r.stderr, err)
 	}
 	_, fatal := errors.AsType[internal.FatalError](err)
 	switch {
-	case unsetParam, arithmExpr:
-		// Like dash, ${x?}, nounset and a failed arithmetic expansion
-		// exit a non-interactive shell with status 2.
+	case unsetParam, arithmExpr, badSubst:
+		// Like dash, ${x?}, nounset, a bad substitution and a failed
+		// arithmetic expansion exit a non-interactive shell with status 2.
 		r.exit.code = 2
 		r.exit.exiting = true
 	case fatal, errors.Is(err, errReadOnly):

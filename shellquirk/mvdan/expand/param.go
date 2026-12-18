@@ -188,7 +188,7 @@ func (e *expander) resolveParam(pe *syntax.ParamExp) (param, error) {
 			return param{}, nil
 		}
 		if !set {
-			return p, internal.Fatalf("%s: invalid indirect expansion", pe.Param.Value)
+			return p, internal.BadSubstitutionError{}
 		}
 	}
 	name, sub := str, ""
@@ -196,7 +196,7 @@ func (e *expander) resolveParam(pe *syntax.ParamExp) (param, error) {
 		name, sub = str[:i], str[i+1:len(str)-1]
 	}
 	if !syntax.ValidName(name) && !specialParam(name) {
-		return p, internal.Fatalf("%s: invalid variable name", str)
+		return p, internal.BadSubstitutionError{}
 	}
 	var index syntax.ArithmExpr
 	switch {
