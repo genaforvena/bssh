@@ -185,7 +185,7 @@ never holds file contents and never changes a run's output.
    dash one command unit at a time. Since `fb7e54e` a line's statements before the error still run,
    as in dash (`echo before; echo $((1+))` prints `before` in both). Inside a subshell, a pipeline
    element or a command substitution dash ends only that unit and bssh still ends the script
-   (`( echo $((1 +)); echo after )` prints `after` in dash, not in bssh), and an arith error in a
+   (`( echo $((1 +)) ); echo after` prints `after 2` in dash, nothing in bssh), and an arith error in a
    body that never runs is eager in bssh: `f() { echo in; echo $((1+)); }` alone is exit 0 in dash
    and exit 2 in bssh, and an EXIT trap that runs
    in bssh after a successful `exec`
