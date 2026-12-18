@@ -659,6 +659,14 @@ func TestArithmErrorSaysWhere(t *testing.T) {
 		{"float after a number, more after it", "", "echo $(( 1.5 + x ))", "bssh: 1: arithmetic expression: expecting EOF: \" 1.5 + x \"\n"},
 		{"float in parentheses", "", "echo $(( (1.5) ))", "bssh: 1: arithmetic expression: expecting ')': \" (1.5) \"\n"},
 		{"float after a name", "", "x=3; echo $(( x.5 ))", "bssh: 1: arithmetic expression: expecting EOF: \" x.5 \"\n"},
+		// A `(` after a name is a call in bssh's grammar, but dash has read the
+		// name as a value and cannot read `(` as an operator: like `.`, it
+		// wants the next operator, or the `)` inside parentheses. Measured
+		// with dash 0.5.12.
+		{"call after a name", "", "echo $(( f(1) ))", "bssh: 1: arithmetic expression: expecting EOF: \" f(1) \"\n"},
+		{"call in parentheses", "", "echo $(( ( f(1) ) ))", "bssh: 1: arithmetic expression: expecting ')': \" ( f(1) ) \"\n"},
+		{"call after an operator", "", "echo $(( 1 + f(2) ))", "bssh: 1: arithmetic expression: expecting EOF: \" 1 + f(2) \"\n"},
+		{"call with a negative argument", "", "echo $(( abs(-5) ))", "bssh: 1: arithmetic expression: expecting EOF: \" abs(-5) \"\n"},
 		// A number token dash rejects while reading it: a hex literal
 		// with a bad digit is still one token, so dash has read a value
 		// and expects an operator after it.
