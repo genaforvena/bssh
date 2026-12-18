@@ -170,6 +170,10 @@ The file runs as a script; `$1` and `$2` are `one` and `two` inside it.
 Keep the file anywhere you can read it: `~/bssh-test` on a member is
 `$HOME/bssh-test` there, and a `/NAME/...` path starts at that machine's
 root, so `/alpha/bssh-test` is a directory under alpha's `/`, not alpha's home.
+`~` is your home on the machine you typed on (usually `/home/you`), never
+`/<machine>` and never a folder named after a machine: a hint's `cd /alpha`
+goes to alpha's root, so `mkdir /alpha/bssh-test` may need root while
+`mkdir -p ~/bssh-test` does not.
 
 ## Copy a file
 
