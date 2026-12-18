@@ -134,10 +134,21 @@ func ParseWord(msg, expr string, off int, closed bool) (string, bool) {
 		return "expecting EOF", true
 	case strings.Contains(msg, "ternary operator missing `:` after"):
 		// `1 ? 2` with no `:`: dash wants the `:`, in parentheses too,
-		// unless a comma or subscript read a value: its est() is then at
-		// that level and wants an operator or the `)`
-		// (`$(( x[1] ? 2 ))` is EOF, `$(( (x[1] ? 2)) ))` is `)`).
-		return valueLevelWord(expr, off, "expecting ':'"), true
+		// unless a comma or subscript read a value before the `?`: its
+		// est() is then at that level and wants an operator or the `)`
+		// (`$(( x[1] ? 2 ))` is EOF, `$(( (x[1] ? 2)) ))` is `)`). A
+		// subscript inside the arm is read at the arm's level, so the
+		// `:` is still what dash wants (`$(( 1 ? x[1] : 4 ))`).
+		if depth, ok := valueDepth(expr, off); ok {
+			if inArmValue(expr, off, depth) {
+				return "expecting ':'", true
+			}
+			if depth > 0 {
+				return "expecting ')'", true
+			}
+			return "expecting EOF", true
+		}
+		return "expecting ':'", true
 	case strings.Contains(msg, "must be followed by an expression"), strings.Contains(msg, "must follow an expression"):
 		return arithmWantedAfterMissingValue(msg, expr, off), true
 	case strings.Contains(msg, "must follow a name"):

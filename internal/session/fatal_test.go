@@ -1048,6 +1048,11 @@ func TestArithmParseErrorMatchesDash(t *testing.T) {
 		{"missing colon after a subscript", "echo $(( x[1] ? 2 ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" x[1] ? 2 \"\n"},
 		{"missing colon after a comma", "echo $(( 1 , 2 ? 3 ))", 0, "bssh: 1: arithmetic expression: expecting EOF: \" 1 , 2 ? 3 \"\n"},
 		{"missing colon after a subscript in parentheses", "echo $(( (x[1] ? 2) ))", 0, "bssh: 1: arithmetic expression: expecting ')': \" (x[1] ? 2) \"\n"},
+		// A subscript INSIDE the true arm is read at the arm's level, so
+		// dash still wants the `:` there, not the next operator.
+		// Measured with dash 0.5.12.
+		{"missing colon after a subscript in the arm", "echo $(( 1 ? x[1] : 4 ))", 0, "bssh: 1: arithmetic expression: expecting ':': \" 1 ? x[1] : 4 \"\n"},
+		{"missing colon after a subscript in the arm, parenthesized", "echo $(( (1 ? x[1] : 4) ))", 0, "bssh: 1: arithmetic expression: expecting ':': \" (1 ? x[1] : 4) \"\n"},
 		// A comma or subscript before the error, with a `(` closed after
 		// it: dash's est() stays at that value's level, so a token it
 		// cannot read as an operator wants the `)` of the parenthesis
