@@ -206,9 +206,9 @@ never holds file contents and never changes a run's output.
    `expecting EOF` in bssh and `expecting ':'` in dash), an integer gap: a
    literal past the int64 range
    (`$(( 9223372036854775808 ))` is `-9223372036854775808` in bssh and clamped to
-   `9223372036854775807` in dash, where every later operation works on the clamped value),
-   and a `1.5` literal, which dash reads as junk and words `expecting EOF`
-   and bssh rejects as a zsh feature. `f(1)` and `(f(1))` are dash's own words now
+   `9223372036854775807` in dash, where every later operation works on the clamped value).
+   A malformed number (`1.5`) is worded `expecting EOF` in both, since 2026-12-18.
+   `f(1)` and `(f(1))` are dash's own words now
    (`expecting EOF` and `expecting ')'`): a name followed by `(` is a zsh math call
    only in zsh. The `getopts` scan follows dash since 2026-12-15 (a joined
    group advances one letter per call, `set --` and `shift` restart it, a function body starts at 1
