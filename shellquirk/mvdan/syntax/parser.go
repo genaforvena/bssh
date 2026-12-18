@@ -1149,6 +1149,64 @@ func (p *Parser) matchingErr(lpos Pos, left, right token) {
 	p.posErr(lpos, "reached %#q without matching %#q with %#q", p.tok, left, right)
 }
 
+// paramExpErr words an error inside ${...} as dash does. dash scans the
+// expansion to its closing `}` first, honoring quotes and nested `${`:
+// when the input ends first it says `Missing '}'`, otherwise the expansion
+// is rejected whole as `Bad substitution`. Measured with dash 0.5.12:
+// `echo ${a` and `echo ${a b` are Missing '}', `echo ${a b}` and
+// `echo ${x }` are Bad substitution, and `echo ${a "}"` is Missing '}'
+// because the quote hides the brace.
+func (p *Parser) paramExpErr() {
+	pos := p.pos
+	if !p.paramExpCloses() {
+		p.posErr(pos, "Syntax error: Missing '}'")
+		return
+	}
+	p.posErr(pos, "Bad substitution")
+}
+
+// paramExpCloses reports whether the rest of the input holds the `}` which
+// closes the expansion being parsed, as dash scans it: a quote hides a `}`,
+// a backslash escapes one, and a nested `${` needs its own.
+func (p *Parser) paramExpCloses() bool {
+	depth := 0
+	var quote rune
+	prevDollar := false
+	for r := p.r; ; r = p.rune() {
+		switch {
+		case r == runeEOF:
+			return false
+		case r == escNewl:
+		case quote == '\'':
+			if r == '\'' {
+				quote = 0
+			}
+		case quote == '"':
+			switch r {
+			case '"':
+				quote = 0
+			case '\\':
+				r = p.rune()
+			}
+		case quote == '`':
+			if r == '`' {
+				quote = 0
+			}
+		case r == '\\':
+			r = p.rune()
+		case r == '\'', r == '"', r == '`':
+			quote = r
+		case r == '{' && prevDollar:
+			depth++
+		case r == '}' && depth == 0:
+			return true
+		case r == '}':
+			depth--
+		}
+		prevDollar = r == '$'
+	}
+}
+
 // closedQuote is like [Parser.matched] for quotes.
 func (p *Parser) closedQuote(lpos Pos, quote token) Pos {
 	pos := p.pos
@@ -2007,7 +2065,6 @@ zshPrefixLoop:
 			pe.Subscripts = append(pe.Subscripts, p.eitherIndex())
 		}
 	}
-	tokRune := p.r
 	p.pos = p.nextPos()
 	p.tok = p.paramToken(p.r)
 	if p.tok == rightBrace {
@@ -2017,7 +2074,7 @@ zshPrefixLoop:
 		return pe
 	}
 	if p.tok != _EOF && (pe.Length || pe.Width || pe.IsSet) {
-		p.curErr("cannot combine multiple parameter expansion operators")
+		p.paramExpErr()
 	}
 	switch p.tok {
 	case slash, dblSlash: // pattern search and replace
@@ -2095,15 +2152,7 @@ zshPrefixLoop:
 		pe.Exp = p.paramExpExp()
 	case _EOF:
 	default:
-		if paramNameRune(tokRune) {
-			if pe.Param != nil {
-				p.curErr("%#q cannot be followed by a word", pe.Param.Value)
-			} else {
-				p.curErr("nested parameter expansion cannot be followed by a word")
-			}
-		} else {
-			p.curErr("not a valid parameter expansion operator: %#q", string(tokRune))
-		}
+		p.paramExpErr()
 	}
 	if p.tok != _EOF && p.tok != rightBrace {
 		p.tok = p.paramToken(p.r)
@@ -2274,8 +2323,12 @@ func (p *Parser) eitherIndex() ArithmExpr {
 	if p.tok == star || p.tok == at {
 		p.tok, p.val = _LitWord, p.tok.String()
 	}
-	expr := p.followArithm(leftBrack, lpos)
+	expr := p.arithmExpr(false)
 	p.quote = old
+	if expr == nil {
+		// dash rejects a bad subscript whole, not as a missing operand.
+		p.paramExpErr()
+	}
 	p.matchedArithm(lpos, leftBrack, rightBrack)
 	return expr
 }
