@@ -48,6 +48,13 @@ the whole expression first and reports the parse error (`expecting EOF:
 " 1/0 2 "`; `1/0 +` is `expecting primary`). Same for `1 % 0 2` and
 `(1/0) 2`. Both exit 2; an error with no later parse error agrees.
 
+`arith-readonly-before-parse-error.sh` (2026-12-18, HEAD `4be7359`, dash
+0.5.12): a read-only assignment target with a later parse error in the value:
+`readonly i=5; echo $(( i = 1 2 ))` is dash's `i: is read only` and bssh's
+`expecting EOF: " i = 1 2 "` (same for `i += x[1]`). The parse error wins in
+both for `i = (1 2)`, `i = @`, `i = 1 ? 2` and `i += 1 +`, and a runtime error
+in the value is reported by both. Both exit 2.
+
 `expand-error-redirect-order.sh` (2026-12-18, HEAD `328acb5`, dash 0.5.12):
 a fatal expansion error on a command with a stderr redirection is written to
 the shell's original stderr by dash and through the statement's redirection
