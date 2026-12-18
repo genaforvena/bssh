@@ -55,22 +55,26 @@ func TestLoadNetworkByNameFileNameAndPath(t *testing.T) {
 
 	// Typing a machine where the network goes (#892: `bssh nosuchmachine
 	// hostname`) said "no network nosuchmachine; known networks: home" with
-	// nothing about machines. The line now names it as a machine and points
-	// at show, which lists each network's machines.
+	// nothing about machines. #1008: the line led with the network reading
+	// and named a network the person never typed; now it leads with the
+	// machine reading and lists the machines of the first network.
 	_, err = loadNetwork("nosuchmachine")
-	want = "no network nosuchmachine (no machine is named nosuchmachine: bssh show home lists them); known networks: home"
+	want = "no network nosuchmachine (no machine is named nosuchmachine: home has alpha; bssh show home lists them); known networks: home"
 	if err == nil || err.Error() != want {
 		t.Errorf("unknown machine in the network slot = %v; want %q", err, want)
 	}
-	// With several networks the hint cannot name one of them for a machine,
-	// so it names none: `bssh show NETWORK`, with home as the example.
+	// With several networks the machines named are still the first
+	// network's: home sorts first.
 	if err := os.WriteFile(filepath.Join(dir, "lab.net"), []byte("box local\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	_, err = loadNetwork("nosuchmachine")
-	want = "no network nosuchmachine (no machine is named nosuchmachine: bssh show NETWORK lists a network's machines, e.g. bssh show home); known networks: home, lab"
+	want = "no network nosuchmachine (no machine is named nosuchmachine: home has alpha; bssh show home lists them); known networks: home, lab"
 	if err == nil || err.Error() != want {
 		t.Errorf("unknown machine with several networks = %v; want %q", err, want)
+	}
+	if err := os.WriteFile(file, []byte("alpha local\n"), 0o600); err != nil {
+		t.Fatal(err)
 	}
 	// A network's own name is not a machine: `bssh home` opens the network.
 	if _, err := loadNetwork("home"); err != nil {

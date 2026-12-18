@@ -453,11 +453,17 @@ func memberOfNetworkHint(dir, arg string) string {
 
 // machineHint says when an argument read as a network is not one but looks
 // like a machine name (#892: `bssh nosuchmachine hostname` answered only "no
-// network nosuchmachine"). It never claims a name is a machine -- it cannot
-// know every network's members -- so it says no machine is named so, and
-// points at `bssh show NETWORK`, which lists them. A bare name that names no
-// network is the shape of `bssh MACHINE CMD`, so this is the hint to give;
-// a path (home.net, ./x.net) is a network file, not a machine.
+// network nosuchmachine", and #1008: the hint led with the network reading
+// and named a network the person never typed). It never claims a name is a
+// machine -- it cannot know every network's members -- so it says no machine
+// is named so, and lists the machines of the first network, which is what a
+// person checking a name needs. A bare name that names no network is the
+// shape of `bssh MACHINE CMD`, so this is the hint to give; a path (home.net,
+// ./x.net) is a network file, not a machine.
+//
+// A member name that is also a network name never gets here (that network
+// loads), and a member of a network gets memberOfNetworkHint's line instead,
+// which names the network to run on.
 func machineHint(dir, arg string) string {
 	if strings.ContainsAny(arg, "/.") {
 		return ""
@@ -470,11 +476,16 @@ func machineHint(dir, arg string) string {
 	for i, path := range paths {
 		names[i] = strings.TrimSuffix(filepath.Base(path), netfile.Ext)
 	}
-	first := names[0]
-	if len(names) > 1 {
-		return fmt.Sprintf(" (no machine is named %s: bssh show NETWORK lists a network's machines, e.g. bssh show %s)", arg, first)
+	if n, err := netfile.Load(paths[0]); err == nil {
+		var members []string
+		for _, m := range n.Machines {
+			members = append(members, m.Name)
+		}
+		if len(members) > 0 {
+			return fmt.Sprintf(" (no machine is named %s: %s has %s; bssh show %s lists them)", arg, n.Name, strings.Join(members, ", "), n.Name)
+		}
 	}
-	return fmt.Sprintf(" (no machine is named %s: bssh show %s lists them)", arg, first)
+	return fmt.Sprintf(" (no machine is named %s: bssh show NETWORK lists a network's machines, e.g. bssh show %s)", arg, names[0])
 }
 
 // loadNetwork loads the network a person named: home, home.net or a path.
