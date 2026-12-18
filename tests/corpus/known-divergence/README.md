@@ -113,6 +113,14 @@ installed bssh, on a one-machine network (`alpha.net`), against dash 0.5.12 and
   EOF on the first error and `InteractiveSeq` yields the line only after
   parsing it; `syntax.RecoverErrors(1)` was probed and does not recover
   these.
+
+  Re-measured 2026-12-18 at `fb7e54e` (dash 0.5.12, one-machine network):
+  the line's earlier statements are fixed (`echo before; echo $((1+)); echo
+  after` prints `before` in bssh as in dash:
+  `TestScriptArithErrorKeepsEarlierStmts` fails without the parser change).
+  The subshell forms above still differ: a static arith error inside `( )`,
+  a pipeline element or a command substitution still ends the whole script.
+  Untaken bodies were not re-measured.
 - `alias.sh` stayed here (renamed `alias-listing.sh`, 2026-12-16): it briefly
   became `cases/202-alias-listing.sh` and made CI red on 33a869a, because a
   bare `alias` listing is `ll='ls -l'` in bssh and dash 0.5.12 and
