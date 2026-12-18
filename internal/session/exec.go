@@ -407,7 +407,7 @@ func (s *session) memberMounted(m netfile.Machine) bool {
 // unknownMachineError is what a path under a name that is no machine of the
 // network fails with: `cat /nope/etc/hostname` would otherwise say only "No
 // such file or directory", which reads as a missing file on a real machine.
-type unknownMachineError struct{ name, net, members string }
+type unknownMachineError struct{ name, net, members, path string }
 
 func (e *unknownMachineError) Error() string {
 	return e.name + " is not a machine of " + e.net
@@ -420,10 +420,13 @@ func (e *unknownMachineError) PathReason() error { return errors.New(e.details()
 
 // details is the whole message, without parentheses: which machines the
 // network has and the command that lists them, so a typo is fixed from the
-// line alone.
+// line alone. It also says the path itself does not exist: the name may be a
+// machine the person mistyped, but it may just as well be a file under a
+// directory that is not there, and the machine list alone never told the
+// second person anything about their file (#968).
 func (e *unknownMachineError) details() string {
-	return fmt.Sprintf("%s is not a machine of %s: it has %s; bssh show %s lists them",
-		e.name, e.net, e.members, e.net)
+	return fmt.Sprintf("%s is not a machine of %s: it has %s; bssh show %s lists them, and %s does not exist",
+		e.name, e.net, e.members, e.net, e.path)
 }
 
 // unknownMember returns the machine in a /<machine>/... path when the network
@@ -465,7 +468,7 @@ func (s *session) unknownMember(p string) *unknownMachineError {
 			return nil
 		}
 	}
-	return &unknownMachineError{name: want, net: s.net.Name, members: strings.Join(names, ", ")}
+	return &unknownMachineError{name: want, net: s.net.Name, members: strings.Join(names, ", "), path: filepath.Clean(p)}
 }
 
 // unknownHint is the message when a program or one of its arguments is under

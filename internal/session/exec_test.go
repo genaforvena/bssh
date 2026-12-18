@@ -470,7 +470,7 @@ func TestLocalMemberPathNoCommand(t *testing.T) {
 		{"/alpha/nosuch_xyz; echo st=$?", nil, "bssh: \"/alpha/nosuch_xyz\": no command\n"},
 		// A path under no member already had the wording, with the hint.
 		{"/nosuch_xyz/nosuch_xyz; echo st=$?", nil, "bssh: \"/nosuch_xyz/nosuch_xyz\": no command " +
-			"(nosuch_xyz is not a machine of home: it has alpha, beta; bssh show home lists them)\n"},
+			"(nosuch_xyz is not a machine of home: it has alpha, beta; bssh show home lists them, and /nosuch_xyz/nosuch_xyz does not exist)\n"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer
@@ -578,7 +578,7 @@ func TestUnknownMachineNamed(t *testing.T) {
 	}{
 		{
 			"/nope/bin/ls",
-			`bssh: "/nope/bin/ls": no command (nope is not a machine of home: it has alpha, beta; bssh show home lists them)`,
+			`bssh: "/nope/bin/ls": no command (nope is not a machine of home: it has alpha, beta; bssh show home lists them, and /nope/bin/ls does not exist)`,
 		},
 		// A bare name is no machine at all, and the line says where it looked.
 		{"nosuch_xyz", `bssh: "nosuch_xyz": no command (no machine of home has it: bssh show home lists them)`},
@@ -610,19 +610,19 @@ func TestUnknownMachinePlainPath(t *testing.T) {
 	if unk := (&session{net: net}).unknownMember("/beta/x"); unk != nil {
 		t.Errorf("unknownMember(/beta/x) = %v, want nil for a known member", unk)
 	}
-	const hint = "(nope is not a machine of home: it has alpha, beta; bssh show home lists them)"
+	const hint = "nope is not a machine of home: it has alpha, beta; bssh show home lists them, and %s does not exist"
 	for _, tc := range []struct {
 		command, wantErr string
 		wantOut          string
 	}{
-		{"cat /nope/etc/hostname; echo st=$?", "bssh: cat: nope is not a machine of home: it has alpha, beta; bssh show home lists them\n", "st=1\n"},
+		{"cat /nope/etc/hostname; echo st=$?", "bssh: cat: " + fmt.Sprintf(hint, "/nope/etc/hostname") + "\n", "st=1\n"},
 		// cd reaches the unknown name through the stat handler: it says the
 		// name is no machine, with the machine list, not dash's "can't cd".
-		{"cd /nope/x; echo st=$?", "bssh: 1: cd: nope is not a machine of home: it has alpha, beta; bssh show home lists them\n", "st=2\n"},
+		{"cd /nope/x; echo st=$?", "bssh: 1: cd: " + fmt.Sprintf(hint, "/nope/x") + "\n", "st=2\n"},
 		{"echo x > /nope/x; echo st=$?", "bssh: 1: cannot create /nope/x: nope is not a machine of home\n", "st=2\n"},
 		{"cat < /nope/x; echo st=$?", "bssh: 1: cannot open /nope/x: nope is not a machine of home\n", "st=2\n"},
 		// The program path keeps its no-command wording.
-		{"/nope/bin/ls", `bssh: "/nope/bin/ls": no command ` + hint + "\n", ""},
+		{"/nope/bin/ls", `bssh: "/nope/bin/ls": no command (` + fmt.Sprintf(hint, "/nope/bin/ls") + ")\n", ""},
 		// A bare top-level name with no directory is not this error, and
 		// neither is a directory of that name in /.
 		{"cat /nosuch_xyz; echo st=$?", "cat: /nosuch_xyz: No such file or directory\n", "st=1\n"},

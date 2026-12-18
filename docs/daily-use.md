@@ -482,14 +482,19 @@ and it is not an error by itself; a quick mount prints nothing after it.
   run: a directory, or a file without the execute bit. A missing name is
   `no command` with 127 instead.
 - `bssh: "/nope/bin/ls": no command (nope is not a machine of home: it has
-  alpha, beta; bssh show home lists them)` - the path names a machine the
-  network does not have (a typo, or a machine missing from its file); the line
-  says which machines there are. A plain path under the name says the same
+  alpha, beta; bssh show home lists them, and /nope/bin/ls does not exist)` -
+  the path names a machine the network does not have (a typo, or a machine
+  missing from its file); the line says which machines there are, and that the
+  path itself is missing too. A plain path under the name says the same
   without the program word: `cat /nope/etc/hostname` is `bssh: cat: nope is
-  not a machine of home: it has alpha, beta; bssh show home lists them` (1),
-  and `echo x > /nope/x` is `bssh: 1: cannot create /nope/x: nope is not a
-  machine of home` (2). The command does not run; `cd /nope/x` says the same
-  after `cd:` (2). `test -e /nope/x` is false, `ls /nope/` and globs see no
+  not a machine of home: it has alpha, beta; bssh show home lists them, and
+  /nope/etc/hostname does not exist` (1), and `echo x > /nope/x` is `bssh: 1:
+  cannot create /nope/x: nope is not a machine of home` (2). The command does
+  not run; `cd /nope/x` says the same after `cd:` (2), ending `... and
+  /nope/x does not exist`. Both facts are kept on purpose: a person who
+  mistyped only the file path (`/nope/nofile.txt` for a real directory) must
+  hear that the file is missing, not only that some machine name is wrong.
+  `test -e /nope/x` is false, `ls /nope/` and globs see no
   such directory, and `cd /nope` alone is an ordinary path: `can't cd to
   /nope` (2). A real directory of that name in `/` (or on a local member) is
   an ordinary path.
