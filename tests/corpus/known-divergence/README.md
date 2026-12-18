@@ -56,6 +56,14 @@ exits 0; `${a[1}` is `Bad substitution` in dash and `reached `}` without
 matching `[` with `]` in bssh. `cases/arith-subscript-wording.sh` already
 names this as a separate divergence; the script now reproduces it.
 
+`param-bad-substitution-nested.sh` (2026-12-18, HEAD `a4fcdf0`, dash
+0.5.12): `${x:-${a[1]}}`, `${#x[1]}` and `${!x*}` are dash's `Bad
+substitution` (exit 2), while bssh evaluates the subscript inside a default
+value (empty line, 0), reads `[1]` as an index on `x` (prints 0) and treats
+`${!x*}` as bash's names-by-prefix list (nothing, 0). Same family as
+`param-subscript-bad-substitution.sh`; `${!x}` and `${x@Q}` stay in
+`param-bad-substitution.sh`.
+
 The reference matters: bssh aims at plain `sh` (design rule 5), and the
 reference shells disagree with each other, so say which dash when comparing.
 The list below was measured 2026-12-11 with bssh `bb08e0c` and re-checked
