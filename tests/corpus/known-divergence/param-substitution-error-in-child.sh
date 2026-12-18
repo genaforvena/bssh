@@ -16,6 +16,15 @@
 # At top level both shells end on it (`echo ${a b}; echo after` prints no
 # `after` in either), so only the child forms differ.
 #
+# Measured again 2026-12-18 at HEAD ecbc460: the cause is not where the error
+# is raised but WHEN. dash's PARSER accepts `${a b}` (`dash -n` exits 0) and
+# rejects it at expansion time, in whichever process expands it: a child's
+# error ends only that child, while at top level the shell itself comes to an
+# end (status 2). bssh's parser rejects it while reading the line
+# (`paramExpErr`, syntax/parser.go), so no command on that line runs and no
+# child exists to fail alone. Fixing it means making the bad parameter name a
+# run-time error in the expander, not a parse error.
+#
 #   dash param-substitution-error-in-child.sh
 #   bssh net param-substitution-error-in-child.sh
 ( echo ${a b} ); echo after $?
