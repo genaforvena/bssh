@@ -547,9 +547,11 @@ Measured 2026-12-12 at HEAD `05449d3` (dash 0.5.12):
 `arith-comma-bracket-wording.sh` -- more arithmetic errors where bssh's
 wording or result differs from dash. Re-measured 2026-12-14 at HEAD
 `3820047`: `$(( x[1] + ))` and `$(( 1 , ))` now say `expecting EOF` in bssh
-too, as dash does (`fd6cd4c`). `$(( 1.5 ))` and `$(( f(1) ))` are
-`expecting EOF` in dash (it reads `1` then `.5` as junk, `f` then `(1)`), and
-bssh says a zsh feature was tried as bash. `$(( (1 , 2) ))` and `$(( (1 + ) ))`
+too, as dash does (`fd6cd4c`). `$(( 1.5 ))` and `$(( f(1) ))` were
+`expecting EOF` in dash (it reads `1` then `.5` as junk, `f` then `(1)`) where
+bssh said a zsh feature was tried as bash; `1.5` now says `expecting EOF` too,
+and inside parentheses `expecting ')'` (`x.5` after a name assigned on the
+same line still skips dash's name conversion -- a separate gap). `$(( (1 , 2) ))` and `$(( (1 + ) ))`
 now agree with dash: `expecting ')'` and `expecting primary`.
 
 Measured 2026-12-12 at HEAD `f2f91c5` (dash 0.5.12), the same gap inside

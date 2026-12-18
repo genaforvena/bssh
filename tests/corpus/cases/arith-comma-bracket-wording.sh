@@ -1,9 +1,8 @@
 #!/bin/sh
-# Arithmetic errors where bssh and dash disagree, re-measured 2026-12-14 at
-# HEAD 15e62ee with dash 0.5.12:
+# Arithmetic errors once compared with dash, re-measured 2026-12-18 with dash
+# 0.5.12:
 #
-#   $(( 1.5 ))     dash: expecting EOF: " 1.5 "
-#                  bssh: bssh:1:11: floating point arithmetic is a zsh feature
+#   $(( 1.5 ))     both: expecting EOF: " 1.5 "
 #   $(( f(1) ))    dash: expecting EOF: " f(1) "
 #                  bssh: math function calls are a zsh feature
 #   $(( (1 , 2) )) dash: expecting ')': " (1 , 2) ", exit 2

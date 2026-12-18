@@ -1072,23 +1072,38 @@ func atEOF(text string) bool {
 // expansion, or its dash wording is not known: the parser's message is
 // kept then.
 func arithmParseMessage(runner *interp.Runner, err error, name, source string) (string, bool) {
-	var perr syntax.ParseError
-	if !errors.As(err, &perr) || source == "" || perr.Pos.Line() == 0 {
+	if source == "" {
 		return "", false
 	}
-	expr, off, closed, ok := arithmSpan(source, perr.Pos.Offset())
+	// A token dash has but bssh's grammar only knows from another shell
+	// (`1.5`) is a LangError; dash's lexer reads `1` and then cannot read
+	// `.` as an operator. Word both kinds by the text the parser stopped at.
+	var perr syntax.ParseError
+	var lerr syntax.LangError
+	var msg string
+	var off uint
+	var line uint
+	switch {
+	case errors.As(err, &perr) && perr.Pos.Line() != 0:
+		msg, off, line = perr.Text, perr.Pos.Offset(), perr.Pos.Line()
+	case errors.As(err, &lerr) && lerr.Pos.Line() != 0:
+		msg, off, line = lerr.Feature, lerr.Pos.Offset(), lerr.Pos.Line()
+	default:
+		return "", false
+	}
+	expr, offInExpr, closed, ok := arithmSpan(source, off)
 	if !ok {
 		return "", false
 	}
 	// The parser's position can be the whole inner expression rather than
 	// the failing token (`(1 !)` reports at the `(`), so the parenthesis
 	// depth is taken at the token the message names.
-	off = arithmTokenOffset(perr.Text, expr, off)
-	word, ok := arithword.ParseWord(perr.Text, expr, off, closed)
+	off = uint(arithmTokenOffset(msg, expr, offInExpr))
+	word, ok := arithword.ParseWord(msg, expr, int(off), closed)
 	if !ok {
 		return "", false
 	}
-	if arithword.ParenDepth(expr, off) > 0 && !strings.Contains(expr[off:], ")") {
+	if arithword.ParenDepth(expr, int(off)) > 0 && !strings.Contains(expr[off:], ")") {
 		// A `(` open at the error with no `)` left to close it: dash gives
 		// up with "Missing '))'".
 		return fmt.Sprintf("%s: %d: Syntax error: Missing '))'", name, arithmMissingLine(source)), true
@@ -1108,8 +1123,11 @@ func arithmParseMessage(runner *interp.Runner, err error, name, source string) (
 	if reparsed != nil {
 		end := -1
 		var rerr syntax.ParseError
+		var rlerr syntax.LangError
 		if errors.As(reparsed, &rerr) {
 			end = int(rerr.Pos.Offset())
+		} else if errors.As(reparsed, &rlerr) {
+			end = int(rlerr.Pos.Offset())
 		}
 		if nameErr := runner.PartialNameError(partial, end); nameErr != nil {
 			msg := nameErr.Error()
@@ -1119,12 +1137,12 @@ func arithmParseMessage(runner *interp.Runner, err error, name, source string) (
 			if !strings.HasSuffix(msg, ": is read only") && !strings.HasPrefix(msg, "Illegal number: ") {
 				msg = fmt.Sprintf("arithmetic expression: %s: \"%s\"", msg, expr)
 			}
-			return fmt.Sprintf("%s: %d: %s", name, perr.Pos.Line(), msg), true
+			return fmt.Sprintf("%s: %d: %s", name, line, msg), true
 		}
 	}
 	// dash puts the expression between double quotes as written, with
 	// no escaping of its own quotes or backslashes (`" x["1"] "`).
-	return fmt.Sprintf("%s: %d: arithmetic expression: %s: \"%s\"", name, perr.Pos.Line(), word, expr), true
+	return fmt.Sprintf("%s: %d: arithmetic expression: %s: \"%s\"", name, line, word, expr), true
 }
 
 // arithmMissingLine is the line dash names for "Syntax error: Missing '))'":

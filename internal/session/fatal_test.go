@@ -651,6 +651,14 @@ func TestArithmErrorSaysWhere(t *testing.T) {
 		{"no primary after an operator", "", "echo $(( @ 2 ))", "bssh: 1: arithmetic expression: expecting primary: \" @ 2 \"\n"},
 		{"no primary after a binary operator", "", "echo $(( 1 + @ 2 ))", "bssh: 1: arithmetic expression: expecting primary: \" 1 + @ 2 \"\n"},
 		{"junk after a value", "", "echo $(( 1 @ 2 ))", "bssh: 1: arithmetic expression: expecting EOF: \" 1 @ 2 \"\n"},
+		// A `.` after a number is a zsh float in bssh's grammar, but dash's
+		// lexer has read the number as a value and cannot read `.` as an
+		// operator: it wants the next operator, or the `)` inside
+		// parentheses. Measured with dash 0.5.12.
+		{"float after a number", "", "echo $(( 1.5 ))", "bssh: 1: arithmetic expression: expecting EOF: \" 1.5 \"\n"},
+		{"float after a number, more after it", "", "echo $(( 1.5 + x ))", "bssh: 1: arithmetic expression: expecting EOF: \" 1.5 + x \"\n"},
+		{"float in parentheses", "", "echo $(( (1.5) ))", "bssh: 1: arithmetic expression: expecting ')': \" (1.5) \"\n"},
+		{"float after a name", "", "x=3; echo $(( x.5 ))", "bssh: 1: arithmetic expression: expecting EOF: \" x.5 \"\n"},
 		// A number token dash rejects while reading it: a hex literal
 		// with a bad digit is still one token, so dash has read a value
 		// and expects an operator after it.
