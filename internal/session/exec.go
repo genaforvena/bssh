@@ -308,8 +308,10 @@ func (s *session) noCommandHint(name string) string {
 			return fmt.Sprintf(" (%s is a machine of %s, not mounted yet: `cd /%s` takes its mount on first use)",
 				name, s.net.Name, name)
 		}
-		return fmt.Sprintf(" (%s is a machine of %s, but /%s is not here: run `bssh join %s` first, then `cd /%s` runs commands there)",
-			name, s.net.Name, name, s.net.Name, name)
+		// JoinHint, not a literal join: in a mind's wake bssh refuses join,
+		// so the line must name the owner's act there instead (#843).
+		return fmt.Sprintf(" (%s is a machine of %s, but /%s is not here: run `%s` first, then `cd /%s` runs commands there)",
+			name, s.net.Name, name, JoinHint(s.net.Name), name)
 	}
 	if name == s.net.Name {
 		return fmt.Sprintf(" (%s is the network, not a command: `bssh %s ls` runs ls; in a shell run the command itself)", name, name)

@@ -692,6 +692,7 @@ func TestMissingProgramNamesTheMachines(t *testing.T) {
 // host with the member's name (/home, /tmp) is not the member's tree, so it
 // must not be taken for one (#837).
 func TestMemberNameIsNotACommand(t *testing.T) {
+	t.Setenv("BSSH_NO_JOIN", "") // the hint's join wording is the owner's outside a wake
 	net := &netfile.Network{Name: "home", Machines: []netfile.Machine{
 		{Name: "tmp", Host: ""},
 		{Name: "alpha", Host: ""},
@@ -768,10 +769,33 @@ func TestMemberNameIsNotACommand(t *testing.T) {
 	}
 }
 
+// TestNotJoinedHintInWakeNamesOwner: in a mind's wake (BSSH_NO_JOIN=1) bssh
+// refuses join, so the not-joined hint of `no command` must not tell the
+// reader to run it: it names the owner's act, as show and the session
+// preflight already do (#843). Same network as the test above.
+func TestNotJoinedHintInWakeNamesOwner(t *testing.T) {
+	t.Setenv("BSSH_NO_JOIN", "1")
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	var out, errOut bytes.Buffer
+	s := &session{net: n, opts: Options{
+		In: strings.NewReader(""), Command: "alpha; echo st=$?",
+		Out: &out, Err: &errOut, Log: io.Discard,
+	}}
+	_ = s.shell(context.Background())
+	got := errOut.String() + out.String()
+	want := `bssh: "alpha": no command (alpha is a machine of home, but /alpha is not here: ` +
+		"run `bssh join home from the owner's shell (join is the owner's act here, BSSH_NO_JOIN=1)` first, " +
+		"then `cd /alpha` runs commands there)\nst=127\n"
+	if got != want {
+		t.Errorf("stderr+stdout = %q, want %q", got, want)
+	}
+}
+
 // A member may carry its network's name (row 9.12): the member branch runs
 // first, so the word is the machine, not "the network". The name is one no
 // directory in / has, so the line is the not-joined one.
 func TestMemberNamedLikeItsNetwork(t *testing.T) {
+	t.Setenv("BSSH_NO_JOIN", "") // the hint names a plain join outside a wake
 	net := &netfile.Network{Name: "bsshnet", Machines: []netfile.Machine{
 		{Name: "alpha", Host: ""},
 		{Name: "bsshnet", Host: ""},
