@@ -9,7 +9,10 @@ byte for byte. Stderr is shown only when a case fails.
   is wrong.
 - Against bssh, on a one-machine network: `tests/corpus/run.sh --bssh 'bssh net'`.
   The command is split by the shell and gets the case script path as its last
-  argument, like `bssh net FILE`.
+  argument, like `bssh net FILE`. Name the network by absolute path: each case
+  runs in its own temporary directory, so a relative one is not found there
+  (`bssh: no network ...; create one with bssh new NAME`). The one-machine
+  runner does this for you: `tests/corpus/one-machine/run.sh [--only NAME]`.
 - `--only NAME` runs one case; `--keep` keeps the work directory; `-h` prints usage.
 
 Optional per case: `cases/NAME.stdin` is fed to both runs, `cases/NAME.setup` runs
