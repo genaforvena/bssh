@@ -760,7 +760,9 @@ while dash prints the error, ends only that subshell and carries on
 `arith-subshell-fatal.sh` covers the `( )` case; this covers all three
 forms. A runtime error (`1/0`) in the same places is not fatal in either
 shell, and at top level both shells end on the parse error. Not yet
-resolved.
+resolved. Re-measured 2026-12-18 at `4c0785c` (builder, dash 0.5.12): still
+diverges; the case now runs all three forms and the note beside it
+(`arith-subshell-continues.finding`) has the cause.
 Measured 2026-12-17 at HEAD `1f2aebf` (breaker; dash 0.5.12 on the host,
 alpine's 0.5.13.5 checked for the first probe, one-machine `alpha.net`):
 `arith-empty-operand.sh` -- an empty expansion where dash still wants an

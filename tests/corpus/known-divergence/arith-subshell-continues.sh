@@ -24,3 +24,5 @@
 #   dash arith-subshell-continues.sh
 #   bssh net arith-subshell-continues.sh
 ( echo $((1 +)) ); echo after $?
+echo $((1 +)) | cat; echo after-pipe $?
+y=$( echo $((1 +)) ); echo after-assign $? y=[$y]

@@ -1,0 +1,17 @@
+Measured 2026-12-18 at 4c0785c (builder; dash 0.5.12 on the host, one-machine
+`alpha.net`): `arith-subshell-continues.sh` now carries all three forms.
+An arithmetic error inside a `( )` group, a pipeline element or a command
+substitution ends the whole bssh script (exit 2, nothing after it runs),
+while dash prints the error, ends only that child and carries on:
+`after 2`, `after-pipe 0`, `after-assign 2 y=[]`, exit 0. Not isolated to
+subshells: bssh also loses the line's earlier statements
+(`echo before; echo $((1+)); echo after` prints nothing in bssh, `before` in
+dash) and stops inside an `if` body or a function body, where dash is fatal
+too. A runtime error (`1/0`) in the same places continues in both, and at
+top level both shells end on the parse error. Cause, measured: a static
+arith parse error reaches `printParseError` on the line's `err` and `script`
+returns at once (`internal/session/session.go`), and a dynamic one marks
+`ArithmExpressionError` as `r.exit.exiting` in `interp.expandErr`, which
+`script` also stops on. Breaker's `arith-untaken-branch.sh` note has the
+parse-before-run half: bssh parses the line, dash parses and runs one unit at
+a time.
