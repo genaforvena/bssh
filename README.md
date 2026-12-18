@@ -53,13 +53,15 @@ so a machine that does not answer is called `unreachable (not checked)`: bssh
 did try, the check got no answer (refused, timed out or no route), and since
 joining happens over that same check it is also listed `not joined`; the next
 run checks it again. `(not checked)` is the wording of a check that failed, not
-of one bssh skipped: a command that touches that machine says the same state as
-`<name> is offline`, so read the two as one word. A member that answers but
-lacks a `/<name>` entry is `not joined` too, with the entries missing and what
-to run (`bssh join NAME`, or from a wake the owner's shell, since join is the
-owner's act there). On this machine the `/<own name>` link `join` makes is read
-too: a member without it is `not joined: /<name> missing`, since `cd /<name>`
-would fail there even while commands run. A light member (a router, a phone) is
+of one bssh skipped. A command that touches that machine puts the same state
+in its own words, `<name> is offline` (`bssh: cat: alpha is offline`), so read
+`unreachable (not checked)` in `show` and `alpha is offline` from a command as
+one state. A member that answers but lacks a `/<name>` entry is `not joined`
+too, with the entries missing and what to run (`bssh join NAME`, or from a
+wake the owner's shell, since join is the owner's act there). On this machine
+the `/<own name>` link `join` makes is read too: a member without it is `not
+joined: /<name> missing`, since `cd /<name>` would fail there even while
+commands run. A light member (a router, a phone) is
 never joined, so its line names the reason ssh gave instead: `unreachable
 (refused)`, `(timed out)`, `(no answer within 2s)`, or `(permission denied, the
 key was refused; run bssh join NAME)`. A network is just a text file,
