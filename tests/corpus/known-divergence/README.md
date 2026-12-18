@@ -72,6 +72,14 @@ exits 0. `${a[1}` is `Bad substitution` in both since `16bc4b7` (bssh said
 does not parse is rescanned to the closing brace). `cases/arith-subscript-wording.sh`
 already names this as a separate divergence; the script now reproduces it.
 
+`param-subscript-brace-at-eof-bad-substitution.sh` (2026-12-18, HEAD
+`86784af`, dash 0.5.12): `echo ${a[$(}` is dash's `Syntax error: "}"
+unexpected (expecting ")")` (exit 2), because dash scans the subscript as
+ordinary text, while bssh parses it as bash's arithmetic index and rejects
+the closed expansion as `Bad substitution` (exit 2). A `$(` opened inside a
+subscript is the one inner error dash does not swallow into `Bad
+substitution`. Same family as `param-subscript-bad-substitution.sh`.
+
 `param-bad-substitution-nested.sh` (2026-12-18, HEAD `a4fcdf0`, dash
 0.5.12): `${x:-${a[1]}}`, `${#x[1]}` and `${!x*}` are dash's `Bad
 substitution` (exit 2), while bssh evaluates the subscript inside a default
