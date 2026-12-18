@@ -295,6 +295,20 @@ func arithmWantedAfterName(msg, expr string, off, parens int) string {
 	// level and words the error there even right after a bare `(`
 	// (`$(( 1 , ( = ) ))` is EOF, `$(( (1 , = ) ))` is `)`), while
 	// without one a bare `(` still wants a primary.
+	if arm, ok := trueArm(expr, off); ok {
+		// dash words an error in a `?` arm as the token the arm still
+		// needs: the `:` when est() has a value, else a primary. A comma or
+		// subscript in the arm leaves est() at that value's level, so the
+		// token is the `)` of the parenthesis it sits in instead
+		// (`$(( 1 ? 2 , 3 = 4 : 5 ))` is `:`).
+		if arm.parens > 0 {
+			return "expecting ')'"
+		}
+		if arm.value {
+			return "expecting ':'"
+		}
+		return "expecting primary"
+	}
 	before := strings.TrimRight(expr[:off], " \t")
 	if depth, ok := valueDepth(expr, off); ok {
 		if depth > 0 {
@@ -309,6 +323,104 @@ func arithmWantedAfterName(msg, expr string, off, parens int) string {
 		return "expecting ')'"
 	}
 	return "expecting EOF"
+}
+
+// arm is where dash's est() is after an error inside a `?` ternary's true
+// arm.
+type arm struct {
+	parens int  // the parenthesis depth it is at, above the arm's own
+	value  bool // a value was read there: it wants the `:`
+}
+
+// trueArm reports where dash's est() is when off in expr is inside the true
+// arm of a `?` ternary, and false when it is not. dash's grammar has no
+// comma operator and reads `a[...]` as one token, so a comma or subscript
+// before the `?` leaves est() at that value's level: dash words the error as
+// the operator it wants there, not as the arm's `:` (`$(( x[1] ? 2 = 3 ))`
+// is EOF). A `(` opened inside the arm words its own `)` instead
+// (`$(( 1 ? (2 = 3) : 4 ))` is `')'`), while one opened before the `?` does
+// not (`$(( (1 ? 2 = 3 : 4) ))` is `':'`). Only the `?` and `:` of the level
+// off is at count, so one inside an earlier parenthesis does not
+// (`$(( (1 ? 2) ? 3 = 4 : 5 ))` is the outer arm).
+func trueArm(expr string, off int) (a arm, ok bool) {
+	seen := expr[:min(off+1, len(expr))]
+	var open []int // depths of the `?` still waiting for their `:`
+	d := 0
+	for _, r := range seen {
+		switch r {
+		case '(':
+			d++
+		case ')':
+			if d > 0 {
+				d--
+			}
+		case '?':
+			open = append(open, d)
+		case ':':
+			if n := len(open); n > 0 && open[n-1] == d {
+				open = open[:n-1]
+			}
+		}
+	}
+	if len(open) == 0 {
+		return arm{}, false
+	}
+	qdepth := open[len(open)-1]
+	if d > qdepth {
+		return arm{parens: d - qdepth, value: true}, true
+	}
+	// A comma or subscript before the `?` read a value at its level:
+	// dash words the error there, not as the arm's `:`.
+	q := qpos(expr, off)
+	vd, at := valueDepthWithin(expr, q), valueAt(expr, q)
+	if vd >= 0 && vd == qdepth && at >= 0 {
+		return arm{}, false
+	}
+	return arm{parens: 0, value: true}, true
+}
+
+// valueAt is the position in expr of the first comma or name-subscript that
+// valueDepth reads, or -1.
+func valueAt(expr string, off int) int {
+	before := expr[:min(off+1, len(expr))]
+	at := -1
+	if k := valueComma(before); k >= 0 {
+		at = k
+	}
+	if j := firstSubscriptName(before); j >= 0 && (at < 0 || j < at) {
+		at = j
+	}
+	return at
+}
+
+// qpos is the position of the `?` whose true arm off is in.
+func qpos(expr string, off int) int {
+	seen := expr[:min(off+1, len(expr))]
+	d := 0
+	last := -1
+	for i, r := range seen {
+		switch r {
+		case '(':
+			d++
+		case ')':
+			if d > 0 {
+				d--
+			}
+		case '?':
+			last = i
+		}
+	}
+	return last
+}
+
+// valueDepthWithin is valueDepth counting a comma or `[` at off itself,
+// with depth -1 when there is none.
+func valueDepthWithin(expr string, off int) int {
+	depth, ok := valueDepth(expr, off)
+	if !ok {
+		return -1
+	}
+	return depth
 }
 
 // afterBareParen reports whether only blanks stand between the last open

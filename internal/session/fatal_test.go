@@ -698,6 +698,18 @@ func TestArithmErrorSaysWhere(t *testing.T) {
 		{"dynamic expression, no operand", "", `x="1 +"; echo $(( $x ))`, "bssh: 1: arithmetic expression: expecting primary: \" 1 + \"\n"},
 		{"dynamic expression, no operand tight", "", `x="+"; echo $(( $x ))`, "bssh: 1: arithmetic expression: expecting primary: \" + \"\n"},
 		{"dynamic expression, missing colon", "", `x="1 ? 2"; echo $(( $x ))`, "bssh: 1: arithmetic expression: expecting ':': \" 1 ? 2 \"\n"},
+		// An error inside a `?` arm is worded as what the arm still needs:
+		// the `:` after a value, a primary when `++` has none, and the `)`
+		// of a parenthesis opened inside the arm. A comma or subscript in
+		// the arm leaves dash at that value's level, where it wants the
+		// `:` too; one before the `?` leaves it wanting an operator.
+		// Measured with dash 0.5.12.
+		{"arm assignment", "", "echo $(( 1 ? 2 = 3 : 4 ))", "bssh: 1: arithmetic expression: expecting ':': \" 1 ? 2 = 3 : 4 \"\n"},
+		{"arm assignment, no colon", "", "echo $(( 1 ? 2 += 3 ))", "bssh: 1: arithmetic expression: expecting ':': \" 1 ? 2 += 3 \"\n"},
+		{"arm assignment after a comma", "", "echo $(( 1 ? 2 , 3 = 4 : 5 ))", "bssh: 1: arithmetic expression: expecting ':': \" 1 ? 2 , 3 = 4 : 5 \"\n"},
+		{"arm parenthesis", "", "echo $(( 1 ? (2 = 3) : 4 ))", "bssh: 1: arithmetic expression: expecting ')': \" 1 ? (2 = 3) : 4 \"\n"},
+		{"arm inside parentheses", "", "echo $(( (1 ? 2 = 3 : 4) ))", "bssh: 1: arithmetic expression: expecting ':': \" (1 ? 2 = 3 : 4) \"\n"},
+		{"subscript before the arm", "", "echo $(( x[1] ? 2 = 3 : 4 ))", "bssh: 1: arithmetic expression: expecting EOF: \" x[1] ? 2 = 3 : 4 \"\n"},
 		// Junk after a value is an operator dash wanted, or the `)` of the
 		// parenthesis it was in; a token that starts no primary with no
 		// value yet is the primary it wanted instead.
