@@ -266,6 +266,34 @@ func TestScriptParseErrorExits2(t *testing.T) {
 	}
 }
 
+// TestScriptArithErrorKeepsEarlierStmts: an arithmetic error is not a
+// syntax error. dash runs the statements before it on the line, then
+// reports it and exits 2: `echo before; echo $((1+))` prints `before`,
+// where a stray `fi` prints nothing of its line.
+func TestScriptArithErrorKeepsEarlierStmts(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	path := filepath.Join(t.TempDir(), "arith.sh")
+	if err := os.WriteFile(path, []byte("echo before; echo $((1+)); echo after\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut bytes.Buffer
+	s := &session{net: n, opts: Options{
+		In: strings.NewReader(""), Script: path,
+		Out: &out, Err: &errOut, Log: io.Discard,
+	}}
+	var status ExitStatus
+	err := s.shell(context.Background())
+	if !errors.As(err, &status) || status.ExitCode() != 2 {
+		t.Fatalf("shell = %v, want exit status 2", err)
+	}
+	if got, want := out.String(), "before\n"; got != want {
+		t.Errorf("stdout = %q, want %q: dash runs the line's earlier statements before an arith error", got, want)
+	}
+	if got := errOut.String(); !strings.HasSuffix(got, `: 1: arithmetic expression: expecting primary: "1+"`+"\n") {
+		t.Errorf("stderr = %q, want the arith error at line 1", got)
+	}
+}
+
 // TestNotAloneMatchesDash: `!` with no command after it is worded as dash
 // words it. dash reads `!` as an ordinary word and fails only when it wants
 // a command next, so the message is the generic one for what follows:

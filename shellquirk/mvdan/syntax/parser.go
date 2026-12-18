@@ -4,6 +4,7 @@
 package syntax
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"iter"
@@ -393,9 +394,17 @@ func (p *Parser) InteractiveSeq(r io.Reader) iter.Seq2[[]*Stmt, error] {
 			if err == nil {
 				w.line = append(w.line, stmts)
 			} else {
-				// The line failed to parse: none of it runs, as sh runs a
-				// line only once it is whole. The error's statement, if any,
-				// carries the failed construct.
+				// The line failed to parse, as sh runs a line only once it is
+				// whole. An arithmetic error is the exception: dash runs the
+				// statements before it, so they go first, then the error. The
+				// error's statement, if any, carries the failed construct.
+				var perr ParseError
+				if errors.As(err, &perr) && perr.Arithm {
+					if !w.send(w.line, nil) {
+						break
+					}
+					w.line = w.line[:0]
+				}
 				failed := make([]*Stmt, 0, 1)
 				if stmts != nil {
 					failed = append(failed, stmts)
@@ -1257,6 +1266,12 @@ type ParseError struct {
 	Pos      Pos
 	Text     string
 
+	// Arithm is set for an error in an arithmetic expression (inside
+	// $(( )), $[ ] or (( ))). dash runs a line's earlier statements before
+	// it reports one, and ends only a subshell on it, where a syntax error
+	// drops the whole line.
+	Arithm bool
+
 	Incomplete bool
 }
 
@@ -1317,6 +1332,7 @@ func (p *Parser) posErr(pos Pos, format string, args ...any) {
 		Filename:   p.f.Name,
 		Pos:        pos,
 		Text:       fmt.Sprintf(format, args...),
+		Arithm:     p.quote&allArithmExpr != 0,
 		Incomplete: p.tok == _EOF && p.Incomplete(),
 	})
 }
