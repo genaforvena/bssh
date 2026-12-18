@@ -503,8 +503,10 @@ and it is not an error by itself; a quick mount prints nothing after it.
   not a machine of home: it has alpha, beta; bssh show home lists them, and
   /nope/etc/hostname does not exist` (1), and `echo x > /nope/x` is `bssh: 1:
   cannot create /nope/x: nope is not a machine of home` (2). The command does
-  not run; `cd /nope/x` says the same after `cd:` (2), ending `... and
-  /nope/x does not exist`. Both facts are kept on purpose: a person who
+  not run; `cd /nope/x` says the same after `cd:` (2): `cd: /nope/x: No such
+  file or directory (nope is not a machine of home: it has alpha, beta; bssh
+  show home lists them)` -- the ordinary error first, as any shell words it,
+  then the machine list. Both facts are kept on purpose: a person who
   mistyped only the file path (`/nope/nofile.txt` for a real directory) must
   hear that the file is missing, not only that some machine name is wrong.
   `test -e /nope/x` is false, `ls /nope/` and globs see no

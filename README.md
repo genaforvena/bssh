@@ -167,9 +167,11 @@ never holds file contents and never changes a run's output.
    `cat /nope/etc/hostname` is `bssh: cat: nope is not a machine of home: it
    has alpha, beta; bssh show home lists them, and /nope/etc/hostname does not
    exist` (1), and the command does not run; `cd /nope/x` says the same after
-   `cd:` (2). The line keeps both facts: the name may be a mistyped machine,
-   but the file may just as well be missing under a directory that is not
-   there, so it never claims only the first. `test`, globbing and `ls`
+   `cd:`, leading with the ordinary `No such file or directory` for the path
+   and the machine list in parentheses (2). The line keeps both facts: the
+   name may be a mistyped machine, but the file may just as well be missing
+   under a directory that is not there, so it never claims only the first.
+   `test`, globbing and `ls`
    on a directory of that name do not catch it: `/nope` alone is an ordinary
    path (`cd /nope` says `can't cd to /nope`, 2). A program that exists but
    cannot run (a directory, a file without the execute bit) is `bssh:

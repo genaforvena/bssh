@@ -414,19 +414,29 @@ func (e *unknownMachineError) Error() string {
 }
 
 // PathReason: cd prints this instead of dash's "can't cd to PATH", which it
-// uses for every OS failure. It is the whole message, as a redirect prints it:
-// the machine list and the command that shows them are what fixes a typo.
-func (e *unknownMachineError) PathReason() error { return errors.New(e.details()) }
+// uses for every OS failure. It leads with the ordinary error for the path, as
+// any shell would word it, and keeps the machine list in parentheses: the path
+// may be a file under a directory that is not there, and a person who only
+// mistyped the file must hear that first (#997).
+func (e *unknownMachineError) PathReason() error {
+	return errors.New(e.path + ": No such file or directory (" + e.machineHint() + ")")
+}
 
-// details is the whole message, without parentheses: which machines the
-// network has and the command that lists them, so a typo is fixed from the
-// line alone. It also says the path itself does not exist: the name may be a
-// machine the person mistyped, but it may just as well be a file under a
+// machineHint is which machines the network has and the command that lists
+// them, so a typo in a machine name is fixed from the line alone.
+func (e *unknownMachineError) machineHint() string {
+	return fmt.Sprintf("%s is not a machine of %s: it has %s; bssh show %s lists them",
+		e.name, e.net, e.members, e.net)
+}
+
+// details is the whole message, without parentheses, for the `no command`
+// line: there a program path under the name is already gone, so the machine
+// list comes first. It also says the path itself does not exist: the name may
+// be a machine the person mistyped, but it may just as well be a file under a
 // directory that is not there, and the machine list alone never told the
 // second person anything about their file (#968).
 func (e *unknownMachineError) details() string {
-	return fmt.Sprintf("%s is not a machine of %s: it has %s; bssh show %s lists them, and %s does not exist",
-		e.name, e.net, e.members, e.net, e.path)
+	return e.machineHint() + ", and " + e.path + " does not exist"
 }
 
 // unknownMember returns the machine in a /<machine>/... path when the network
