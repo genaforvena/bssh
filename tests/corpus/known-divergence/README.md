@@ -79,6 +79,15 @@ value (empty line, 0), reads `[1]` as an index on `x` (prints 0) and treats
 `param-subscript-bad-substitution.sh`; `${!x}` and `${x@Q}` stay in
 `param-bad-substitution.sh`.
 
+`param-unclosed-line.sh` (2026-12-18, HEAD `23e65ca`, dash 0.5.12): an
+unclosed `${` at end of input says `Syntax error: Missing '}'` (exit 2) in
+both, but the line differs when the expansion holds an operator: dash names
+`k+1` for `echo ${#a` plus `k` newlines (`2` for one, `3` for two), bssh
+names `max(k, 1)` in every case. A plain `echo ${a` agrees (dash also names
+`max(k, 1)`), so the rule depends on what the scanner had read before the
+newline: `${a\n:-x\n` is `2` in dash. Only the line differs, never the
+wording or the status.
+
 `param-bash-case-fix.sh` (2026-12-18, HEAD `90c88ca`, dash 0.5.12):
 `${v^}`, `${v^^}`, `${v,}`, `${v,,}`, `${v/[}`, `${v//}`, `${v:1[}` and
 `${v:%%}` are all dash's `Bad substitution` (exit 2), while bssh converts
