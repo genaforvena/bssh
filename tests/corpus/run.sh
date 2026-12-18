@@ -15,6 +15,8 @@
 # next argument: `bssh home FILE` runs FILE. A case is cases/NAME.sh.
 # The run swaps HOME, so a bssh command that reads its network file from the
 # user config directory must name it: BSSH_CONFIG_DIR=$HOME/.config/bssh.
+# XDG_STATE_HOME is under the same temp HOME, so a bssh run here never appends
+# to the owner's real usage log (AGENTS.md, "Testing like a real user").
 # cases/NAME.stdin feeds its stdin; cases/NAME.setup pre-creates files.
 # cases/NAME.no-sanity skips the case in the sanity run only, when bash
 # --posix disagrees with dash on purpose (the case header says why).
@@ -98,9 +100,9 @@ for script in "$cases"/*.sh; do
 	stdin=/dev/null
 	[ -f "$cases/$name.stdin" ] && stdin=$cases/$name.stdin
 
-	( cd "$work/sh" && HOME=$work/home TMPDIR=$work/tmp LC_ALL=C $ref "$script" ) <"$stdin" >"$work/sh.out" 2>"$work/sh.err"
+	( cd "$work/sh" && HOME=$work/home TMPDIR=$work/tmp XDG_STATE_HOME=$work/home/.local/state LC_ALL=C $ref "$script" ) <"$stdin" >"$work/sh.out" 2>"$work/sh.err"
 	sh_status=$?
-	( cd "$work/other" && HOME=$work/home TMPDIR=$work/tmp LC_ALL=C sh -c "$other \"\$@\"" sh "$script" ) <"$stdin" >"$work/other.out" 2>"$work/other.err"
+	( cd "$work/other" && HOME=$work/home TMPDIR=$work/tmp XDG_STATE_HOME=$work/home/.local/state LC_ALL=C sh -c "$other \"\$@\"" sh "$script" ) <"$stdin" >"$work/other.out" 2>"$work/other.err"
 	other_status=$?
 
 	if [ "$sh_status" = "$other_status" ] && cmp -s "$work/sh.out" "$work/other.out"; then
