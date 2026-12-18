@@ -792,3 +792,16 @@ empty expansion and the mvdan parser reads `1+` as 1 (exit 0), and `2 * $y`
 is 0 where dash errors. With an operand after it (`1+$y+2` is 3) both agree.
 In a script the probes are fatal in dash and harmless in bssh, so it is one
 file of lines, not a case.
+Measured 2026-12-18 at HEAD `f7681d5` (breaker; dash 0.5.12 on the host,
+one-machine `alpha.net`): `arith-error-in-sourced-file.sh` -- an arithmetic
+error in a sourced file is reported by bssh against the outer script's
+text: it names the outer script and quotes garbage sliced from it at the
+sourced file's offsets (`"n/sh\n"`), where dash names the sourced file and
+quotes the expression. Same for a plain assignment and any path form; a
+correct expression in the sourced file runs fine, so only the error text
+is wrong. The expander's Source is the outer script's text. Pre-f7681d5
+binary behaves the same. `export-error-still-lists.sh` -- `export ${x?}`
+(or `export $x` under `set -u`) prints the error and then bssh still prints
+the whole `export -p` listing to stdout, dash prints nothing; both exit 2.
+The declaration loop reaches the listing branch after the error. Its
+listing format is already `export-p-format.sh`'s divergence.
