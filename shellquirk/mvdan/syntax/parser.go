@@ -1269,13 +1269,6 @@ func (p *Parser) releaseLex(s lexSave) {
 // expression “, a missing ternary `?`), so it is replaced whole. dollar is
 // the position of the expansion's `$`.
 func (p *Parser) subscriptErr(saved lexSave, dollar Pos) {
-	if p.readEOF && p.bsp >= uint(len(p.bs)) {
-		// The input ended inside the subscript, so no closing brace is
-		// left to find.
-		p.err = nil
-		p.paramExpErr()
-		return
-	}
 	if p.offs != saved.offs {
 		// The buffer was refilled under us. [Parser.kept] holds the
 		// discarded bytes, so scan from the saved position in them.

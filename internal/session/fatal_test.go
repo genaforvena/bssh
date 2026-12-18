@@ -3273,6 +3273,11 @@ func TestBadSubstitutionWordingMatchesDash(t *testing.T) {
 		// the subscript is parsed; the discarded bytes are kept so the
 		// closing `}` can still be found.
 		{"index past first read", "echo ${a[" + strings.Repeat("1+", 1000) + "]}\n"},
+		// The `}` is the last byte: the input ended at it, but it still
+		// closes the expansion, so dash rejects it as Bad substitution.
+		{"index open at brace at eof", "echo ${a[1}"},
+		{"index empty at brace at eof", "echo ${a[}"},
+		{"index operator at brace at eof", "echo ${a[1+}"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "construct.sh")
