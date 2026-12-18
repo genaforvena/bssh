@@ -710,6 +710,15 @@ func TestArithmErrorSaysWhere(t *testing.T) {
 		{"arm parenthesis", "", "echo $(( 1 ? (2 = 3) : 4 ))", "bssh: 1: arithmetic expression: expecting ')': \" 1 ? (2 = 3) : 4 \"\n"},
 		{"arm inside parentheses", "", "echo $(( (1 ? 2 = 3 : 4) ))", "bssh: 1: arithmetic expression: expecting ':': \" (1 ? 2 = 3 : 4) \"\n"},
 		{"subscript before the arm", "", "echo $(( x[1] ? 2 = 3 : 4 ))", "bssh: 1: arithmetic expression: expecting EOF: \" x[1] ? 2 = 3 : 4 \"\n"},
+		// A stray `:` after an operator with no operand: dash's est() wants
+		// a primary there, wherever the operator is. After a value a stray
+		// `:` is no error to est() when it is the arm's own. Measured with
+		// dash 0.5.12.
+		{"colon after an operator", "", "echo $(( 1 + : 4 ))", "bssh: 1: arithmetic expression: expecting primary: \" 1 + : 4 \"\n"},
+		{"colon after increment", "", "echo $(( 1 ? 2 ++ : 4 ))", "bssh: 1: arithmetic expression: expecting primary: \" 1 ? 2 ++ : 4 \"\n"},
+		{"colon after a prefix operator", "", "echo $(( ! : 4 ))", "bssh: 1: arithmetic expression: expecting primary: \" ! : 4 \"\n"},
+		{"arm comma before a colon", "", "echo $(( 1 ? 2 , 3 ++ : 4 ))", "bssh: 1: arithmetic expression: expecting ':': \" 1 ? 2 , 3 ++ : 4 \"\n"},
+		{"arm comma at the end", "", "echo $(( 1 ? 2 , 3 ++ ))", "bssh: 1: arithmetic expression: expecting ':': \" 1 ? 2 , 3 ++ \"\n"},
 		// Junk after a value is an operator dash wanted, or the `)` of the
 		// parenthesis it was in; a token that starts no primary with no
 		// value yet is the primary it wanted instead.

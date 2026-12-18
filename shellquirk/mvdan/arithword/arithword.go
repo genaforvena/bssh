@@ -102,17 +102,30 @@ func ParseWord(msg, expr string, off int, closed bool) (string, bool) {
 		}
 		return valueLevelWord(expr, off, fallback), true
 	case strings.Contains(msg, "ternary operator missing `?` before"):
-		// A comma or subscript read a value: dash's est() is at that
-		// level and it wants an operator or the `)` there, whatever
-		// parenthesis was opened since (`$(( 1 , ( : ) ))` is EOF,
-		// `$(( (1 , : ) ))` is `)`).
+		// A `:` with no `?` for it. A comma or subscript read a value:
+		// dash's est() is at that level and it wants an operator or the
+		// `)` there, whatever parenthesis was opened since
+		// (`$(( 1 , ( : ) ))` is EOF, `$(( (1 , : ) ))` is `)`).
 		if depth, ok := valueDepth(expr, off); ok {
+			if inArmValue(expr, off, depth) {
+				// A comma or subscript inside a `?` arm leaves est() at
+				// the arm's level: it still wants the `:`
+				// (`$(( 1 ? 2 , 3 ++ : 4 ))`), while one before the `?`
+				// leaves it at that value's level
+				// (`$(( 1 , 2 ? 3 ++ : 4 ))` is EOF).
+				return "expecting ':'", true
+			}
 			if depth > 0 {
 				return "expecting ')'", true
 			}
 			return "expecting EOF", true
 		}
 		if strings.TrimSpace(expr[:off]) == "" || afterBareParen(expr, off) {
+			return "expecting primary", true
+		}
+		if wantsPrimaryWord(expr[:off]) {
+			// An operator before the `:` has no operand yet: dash wants a
+			// primary (`$(( 1 + : 4 ))`, `$(( 1 ? 2 ++ : 4 ))`).
 			return "expecting primary", true
 		}
 		if parens > 0 {
@@ -143,6 +156,74 @@ func ParseWord(msg, expr string, off int, closed bool) (string, bool) {
 	return "", false
 }
 
+// wantsPrimaryWord reports whether the token just before a stray `:` leaves
+// dash's est() waiting for a primary: an operator with no operand after it
+// (`$(( 1 + : 4 ))`, `$(( 1 ? 2 ++ : 4 ))`, `$(( ! : 4 ))`). `!`, `~` and an
+// assignment are no operator after a value: dash is done with the expression
+// there (`$(( 1 = : 4 ))` and `$(( 1 ! : 4 ))` are EOF), while `@` starts no
+// primary and leaves est() where it was.
+func wantsPrimaryWord(prefix string) bool {
+	if !WantsOperand(prefix) {
+		return false
+	}
+	t := strings.TrimRight(prefix, " \t\n")
+	if t == "" {
+		return false
+	}
+	if c := t[len(t)-1]; c == '!' || c == '~' || c == '@' {
+		return WantsOperand(t[:len(t)-1])
+	}
+	if strings.HasSuffix(t, "=") && !strings.HasSuffix(t, "==") &&
+		!strings.HasSuffix(t, "!=") && !strings.HasSuffix(t, "<=") && !strings.HasSuffix(t, ">=") {
+		return false
+	}
+	return true
+}
+
+// armLevel is the parenthesis depth of the `?` whose true arm off is in, and
+// whether there is one: a stray `:` or a value there is at the arm's own
+// level (`$(( 1 ? 2 , 3 ++ : 4 ))`), not one of a deeper parenthesis
+// (`$(( 1 ? (2 , 3 : 4))` is `)`).
+func armLevel(expr string, off int) (depth int, inArm bool) {
+	seen := expr[:min(off, len(expr))]
+	var open []int // depths of the `?` still waiting for their `:`
+	d := 0
+	for _, r := range seen {
+		switch r {
+		case '(':
+			d++
+		case ')':
+			if d > 0 {
+				d--
+			}
+		case '?':
+			open = append(open, d)
+		case ':':
+			if n := len(open); n > 0 && open[n-1] == d {
+				open = open[:n-1]
+			}
+		}
+	}
+	if len(open) == 0 {
+		return 0, false
+	}
+	return open[len(open)-1], true
+}
+
+// inArmValue reports whether the value a comma or subscript read at
+// parenthesis depth, in the `?` arm off is in, is at that arm's own level: a
+// value read before the `?` leaves est() at its level, not the arm's
+// (`$(( 1 , 2 ? 3 ++ : 4 ))` is EOF).
+func inArmValue(expr string, off, depth int) bool {
+	qd, inArm := armLevel(expr, off)
+	if !inArm || qd != depth {
+		return false
+	}
+	q := qpos(expr, off)
+	vd, at := valueDepthWithin(expr, q), valueAt(expr, q)
+	return vd < 0 || vd != qd || at < 0
+}
+
 // arithmWantedAfterMissingValue words a parser error about a missing value.
 // A `[` with no name before it starts no subscript, so dash wants a primary
 // (`$(( 1 + [ ))`); a comma still leaves it waiting for its `)` inside a
@@ -155,6 +236,11 @@ func arithmWantedAfterMissingValue(msg, expr string, off int) string {
 		return wantedAfterValue(expr, off)
 	}
 	if depth, ok := valueDepth(expr, off); ok {
+		if inArmValue(expr, off, depth) {
+			// A comma or subscript in the arm leaves est() at the arm's
+			// level: it still wants the `:` (`$(( 1 ? 2 , 3 ++ ))`).
+			return "expecting ':'"
+		}
 		if depth > 0 {
 			return "expecting ')'"
 		}
