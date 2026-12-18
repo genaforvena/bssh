@@ -219,7 +219,9 @@ never holds file contents and never changes a run's output.
    replaced (`y=0; $(( 1 / $y ))` is `division by zero: " 1 / 0 "` in both), while a
    parse error still quotes the source as written (`y=7; $(( 1 + $y @ ))` is
    `expecting EOF: " 1 + $y @ "` in bssh, `" 1 + 7 @ "` in dash, which parses after
-   expanding; see the known-divergence README). A syntax error in an expression
+   expanding; see the known-divergence README). A readonly assignment is the exception:
+   dash prints it bare (`i: is read only`), without the expression, and so does bssh.
+   A syntax error in an expression
    held in a variable (`x="1 +"; $(( $x ))`) is worded as dash words it
    (`expecting primary: " 1 + "`) for the errors the mapping knows; the rest keep
    bssh's own `VALUE: arithmetic syntax error in expression` (see the
@@ -228,7 +230,9 @@ never holds file contents and never changes a run's output.
    `cannot open FILE: No such file`), not Go's `open FILE: reason`.
    A syntax error also exits 2 with dash's words: a script file is named as dash names it,
    `FILE: LINE: Syntax error: ";" unexpected` (the line is where dash reports it, the line
-   after the last one for an error at the end of the input), and a command line is
+   after the last one for an error at the end of the input, except an unclosed `${`: dash
+   rescans to the end and names the last line a newline completed, so `echo ${a` on line 1 is
+   `1: ... Missing '}'`), and a command line is
    `bssh: LINE: Syntax error: ...`, as `dash -c` words it (`echo a )` is
    `bssh: 1: Syntax error: ")" unexpected`), with no column. Many unclosed
    constructs at the end of the input are worded as dash words them now
