@@ -478,7 +478,8 @@ there read the same, and the full line is in the log. An empty or missing log
 says so in one line; a span with no runs inside a log that has runs says how
 many the log holds and their oldest and newest time, so a `--since` that is
 too short is not mistaken for an empty log. `-last` with one dash is the same
-flag (`bssh usage -last 10` works too): bssh's flags read either way.
+flag (`bssh usage -last 10` works too, and a bare `-last` shows the last 10
+like `--last`): bssh's flags read either way.
 There is no flag to show only failed runs or only your own: the `last:` lines
 carry the exit code (`rc N`) and the summary's `who:` line counts callers, so
 narrow with an ordinary filter. `bssh usage --last 50 | grep -v 'rc 0'` keeps
@@ -580,8 +581,10 @@ and it is not an error by itself; a quick mount prints nothing after it.
   there. bssh words a missing program `no command` (a plain `sh` says `not
   found`); the two mean the same thing.
   A machine left out of the session (offline, or skipped) was not searched, so
-  the line says so instead: `(no machine of home that answers has it: beta left
-  out of this session: it does not answer now)`.
+  the line says that first, then the same next steps: `(no machine of home
+  that answers has it: beta left out of this session: it does not answer now;
+  check the spelling, or cd /<machine> and run it there, bssh show home lists
+  the machines)`.
 - `bssh: ls: /me: No such file or directory (me is a machine of demo2, but /me
   is not here: run `bssh join demo2` first, then `cd /me` runs commands there)`
   (1) - a program was given a path under a member that has not been joined on

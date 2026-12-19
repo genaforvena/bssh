@@ -345,8 +345,8 @@ func (s *session) noCommandHint(name string) string {
 			}
 		}
 		if len(leftOut) > 0 {
-			return fmt.Sprintf(" (no machine of %s that answers has it: %s left out of this session: it does not answer now)",
-				s.net.Name, strings.Join(leftOut, ", "))
+			return fmt.Sprintf(" (no machine of %s that answers has it: %s left out of this session: it does not answer now; check the spelling, or cd /<machine> and run it there, bssh show %s lists the machines)",
+				s.net.Name, strings.Join(leftOut, ", "), s.net.Name)
 		}
 		return fmt.Sprintf(" (no machine of %s has it: check the spelling, or cd /<machine> and run it there; bssh show %s lists the machines)",
 			s.net.Name, s.net.Name)

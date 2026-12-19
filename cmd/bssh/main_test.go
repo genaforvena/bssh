@@ -540,19 +540,34 @@ func TestBadSubstitutionWordingThroughCLI(t *testing.T) {
 
 // TestUsageLastAlone: docs/daily-use.md promises `--last` alone shows the
 // last 10 runs, but a flag package cannot tell a bare --last from an absent
-// one, so it said "flag needs an argument: -last" (owner report #813).
+// one, so it said "flag needs an argument: -last" (owner report #813). The
+// docs also promise the one-dash `-last` is the same flag (#1079: it was
+// accepted with a count, but a bare `-last` failed while `--last` worked).
 func TestUsageLastAlone(t *testing.T) {
-	t.Setenv("BSSH_CONFIG_DIR", t.TempDir())
-	t.Setenv("BSSH_STATE_DIR", t.TempDir())
-	var code int
-	out := captureStdout(t, func() {
-		code = runMain([]string{"usage", "--last"})
-	})
-	if code != 0 {
-		t.Fatalf("bssh usage --last exited %d, want 0", code)
-	}
-	if !strings.Contains(out, "no runs in the usage log") {
-		t.Errorf("stdout %q; want the empty log line", out)
+	for _, bare := range []string{"--last", "-last"} {
+		t.Run(bare, func(t *testing.T) {
+			t.Setenv("BSSH_CONFIG_DIR", t.TempDir())
+			state := t.TempDir()
+			t.Setenv("BSSH_STATE_DIR", state)
+			// Two runs in the log, so a bare --last must list them: an
+			// empty log would pass even if the flag were dropped.
+			for i := 1; i <= 2; i++ {
+				usage.Record(state, usage.Entry{
+					When: time.Date(2026, 12, 19, 10, i, 0, 0, time.UTC),
+					Who:  "tty", Cmd: fmt.Sprintf("ls %d", i),
+				})
+			}
+			var code int
+			out := captureStdout(t, func() {
+				code = runMain([]string{"usage", bare})
+			})
+			if code != 0 {
+				t.Fatalf("bssh usage %s exited %d, want 0: %s", bare, code, out)
+			}
+			if !strings.Contains(out, "last:\n") || !strings.Contains(out, "ls 2") {
+				t.Errorf("bssh usage %s stdout %q; want a last: section listing the runs", bare, out)
+			}
+		})
 	}
 }
 

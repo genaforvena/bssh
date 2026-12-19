@@ -735,10 +735,12 @@ func TestMissingProgramNamesTheMachines(t *testing.T) {
 		{"nosuchprogram --version", nil, `bssh: "nosuchprogram": no command (no machine of home has it: check the spelling, or cd /<machine> and run it there; bssh show home lists the machines)` + "\n"},
 		// beta is offline, so it was never searched: the line must not claim
 		// that no machine has it (the member-name branch says the same thing).
+		// It still names what to do next, as design.md promises for a missing
+		// program (#1080: the owner got only the offline fact).
 		{
 			"nosuchprogram --version",
 			map[string]bool{"beta": true},
-			`bssh: "nosuchprogram": no command (no machine of home that answers has it: beta left out of this session: it does not answer now)` + "\n",
+			`bssh: "nosuchprogram": no command (no machine of home that answers has it: beta left out of this session: it does not answer now; check the spelling, or cd /<machine> and run it there, bssh show home lists the machines)` + "\n",
 		},
 		{"/alpha/nosuchprogram", nil, `bssh: "/alpha/nosuchprogram": no command` + "\n"},
 	} {
