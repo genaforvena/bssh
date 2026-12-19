@@ -773,6 +773,10 @@ var sshFailures = []struct{ ssh, reason string }{
 	{"Could not resolve hostname", "unknown host name"},
 	{"No route to host", "no route to host"},
 	{"Network is unreachable", "no route to host"},
+	// Key exchange, host key or cipher agreed on by no algorithm: an old
+	// member (macOS 10.13 offers only diffie-hellman-group1-sha1 and ssh-rsa)
+	// meeting a newer ssh. It is the connection, said in ssh's own words.
+	{"Unable to negotiate with", "cannot agree on key exchange, host key or cipher"},
 }
 
 // sshReason is a failed ssh test in a few words: whether it was cut by the

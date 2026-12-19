@@ -64,9 +64,11 @@ read too: a member without it is `not joined: /<name> missing`, since
 `cd /<name>` would fail there even while commands run. A light member (a
 router, a phone) is never joined, so its line names the reason ssh gave
 instead: `unreachable (refused)`, `(timed out)`, `(no answer within 2s)`,
-`(no route to host)`, `(unknown host name)`, or `(permission denied, the key
-was refused; run bssh join NAME)`. A network is just a text file,
-`~/.config/bssh/home.net`, one machine per line in lookup order:
+`(no route to host)`, `(unknown host name)`, `(cannot agree on key exchange,
+host key or cipher)` (an old member whose ssh offers only what yours dropped),
+or `(permission denied, the key was refused; run bssh join NAME)`. A network
+is just a text file, `~/.config/bssh/home.net`, one machine per line in lookup
+order:
 
 ```
 laptop local

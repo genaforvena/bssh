@@ -362,6 +362,13 @@ func TestShowSaysWhyALightMemberDidNotAnswer(t *testing.T) {
 			errors.New("router: ssh: Could not resolve hostname router: Name or service not known: exit status 255"),
 			"unreachable (unknown host name)",
 		},
+		{
+			// An old member's sshd offers only what a newer ssh dropped:
+			// ssh names no reason of its own, only the failed negotiation.
+			// The offer list runs on and is cut by the caller's one line.
+			errors.New("router: Unable to negotiate with router port 22: no matching key exchange method found. Their offer: diffie-hellman-group1-sha1,diffie-hellman-group14-sha1: exit status 255"),
+			"unreachable (cannot agree on key exchange, host key or cipher)",
+		},
 		{errors.New("router: something new: exit status 255"), "unreachable (something new)"},
 	} {
 		if got := "unreachable (" + sshReason(ctx, router, tc.err) + ")"; got != tc.want {
