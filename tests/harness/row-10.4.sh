@@ -11,6 +11,7 @@
 #     failing command; /beta is not mounted, and the session still works;
 #   - BSSH_SKIP=beta,gamma: gamma is unknown and is named as such (beta is
 #     still skipped, so the list is read name by name, not all or nothing);
+#   - an odd list (" beta, beta ,,alpha,, "): spaces trimmed, each name once;
 #   - without the variable the same session reaches beta, so the skip is what
 #     left it out.
 #
@@ -100,6 +101,15 @@ EOF
 	[ "$(grep -c "BSSH_SKIP names gamma" /tmp/10.4-unknown.log)" -eq 1 ] ||
 		{ echo "row 10.4: the unknown name gamma is not reported exactly once" >&2; exit 1; }
 	grep -q no-beta /tmp/10.4-unknown.log || { echo "row 10.4: beta is not skipped when the list also has an unknown name" >&2; exit 1; }
+
+	# An odd list: spaces around names, a name twice, empty fields, a field
+	# that is only a space. Each name is read once, so beta is skipped and
+	# named once, not once per spelling (#845 is a repeat, not a spelling).
+	run /tmp/10.4-odd.log " beta, beta ,,alpha,, " "test ! -e /beta && echo no-beta"
+	[ "$status" -eq 0 ] || { echo "row 10.4: the odd-list session exited $status" >&2; exit 1; }
+	grep -q no-beta /tmp/10.4-odd.log || { echo "row 10.4: beta is not skipped when the list has spaces and repeats" >&2; exit 1; }
+	[ "$(grep -c "^bssh:" /tmp/10.4-odd.log)" -eq 0 ] ||
+		{ echo "row 10.4: an odd list warned although every name is a member:" >&2; cat /tmp/10.4-odd.log >&2; exit 1; }
 
 	# Skipped in join: beta is named as left out and nothing new is created
 	# for it. Remove the mount point on beta first so its return would show.
