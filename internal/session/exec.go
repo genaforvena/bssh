@@ -633,7 +633,7 @@ func (s *session) runOn(ctx context.Context, hc interp.HandlerContext, m member,
 			args = append([]string{strings.TrimPrefix(args[0], m.point)}, args[1:]...)
 		}
 	}
-	remote := remoteCommand(dir, m, args, hc.Env.Get("TERM").String(), s.currentMachine(hc.Dir).name != m.name)
+	remote := remoteCommand(hc.Dir, dir, m, args, hc.Env.Get("TERM").String(), s.currentMachine(hc.Dir).name != m.name)
 	// A command whose input and output are both the user's terminal gets a
 	// real terminal on m (design: Terminals); any other gets none, so pipes
 	// carry bytes unchanged and stderr stays apart.
@@ -670,7 +670,8 @@ func (s *session) runOn(ctx context.Context, hc interp.HandlerContext, m member,
 	return nil
 }
 
-// remoteCommand is the line ssh runs on member m for args, from dir.
+// remoteCommand is the line ssh runs on member m for args, from dir, which is
+// localDir as m sees it (remoteDir).
 //
 // The cd comes first and is the only thing that may stop the command: a
 // directory that does not exist on m (a driver path when m has no reverse
@@ -679,11 +680,19 @@ func (s *session) runOn(ctx context.Context, hc interp.HandlerContext, m member,
 // is only printed once the cd succeeded, so it never claims a command ran on
 // m when it did not (#934).
 //
+// When the mapping changed the path, the message names both: the owner typed
+// localDir (say /tmp) and the member sees /<driver>/tmp, which alone reads as if
+// they had asked for a path they never typed.
+//
 // A TERM the member knows goes on the exec, the last simple command: an
 // assignment at the front of the line is a syntax error before `if` (#1013).
-func remoteCommand(dir string, m member, args []string, term string, announce bool) string {
+func remoteCommand(localDir, dir string, m member, args []string, term string, announce bool) string {
+	msg := "bssh: cannot cd to " + dir + " on " + m.name
+	if dir != localDir {
+		msg += " (your directory " + localDir + ", which " + m.name + " sees there)"
+	}
 	remote := "if ! cd " + shellQuote(dir) + " 2>/dev/null; then echo " +
-		shellQuote("bssh: cannot cd to "+dir+" on "+m.name) + " >&2; exit 1; fi; "
+		shellQuote(msg) + " >&2; exit 1; fi; "
 	if announce {
 		remote += "echo " + shellQuote("bssh: "+args[0]+": running on "+m.name) + " >&2; "
 	}

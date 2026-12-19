@@ -631,6 +631,13 @@ and it is not an error by itself; a quick mount prints nothing after it.
   machine it names. The command's own run finds the directory when it is
   under the machine's tree (`cd /<name>/...`); otherwise `cd /<name>` first
   and run from a directory the machine has.
+  `<dir>` is your directory as that machine sees it: this machine appears
+  there as `/<driver>` (its first name in the network file), so standing in
+  `/tmp` here and running on `beta` says `cannot cd to /alpha/tmp on beta`
+  when `alpha` is the driver. When it differs from your directory, the line
+  adds it: `(your directory /tmp, which beta sees there)`. Only
+  directories under this machine's home are there through that mount;
+  `/tmp` is not.
 
 ## In progress
 

@@ -183,6 +183,40 @@ func TestRemoteCommandCdFailure(t *testing.T) {
 	}
 }
 
+// The cd error names the directory the member could not enter, which for a
+// driver directory is the mapped /<driver>/... path the owner never typed.
+// When the mapping changed the path, the message also names their directory,
+// so it reads as a path translation and not as a mystery path.
+func TestRemoteCommandCdErrorNamesYourDirectory(t *testing.T) {
+	m := member{name: "beta", point: "/beta", host: "me@beta"}
+	for _, tc := range []struct {
+		name, localDir, dir string
+		wantYourDir         bool
+	}{
+		{"mapped", "/tmp", "/alpha/nonexistent-xyz", true},
+		{"unchanged", "/nonexistent-xyz", "/nonexistent-xyz", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			line := remoteCommand(tc.localDir, tc.dir, m, []string{"true"}, "", false)
+			cmd := exec.Command("sh", "-c", line)
+			var errOut bytes.Buffer
+			cmd.Stderr = &errOut
+			err := cmd.Run()
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) || exit.ExitCode() != 1 {
+				t.Fatalf("the cd was expected to fail with status 1: %v: %s", err, errOut.String())
+			}
+			if !strings.Contains(errOut.String(), "cannot cd to "+tc.dir+" on beta") {
+				t.Errorf("stderr = %q, want the member's path %q", errOut.String(), tc.dir)
+			}
+			got := strings.Contains(errOut.String(), "(your directory "+tc.localDir+",")
+			if got != tc.wantYourDir {
+				t.Errorf("your directory named = %v, want %v: %s", got, tc.wantYourDir, errOut.String())
+			}
+		})
+	}
+}
+
 // Row 3.4: a program under one machine's tree run from another machine's
 // directory is announced, also when the program's machine is the driver. The
 // notice must come from the directory the shell was in, before any cd: on the
@@ -333,7 +367,7 @@ func TestRemoteTermFallbackRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := member{name: "beta", point: point, host: "me@beta"}
-	line := remoteCommand("/", m, []string{"echo", "RAN"}, "tmux-256color", true)
+	line := remoteCommand("/", "/", m, []string{"echo", "RAN"}, "tmux-256color", true)
 	if !strings.Contains(line, "TERM='xterm' exec ") {
 		t.Errorf("the fallback TERM is not on the exec: %s", line)
 	}
