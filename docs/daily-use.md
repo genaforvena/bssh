@@ -80,6 +80,10 @@ file, comments included, as it was). `bssh show home` is the way to read it.
 
 ## A shell on another machine
 
+The shell it gives you speaks POSIX sh, the dialect of `dash`: where `dash`
+and `bash` differ, expect `dash`'s answer (`command -v a b c`, for one, prints
+only the first name found). The README lists the known gaps.
+
 `ssh alpha` becomes a shell on the whole network, not on one machine:
 
 ```console
