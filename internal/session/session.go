@@ -504,7 +504,7 @@ func (s *session) mountBack() error {
 		if m.Local() || m.Light() || s.offline[m.Name] {
 			continue
 		}
-		darwin, err := isDarwin(m.Host)
+		darwin, err := isDarwin(m.Host, m.Name)
 		if err != nil {
 			return err
 		}

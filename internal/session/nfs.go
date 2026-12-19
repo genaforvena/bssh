@@ -291,14 +291,22 @@ func startNFS(host, point string, hide []string) (func(), error) {
 	}, nil
 }
 
-// isDarwin reports whether host runs macOS.
-func isDarwin(host string) (bool, error) {
+// isDarwin reports whether host runs macOS. A refused key is worded by
+// loginHint: ssh's own reason is on stderr, which Output() drops, so the caller
+// would otherwise say only "exit status 255" and never name the join (row 9.3).
+func isDarwin(host, member string) (bool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), mountWait)
 	defer cancel()
 	// #nosec G204 -- host is the network file's SSH destination.
-	out, err := exec.CommandContext(ctx, "ssh", "-o", "ConnectTimeout=10", "-o", "BatchMode=yes", host, "uname", "-s").Output()
+	cmd := exec.CommandContext(ctx, "ssh", "-o", "ConnectTimeout=10", "-o", "BatchMode=yes", host, "uname", "-s")
+	var errOut strings.Builder
+	cmd.Stderr = &errOut
+	out, err := cmd.Output()
 	if err != nil {
-		return false, fmt.Errorf("%s: cannot reach it over ssh: %w", host, err)
+		if why := strings.TrimSpace(errOut.String()); why != "" {
+			err = fmt.Errorf("%w: %s", err, why)
+		}
+		return false, loginHint(fmt.Errorf("%s: cannot reach it over ssh: %w", member, err), member)
 	}
 	return strings.TrimSpace(string(out)) == "Darwin", nil
 }

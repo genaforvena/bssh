@@ -368,3 +368,35 @@ func TestDarwinMemberMountsOverNFS(t *testing.T) {
 		t.Errorf("mount_nfs does not use the forwarded port %s:\n%s", forward[1], asked)
 	}
 }
+
+// TestRefusedKeyAtMountBackNamesJoin is row 9.3's phase C as a unit: beta's
+// key was removed, so the probe that asks whether it is Darwin is refused. The
+// error must carry ssh's own reason and the join that fixes it, not just "exit
+// status 255" -- Output() alone drops the reason from stderr.
+func TestRefusedKeyAtMountBackNamesJoin(t *testing.T) {
+	dir := t.TempDir()
+	stub := filepath.Join(dir, "ssh")
+	script := "#!/bin/sh\necho 'mesh@beta: Permission denied (publickey,password).' >&2\nexit 255\n"
+	if err := os.WriteFile(stub, []byte(script), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(stub, 0o755); err != nil { //nolint:gosec // a test stub must be executable
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "alpha"},
+		{Name: "beta", Host: "beta", Kind: netfile.SSH},
+	}}
+	var errb bytes.Buffer
+	s := &session{net: n, opts: Options{Err: &errb, Log: &errb}}
+	err := s.mountBack()
+	if err == nil {
+		t.Fatal("mountBack succeeded while beta refused the key")
+	}
+	for _, want := range []string{"Permission denied", "run bssh join beta"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not contain %q", err, want)
+		}
+	}
+}
