@@ -324,7 +324,8 @@ shell's current directory on the machine the name is looked up on, so
   command name go first, so two such commands can read the same, and the full
   line is in the log; `--last` lists only what
   `--since` kept, and a span with no runs in a log that has some says how many
-  the log holds and their oldest and newest time).
+  the log holds and their oldest and newest time; `-last` with one dash is the
+  same flag, so `bssh usage -last 10` works too).
 - A machine that is offline or asks for a password gives a clear message, not a hang: a
   session's start dials every member at once, a second at most, so sleeping machines cost
   your command almost nothing. A mount whose process has already ended (no

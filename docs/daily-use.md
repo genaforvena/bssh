@@ -437,6 +437,7 @@ marks which one failed. Run on a two-member network with one member offline.
 ```console
 $ bssh show home       # per machine: reachable or not, joined or not
 $ bssh --version       # which build is running (the commit it was made from)
+$ bssh usage -last 10  # what you ran lately, and which of it failed
 ```
 
 Each member's line starts with what it is: `local, this machine is
@@ -476,7 +477,8 @@ command name, is the first thing lost: two long commands that differ only
 there read the same, and the full line is in the log. An empty or missing log
 says so in one line; a span with no runs inside a log that has runs says how
 many the log holds and their oldest and newest time, so a `--since` that is
-too short is not mistaken for an empty log.
+too short is not mistaken for an empty log. `-last` with one dash is the same
+flag (`bssh usage -last 10` works too): bssh's flags read either way.
 There is no flag to show only failed runs or only your own: the `last:` lines
 carry the exit code (`rc N`) and the summary's `who:` line counts callers, so
 narrow with an ordinary filter. `bssh usage --last 50 | grep -v 'rc 0'` keeps
