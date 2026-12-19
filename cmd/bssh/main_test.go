@@ -27,8 +27,11 @@ func TestLoadNetworkByNameFileNameAndPath(t *testing.T) {
 			t.Errorf("loadNetwork(%q) = %v, %v", arg, n, err)
 		}
 	}
-	if _, err := loadNetwork("hmoe"); err == nil || !strings.Contains(err.Error(), "known networks: home") {
-		t.Errorf("unknown name: %v; want the known networks listed", err)
+	// #1051: a bare name that is no network is read as a machine, so the line
+	// leads with that reading and names the networks without saying a machine
+	// like router (a member of home that also has a router.net) is one.
+	if _, err := loadNetwork("hmoe"); err == nil || !strings.Contains(err.Error(), "no machine hmoe in home (home has alpha") {
+		t.Errorf("unknown name: %v; want the machine reading with home's machines", err)
 	}
 
 	// A member's name in the network slot names the network to use instead
@@ -56,20 +59,22 @@ func TestLoadNetworkByNameFileNameAndPath(t *testing.T) {
 	// Typing a machine where the network goes (#892: `bssh nosuchmachine
 	// hostname`) said "no network nosuchmachine; known networks: home" with
 	// nothing about machines. #1008: the line led with the network reading
-	// and named a network the person never typed; now it leads with the
-	// machine reading and lists the machines of the first network.
+	// and named a network the person never typed. #1051: it still led with
+	// "no network" though home existed, and the network list read as if a
+	// member were a network; now the machine reading is the whole line.
 	_, err = loadNetwork("nosuchmachine")
-	want = "no network nosuchmachine (no machine is named nosuchmachine: home has alpha; bssh show home lists them); known networks: home"
+	want = "no machine nosuchmachine in home (home has alpha; bssh show home lists them)"
 	if err == nil || err.Error() != want {
 		t.Errorf("unknown machine in the network slot = %v; want %q", err, want)
 	}
 	// With several networks the machines named are still the first
-	// network's: home sorts first.
+	// network's (home sorts first), and the others follow as networks
+	// to open by name.
 	if err := os.WriteFile(filepath.Join(dir, "lab.net"), []byte("box local\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	_, err = loadNetwork("nosuchmachine")
-	want = "no network nosuchmachine (no machine is named nosuchmachine: home has alpha; bssh show home lists them); known networks: home, lab"
+	want = "no machine nosuchmachine in home (home has alpha; bssh show home lists them); other networks: lab"
 	if err == nil || err.Error() != want {
 		t.Errorf("unknown machine with several networks = %v; want %q", err, want)
 	}
@@ -123,7 +128,7 @@ func TestHintWithAnEmptyNetworkName(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := loadNetwork("nosuchmachine")
-	want := "no network nosuchmachine (no machine is named nosuchmachine:  has zulu; bssh show  lists them); known networks: , home"
+	want := "no machine nosuchmachine in  ( has zulu; bssh show  lists them); other networks: home"
 	if err == nil || err.Error() != want {
 		t.Errorf("unknown machine with an empty network name = %v; want %q", err, want)
 	}

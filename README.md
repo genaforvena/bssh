@@ -165,8 +165,8 @@ never holds file contents and never changes a run's output.
    the mount on first use). The network's
    own name (`home ls`, ssh's form) is told to run the command itself, and a
    bare name that is no network either is read as a machine you meant:
-   `bssh nosuchmachine hostname` says `no machine is named nosuchmachine: home
-   has laptop, alpha; bssh show home lists them`, naming the first network's
+   `bssh nosuchmachine hostname` says `no machine nosuchmachine in home (home
+   has laptop, alpha; bssh show home lists them)`, naming the first network's
    machines (home sorts first). A
    program path under a machine the network does not have says so: `bssh:
    "/nope/bin/ls": no command (nope is not a machine of home: it has alpha,

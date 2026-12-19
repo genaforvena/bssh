@@ -461,6 +461,13 @@ func memberOfNetworkHint(dir, arg string) string {
 // shape of `bssh MACHINE CMD`, so this is the hint to give; a path (home.net,
 // ./x.net) is a network file, not a machine.
 //
+// #1051: the caller then said "no network nosuchmachine" in front of this
+// hint, though home exists and only the machine name was wrong, and the
+// trailing "known networks" list read as if a member were a network (the
+// owner's `router` is a machine of home and also has a router.net). So the
+// machine reading replaces the network reading, and names the other
+// networks only when there are some the person might have meant.
+//
 // A member name that is also a network name never gets here (that network
 // loads), and a member of a network gets memberOfNetworkHint's line instead,
 // which names the network to run on.
@@ -481,11 +488,16 @@ func machineHint(dir, arg string) string {
 		for _, m := range n.Machines {
 			members = append(members, m.Name)
 		}
+		line := fmt.Sprintf("no machine %s in %s (bssh show %s lists its machines)", arg, n.Name, n.Name)
 		if len(members) > 0 {
-			return fmt.Sprintf(" (no machine is named %s: %s has %s; bssh show %s lists them)", arg, n.Name, strings.Join(members, ", "), n.Name)
+			line = fmt.Sprintf("no machine %s in %s (%s has %s; bssh show %s lists them)", arg, n.Name, n.Name, strings.Join(members, ", "), n.Name)
 		}
+		if len(names) > 1 {
+			line += "; other networks: " + strings.Join(names[1:], ", ")
+		}
+		return line
 	}
-	return fmt.Sprintf(" (no machine is named %s: bssh show NETWORK lists a network's machines, e.g. bssh show %s)", arg, names[0])
+	return fmt.Sprintf("no machine %s (bssh show NETWORK lists a network's machines, e.g. bssh show %s)", arg, names[0])
 }
 
 // loadNetwork loads the network a person named: home, home.net or a path.
@@ -497,14 +509,22 @@ func loadNetwork(arg string) (*netfile.Network, error) {
 	path, err := netfile.Find(dir, arg)
 	if errors.Is(err, os.ErrNotExist) {
 		hint := memberOfNetworkHint(dir, arg)
-		if hint == "" && strings.HasPrefix(arg, "-") {
-			// A dash-leading word is a flag from ssh's habits, not a network:
-			// `bssh -c 'echo hi'` is a shell command line without the shell
-			// (91 runs read "no machine is named -c"). Name the form that runs it.
-			hint = fmt.Sprintf(" (%s is not a network: bssh takes a network name first, and for a shell command line use bssh NETWORK 'sh %s \"...\"')", arg, arg)
+		if hint != "" {
+			return nil, fmt.Errorf("no network %s%s; %s", arg, hint, knownNetworks(dir))
 		}
-		if hint == "" {
-			hint = machineHint(dir, arg)
+		if strings.HasPrefix(arg, "-") {
+			// A dash-leading word is a flag from ssh's habits, not a network
+			// or a machine: `bssh -c 'echo hi'` is a shell command line
+			// without the shell (91 runs read "no machine is named -c").
+			// Name the form that runs it.
+			hint = fmt.Sprintf(" (%s is not a network: bssh takes a network name first, and for a shell command line use bssh NETWORK 'sh %s \"...\"')", arg, arg)
+			return nil, fmt.Errorf("no network %s%s; %s", arg, hint, knownNetworks(dir))
+		}
+		// A bare name that is no network is read as a machine next (#1051:
+		// "no network nosuchmachine" when home exists and only the machine
+		// was wrong); the machine reading names the networks itself.
+		if line := machineHint(dir, arg); line != "" {
+			return nil, errors.New(line)
 		}
 		return nil, fmt.Errorf("no network %s%s; %s", arg, hint, knownNetworks(dir))
 	}

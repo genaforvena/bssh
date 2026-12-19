@@ -488,11 +488,14 @@ and it is not an error by itself; a quick mount prints nothing after it.
   /router/uptime (router is a member of home, not a network: run 'bssh home
   /router/uptime')`. The list names networks, not machines, and `bssh show
   home` lists home's machines.
-- `bssh: no network nosuchmachine (no machine is named nosuchmachine: home has alpha, beta; bssh show home lists them); known networks: home`
+- `bssh: no machine nosuchmachine in home (home has alpha, beta; bssh show home lists them)`
   - a bare name that is no network is read as a machine you meant to run on
-  (`bssh MACHINE CMD`). It says no machine is named so -- bssh cannot know a
-  machine that is in no network file -- and lists the machines of the first
-  network (home sorts first), with `bssh show home` to see them all. A name
+  (`bssh MACHINE CMD`), so the line leads with that reading rather than "no
+  network" (home exists; only the machine was wrong). It says no machine is
+  named so -- bssh cannot know a machine that is in no network file -- and
+  lists the machines of the first network (home sorts first), with `bssh show
+  home` to see them all. With more than one network the others follow as
+  `; other networks: lab` -- networks to open by name, not machines. A name
   that is both a network and a member of another is not this case: `bssh
   router` opens router's network, so the line for a bare command there says
   the member is reached with `/router/...` paths.
