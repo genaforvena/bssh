@@ -749,6 +749,10 @@ func TestMissingProgramNamesTheMachines(t *testing.T) {
 		// the bare line with no next step).
 		{"/nosuchprogram", nil, `bssh: "/nosuchprogram": no command (no program at /nosuchprogram: a path is not a command here -- drop the leading slash to run nosuchprogram, or cd /<machine> (alpha, beta) and run it there)` + "\n"},
 		{"/alpha/nosuchprogram", nil, `bssh: "/alpha/nosuchprogram": no command (no program at /alpha/nosuchprogram: a path is not a command here -- drop the leading slash to run alpha/nosuchprogram, or cd /<machine> (alpha, beta) and run it there)` + "\n"},
+		// /<network>/... is not a path either: "drop the leading slash" would
+		// name home/... , which the network branch then refuses (a path under
+		// a /home directory on the network `home` got both lines).
+		{"/home/someone/nosuchscript", nil, `bssh: "/home/someone/nosuchscript": no command (no program at /home/someone/nosuchscript: a path is not a command here -- home is the network, not a directory: run the program itself, or cd /<machine> (alpha, beta) and run it there)` + "\n"},
 	} {
 		t.Run(fmt.Sprint(tc.command, tc.offline), func(t *testing.T) {
 			var out, errOut bytes.Buffer

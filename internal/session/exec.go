@@ -397,8 +397,18 @@ func (s *session) slashPathHint(name string) string {
 	if list == "" {
 		list = "none answers now"
 	}
+	// Dropping the leading slash only helps when the rest is a word to look
+	// up: /<network>/... would then name the network as a directory, which
+	// no hint accepts either (a /<network>/<someone>/... path on a network
+	// named like a machine's home got "run <network>/..." and then "<network>
+	// is the network, not a member" from that very spelling).
+	rest := strings.TrimPrefix(name, "/")
+	if first, _, _ := strings.Cut(rest, "/"); first == s.net.Name {
+		return fmt.Sprintf(" (no program at %s: a path is not a command here -- %s is the network, not a directory: run the program itself, or cd /<machine> (%s) and run it there)",
+			name, s.net.Name, list)
+	}
 	return fmt.Sprintf(" (no program at %s: a path is not a command here -- drop the leading slash to run %s, or cd /<machine> (%s) and run it there)",
-		name, strings.TrimPrefix(name, "/"), list)
+		name, rest, list)
 }
 
 // ownPathHint explains a missing program named by a path under this machine's
