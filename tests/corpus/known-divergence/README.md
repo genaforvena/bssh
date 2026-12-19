@@ -88,6 +88,15 @@ value (empty line, 0), reads `[1]` as an index on `x` (prints 0) and treats
 `param-subscript-bad-substitution.sh`; `${!x}` and `${x@Q}` stay in
 `param-bad-substitution.sh`.
 
+`param-indirect-expansion.sh` (2026-12-18, HEAD `da5b0e9`, dash 0.5.12):
+`${!a}` with `a` set is bash's indirect expansion in bssh (prints the value
+of the variable `a` names: `a=x` gives nothing, `a=b; b=y` gives `y`), while
+dash has no `!` operator there and says `Bad substitution` (exit 2). Same
+for `${!1}` with positional parameters set (bssh prints nothing, not `$1`)
+and `${!@}` (bssh prints nothing, 0). `${!x}` with `x` unset already agrees
+(`Bad substitution` in both, `520d39b`); a `!` bssh can act on is what
+remains. Each line runs in a subshell, since the error is fatal.
+
 `param-unclosed-line.sh` (2026-12-18, HEAD `23e65ca`, dash 0.5.12): an
 unclosed `${` at end of input says `Syntax error: Missing '}'` (exit 2) in
 both, but the line differs when the expansion holds an operator: dash names
