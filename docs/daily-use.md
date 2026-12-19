@@ -28,13 +28,13 @@ scratch directory that is a symlink to it counts as it); with
 instead (`BSSH_CONFIG_DIR=/tmp/bssh-test bssh new demo`); `join` still refuses,
 so commands run on a scratch network only while it has one member that
 answers, this machine -- but `bssh show` still says that member is `not
-joined: /<name> missing` (there is no `/<name>` link until a join), and that
-is true: commands run, yet `cd /<name>` inside them fails. Read the line as
-"your commands work, the /<name> path does not", and run join when you need
-that path. With two or more members that answer, even when every
-one of them is `local` (this same machine), each member still needs its
-`/<name>` entry from `join`, so every command, including `bssh demo me CMD`
-or `bssh demo "echo hi"`, stops with `demo is not joined yet (... missing);
+joined: /<name> missing, but commands run` (there is no `/<name>` link until
+a join), and that is true: commands run, yet `cd /<name>` inside them fails.
+The line names the join for that path; the two lines read differently because
+the single-member one says commands still run. With two or more members that
+answer, even when every one of them is `local` (this same machine), each
+member still needs its `/<name>` entry from `join`, so every command, including
+`bssh demo me CMD` or `bssh demo "echo hi"`, stops with `demo is not joined yet (... missing);
 run bssh join demo from the owner's shell` (`bssh show demo` says the same
 per member, so the two agree; a member that does not answer is left out
 instead, so the others still run). In that two-member case the missing list
@@ -42,9 +42,9 @@ is written `alpha:/beta, beta:/alpha missing`: each `MAIN:/NAME` pair is the
 entry `/NAME` that is absent on machine MAIN, so `/alpha` counts as missing
 for beta and `/beta` for alpha -- every member needs every other's name,
 its own included. With one member it is the short form `not joined: /alpha
-missing` (the `/<own name>` link above), which is why the two lines read
-differently. After `bssh remove demo beta`, alpha's line is again the short
-`/alpha missing` form: only members listed in the file are checked. A leading
+missing, but commands run` (the `/<own name>` link above). After `bssh remove
+demo beta`, alpha's line is again that form: only members listed in the file
+are checked. A leading
 `~` or `~/` in `BSSH_CONFIG_DIR`
 is expanded to your home directory, as a shell would
 (`BSSH_CONFIG_DIR=~/bssh-test`), so
@@ -483,7 +483,8 @@ like `--last`): bssh's flags read either way, and `--last --since 24h` means
 both. A count that is no number (`--last abc`, `--last -1`, `--last -x`) is
 refused in one sentence, `usage: --last wants a count, not "abc": bssh usage
 --last N` (exit 1), not the flag package's dump; a bad `--since` gets
-`usage: --since wants a duration, not "abc": bssh usage --since 24h`.
+`usage: --since wants a duration, not "abc": bssh usage --since 24h`, and a
+negative one (`--since -24h`) the same sentence: it would keep no run.
 There is no flag to show only failed runs or only your own: the `last:` lines
 carry the exit code (`rc N`) and the summary's `who:` line counts callers, so
 narrow with an ordinary filter. `bssh usage --last 50 | grep -v 'rc 0'` keeps
@@ -568,8 +569,8 @@ and it is not an error by itself; a quick mount prints nothing after it.
   In a mind's wake (`BSSH_NO_JOIN=1`) the line says instead that join is the
   owner's act there, and `bssh show` lists each member as `not joined` with
   the missing entries, so show and the commands agree. On this machine a
-  member is also `not joined: /<name> missing` when the `/<own name>` link
-  `join` makes is absent, even though commands run: `cd /<name>` would fail.
+  member is also `not joined: /<name> missing, but commands run` when the
+  `/<own name>` link `join` makes is absent: commands run, `cd /<name>` fails.
 - `/<name> is mounted on this machine (...); unmount it first, then run bssh join again`
   or `/<name> is mounted but not answering (a dead mount); ...` - a session
   that crashed or lost its machine left its mount behind. Unmount it as the

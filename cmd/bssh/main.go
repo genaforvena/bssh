@@ -370,8 +370,9 @@ func usageArgs(args []string) ([]string, error) {
 				next = args[i+1]
 			}
 			switch {
-			case next == "" || strings.HasPrefix(next, "-since") || strings.HasPrefix(next, "--since"):
-				rest = append(rest, "--last=0") // bare --last: the last few
+			case isFlagWord(next):
+				// bare --last, or a second one after a count: the last few
+				rest = append(rest, "--last=0")
 				continue
 			case !isCount(next):
 				return nil, fmt.Errorf("usage: --last wants a count, not %q: bssh usage --last N", next)
@@ -380,14 +381,39 @@ func usageArgs(args []string) ([]string, error) {
 			if i+1 == len(args) {
 				return nil, fmt.Errorf("usage: --since wants a duration, e.g. bssh usage --since 24h")
 			}
+			if badSince(args[i+1]) {
+				return nil, fmt.Errorf("usage: --since wants a duration, not %q: bssh usage --since 24h", args[i+1])
+			}
 		case strings.HasPrefix(arg, "--last="):
 			if v := arg[len("--last="):]; !isCount(v) {
 				return nil, fmt.Errorf("usage: --last wants a count, not %q: bssh usage --last N", v)
+			}
+		case strings.HasPrefix(arg, "--since="):
+			if v := arg[len("--since="):]; v != "" && badSince(v) {
+				return nil, fmt.Errorf("usage: --since wants a duration, not %q: bssh usage --since 24h", v)
 			}
 		}
 		rest = append(rest, arg)
 	}
 	return rest, nil
+}
+
+// isFlagWord reports whether a word after --last is the next flag rather
+// than its count: nothing left, or a --since written either way.
+func isFlagWord(s string) bool {
+	return s == "" || strings.HasPrefix(s, "-since") || strings.HasPrefix(s, "--since")
+}
+
+// badSince reports whether a word after --since is a dash word that cannot
+// be its value: another flag ("--last", "-x") or a negative span ("-24h"),
+// which keeps no run and would summarize nothing without saying why. A
+// positive duration is fine even when written with a dash word's shape.
+func badSince(s string) bool {
+	if !strings.HasPrefix(s, "-") {
+		return false
+	}
+	d, err := time.ParseDuration(s)
+	return err != nil || d < 0
 }
 
 // isCount reports whether s is a whole number, optionally negative: a
@@ -803,7 +829,13 @@ func memberLine(netName string, m netfile.Machine, joinedErr error, answer strin
 		// while it is absent -- but `cd /<own name>` then fails, and
 		// "joined" would promise it (#862). A link to / is all that is
 		// asked: a directory of that name is not the machine.
-		joinedState = "not joined: /" + m.Name + " missing; run " + session.JoinHint(netName)
+		//
+		// Commands do run, so the line must not read as a refusal (#1086:
+		// one-member scratch network, "show" said "not joined" while
+		// `bssh demo2 true` was rc 0). It keeps the missing entry and the
+		// command, and says what still works.
+		joinedState = "not joined: /" + m.Name + " missing, but commands run; run " +
+			session.JoinHint(netName) + " for `cd /" + m.Name + "`"
 	}
 	return where + "; " + state + ", " + joinedState
 }
