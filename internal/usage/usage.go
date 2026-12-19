@@ -166,7 +166,15 @@ func isRunningNotice(line string) bool {
 // failed. A successful run may print one, and a failed one may have its real
 // error after it, so FirstError keeps it only when nothing else was printed.
 func isWarning(line string) bool {
-	return isOfflineWarning(line) || isRunningNotice(line)
+	return isOfflineWarning(line) || isRunningNotice(line) || isAmbiguityNotice(line)
+}
+
+// isAmbiguityNotice reports whether line is bssh's notice that a network name
+// is also a member's, so a bare command ran in the driver's shell (cmd/bssh
+// main.go, #817/#820/#827): it says where the command ran, not that it failed,
+// and the owner's successful `router hostname` runs were logged as errors.
+func isAmbiguityNotice(line string) bool {
+	return strings.HasPrefix(line, "bssh: ") && strings.Contains(line, " is both a network and a member of it; ")
 }
 
 // isSkipNotice reports whether line is bssh's notice that BSSH_SKIP named a

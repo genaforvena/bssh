@@ -93,6 +93,12 @@ printf '%s\n' "$last" | grep -qF -- "command exit" || { echo "row 11.4: the exit
 printf '%s\n' "$last" | grep -qF -- "1 failed (100%)" || { echo "row 11.4: the exit-status run left the failure rate: $last" >&2; exit 1; }
 printf '%s\n' "$last" | grep -qF -- "e.g. bssh home" || { echo "row 11.4: the exit-status class does not name an example command: $last" >&2; exit 1; }
 
+# The network-named-like-a-member hint is where a command ran, not a failure:
+# `router hostname` exits 0, so it must not turn the check RED.
+printf '{"ts":"%s","who":"tty","net":"router","cmd":"router hostname","rc":0,"ms":9,"err":"bssh: router is both a network and a member of it; a bare command runs in the driver'"'"'s shell, not on router, and exits with that shell'"'"'s status: for router, use /router/... or open the shell with bssh router and cd /router","members":[]}\n' "$now" > "$log"
+expect 0 "the network-named-like-a-member hint" python3 "$check" --network router
+printf '%s\n' "$last" | grep -qF -- "warning" || { echo "row 11.4: the hint is not listed as a warning: $last" >&2; exit 1; }
+
 # A run on a fixture network is a test, not the owner: it stays in the log but
 # is not reported, and with --network only the configured names count.
 printf '{"ts":"%s","who":"unit","net":"/tmp/one.net","cmd":"/tmp/one.net cat /nope/f","rc":1,"ms":5,"err":"","members":[]}\n' "$now" > "$log"

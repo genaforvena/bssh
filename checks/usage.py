@@ -93,8 +93,13 @@ def read_handled(path: Path) -> tuple[dict, float | None]:
 
 def is_warning(err: str) -> bool:
     """bssh's notice of what it did, not why a run failed: a member that did not
-    answer, or a command it ran elsewhere (design rule 4)."""
-    return err.endswith(" is offline") or ": running on " in err
+    answer, a command it ran elsewhere (design rule 4), or a bare command that
+    ran in the driver's shell because the network name is also a member's."""
+    return (
+        err.endswith(" is offline")
+        or ": running on " in err
+        or " is both a network and a member of it; " in err
+    )
 
 
 def counts_as_task(err: str, rc: int) -> bool:

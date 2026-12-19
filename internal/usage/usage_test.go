@@ -269,6 +269,19 @@ func TestFirstError(t *testing.T) {
 		// On a successful run it is the only line; it is kept as a warning,
 		// and the check lists it apart rather than as a task.
 		{[]string{"bssh: uptime: running on beta"}, "bssh: uptime: running on beta"},
+		// The network-named-like-a-member hint (main.go) is where a command
+		// ran, not why a run failed: on a successful run it is the only line
+		// and must not be reported as an unhandled error (the owner's real
+		// rows: `router hostname` x7, rc 0).
+		{
+			[]string{"bssh: router is both a network and a member of it; a bare command runs in the driver's shell, not on router, and exits with that shell's status: for router, use /router/... or open the shell with bssh router and cd /router"},
+			"bssh: router is both a network and a member of it; a bare command runs in the driver's shell, not on router, and exits with that shell's status: for router, use /router/... or open the shell with bssh router and cd /router",
+		},
+		// A later bssh error still wins over it.
+		{
+			[]string{"bssh: router is both a network and a member of it; a bare command runs in the driver's shell, not on router, and exits with that shell's status: for router, use /router/... or open the shell with bssh router and cd /router\n", "bssh: \"/router/bin/tail\": no command\n"},
+			"bssh: \"/router/bin/tail\": no command",
+		},
 		// A shell trace from `set -x` ("+ echo hi") is what the shell ran, not
 		// an error: the owner's `home set -x; echo hi` was logged as one.
 		{[]string{"+ echo hi"}, ""},
