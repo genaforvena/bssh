@@ -417,6 +417,31 @@ func TestDashCommandSaysQuoteTheLine(t *testing.T) {
 	}
 }
 
+// TestBadSubstitutionWordingThroughCLI: the parser tests in internal/session
+// call session.shell directly, so they stayed green at 01992ea^ while the
+// owner's binary still said `reached } without matching [ with ]` (stumble
+// a13d6bd6). This goes the way the owner types it, bssh NETWORK CMD, and wants
+// dash's wording and status for a closed expansion that cannot parse.
+func TestBadSubstitutionWordingThroughCLI(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("BSSH_SKIP", "")
+	t.Setenv("BSSH_CONFIG_DIR", dir)
+	t.Setenv("BSSH_STATE_DIR", t.TempDir()) // runMain records every run; never the real log
+	if err := os.WriteFile(filepath.Join(dir, "home.net"), []byte("alpha local\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range []string{"echo ${a[1}", "echo ${a[}", "echo ${a[1+]}", "echo ${}"} {
+		errOut := captureStderr(t, func() {
+			if code := runMain([]string{"home", cmd}); code != 2 {
+				t.Errorf("bssh home %q exited %d, want 2", cmd, code)
+			}
+		})
+		if want := "1: Bad substitution"; !strings.Contains(errOut, want) {
+			t.Errorf("bssh home %q stderr = %q, want %q like dash", cmd, errOut, want)
+		}
+	}
+}
+
 // TestUsageLastAlone: docs/daily-use.md promises `--last` alone shows the
 // last 10 runs, but a flag package cannot tell a bare --last from an absent
 // one, so it said "flag needs an argument: -last" (owner report #813).
