@@ -70,6 +70,14 @@ func SSHWithin(m netfile.Machine, wait time.Duration) Runner {
 		cmd.Stderr = &errOut
 		err := cmd.Run()
 		if err != nil {
+			// A killed ssh exits with "signal: killed", not the context's
+			// error (Go's exec prefers the process's own wait error), so a
+			// caller bounding the check with a context could not tell a
+			// timeout from any other failure. The context's error is the
+			// cause when it is set; both are kept in the chain.
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				err = fmt.Errorf("%w: %w", ctxErr, err)
+			}
 			return out.String(), fmt.Errorf("%s: %s: %w", m.Name, strings.TrimSpace(errOut.String()), err)
 		}
 		return out.String(), nil

@@ -2,6 +2,7 @@ package join
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -316,6 +317,11 @@ func TestSSHWithinReturnsAtItsWait(t *testing.T) {
 	_, err := SSHWithin(m, 500*time.Millisecond)(ctx, "", "true")
 	if err == nil {
 		t.Fatal("a stub that never answers was reported as answering")
+	}
+	// A killed ssh exits with "signal: killed", not the context's error, so
+	// the caller's errors.Is(ctx.Err()) branch could never fire (#1064).
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("error %q is not the context's deadline; callers cannot tell a timeout", err)
 	}
 	if elapsed := time.Since(start); elapsed > 3*time.Second {
 		t.Fatalf("the check took %s, want about its wait (500ms)", elapsed)
