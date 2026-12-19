@@ -18,6 +18,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -706,33 +707,89 @@ type holder struct {
 	light   bool // stop is the FUSE server, which unmounts itself
 	forward bool // the mount is sshfs HOST:/ at the point, whose source names its member
 
-	mu   sync.Mutex
-	done bool
+	mu    sync.Mutex
+	done  bool
+	conns map[net.Conn]struct{} // attached sessions, closed when a signal ends the holder
 }
 
 func (h *holder) serve() error {
+	// A terminating signal (a service stop, a kill of the holder) ends the
+	// mount as the last drop does, instead of the process ending at once and
+	// leaving the mount and the state files behind. SIGKILL cannot be caught;
+	// the kernel's lazy unmount of the dead sshfs is the fallback for it.
+	end := make(chan os.Signal, 1)
+	signal.Notify(end, syscall.SIGTERM, syscall.SIGHUP)
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		if _, ok := <-end; ok {
+			h.endOnSignal()
+		}
+	}()
 	var wg sync.WaitGroup
 	for {
 		conn, err := h.ln.Accept()
 		if err != nil {
 			break
 		}
+		h.track(conn)
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			h.session(conn)
 		}()
 	}
+	signal.Stop(end)
+	close(end) // ends the signal goroutine
+	<-ended
 	wg.Wait()
-	// Accept fails only when the listener is closed, which the last drop does:
-	// nothing left to serve is not an error.
+	// Accept fails only when the listener is closed, which the last drop or a
+	// signal does: nothing left to serve is not an error.
 	return nil //nolint:nilerr // see above
+}
+
+// endOnSignal ends the holder on a terminating signal: it unmounts and removes
+// its files as the last drop would, then closes the attached sessions, which
+// are served by a mount that is going away. A service stop must not leave the
+// mount mounted until the kernel's lazy cleanup.
+func (h *holder) endOnSignal() {
+	h.mu.Lock()
+	finish := func() {}
+	if !h.done {
+		finish = h.takeLocked()
+	}
+	conns := make([]net.Conn, 0, len(h.conns))
+	for c := range h.conns {
+		conns = append(conns, c)
+	}
+	h.mu.Unlock()
+	finish()
+	for _, c := range conns {
+		_ = c.Close()
+	}
+}
+
+// track records an attached session's connection so a signal can close it.
+func (h *holder) track(conn net.Conn) {
+	h.mu.Lock()
+	if h.conns == nil {
+		h.conns = map[net.Conn]struct{}{}
+	}
+	h.conns[conn] = struct{}{}
+	h.mu.Unlock()
+}
+
+func (h *holder) untrack(conn net.Conn) {
+	h.mu.Lock()
+	delete(h.conns, conn)
+	h.mu.Unlock()
 }
 
 // session serves one attached session: "q" asks for a drop with a reply, and
 // a closed connection (a killed session) is a drop without one.
 func (h *holder) session(conn net.Conn) {
 	defer conn.Close() //nolint:errcheck // the session's end
+	defer h.untrack(conn)
 	buf := make([]byte, 64)
 	for {
 		n, err := conn.Read(buf)
@@ -774,6 +831,13 @@ func (h *holder) drop() (last bool, finish func()) {
 	if err != nil || ref > 0 {
 		return false, nil
 	}
+	return true, h.takeLocked()
+}
+
+// takeLocked marks the holder as ending and returns the finish that unmounts
+// and cleans up. The caller holds h.mu and has established that no reference
+// is left (drop) or that a signal ends the holder anyway.
+func (h *holder) takeLocked() func() {
 	h.done = true
 	// The count is zero and this holder owns the drop. Keep the state lock
 	// held through the unmount: a session starting a new holder waits on it,
@@ -782,10 +846,10 @@ func (h *holder) drop() (last bool, finish func()) {
 	// session never reads this dead holder's pid as alive (its pid could be
 	// reused).
 	if err := h.refs.lockFile(); err != nil {
-		return true, func() { _ = h.ln.Close() }
+		return func() { _ = h.ln.Close() }
 	}
 	stateErr := h.refs.write(0, 0)
-	return true, func() {
+	return func() {
 		defer h.refs.unlockFile() //nolint:errcheck // nothing left to report to
 		// A light member's stop is the FUSE server, which unmounts
 		// itself: an extra fusermount here would only race it.
