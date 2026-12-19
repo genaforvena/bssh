@@ -211,7 +211,8 @@ never holds file contents and never changes a run's output.
    (dash and bash do not run it: the exec replaces the shell), a `?:` wording gap: a bad token
    in the true arm, or after a comma, is worded differently (`$(( 0 ? @ : 2 ))` is
    `expecting ':'` in bssh and `expecting primary` in dash; `$(( 1 ? 2 , 3 : 4 @ ))` is
-   `expecting EOF` in bssh and `expecting ':'` in dash), an integer gap: a
+   `expecting EOF` in bssh and `expecting ':'` in dash; a subscript inside a ternary's
+   arm, or a nested ternary, now words as dash does, since 2026-12-18), an integer gap: a
    literal past the int64 range
    (`$(( 9223372036854775808 ))` is `-9223372036854775808` in bssh and clamped to
    `9223372036854775807` in dash, where every later operation works on the clamped value).
