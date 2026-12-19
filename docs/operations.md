@@ -168,6 +168,10 @@ and 1 CPU each, removed afterwards; the safety rules are in
   table reading for a forward sshfs mount, the member match, and that a back or
   nfs mount is asked for on the member over ssh (a stub answers as one with and
   without it) instead of being trusted.
+  `internal/session/holder_signal_test.go` checks the other end of it: a
+  SIGTERM or SIGHUP on the holder (a service stop, a hangup) ends its mount as
+  the last drop does -- unmount, socket and state file removed -- instead of
+  the process dying at once and leaving them; SIGKILL stays uncatchable.
 - `tests/harness/row-10.1.sh` checks row 10.1 in one container: the network file
   accepts `NAME DEST light` and `NAME adb:SERIAL`, `bssh show` marks them light
   and says whether each answers, and a bad serial or destination is explained.
