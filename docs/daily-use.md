@@ -313,6 +313,10 @@ Piped or redirected commands get no terminal.
   not a member: home/command is no path -- run command, or bssh home command
   to run it there)`, and `home/beta` (a real member) says `beta is a machine
   of home, not a path: cd /beta runs commands there, or bssh home beta`.
+  A relative path (`./count.sh`, `sub/x`) is looked up from the shell's
+  current directory, which bssh does not name in the line: `./count.sh` says
+  `no command (no program at ./count.sh: a path is not a command here --
+  check the directory it is in, or cd /<machine> (beta) and run it there)`.
 - **A network named like one of its machines.** When the network's name is
   also a member's (a network `router` with a machine `router`), a command like
   `bssh router ls` still runs on the network, and bssh first prints one line:

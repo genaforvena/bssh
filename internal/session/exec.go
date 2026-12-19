@@ -332,6 +332,9 @@ func (s *session) noCommandHint(name string) string {
 		return fmt.Sprintf(" (%s is the network, not a member: %s is no path -- run %s, or bssh %s %s to run it there)",
 			s.net.Name, name, rest, s.net.Name, rest)
 	}
+	if strings.ContainsRune(name, '/') {
+		return s.relativePathHint(name)
+	}
 	// A bare name was looked up on every machine that could be asked. The
 	// machine list never helps find a program, so the line names what does:
 	// a typo, or the member that has it (cd there). A machine left out of
@@ -484,6 +487,25 @@ func (s *session) slashPathHint(name string) string {
 	}
 	return fmt.Sprintf(" (no program at %s: a path is not a command here -- drop the leading slash to run %s, or cd /<machine> (%s) and run it there)",
 		name, rest, list)
+}
+
+// relativePathHint explains a missing program named by a relative path
+// (./x, sub/x). It is resolved from the shell's directory, which the line
+// cannot know, so it says to check that directory and names the members to
+// stand on. Left bare, `./count.sh` said only `no command`.
+func (s *session) relativePathHint(name string) string {
+	var names []string
+	for _, m := range s.net.Machines {
+		if !s.offline[m.Name] {
+			names = append(names, m.Name)
+		}
+	}
+	list := strings.Join(names, ", ")
+	if list == "" {
+		list = "none answers now"
+	}
+	return fmt.Sprintf(" (no program at %s: a path is not a command here -- check the directory it is in, or cd /<machine> (%s) and run it there)",
+		name, list)
 }
 
 // ownPathHint explains a missing program named by a path under this machine's

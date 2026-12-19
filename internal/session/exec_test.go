@@ -774,6 +774,11 @@ func TestMissingProgramNamesTheMachines(t *testing.T) {
 		// name home/... , which the network branch then refuses (a path under
 		// a /home directory on the network `home` got both lines).
 		{"/home/someone/nosuchscript", nil, `bssh: "/home/someone/nosuchscript": no command (no program at /home/someone/nosuchscript: a path is not a command here -- home is the network, not a directory: run the program itself, or cd /<machine> (alpha, beta) and run it there)` + "\n"},
+		// A relative path is a path too: the owner's `./bssh-test/count.sh`
+		// got the bare line with no next step, while an absolute one names
+		// the fix. It is resolved from the shell's directory, so the line
+		// says to run it from where it is.
+		{"./nosuchscript", nil, `bssh: "./nosuchscript": no command (no program at ./nosuchscript: a path is not a command here -- check the directory it is in, or cd /<machine> (alpha, beta) and run it there)` + "\n"},
 	} {
 		t.Run(fmt.Sprint(tc.command, tc.offline), func(t *testing.T) {
 			var out, errOut bytes.Buffer
