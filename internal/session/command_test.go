@@ -20,11 +20,11 @@ func TestCommandP(t *testing.T) {
 		command, out, errOut string
 	}{
 		{"command -p echo path-command; echo cp=$?", "path-command\ncp=0\n", ""},
-		{"f() { echo function-ran; }; command -p f; echo f=$?", "f=127\n", "bssh: \"f\": no command (no machine of home has it: bssh show home lists them)\n"},
+		{"f() { echo function-ran; }; command -p f; echo f=$?", "f=127\n", "bssh: \"f\": no command (no machine of home has it: check the spelling, or cd /<machine> and run it there; bssh show home lists the machines)\n"},
 		{"PATH=/nope command -p printf '%s\\n' printf-ran", "printf-ran\n", ""},
 		{"PATH=/nope command -pv true", "true\n", ""},
 		{"PATH=/nope command -pV true", "true is a shell builtin\n", ""},
-		{"PATH=/nope command -p nosuch_xyz; echo missing=$?", "missing=127\n", "bssh: \"nosuch_xyz\": no command (no machine of home has it: bssh show home lists them)\n"},
+		{"PATH=/nope command -p nosuch_xyz; echo missing=$?", "missing=127\n", "bssh: \"nosuch_xyz\": no command (no machine of home has it: check the spelling, or cd /<machine> and run it there; bssh show home lists the machines)\n"},
 		// -p is only an option of its own: a bad one is still dash's.
 		{"command -p9; echo st=$?", "st=2\n", "bssh: 1: command: Illegal option -9\n"},
 	} {

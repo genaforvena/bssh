@@ -12,7 +12,8 @@ feel like one. Inspired by Plan 9, constrained by the simplicity of SSH.
 2. **A path to a program picks the machine.** `/alpha/.../tool` runs on alpha wherever you stand.
 3. **A bare name follows where you are.** `tool` runs on the machine that holds the current
    directory. If it is not there, it is looked up on the others in network-file order. If nobody
-   has it: `bssh: "tool": no command (no machine of net has it: bssh show net lists them)`.
+   has it: `bssh: "tool": no command (no machine of net has it: check the spelling, or cd
+   /<machine> and run it there; bssh show net lists the machines)`.
 4. **bssh says where a command ran** whenever that was not the current machine.
 5. **One machine behaves like `sh`, as far as the corpus reaches.** With a one-machine network,
    the scripts in `tests/corpus/cases/` give the same output as in a plain shell, apart from the

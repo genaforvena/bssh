@@ -316,10 +316,11 @@ func (s *session) noCommandHint(name string) string {
 	if name == s.net.Name {
 		return fmt.Sprintf(" (%s is the network, not a command: `bssh %s ls` runs ls; in a shell run the command itself)", name, name)
 	}
-	// A bare name was looked up on every machine that could be asked, so
-	// "no machine has it" is the fact only then, and show lists them. A
-	// machine left out of the session was not searched: name it as the
-	// member-name branch does, instead of claiming it has nothing.
+	// A bare name was looked up on every machine that could be asked. The
+	// machine list never helps find a program, so the line names what does:
+	// a typo, or the member that has it (cd there). A machine left out of
+	// the session was not searched: name it as the member-name branch does,
+	// instead of claiming it has nothing (#1031).
 	if !strings.ContainsRune(name, '/') {
 		var leftOut []string
 		for _, m := range s.net.Machines {
@@ -331,7 +332,8 @@ func (s *session) noCommandHint(name string) string {
 			return fmt.Sprintf(" (no machine of %s that answers has it: %s left out of this session: it does not answer now)",
 				s.net.Name, strings.Join(leftOut, ", "))
 		}
-		return fmt.Sprintf(" (no machine of %s has it: bssh show %s lists them)", s.net.Name, s.net.Name)
+		return fmt.Sprintf(" (no machine of %s has it: check the spelling, or cd /<machine> and run it there; bssh show %s lists the machines)",
+			s.net.Name, s.net.Name)
 	}
 	return ""
 }

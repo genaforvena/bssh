@@ -618,7 +618,7 @@ func TestUnknownMachineNamed(t *testing.T) {
 			`bssh: "/nope/bin/ls": no command (nope is not a machine of home: it has alpha, beta; bssh show home lists them, and /nope/bin/ls does not exist)`,
 		},
 		// A bare name is no machine at all, and the line says where it looked.
-		{"nosuch_xyz", `bssh: "nosuch_xyz": no command (no machine of home has it: bssh show home lists them)`},
+		{"nosuch_xyz", `bssh: "nosuch_xyz": no command (no machine of home has it: check the spelling, or cd /<machine> and run it there; bssh show home lists the machines)`},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer
@@ -698,7 +698,7 @@ func TestMissingProgramNamesTheMachines(t *testing.T) {
 		offline map[string]bool
 		wantErr string
 	}{
-		{"nosuchprogram --version", nil, `bssh: "nosuchprogram": no command (no machine of home has it: bssh show home lists them)` + "\n"},
+		{"nosuchprogram --version", nil, `bssh: "nosuchprogram": no command (no machine of home has it: check the spelling, or cd /<machine> and run it there; bssh show home lists the machines)` + "\n"},
 		// beta is offline, so it was never searched: the line must not claim
 		// that no machine has it (the member-name branch says the same thing).
 		{
@@ -719,6 +719,29 @@ func TestMissingProgramNamesTheMachines(t *testing.T) {
 				t.Errorf("stderr = %q, want %q", got, tc.wantErr)
 			}
 		})
+	}
+}
+
+// The bare-name line names what a person can do next, not the machine list
+// (#1031): a missing program is a spelling problem or one that runs from a
+// member's tree, and `bssh show` never finds a program.
+func TestMissingProgramHintNamesTheFix(t *testing.T) {
+	net := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "alpha", Host: ""},
+		{Name: "beta", Host: "me@beta", Kind: netfile.SSH},
+	}}
+	var out, errOut bytes.Buffer
+	s := &session{net: net, opts: Options{
+		In: strings.NewReader(""), Command: "nosuchprogram",
+		Out: &out, Err: &errOut, Log: io.Discard,
+	}}
+	_ = s.shell(context.Background())
+	got := errOut.String()
+	if !strings.Contains(got, "check the spelling, or cd /<machine> and run it there") {
+		t.Errorf("stderr = %q, want the spelling/cd fix", got)
+	}
+	if strings.Contains(got, "lists them)") {
+		t.Errorf("stderr = %q, still offers the machine list as the fix", got)
 	}
 }
 
@@ -780,7 +803,7 @@ func TestMemberNameIsNotACommand(t *testing.T) {
 		// A word that is no member keeps the plain line, plus where it looked.
 		{
 			"delta; echo st=$?", nil, nil,
-			"bssh: \"delta\": no command (no machine of home has it: bssh show home lists them)\nst=127\n",
+			"bssh: \"delta\": no command (no machine of home has it: check the spelling, or cd /<machine> and run it there; bssh show home lists the machines)\nst=127\n",
 		},
 		// The network's own name, typed as a command: the ssh form in a
 		// shell. It is not a member, so the member branch must not catch it.
