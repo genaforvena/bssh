@@ -14,6 +14,10 @@ for name in home home.net; do
 	[ "$out" = opened ] || { echo "row 7.5: bssh $name: $out" >&2; exit 1; }
 done
 # join resolves the name too: it gets past loading the file, whatever happens next.
-out=$(BSSH_CONFIG_DIR="$bin/config" "$bin/bssh" join nosuch 2>&1) && exit 1
-case $out in *"known networks: home"*) ;; *) echo "row 7.5: $out" >&2; exit 1 ;; esac
+# A wake refuses join outright (BSSH_NO_JOIN=1), which proves nothing about the
+# name, so the check runs as the owner would: that guard unset.
+out=$(env -u BSSH_NO_JOIN BSSH_CONFIG_DIR="$bin/config" "$bin/bssh" join nosuch 2>&1) && exit 1
+# #1051: a bare name that is no network is read as a machine, so the line leads
+# with that reading, names home, and lists its machines.
+case $out in *"no machine nosuch in home"*) ;; *) echo "row 7.5: $out" >&2; exit 1 ;; esac
 echo "PASS row 7.5"
