@@ -48,18 +48,24 @@ you pass, or call bssh by its full path (`~/.local/bin/bssh`). `docs/daily-use.m
 has the details.
 
 `bssh show home` tells you, for each machine, whether it answers right now and
-whether it is joined. Machines are checked at once and each gets two seconds,
-so a machine that does not answer is called `unreachable (<reason>)`: bssh did
-try, the check got no answer (refused, timed out or no route), and the joined
-question is left as `joined not checked` rather than answered -- nobody asked
-the machine, so "not joined" would be a guess; the next run checks it again.
-A command that touches that machine puts the same state in its own words,
+whether it is joined. Machines are checked at once and each gets two seconds.
+A member that answers and then lacks a `/<name>` entry is `not joined`, with
+the entries missing and what to run (`bssh join NAME`, or from a wake the
+owner's shell, since join is the owner's act there).
+A member that does not answer is `unreachable (<reason>)`, with its joined
+question left as `joined not checked`: bssh did try, the check got no answer
+(refused, timed out or no route) or the machine's ssh refused the check
+before it ran (a policy that allows ssh only in its own containers, a refused
+key), and nobody asked the machine, so "not joined" would be a guess; the
+next run checks it again. Because the check is the network-wide join check,
+the text after `joined not checked:` is about the first member it asked
+(`checking me: ...`), not always the member on that line. A command that
+touches that machine puts the same state in its own words,
 `<name> is offline` (`bssh: cat: alpha is offline`), so read `unreachable` in
 `show` and `alpha is offline` from a command as one state: show's check got no
-answer, which is exactly what the command then reports. A member that answers
-but lacks a `/<name>` entry is `not joined`, with the entries missing and what
-to run (`bssh join NAME`, or from a wake the owner's shell, since join is the
-owner's act there). On this machine the `/<own name>` link `join` makes is
+answer, which is exactly what the command then reports.
+
+On this machine the `/<own name>` link `join` makes is
 read too: a member without it is `not joined: /<name> missing`, since
 `cd /<name>` would fail there even while commands run. A light member (a
 router, a phone) is never joined, so its line names the reason ssh gave

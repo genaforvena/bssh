@@ -351,7 +351,17 @@ leaves its joined question as `joined not checked`, while a command that
 touches it says `<name> is offline`. They are one state in two words:
 `unreachable` means show's check got no answer, which is what a command then
 reports as offline; `joined not checked` means nobody asked, so it is not
-said either way. `show` checks every member at once within 2 s, a
+said either way. The check is the whole network's join check, so a line's
+text after `joined not checked:` can name another member: it starts with
+`checking <name>`, the first member asked, and only then gives the error
+(`checking me: n80: refused: ...` on n80's line too). An ssh that refuses
+the check before it runs -- a policy allowing ssh only in its own
+containers, or a refused key -- is `unreachable (<reason>)` as well, the
+refused key with `run bssh join NAME`. A check that failed for a reason
+that is not the connection -- a dead mount, a refused join script -- stays
+`reachable`, since the member answered, and its line keeps the check's own
+text after `joined not checked:`.
+`show` checks every member at once within 2 s, a
 command waits up to 4 s when it touches a member for the first time, and a
 machine that is slow, busy or drops packets can answer one and not the
 other -- so `show` saying `unreachable` while a command under the member
