@@ -862,6 +862,11 @@ func TestNearMissMemberPathIsNamed(t *testing.T) {
 		{"cat /alpa/etc/hostname; echo st=$?", "bssh: cat: /alpa/etc/hostname: No such file or directory (" + hint + ")\n", "st=1\n"},
 		// A name far from every member keeps the plain list.
 		{"cd /nope/x; echo st=$?", "bssh: 1: cd: /nope/x: No such file or directory (nope is not a machine of home: it has alpha, beta; bssh show home lists them)\n", "st=2\n"},
+		// A one-element path that is one edit from a member is the same
+		// typo: the owner's `cd /mesh-hom` said only "can't cd".
+		{"cd /alpa; echo st=$?", "bssh: 1: cd: /alpa: No such file or directory (" + hint + ")\n", "st=2\n"},
+		// ... but a plain missing file of that shape keeps dash's line.
+		{"cd /nope; echo st=$?", "bssh: 1: cd: can't cd to /nope\n", "st=2\n"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer

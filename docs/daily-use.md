@@ -645,8 +645,10 @@ and it is not an error by itself; a quick mount prints nothing after it.
   hear that the file is missing, not only that some machine name is wrong.
   `test -e /nope/x` is false, `ls /nope/` and globs see no
   such directory, and `cd /nope` alone is an ordinary path: `can't cd to
-  /nope` (2). A real directory of that name in `/` (or on a local member) is
-  an ordinary path.
+  /nope` (2) -- unless the name is a small edit off a member's, when it
+  gets the hint too: `cd /alpa` is `cd: /alpa: No such file or directory
+  (alpa is not a machine of home: did you mean alpha? ...)`. A real
+  directory of that name in `/` (or on a local member) is an ordinary path.
   When the name is a small edit off a member's, the line says so first:
   `cd /alpa/x` is `cd: /alpa/x: No such file or directory (alpa is not a
   machine of home: did you mean alpha? it has alpha, beta; bssh show home

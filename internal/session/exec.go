@@ -611,8 +611,11 @@ func (s *session) unknownMember(p string) *unknownMachineError {
 	if !ok {
 		return nil
 	}
-	want, _, ok := strings.Cut(rest, "/")
-	if !ok || want == "" {
+	want, _, hasRest := strings.Cut(rest, "/")
+	if want == "" || (!hasRest && s.nearestMember(want) == "") {
+		// A one-element path (/nonexistent-file) is an ordinary file
+		// path unless it is one edit from a member's name: `cd /mesh-hom`
+		// said only "can't cd", while /mesh-hom/x said did you mean.
 		return nil
 	}
 	names := make([]string, 0, len(s.net.Machines))
