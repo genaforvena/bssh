@@ -47,7 +47,7 @@ letters, digits, `.`, `_` or `-` only (not `.` or `..`).
 
 | Part | Choice |
 |---|---|
-| Shell | [`mvdan.cc/sh/v3`](https://github.com/mvdan/sh) 3.15 or later, with its exec, open, stat, readdir and access handlers. No fork. |
+| Shell | [`mvdan.cc/sh/v3`](https://github.com/mvdan/sh) 3.15, with its exec, open, stat, readdir and access handlers, from a fork kept in `shellquirk/mvdan` (pinned v3.15.0 source with bssh's changes: dash's wording and behaviour for edge cases, listed in the known-divergence README). `go.mod` replaces the module with it. |
 | Transport | The system `ssh`. Keys, known hosts and `~/.ssh/config` work as they already do. |
 | Seeing a remote machine | `sshfs` on the machine you type on. |
 | A remote machine seeing others | Linux: `sshfs -o passive` on the remote member, over the SSH channel bssh already has, the local end served by an SFTP server inside bssh (`github.com/pkg/sftp`). That view leaves out the session's own `/<machine>` mounts, so a member cannot see itself through the driver and a recursive walk ends (row 4.4). A reverse mount that does not appear fails after 10 seconds, naming the member. macOS: its built-in NFS client against a userspace NFS server inside bssh, tunnelled through SSH, so nothing is installed there. |
