@@ -218,9 +218,16 @@ never holds file contents and never changes a run's output.
    under a directory that is not there, so it never claims only the first.
    `test`, globbing and `ls`
    on a directory of that name do not catch it: `/nope` alone is an ordinary
-   path (`cd /nope` says `can't cd to /nope`, 2). A program that exists but
-   cannot run (a directory, a file without the execute bit) is `bssh:
-   "tool": Permission denied` with 126, as in `sh`. A real top-level
+   path (`cd /nope` says `can't cd to /nope`, 2) -- unless it is one edit off
+   a member's name, when it gets the hint: `cd /alpa` is `cd: /alpa: No such
+   file or directory (alpa is not a machine of home: did you mean alpha? it
+   has alpha, beta; bssh show home lists them)`. A program named by a
+   relative path (`./count.sh`, `sub/x`) is looked up from your current
+   directory, which the line cannot name: `./count.sh` is `no command (no
+   program at ./count.sh: a path is not a command here -- check the directory
+   it is in, or cd /<machine> (alpha, beta) and run it there)`. A program
+   that exists but cannot run (a directory, a file without the execute bit)
+   is `bssh: "tool": Permission denied` with 126, as in `sh`. A real top-level
    directory of that name, or one on a local member, is still an ordinary
    path.
 4. **bssh says where a command ran** whenever that was not where you stand.
