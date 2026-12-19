@@ -383,7 +383,10 @@ containers, or a refused key -- is `unreachable (<reason>)` as well, the
 refused key with `run bssh join NAME`. A check that failed for a reason
 that is not the connection -- a dead mount, a refused join script -- stays
 `reachable`, since the member answered, and its line keeps the check's own
-text after `joined not checked:`.
+text after `joined not checked:`. "Answered" means a plain command ran on
+the member as well: if ssh refused that too, nothing connected whatever the
+check's error looked like, and the line is `unreachable (<reason>)` with the
+plain command's reason, not `reachable`.
 `show` checks every member at once within 2 s, a
 command waits up to 4 s when it touches a member for the first time, and a
 machine that is slow, busy or drops packets can answer one and not the

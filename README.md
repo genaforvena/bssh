@@ -57,8 +57,12 @@ question left as `joined not checked`: bssh did try, the check got no answer
 (refused, timed out or no route) or the machine's ssh refused the check
 before it ran (a policy that allows ssh only in its own containers, a refused
 key), and nobody asked the machine, so "not joined" would be a guess; the
-next run checks it again. Because the check is the network-wide join check,
-the text after `joined not checked:` is about the first member it asked
+next run checks it again. If the check fails for another reason, a plain
+command to the member decides: it ran, so the member is `reachable` and the
+line keeps the check's text; it failed too, so nothing connected and the line
+is `unreachable (<reason>)` with the plain command's reason. Because the
+check is the network-wide join check, the text after `joined not checked:`
+is about the first member it asked
 (`checking me: ...`), not always the member on that line. A command that
 touches that machine puts the same state in its own words,
 `<name> is offline` (`bssh: cat: alpha is offline`), so read `unreachable` in
