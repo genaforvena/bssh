@@ -2272,6 +2272,17 @@ zshPrefixLoop:
 		pe.Exp = p.paramExpExp()
 	case _EOF:
 	default:
+		if !pe.Short && !p.lang.in(LangZsh) && pe.Param != nil {
+			// dash's parser accepts a bad expansion like ${a b} or
+			// ${x }: it rejects it when the expansion runs, so a child
+			// of the line (a subshell, a pipeline element, a command
+			// substitution) fails alone while the rest of the script
+			// carries on. Keep the text up to the closing `}` and let
+			// the expander report it (Bad substitution).
+			pe.BadName = true
+			pe.Param.Value = p.scanBadParamExp(pe.Param.Value)
+			break
+		}
 		p.paramExpErr()
 	}
 	if p.tok != _EOF && p.tok != rightBrace {
@@ -2399,12 +2410,76 @@ func (p *Parser) paramExpParameter(pe *ParamExp) *ParamExp {
 					// Zsh allows omitting the parameter name, e.g. ${:-word}.
 					return pe
 				}
-				p.paramExpErr()
+				// dash's parser accepts a bad name like ${a b}: it rejects
+				// the expansion when it runs, so a child of the line (a
+				// subshell, a pipeline element, a command substitution)
+				// fails alone while the rest of the script carries on.
+				// Keep the name and scan to the expansion's `}` the way
+				// dash does; the expander reports it (Bad substitution).
+				pe.BadName = true
+				p.val = p.scanBadParamExp(p.val)
 			}
 		}
 		pe.Param = p.lit(pos, p.val)
 	}
 	return pe
+}
+
+// scanBadParamExp consumes the rest of a parameter expansion whose name is
+// invalid, up to the `}` which closes it, and returns the raw text from name
+// to it. It scans as dash does: a quote hides a `}`, a backslash escapes one,
+// and a nested `${` needs its own. The lexer is left on the closing `}`, or at
+// the end of the input when none closes the expansion, so the usual matching
+// error follows.
+func (p *Parser) scanBadParamExp(name string) string {
+	var b strings.Builder
+	b.WriteString(name)
+	depth := 0
+	var quote rune
+	prevDollar := false
+	for p.r != runeEOF {
+		r := p.r
+		if r == '}' && depth == 0 && quote == 0 {
+			break
+		}
+		if r == escNewl {
+			p.rune()
+			continue
+		}
+		switch {
+		case quote == '\'':
+			if r == '\'' {
+				quote = 0
+			}
+		case quote == '"':
+			switch r {
+			case '"':
+				quote = 0
+			case '\\':
+				b.WriteRune(r)
+				p.rune()
+				r = p.r
+			}
+		case quote == '`':
+			if r == '`' {
+				quote = 0
+			}
+		case r == '\\':
+			b.WriteRune(r)
+			p.rune()
+			r = p.r
+		case r == '\'', r == '"', r == '`':
+			quote = r
+		case r == '{' && prevDollar:
+			depth++
+		case r == '}':
+			depth--
+		}
+		prevDollar = r == '$'
+		b.WriteRune(r)
+		p.rune()
+	}
+	return b.String()
 }
 
 func (p *Parser) paramExpExp() *Expansion {

@@ -642,6 +642,50 @@ func TestBadSubstitutionMatchesDash(t *testing.T) {
 	}
 }
 
+// TestBadSubstitutionEndsTheChild: dash's parser accepts a bad expansion
+// like ${a b} and rejects it when the expansion runs, so when it runs in a
+// child of the line -- a subshell, a pipeline element, a command substitution
+// -- only that child ends, and the rest of the script carries on. At top
+// level the shell itself ends, with status 2. Measured with dash 0.5.12.
+func TestBadSubstitutionEndsTheChild(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct {
+		name, script, wantOut, wantErr string
+		code                           int
+	}{
+		{"subshell", "( echo ${a b} ); echo after\n", "after\n", "bssh: 1: Bad substitution\n", 0},
+		{"caught", "( echo ${a b} ) || echo caught\n", "caught\n", "bssh: 1: Bad substitution\n", 0},
+		{"pipeline element", "echo ${a b} | cat; echo after\n", "after\n", "bssh: 1: Bad substitution\n", 0},
+		{"command substitution", "x=$(echo ${a b}); echo after\n", "after\n", "bssh: 1: Bad substitution\n", 0},
+		// At top level the error ends the shell, so `after` never runs.
+		{"top level", "echo ${a b}; echo after\n", "", "bssh: 1: Bad substitution\n", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// A pipeline's commands write from their own goroutines.
+			var out, errOut syncBuffer
+			s := &session{net: n, opts: Options{
+				In:  strings.NewReader(tc.script),
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			var status ExitStatus
+			err := s.shell(context.Background())
+			if tc.code == 0 {
+				if err != nil {
+					t.Fatalf("shell = %v, want success", err)
+				}
+			} else if !errors.As(err, &status) || status.ExitCode() != tc.code {
+				t.Fatalf("shell = %v, want exit status %d", err, tc.code)
+			}
+			if got := out.String(); got != tc.wantOut {
+				t.Errorf("stdout = %q, want %q", got, tc.wantOut)
+			}
+			if got := errOut.String(); got != tc.wantErr {
+				t.Errorf("stderr = %q, want %q", got, tc.wantErr)
+			}
+		})
+	}
+}
+
 // TestArithmErrorSaysWhere: an error in $(( )) says what failed and quotes
 // the expression, with the script and line, and exits 2, as dash does
 // ("bssh: 1: arithmetic expression: division by zero: "1/0""). The spacing

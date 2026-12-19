@@ -168,6 +168,11 @@ func (e *expander) resolveParam(pe *syntax.ParamExp) (param, error) {
 	if unsupportedParam(pe) {
 		return param{}, fmt.Errorf("unsupported")
 	}
+	// dash rejects a name its parser let through, like ${a b}, when the
+	// expansion runs: a child of the line fails alone (see the parser).
+	if pe.BadName {
+		return param{}, internal.BadSubstitutionError{}
+	}
 	p := e.lookupParam(pe, pe.Param.Value, pe.Index)
 	if !indirectExp(pe) {
 		return p, nil

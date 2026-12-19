@@ -767,6 +767,11 @@ type ParamExp struct {
 	// Only one of these is set at a time,
 	// or neither with [LangZsh] when the name is omitted.
 	Param *Lit
+	// BadName marks a parameter name which is not valid, such as the `a b`
+	// of ${a b}: dash accepts it when parsing and rejects the expansion
+	// when it runs (`Bad substitution`), so the text up to the closing `}`
+	// is kept in Param and the expander reports it.
+	BadName bool
 	// A nested parameter expression in the form of [*ParamExp] or [*CmdSubst],
 	// or either of those in a [*DblQuoted]. Only possible with [LangZsh].
 	NestedParam WordPart
