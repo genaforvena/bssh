@@ -251,6 +251,18 @@ func TestFirstError(t *testing.T) {
 		},
 		// With nothing else printed, the warning is all there is.
 		{[]string{"bssh: router is offline"}, "bssh: router is offline"},
+		// A member left out by a failed mount keeps the mount's reason in
+		// parentheses (offline.go): it is the same warning, and a successful
+		// bare shell that names it must not be logged as an error.
+		{
+			[]string{"bssh: beta is offline (fusermount3: mount failed: Operation not permitted)"},
+			"bssh: beta is offline (fusermount3: mount failed: Operation not permitted)",
+		},
+		// A later bssh error still wins over it.
+		{
+			[]string{"bssh: beta is offline (fusermount3: mount failed: Operation not permitted)\n", "bssh: \"/beta/bin/tail\": no command\n"},
+			"bssh: \"/beta/bin/tail\": no command",
+		},
 		// "bssh: BSSH_SKIP names ..." is a notice about the environment, not
 		// the command's failure: the command's own error is what the log keeps
 		// (the owner's real row: a skipped phone on every run, rc 1 for cat).

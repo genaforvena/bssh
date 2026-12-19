@@ -149,9 +149,25 @@ func FirstError(lines ...string) string {
 }
 
 // isOfflineWarning reports whether line is bssh's notice that a member did not
-// answer ("bssh: beta is offline"), as offline.go prints it.
+// answer ("bssh: beta is offline"), as offline.go prints it, with the mount's
+// own reason in parentheses when it has one ("bssh: beta is offline
+// (fusermount3: mount failed: Operation not permitted)").
 func isOfflineWarning(line string) bool {
-	return strings.HasPrefix(line, "bssh: ") && strings.HasSuffix(line, " is offline")
+	if !strings.HasPrefix(line, "bssh: ") {
+		return false
+	}
+	if strings.HasSuffix(line, " is offline") {
+		return true
+	}
+	// The reason in parentheses is the mount's own last words, so anything
+	// may be inside it: only the " is offline (" before the closing ")" is
+	// the notice.
+	rest, ok := strings.CutSuffix(line, ")")
+	if !ok {
+		return false
+	}
+	_, _, found := strings.Cut(rest, " is offline (")
+	return found
 }
 
 // isRunningNotice reports whether line is bssh's notice that a command ran on

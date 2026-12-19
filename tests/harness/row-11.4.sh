@@ -139,6 +139,12 @@ expect 0 "an offline warning on a successful run" python3 "$check"
 printf '%s\n' "$last" | grep -qF -- "warning" || { echo "row 11.4: the warning is not listed apart: $last" >&2; exit 1; }
 printf '{"ts":"%s","who":"tty","net":"home","cmd":"home uptime","rc":1,"ms":5,"err":"bssh: router is offline","members":[]}\n' "$now" > "$log"
 expect 2 "the same line on a failed run" python3 "$check"
+# A member left out by a failed mount keeps the mount's reason in parentheses
+# (offline.go): the same warning, so a successful run that names it is not RED.
+printf '{"ts":"%s","who":"tty","net":"home","cmd":"home","rc":0,"ms":5,"err":"bssh: beta is offline (fusermount3: mount failed: Operation not permitted)","members":[]}\n' "$now" > "$log"
+expect 0 "an offline warning with the mount's reason" python3 "$check"
+printf '%s\n' "$last" | grep -qF -- "warning" || { echo "row 11.4: the reason form is not listed apart: $last" >&2; exit 1; }
+
 
 # "running on <member>" (design rule 4) says where a command ran, not that it
 # failed: on a successful run it is a warning too, and on a failed one it does
