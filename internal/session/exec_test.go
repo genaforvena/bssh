@@ -830,6 +830,36 @@ func TestNotJoinedHintInWakeNamesOwner(t *testing.T) {
 	}
 }
 
+// TestCdToUnjoinedMemberNamesJoin: `cd /<name>` is the command the `no
+// command` hint itself names as the fix, so when the member is not joined it
+// must say join, not dash's bare "can't cd to /<name>" (#1032). A directory of
+// the host with the member's name is not the member's tree and keeps dash's
+// ordinary wording.
+func TestCdToUnjoinedMemberNamesJoin(t *testing.T) {
+	t.Setenv("BSSH_NO_JOIN", "")
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "alpha", Host: ""},
+		{Name: "tmp", Host: ""},
+	}}
+	for _, tc := range []struct{ command, errOut string }{
+		{"cd /alpha; echo st=$?", "bssh: 1: cd: /alpha: No such file or directory " +
+			"(alpha is a machine of home, but /alpha is not here: run `bssh join home` first, then `cd /alpha` runs commands there)\n"},
+		{"cd /tmp; echo st=$?", ""},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			_ = s.shell(context.Background())
+			if got := errOut.String(); got != tc.errOut {
+				t.Errorf("stderr = %q, want %q", got, tc.errOut)
+			}
+		})
+	}
+}
+
 // A member may carry its network's name (row 9.12): the member branch runs
 // first, so the word is the machine, not "the network". The name is one no
 // directory in / has, so the line is the not-joined one.

@@ -24,6 +24,62 @@ func (e offlineError) Error() string { return e.name + " is offline" }
 // uses for every OS failure.
 func (e offlineError) PathReason() error { return e }
 
+// notHereError is a path under a machine whose /<name> entry is not here
+// (join has not run, or stopped half way). A plain stat says only "No such
+// file or directory", so `cd /me` -- the very command the `no command` hint
+// names as the fix -- said nothing about join (#1032). It is returned only
+// for a path whose /<name> is not a real directory of the host, and never for
+// an offline or light member: those have their own line, and a light member
+// takes its mount on first use.
+type notHereError struct{ name, net, path string }
+
+func (e *notHereError) Error() string {
+	return e.name + " is a machine of " + e.net + ", but /" + e.name + " is not here"
+}
+
+// PathReason: cd prints this instead of dash's "can't cd to PATH", leading
+// with the ordinary error for the path and then the join that fixes it, as
+// the `no command` hint for a member's name already does.
+func (e *notHereError) PathReason() error {
+	return fmt.Errorf("%s: No such file or directory (%s is a machine of %s, but /%s is not here: run `%s` first, then `cd /%s` runs commands there)",
+		e.path, e.name, e.net, e.name, JoinHint(e.net), e.name)
+}
+
+// notHereMember returns the machine a path is under when /<name> is not here
+// in this session: the member is known and answers, join has not made its
+// entry (or stopped half way), and nothing is mounted at the point. The same
+// conditions as the `no command` hint for a member's name (#1032), so the
+// hint and `cd /<name>` agree. A directory of the host carrying the name
+// (/home, /tmp) is not the member's tree and is not this either: the caller
+// asks only after the path itself failed to exist or was not a mount.
+func (s *session) notHereMember(p string) *notHereError {
+	if !filepath.IsAbs(p) {
+		return nil
+	}
+	p = filepath.Clean(p)
+	rest, ok := strings.CutPrefix(p, "/")
+	if !ok {
+		return nil
+	}
+	want, _, _ := strings.Cut(rest, "/")
+	for _, m := range s.net.Machines {
+		if m.Name != want {
+			continue
+		}
+		if s.offline[m.Name] || m.Light() || s.memberMounted(m) {
+			return nil
+		}
+		// A directory of the host with the member's name (/tmp, /home) is an
+		// ordinary path, not the member's tree: the stat found it, so it is
+		// not missing, and cd there is cd into the host directory.
+		if info, err := os.Stat("/" + m.Name); err == nil && info.IsDir() {
+			return nil
+		}
+		return &notHereError{name: m.Name, net: s.net.Name, path: p}
+	}
+	return nil
+}
+
 // offlineMember returns the member a path is under when that member was left
 // out of this session, else nil. It prints nothing: every path handler calls
 // it, so a notice here repeats once per handler (open, stat, readdir) and
@@ -133,10 +189,14 @@ func (s *session) offlineHandlers() []interp.RunnerOption {
 	nextReadDir := interp.DefaultReadDirHandler2()
 	nextStat := interp.DefaultStatHandler()
 	nextAccess := interp.DefaultAccessHandler()
-	// openError words a failed open of a path under no machine, else nil.
+	// openError words a failed open of a path under no machine, else a path
+	// under a member whose /<name> entry is not here, else nil.
 	openError := func(path string) error {
 		if unk := s.unknownMember(path); unk != nil {
 			return &os.PathError{Op: "open", Path: path, Err: unk}
+		}
+		if nh := s.notHereMember(path); nh != nil {
+			return &os.PathError{Op: "open", Path: path, Err: nh}
 		}
 		return nil
 	}
@@ -184,7 +244,19 @@ func (s *session) offlineHandlers() []interp.RunnerOption {
 			if err := s.lazyAt(name); err != nil {
 				return nil, err
 			}
-			return nextStat(ctx, name, followSymlinks)
+			info, err := nextStat(ctx, name, followSymlinks)
+			// A member whose /<name> is not here is an ordinary missing
+			// directory to stat: cd, `test -d` and `[ -x ]` on it would say
+			// only "No such file or directory" and never name join (#1032).
+			// A mounted one, a light one and an offline one are not this:
+			// the first is there, the second takes its mount, and the third
+			// has its own line above.
+			if err != nil && errors.Is(err, fs.ErrNotExist) {
+				if nh := s.notHereMember(name); nh != nil {
+					return nil, &os.PathError{Op: "stat", Path: name, Err: nh}
+				}
+			}
+			return info, err
 		}),
 		interp.AccessHandler(func(ctx context.Context, path string, mode interp.AccessMode) error {
 			if err := openError(path); err != nil {
