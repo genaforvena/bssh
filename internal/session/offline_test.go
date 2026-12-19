@@ -95,6 +95,24 @@ func TestOfflineRunNamesMemberOnce(t *testing.T) {
 			}
 		})
 	}
+	// A program named by a path under the member is the owner's own row
+	// (`bssh home /beta/sha256sum FILE`): the line names the member, once,
+	// from the exec hint -- the program word is never looked up, so nothing
+	// else speaks.
+	t.Run("/beta/bin/tool", func(t *testing.T) {
+		var errOut bytes.Buffer
+		s := &session{net: n, opts: Options{
+			In: strings.NewReader(""), Command: "/beta/bin/tool --version",
+			Out: io.Discard, Err: &errOut, Log: io.Discard,
+		}, offline: map[string]bool{"beta": true}}
+		var status ExitStatus
+		if err := s.shell(context.Background()); !errors.As(err, &status) || status.ExitCode() == 0 {
+			t.Fatalf("Run = %v, want a non-zero exit status", err)
+		}
+		if want := "bssh: /beta/bin/tool: beta is offline\n"; errOut.String() != want {
+			t.Fatalf("stderr = %q, want %q", errOut.String(), want)
+		}
+	})
 	// cd goes through the stat and access handlers, not a program's own
 	// open: it says the member is offline too, not dash's "can't cd".
 	for _, command := range []string{"cd /beta", "cd /beta/etc", "cd /beta && pwd"} {
