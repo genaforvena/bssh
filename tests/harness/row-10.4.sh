@@ -103,6 +103,18 @@ EOF
 
 	# Skipped in join: beta is named as left out and nothing new is created
 	# for it. Remove the mount point on beta first so its return would show.
+	# The reverse mount of alpha on beta (made by the sessions above) is
+	# detached lazily when its sshfs goes, so wait for the point to clear:
+	# an rmdir on a still-mounted point fails with "Resource busy" (a CI
+	# flake), and a lazy-detached mount can leave the directory busy a
+	# while longer, so fall back to a lazy unmount and then rmdir.
+	for i in $(seq 1 60); do
+		docker exec "$node2" mountpoint -q /alpha || break
+		sleep 0.25
+	done
+	if docker exec "$node2" mountpoint -q /alpha; then
+		docker exec "$node2" umount -l /alpha
+	fi
 	docker exec "$node2" rmdir /alpha
 	set +e
 	docker exec -u mesh -e HOME=/home/mesh -e BSSH_SKIP=beta "$node1" /bssh join --sudo /home.net \
