@@ -479,9 +479,11 @@ says so in one line; a span with no runs inside a log that has runs says how
 many the log holds and their oldest and newest time, so a `--since` that is
 too short is not mistaken for an empty log. `-last` with one dash is the same
 flag (`bssh usage -last 10` works too, and a bare `-last` shows the last 10
-like `--last`): bssh's flags read either way. A count that is no number
-(`--last abc`, `--last -1`) is refused in one sentence, `usage: --last wants a
-count, not "abc": bssh usage --last N` (exit 1), not the flag package's dump.
+like `--last`): bssh's flags read either way, and `--last --since 24h` means
+both. A count that is no number (`--last abc`, `--last -1`, `--last -x`) is
+refused in one sentence, `usage: --last wants a count, not "abc": bssh usage
+--last N` (exit 1), not the flag package's dump; a bad `--since` gets
+`usage: --since wants a duration, not "abc": bssh usage --since 24h`.
 There is no flag to show only failed runs or only your own: the `last:` lines
 carry the exit code (`rc N`) and the summary's `who:` line counts callers, so
 narrow with an ordinary filter. `bssh usage --last 50 | grep -v 'rc 0'` keeps

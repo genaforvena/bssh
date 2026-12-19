@@ -571,16 +571,45 @@ func TestUsageLastAlone(t *testing.T) {
 	}
 }
 
+// TestUsageLastThenSince: `--last --since 24h` is a bare --last followed by
+// a --since, not a bad count: both flags apply. The flag package read the
+// --since word as --last's value before the check that worded bad counts.
+func TestUsageLastThenSince(t *testing.T) {
+	t.Setenv("BSSH_CONFIG_DIR", t.TempDir())
+	state := t.TempDir()
+	t.Setenv("BSSH_STATE_DIR", state)
+	for i := 1; i <= 2; i++ {
+		usage.Record(state, usage.Entry{
+			When: time.Date(2026, 12, 19, 10, i, 0, 0, time.UTC),
+			Who:  "tty", Cmd: fmt.Sprintf("ls %d", i),
+		})
+	}
+	var code int
+	out := captureStdout(t, func() {
+		code = runMain([]string{"usage", "--last", "--since", "24h"})
+	})
+	if code != 0 {
+		t.Fatalf("bssh usage --last --since 24h exited %d, want 0: %s", code, out)
+	}
+	if !strings.Contains(out, "last:\n") || !strings.Contains(out, "ls 2") {
+		t.Errorf("stdout %q; want a last: section listing the runs", out)
+	}
+}
+
 // TestUsageBadLastIsOneSentence: a bad --last value printed the flag
 // package's dump ("invalid value ... for flag -last", or for a negative
 // count "flag provided but not defined: -1") instead of a sentence, while
-// a stray argument already got one (owner report #1081).
+// a stray argument already got one (owner report #1081). A dash word after
+// --last is the same mistake: the flag package took it as its value and
+// said "flag provided but not defined".
 func TestUsageBadLastIsOneSentence(t *testing.T) {
 	t.Setenv("BSSH_CONFIG_DIR", t.TempDir())
 	t.Setenv("BSSH_STATE_DIR", t.TempDir())
 	for _, args := range [][]string{
 		{"usage", "--last", "abc"},
 		{"usage", "--last", "-1"},
+		{"usage", "--last", "-x"},
+		{"usage", "-last", "-x"},
 		{"usage", "--last=abc"},
 	} {
 		var code int
@@ -593,6 +622,32 @@ func TestUsageBadLastIsOneSentence(t *testing.T) {
 		}
 		if !strings.Contains(errOut, "--last wants a count") {
 			t.Errorf("bssh %s said %q; want a sentence naming --last", strings.Join(args, " "), errOut)
+		}
+	}
+}
+
+// TestUsageBadSinceIsOneSentence: a bad --since value printed the flag
+// package's dump, as a bad --last did before #1081.
+func TestUsageBadSinceIsOneSentence(t *testing.T) {
+	t.Setenv("BSSH_CONFIG_DIR", t.TempDir())
+	t.Setenv("BSSH_STATE_DIR", t.TempDir())
+	for _, args := range [][]string{
+		{"usage", "--since"},
+		{"usage", "--since", "abc"},
+		{"usage", "--since", "-x"},
+		{"usage", "--since=abc"},
+		{"usage", "--last", "--since"},
+	} {
+		var code int
+		errOut := captureStderr(t, func() { code = runMain(args) })
+		if code != 1 {
+			t.Errorf("bssh %s exited %d, want 1", strings.Join(args, " "), code)
+		}
+		if strings.Contains(errOut, "Usage of usage") || strings.Contains(errOut, "for flag") {
+			t.Errorf("bssh %s said %q; want one sentence, no flag dump", strings.Join(args, " "), errOut)
+		}
+		if !strings.Contains(errOut, "--since wants a duration") {
+			t.Errorf("bssh %s said %q; want a sentence naming --since", strings.Join(args, " "), errOut)
 		}
 	}
 }

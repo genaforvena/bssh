@@ -285,24 +285,15 @@ func runNetworks() error {
 // --last N adds the N most recent runs with their exit codes (all of them,
 // newest first, when N is 0: it is capped at internal/usage's lastShown).
 func runUsage(args []string) error {
-	// A bare --last has no value to give the flag package, which would say
-	// "flag needs an argument", so it is replaced by --last 0 (the last few)
-	// before parsing: docs promise `--last` alone shows the last 10, and
-	// that one-dash `-last` is the same flag.
-	for i, arg := range args {
-		bare := i+1 == len(args) || (strings.HasPrefix(args[i+1], "-") && !isCount(args[i+1]))
-		if (arg == "--last" || arg == "-last") && bare {
-			rest := append([]string{arg + "=0"}, args[i+1:]...)
-			args = append(args[:i:i], rest...)
-			break
-		}
+	args, err := usageArgs(args)
+	if err != nil {
+		return err
 	}
 	var since time.Duration
 	var last int
 	fs := flag.NewFlagSet("usage", flag.ContinueOnError)
-	// The flag package prints its own "invalid value" dump on a bad value,
-	// so the dump is held back and only shown for flags this wording does
-	// not cover (owner report #1081: --last abc and --last -1 both dumped).
+	// The flag package prints its own dump on a bad --since value too, so
+	// the dump is held back: every error it can give here is worded below.
 	var flagErr bytes.Buffer
 	fs.SetOutput(&flagErr)
 	fs.DurationVar(&since, "since", 0, "only runs started within this duration, e.g. 24h")
@@ -313,8 +304,11 @@ func runUsage(args []string) error {
 			fs.Usage()
 			return nil // --help printed the flags; asking for help is not a failure
 		}
-		if strings.Contains(err.Error(), "for flag -last:") {
-			return fmt.Errorf("usage: --last wants a count, not %q: bssh usage --last N", lastValue(args))
+		if strings.Contains(err.Error(), "flag -since") {
+			if v := sinceValue(args); v != "" {
+				return fmt.Errorf("usage: --since wants a duration, not %q: bssh usage --since 24h", v)
+			}
+			return fmt.Errorf("usage: --since wants a duration, e.g. bssh usage --since 24h")
 		}
 		_, _ = os.Stderr.Write(flagErr.Bytes())
 		return err
@@ -349,6 +343,53 @@ func runUsage(args []string) error {
 	return nil
 }
 
+// usageArgs checks the --last and --since words of `bssh usage` before the
+// flag package reads them. The flag package would read the word after --last
+// as --last's value even when it looks like another flag (`--last -x` says
+// "flag provided but not defined: -x", `--last -1` the same), and a bare
+// --last says "flag needs an argument". Both are one mistake -- --last wants
+// a count -- so it is refused here in one sentence (owner report #1081).
+// --since after --last is read as the flag it is: `--last --since 24h` means
+// both. One-dash flags are spelled --flag here so the flag package stops at
+// the first operand, as it does for `--last 5 extra`.
+func usageArgs(args []string) ([]string, error) {
+	var rest []string
+	for i := range args {
+		arg := args[i]
+		for _, name := range []string{"last", "since"} {
+			if arg == "-"+name {
+				arg = "--" + name
+			} else if v, ok := strings.CutPrefix(arg, "-"+name+"="); ok {
+				arg = "--" + name + "=" + v
+			}
+		}
+		switch {
+		case arg == "--last":
+			next := ""
+			if i+1 < len(args) {
+				next = args[i+1]
+			}
+			switch {
+			case next == "" || strings.HasPrefix(next, "-since") || strings.HasPrefix(next, "--since"):
+				rest = append(rest, "--last=0") // bare --last: the last few
+				continue
+			case !isCount(next):
+				return nil, fmt.Errorf("usage: --last wants a count, not %q: bssh usage --last N", next)
+			}
+		case arg == "--since":
+			if i+1 == len(args) {
+				return nil, fmt.Errorf("usage: --since wants a duration, e.g. bssh usage --since 24h")
+			}
+		case strings.HasPrefix(arg, "--last="):
+			if v := arg[len("--last="):]; !isCount(v) {
+				return nil, fmt.Errorf("usage: --last wants a count, not %q: bssh usage --last N", v)
+			}
+		}
+		rest = append(rest, arg)
+	}
+	return rest, nil
+}
+
 // isCount reports whether s is a whole number, optionally negative: a
 // --last value. The flag package accepts it, so it must not be read as
 // another flag when deciding whether --last was left bare.
@@ -357,17 +398,17 @@ func isCount(s string) bool {
 	return err == nil
 }
 
-// lastValue is the value written after --last (or -last), for the error
+// sinceValue is the value written after --since (or -since), for the error
 // that replaces the flag package's dump.
-func lastValue(args []string) string {
+func sinceValue(args []string) string {
 	for i, arg := range args {
-		if (arg == "--last" || arg == "-last") && i+1 < len(args) {
+		if (arg == "--since" || arg == "-since") && i+1 < len(args) {
 			return args[i+1]
 		}
-		if v, ok := strings.CutPrefix(arg, "--last="); ok {
+		if v, ok := strings.CutPrefix(arg, "--since="); ok {
 			return v
 		}
-		if v, ok := strings.CutPrefix(arg, "-last="); ok {
+		if v, ok := strings.CutPrefix(arg, "-since="); ok {
 			return v
 		}
 	}
