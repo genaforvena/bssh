@@ -610,6 +610,10 @@ and it is not an error by itself; a quick mount prints nothing after it.
   that answers has it: beta left out of this session: it does not answer now;
   check the spelling, or cd /<machine> and run it there, bssh show home lists
   the machines)`.
+  A name one letter away from a machine's is named as the typo, with what that
+  machine is: `bssh: "alpa": no command (alpa is no machine of home: did
+  you mean alpha? alpha is a machine of home, not a command: `cd
+  /alpha` runs commands there; write files under $HOME there)`.
 - `bssh: ls: /me: No such file or directory (me is a machine of demo2, but /me
   is not here: run `bssh join demo2` first, then `cd /me` runs commands there)`
   (1) - a program was given a path under a member that has not been joined on

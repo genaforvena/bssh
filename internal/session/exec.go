@@ -311,31 +311,9 @@ func (s *session) noCommandHint(name string) string {
 		return s.slashPathHint(name)
 	}
 	for _, m := range s.net.Machines {
-		if m.Name != name {
-			continue
+		if m.Name == name {
+			return " (" + s.memberHint(name) + ")"
 		}
-		// /<name> is the member's tree only when something made it: join
-		// mounts it on the driver, and a light member's mount is taken on
-		// first use. A line naming `cd /<name>` as the fix is wrong
-		// whenever it is not there -- and a plain directory of the host is
-		// not it either: /home is the driver's own home, so `cd /home`
-		// there runs nothing on the member `home`.
-		if s.offline[m.Name] {
-			return fmt.Sprintf(" (%s is a machine of %s, left out of this session: it does not answer now)",
-				name, s.net.Name)
-		}
-		if s.memberMounted(m) {
-			return fmt.Sprintf(" (%s is a machine of %s, not a command: `cd /%s` runs commands there; write files under $HOME there)",
-				name, s.net.Name, name)
-		}
-		if m.Light() {
-			return fmt.Sprintf(" (%s is a machine of %s, not mounted yet: `cd /%s` takes its mount on first use)",
-				name, s.net.Name, name)
-		}
-		// JoinHint, not a literal join: in a mind's wake bssh refuses join,
-		// so the line must name the owner's act there instead (#843).
-		return fmt.Sprintf(" (%s is a machine of %s, but /%s is not here: run `%s` first, then `cd /%s` runs commands there)",
-			name, s.net.Name, name, JoinHint(s.net.Name), name)
 	}
 	if name == s.net.Name {
 		return fmt.Sprintf(" (%s is the network, not a command: `bssh %s ls` runs ls; in a shell run the command itself)", name, name)
@@ -360,6 +338,14 @@ func (s *session) noCommandHint(name string) string {
 	// the session was not searched: name it as the member-name branch does,
 	// instead of claiming it has nothing (#1031).
 	if !strings.ContainsRune(name, '/') {
+		// A near miss of a member's name is the typo itself: the owner's
+		// `alpa uname` said only `no command`, while `cd /alpa`
+		// would have said which machine exists. Name that machine, and
+		// what it is (mounted, offline, not joined), before the generic
+		// next steps.
+		if near := s.nearestMember(name); near != "" {
+			return fmt.Sprintf(" (%s is no machine of %s: did you mean %s? %s)", name, s.net.Name, near, s.memberHint(near))
+		}
 		var leftOut []string
 		for _, m := range s.net.Machines {
 			if s.offline[m.Name] {
@@ -374,6 +360,95 @@ func (s *session) noCommandHint(name string) string {
 			s.net.Name, s.net.Name)
 	}
 	return ""
+}
+
+// memberHint says what /<name> is for a member: mounted, offline, light,
+// or not joined yet. It is the fix line for a name typed as a command.
+func (s *session) memberHint(name string) string {
+	for _, m := range s.net.Machines {
+		if m.Name != name {
+			continue
+		}
+		// /<name> is the member's tree only when something made it: join
+		// mounts it on the driver, and a light member's mount is taken on
+		// first use. A line naming `cd /<name>` as the fix is wrong
+		// whenever it is not there -- and a plain directory of the host is
+		// not it either: /home is the driver's own home, so `cd /home`
+		// there runs nothing on the member `home`.
+		if s.offline[m.Name] {
+			return fmt.Sprintf("%s is a machine of %s, left out of this session: it does not answer now",
+				name, s.net.Name)
+		}
+		if s.memberMounted(m) {
+			return fmt.Sprintf("%s is a machine of %s, not a command: `cd /%s` runs commands there; write files under $HOME there",
+				name, s.net.Name, name)
+		}
+		if m.Light() {
+			return fmt.Sprintf("%s is a machine of %s, not mounted yet: `cd /%s` takes its mount on first use",
+				name, s.net.Name, name)
+		}
+		// JoinHint, not a literal join: in a mind's wake bssh refuses join,
+		// so the line must name the owner's act there instead (#843).
+		return fmt.Sprintf("%s is a machine of %s, but /%s is not here: run `%s` first, then `cd /%s` runs commands there",
+			name, s.net.Name, name, JoinHint(s.net.Name), name)
+	}
+	return ""
+}
+
+// nearestMember is the one machine whose name is a small edit away from
+// name (a dropped, added or wrong letter: `alpa` for `alpha`), or
+// the empty string. Only one candidate is named: with two the guess would be
+// as likely wrong as right, and the machine list follows anyway.
+func (s *session) nearestMember(name string) string {
+	best, bestDist, tie := "", 0, false
+	for _, m := range s.net.Machines {
+		if m.Name == name {
+			return ""
+		}
+		d := editDistance(name, m.Name)
+		// One edit is a typo; a second is only plausible in a long name
+		// (`alpa` for `alpha` is one). Short names get one edit
+		// only: `delta` is two edits from `beta` and is no typo of it.
+		bound := 1
+		if len(m.Name) >= 6 {
+			bound = 2
+		}
+		if d == 0 || d > bound {
+			continue
+		}
+		switch {
+		case best == "" || d < bestDist:
+			best, bestDist, tie = m.Name, d, false
+		case d == bestDist:
+			tie = true
+		}
+	}
+	if tie {
+		return ""
+	}
+	return best
+}
+
+// editDistance is the number of single-letter insertions, deletions and
+// substitutions that turn a into b (Levenshtein, two rows).
+func editDistance(a, b string) int {
+	prev := make([]int, len(b)+1)
+	cur := make([]int, len(b)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		cur[0] = i
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+		}
+		prev, cur = cur, prev
+	}
+	return prev[len(b)]
 }
 
 // slashPathHint explains a missing program named by an absolute path that is

@@ -789,6 +789,65 @@ func TestMissingProgramNamesTheMachines(t *testing.T) {
 	}
 }
 
+// A member's name with one letter wrong is the typo itself (#1100: the
+// owner's `alpa uname` got only `no command`). The line names the
+// machine meant and what it is, as `cd /<name>` would say it.
+func TestNearMissMemberNameIsNamed(t *testing.T) {
+	net := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "alpha", Host: ""},
+		{Name: "router", Host: "me@router", Kind: netfile.Light},
+	}}
+	for _, tc := range []struct {
+		command string
+		offline map[string]bool
+		mounted []string
+		wantErr string
+	}{
+		// Joined and mounted (/alpha is the member's tree): the cd line is
+		// the fix.
+		{
+			"alpa uname -s", nil,
+			[]string{"/alpha"},
+			`bssh: "alpa": no command (alpa is no machine of home: did you mean alpha? ` +
+				"alpha is a machine of home, not a command: `cd /alpha` runs commands there; write files under $HOME there)\n",
+		},
+		// Offline: the typo is still named, and the member's state says why
+		// the command could not run there anyway.
+		{
+			"routr ls",
+			map[string]bool{"router": true},
+			nil,
+			`bssh: "routr": no command (routr is no machine of home: did you mean router? ` +
+				"router is a machine of home, left out of this session: it does not answer now)\n",
+		},
+		// Two edits from a short name is no typo: the generic line stays.
+		{
+			"delta", nil, nil,
+			`bssh: "delta": no command (no machine of home has it: check the spelling, or cd /<machine> and run it there; bssh show home lists the machines)` + "\n",
+		},
+		// A word far from every name is unchanged too.
+		{
+			"nosuchprogram", nil, nil,
+			`bssh: "nosuchprogram": no command (no machine of home has it: check the spelling, or cd /<machine> and run it there; bssh show home lists the machines)` + "\n",
+		},
+	} {
+		t.Run(fmt.Sprint(tc.command, tc.offline), func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: net, offline: tc.offline, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			for _, point := range tc.mounted {
+				s.shared = append(s.shared, &sharedMount{point: point})
+			}
+			_ = s.shell(context.Background())
+			if got := errOut.String(); got != tc.wantErr {
+				t.Errorf("stderr = %q, want %q", got, tc.wantErr)
+			}
+		})
+	}
+}
+
 // The bare-name line names what a person can do next, not the machine list
 // (#1031): a missing program is a spelling problem or one that runs from a
 // member's tree, and `bssh show` never finds a program.
