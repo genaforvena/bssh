@@ -563,7 +563,7 @@ func (s *session) memberMounted(m netfile.Machine) bool {
 // unknownMachineError is what a path under a name that is no machine of the
 // network fails with: `cat /nope/etc/hostname` would otherwise say only "No
 // such file or directory", which reads as a missing file on a real machine.
-type unknownMachineError struct{ name, net, members, path string }
+type unknownMachineError struct{ name, net, members, path, near string }
 
 func (e *unknownMachineError) Error() string {
 	return e.name + " is not a machine of " + e.net
@@ -579,8 +579,14 @@ func (e *unknownMachineError) PathReason() error {
 }
 
 // machineHint is which machines the network has and the command that lists
-// them, so a typo in a machine name is fixed from the line alone.
+// them, so a typo in a machine name is fixed from the line alone. A name one
+// edit from a member's (near) is named first: the list alone made the person
+// compare /mesh-hom with every entry.
 func (e *unknownMachineError) machineHint() string {
+	if e.near != "" {
+		return fmt.Sprintf("%s is not a machine of %s: did you mean %s? it has %s; bssh show %s lists them",
+			e.name, e.net, e.near, e.members, e.net)
+	}
 	return fmt.Sprintf("%s is not a machine of %s: it has %s; bssh show %s lists them",
 		e.name, e.net, e.members, e.net)
 }
@@ -634,7 +640,7 @@ func (s *session) unknownMember(p string) *unknownMachineError {
 			return nil
 		}
 	}
-	return &unknownMachineError{name: want, net: s.net.Name, members: strings.Join(names, ", "), path: filepath.Clean(p)}
+	return &unknownMachineError{name: want, net: s.net.Name, members: strings.Join(names, ", "), path: filepath.Clean(p), near: s.nearestMember(want)}
 }
 
 // unknownHint is the message when a program or one of its arguments is under

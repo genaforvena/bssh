@@ -848,6 +848,38 @@ func TestNearMissMemberNameIsNamed(t *testing.T) {
 	}
 }
 
+// A path under a near miss of a member's name gets the same "did you mean"
+// as a bare name (#1100 follow-up): the owner's `cd /mesh-hom` said only
+// `can't cd to /mesh-hom` and left the spelling to be compared with a list.
+func TestNearMissMemberPathIsNamed(t *testing.T) {
+	net := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "alpha", Host: ""},
+		{Name: "beta", Host: "me@beta", Kind: netfile.SSH},
+	}}
+	const hint = "alpa is not a machine of home: did you mean alpha? it has alpha, beta; bssh show home lists them"
+	for _, tc := range []struct{ command, wantErr, wantOut string }{
+		{"cd /alpa/x; echo st=$?", "bssh: 1: cd: /alpa/x: No such file or directory (" + hint + ")\n", "st=2\n"},
+		{"cat /alpa/etc/hostname; echo st=$?", "bssh: cat: /alpa/etc/hostname: No such file or directory (" + hint + ")\n", "st=1\n"},
+		// A name far from every member keeps the plain list.
+		{"cd /nope/x; echo st=$?", "bssh: 1: cd: /nope/x: No such file or directory (nope is not a machine of home: it has alpha, beta; bssh show home lists them)\n", "st=2\n"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: net, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			_ = s.shell(context.Background())
+			if got := errOut.String(); got != tc.wantErr {
+				t.Errorf("stderr = %q, want %q", got, tc.wantErr)
+			}
+			if got := out.String(); got != tc.wantOut {
+				t.Errorf("stdout = %q, want %q", got, tc.wantOut)
+			}
+		})
+	}
+}
+
 // The bare-name line names what a person can do next, not the machine list
 // (#1031): a missing program is a spelling problem or one that runs from a
 // member's tree, and `bssh show` never finds a program.
