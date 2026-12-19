@@ -412,7 +412,11 @@ service, counts as a service; the log's raw `who` field is `tty`, `unit` or
 `other`); `bssh usage --since 24h`
 keeps only the last day, and `--last N` adds the N most recent runs, newest
 first, each with its exit code, and for a failed run the first error the log
-kept (`--last` alone shows the last 10). `--since` and `--last` together cover
+kept (`--last` alone shows the last 10). The sections always print in the same
+order -- the counts, a line per day, `errors:`, `slowest:`, `who:`, then
+`last:` -- and `--last` only adds the last list: it does not hide the others,
+so on a long log the recent runs are at the end (`bssh usage --last 50 |
+sed -n '/^last:/,$p'` starts at them). `--since` and `--last` together cover
 the same span: `--last` lists only runs `--since` kept. A long command is cut
 to its last 60 characters, marked with a leading `…`, so its end -- the script
 or argument that failed -- stays readable. Its start, the network and the
