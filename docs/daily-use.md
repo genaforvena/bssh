@@ -28,10 +28,11 @@ scratch directory that is a symlink to it counts as it); with
 instead (`BSSH_CONFIG_DIR=/tmp/bssh-test bssh new demo`); `join` still refuses,
 so a command run on a scratch network works with any number of members that
 answer, this machine -- but `bssh show` still says a member is `not
-joined: /<name> missing, but commands run` (there is no `/<name>` link until
-a join). Read that as: a command that does not touch `/<name>` runs; any path
-under it fails (`cd /<name>`, `cat /<name>/etc/hostname`), naming join as
-above. The line names the join for that path.
+joined: /<name> missing, but commands that stay off /<name> run` (there is no
+`/<name>` link until a join). Read that as: a command that does not touch
+`/<name>` runs; any path under it fails (`cd /<name>`, `cat
+/<name>/etc/hostname`), naming join as above. The line names the join for that
+path.
 With two or more members that answer, even when every one of them is `local`
 (this same machine), each
 member still needs its `/<name>` entry from `join`: `bssh demo "echo hi"`
@@ -48,8 +49,8 @@ is written `alpha:/beta, beta:/alpha missing`: each `MAIN:/NAME` pair is the
 entry `/NAME` that is absent on machine MAIN, so `/alpha` counts as missing
 for beta and `/beta` for alpha -- every member needs every other's name,
 its own included. With one member it is the short form `not joined: /alpha
-missing, but commands run` (the `/<own name>` link above). After `bssh remove
-demo beta`, alpha's line is again that form: only members listed in the file
+missing, but commands that stay off /alpha run` (the `/<own name>` link above).
+After `bssh remove demo beta`, alpha's line is again that form: only members listed in the file
 are checked. A leading
 `~` or `~/` in `BSSH_CONFIG_DIR`
 is expanded to your home directory, as a shell would
@@ -588,9 +589,9 @@ and it is not an error by itself; a quick mount prints nothing after it.
   In a mind's wake (`BSSH_NO_JOIN=1`) the line says instead that join is the
   owner's act there, and `bssh show` lists each member as `not joined` with
   the missing entries, so show and the commands agree. On this machine a
-  member is also `not joined: /<name> missing, but commands run` when the
-  `/<own name>` link `join` makes is absent: commands that stay off
-  `/<name>` run, while `cd /<name>` and any path under it fail.
+  member is also `not joined: /<name> missing, but commands that stay off
+  /<name> run` when the `/<own name>` link `join` makes is absent: commands
+  that stay off `/<name>` run, while `cd /<name>` and any path under it fail.
 - `/<name> is mounted on this machine (...); unmount it first, then run bssh join again`
   or `/<name> is mounted but not answering (a dead mount); ...` - a session
   that crashed or lost its machine left its mount behind. Unmount it as the

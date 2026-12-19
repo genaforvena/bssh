@@ -71,7 +71,8 @@ answer, which is exactly what the command then reports.
 
 On this machine the `/<own name>` link `join` makes is
 read too: a member without it is `not joined: /<name> missing, but commands
-run`, since `cd /<name>` would fail there even while commands run. A light
+that stay off /<name> run`, since commands that never touch `/<name>` work
+while `cd /<name>` or a path under it fails. A light
 member (a router, a phone) is never joined, so its line names the reason ssh gave
 instead: `unreachable (refused)`, `(timed out)`, `(no answer within 2s)`,
 `(no route to host)`, `(unknown host name)`, `(cannot agree on key exchange,

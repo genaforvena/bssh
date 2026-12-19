@@ -842,12 +842,14 @@ func memberLine(netName string, m netfile.Machine, joinedErr error, answer strin
 		// "joined" would promise it (#862). A link to / is all that is
 		// asked: a directory of that name is not the machine.
 		//
-		// Commands do run, so the line must not read as a refusal (#1086:
-		// one-member scratch network, "show" said "not joined" while
-		// `bssh demo2 true` was rc 0). It keeps the missing entry and the
-		// command, and says what still works.
-		joinedState = "not joined: /" + m.Name + " missing, but commands run; run " +
-			session.JoinHint(netName) + " for `cd /" + m.Name + "`"
+		// Commands that stay off /<own name> do run, so the line must not
+		// read as a refusal (#1086: one-member scratch network, "show" said
+		// "not joined" while `bssh demo2 true` was rc 0) -- but a path under
+		// /<own name> fails (#1101: `bssh demo2 cat /me/etc/hostname` was
+		// rc 1 while the line said "commands run"). It keeps the missing
+		// entry and the command, and says exactly what still works.
+		joinedState = "not joined: /" + m.Name + " missing, but commands that stay off /" + m.Name +
+			" run; run " + session.JoinHint(netName) + " for `cd /" + m.Name + "`"
 	}
 	return where + "; " + state + ", " + joinedState
 }

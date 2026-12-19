@@ -342,17 +342,18 @@ func TestShowSaysNotJoined(t *testing.T) {
 	}
 }
 
-// TestShowOneMemberSaysCommandsRun (#1086): a one-member scratch network runs
-// commands as it is, but /<own name> is missing until join, so show said "not
-// joined" alone and read as a refusal. It keeps the missing entry and the
-// join, and says that commands run.
+// TestShowOneMemberSaysCommandsRun (#1086, #1101): a one-member scratch
+// network runs commands as it is, but /<own name> is missing until join, so
+// show said "not joined" alone and read as a refusal. It keeps the missing
+// entry and the join, and says what runs -- commands that stay off
+// /<own name>, not every command: `cat /<own name>/etc/hostname` fails.
 func TestShowOneMemberSaysCommandsRun(t *testing.T) {
 	if ownNameLinked("", "showonemember") {
 		t.Skip("/showonemember is linked on this machine: the missing case cannot be shown")
 	}
 	got := memberLine("demo", netfile.Machine{Name: "showonemember", Host: "local", Kind: netfile.Local}, nil, "", nil)
 	for _, want := range []string{
-		"not joined: /showonemember missing, but commands run",
+		"not joined: /showonemember missing, but commands that stay off /showonemember run",
 		"run bssh join demo",
 		"for `cd /showonemember`",
 	} {
