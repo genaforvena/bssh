@@ -32,7 +32,8 @@ joined: /<name> missing, but commands run` (there is no `/<name>` link until
 a join). Read that as: a command that does not touch `/<name>` runs; any path
 under it fails (`cd /<name>`, `cat /<name>/etc/hostname`), naming join as
 above. The line names the join for that path.
-With two or more members that answer, even when every one of them is `local` (this same machine), each
+With two or more members that answer, even when every one of them is `local`
+(this same machine), each
 member still needs its `/<name>` entry from `join`: `bssh demo "echo hi"`
 runs, but a path under a member whose entry is missing fails and names join
 (`cannot create /beta/x: beta is a machine of demo, but /beta is not here`;
