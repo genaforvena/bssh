@@ -328,7 +328,10 @@ shell's current directory on the machine the name is looked up on, so
   not after its 10 s wait, and its member reads as offline: a path under it
   says `<name> is offline` instead of showing an empty directory, once (a
   command that never touches the member is not told about it; a bare shell
-  names it at the start with the other offline members).
+  names it at the start with the other offline members). When the mount left
+  a reason, the line keeps it in parentheses (`beta is offline (fusermount3:
+  mount failed: Operation not permitted)`), so a local mount failure is not
+  read as a sleeping machine.
 - A mount a crashed session left behind is named, not hung on: a command
   touching it (or `cd /<name>`) says `/<name> is mounted but not answering (a
   dead mount); unmount it: fusermount3 -uz /<name>, or restart bssh` -- not

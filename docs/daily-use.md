@@ -349,6 +349,12 @@ the path itself is named by the command: `touch /beta/x` and `cp
 /etc/hostname /beta/x` both print `bssh: touch: beta is offline` (or `cp:`,
 exit 1). Either way it says offline, not a generic I/O error, and never
 waits. `BSSH_SKIP=beta` gives the same lines, as if it were offline.
+When the member answered but its mount never appeared (no FUSE there,
+`fusermount3: mount failed: Operation not permitted`, a connection that
+dropped), the line keeps the mount's own last words in parentheses:
+`bssh: cat: beta is offline (fusermount3: mount failed: Operation not
+permitted)`, and a bare shell's opening line says the same. A member that
+simply does not answer has no such reason: the bare `<name> is offline`.
 
 A mount left behind (a dead mount) is not a sleeping machine: `<name>` is
 mounted but nothing can be read through it, and the command stops with the
@@ -507,7 +513,10 @@ that something is wrong. A mount is announced only once it appeared: a member
 whose mount fails (for example `fuse: bad mount point`) gets no `mounting`
 line, and is treated as offline -- a path under it says `<name> is offline`
 instead of showing an empty directory, once: a command that never touches the
-member is not told about it at all (#1003). A mount that
+member is not told about it at all (#1003). When the mount process left a
+reason in its log, the line carries it: `<name> is offline (fusermount3:
+mount failed: Operation not permitted)`, so a local mount failure is not
+read as a sleeping machine. A mount that
 will never appear is not waited out in full: once
 the mount process has ended (no FUSE, a member that dropped right after it
 answered), the 10 s wait stops there. A command that never touches a member
