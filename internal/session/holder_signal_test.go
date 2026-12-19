@@ -11,16 +11,24 @@ import (
 	"time"
 )
 
-// TestHolderEndsOnSIGTERM: a terminating signal on the holder (a service stop,
+// TestHolderEndsOnSignal: a terminating signal on the holder (a service stop,
 // a kill) must end its mount as the last drop does: unmount, wait for the
 // mount's process, remove the socket and state. Before, the signal ended the
 // process at once (rc 143): the mount stayed until the kernel's lazy cleanup
-// and the state file was left behind.
+// and the state file was left behind. SIGHUP is a service hangup and takes the
+// same path.
 //
 // The holder is the test binary re-executed as the hidden subcommand
 // (main_test.go). A back mount is used because its "is it mounted" check is the
 // ssh stub's exit status, and the unmount is the fusermount stub's call.
-func TestHolderEndsOnSIGTERM(t *testing.T) {
+func TestHolderEndsOnSignal(t *testing.T) {
+	// Short subtest names: the holder's socket path is length-limited.
+	for name, sig := range map[string]syscall.Signal{"TERM": syscall.SIGTERM, "HUP": syscall.SIGHUP} {
+		t.Run(name, func(t *testing.T) { holderEndsOnSignal(t, sig) })
+	}
+}
+
+func holderEndsOnSignal(t *testing.T, sig syscall.Signal) {
 	dir := t.TempDir()
 	calls := filepath.Join(dir, "calls")
 	for name, script := range map[string]string{
@@ -53,7 +61,7 @@ func TestHolderEndsOnSIGTERM(t *testing.T) {
 	// socket the dial above connected to exists: give it a moment, so the
 	// SIGTERM is not the default end.
 	time.Sleep(200 * time.Millisecond)
-	if err := syscall.Kill(m.holder, syscall.SIGTERM); err != nil {
+	if err := syscall.Kill(m.holder, sig); err != nil {
 		t.Fatal(err)
 	}
 	p := pathsFor(point + "@alpha")
@@ -67,7 +75,7 @@ func TestHolderEndsOnSIGTERM(t *testing.T) {
 			return
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("after SIGTERM: calls %q, socket %v, state %v; want the mount unmounted and the files removed",
+			t.Fatalf("after %s: calls %q, socket %v, state %v; want the mount unmounted and the files removed", sig,
 				string(b), sockErr, stateErr)
 		}
 		time.Sleep(50 * time.Millisecond)
