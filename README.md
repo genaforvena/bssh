@@ -171,7 +171,8 @@ never holds file contents and never changes a run's output.
    else `bssh: "tool": no command` (127). Typing a machine's own name as a
    command is told how to run there instead: `cd /alpha` when `/alpha` really
    is the member's tree (writing there needs a writable path: your files go
-   under `$HOME` on that machine, not `/`), `but /alpha is not here: run bssh join home first,
+   under `$HOME` on that machine, not `/`), `but /alpha is not here: run bssh join home
+   from the owner's shell (join is the owner's act here, BSSH_NO_JOIN=1) first,
    then cd /alpha runs commands there` when it is not joined, and `left out of
    this session: it does not answer now` for a member that is offline or left
    out by `BSSH_SKIP` (a light member not mounted yet is told its `cd` takes
@@ -325,7 +326,8 @@ shell's current directory on the machine the name is looked up on, so
   line is in the log; `--last` lists only what
   `--since` kept, and a span with no runs in a log that has some says how many
   the log holds and their oldest and newest time; `-last` with one dash is the
-  same flag, so `bssh usage -last 10` works too).
+  same flag, so `bssh usage -last 10` works too, and a bad count is one
+  sentence, not the flag package's dump).
 - A machine that is offline or asks for a password gives a clear message, not a hang: a
   session's start dials every member at once, a second at most, so sleeping machines cost
   your command almost nothing. A mount whose process has already ended (no
