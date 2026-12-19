@@ -292,6 +292,11 @@ func (s *session) elsewhereHint(name string) string {
 // A path under /<machine> for a machine the network does not have is a
 // mistyped member name (or a machine missing from the network file), not a
 // missing program: unknownMember names it.
+//
+// A path that is not under a member at all -- `/nosuchprogram` -- is either
+// a program path elsewhere on this machine (spelled wrong) or a bare command
+// with a stray leading slash (`bssh home /ls` is not `ls`): the line says
+// both, with the members to stand on, so a typo is fixed from it (#1091).
 func (s *session) noCommandHint(name string) string {
 	if strings.HasPrefix(name, "-") {
 		return fmt.Sprintf(" (quote the command line: bssh %s 'sh -c \"...\"')", s.net.Name)
@@ -301,6 +306,9 @@ func (s *session) noCommandHint(name string) string {
 	}
 	if unk := s.unknownMember(name); unk != nil {
 		return " (" + unk.details() + ")"
+	}
+	if strings.HasPrefix(name, "/") {
+		return s.slashPathHint(name)
 	}
 	for _, m := range s.net.Machines {
 		if m.Name != name {
@@ -352,6 +360,31 @@ func (s *session) noCommandHint(name string) string {
 			s.net.Name, s.net.Name)
 	}
 	return ""
+}
+
+// slashPathHint explains a missing program named by an absolute path that is
+// not under any member (the member cases, mounted or not, are decided
+// before this). A leading slash is either a real path on this machine or a
+// bare command typed with one (`/ls`): both readings are named, with the
+// members to stand on, since `cd /beta` is where a program of another
+// machine is run (#1091). A member that has the program is named first.
+func (s *session) slashPathHint(name string) string {
+	if e := s.elsewhereHint(name); e != "" {
+		return e
+	}
+	names := make([]string, 0, len(s.net.Machines))
+	for _, m := range s.net.Machines {
+		if s.offline[m.Name] {
+			continue
+		}
+		names = append(names, m.Name)
+	}
+	list := strings.Join(names, ", ")
+	if list == "" {
+		list = "none answers now"
+	}
+	return fmt.Sprintf(" (no program at %s: a path is not a command here -- drop the leading slash to run %s, or cd /<machine> (%s) and run it there)",
+		name, strings.TrimPrefix(name, "/"), list)
 }
 
 // ownPathHint explains a missing program named by a path under this machine's

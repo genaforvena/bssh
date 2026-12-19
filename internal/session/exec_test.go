@@ -537,8 +537,10 @@ func TestLocalMemberPathNoCommand(t *testing.T) {
 		// the spelling that works, instead of a bare `no command` (#928).
 		{"/alpha/nosuch_xyz; echo st=$?", []string{"/alpha"}, "bssh: \"/alpha/nosuch_xyz\": no command " +
 			"(/alpha is / on alpha, so this is /nosuch_xyz, not a program: for a command, cd /alpha and run it, or type its real path)\n"},
-		// Not joined: /alpha is not there, so the line stays the plain one.
-		{"/alpha/nosuch_xyz; echo st=$?", nil, "bssh: \"/alpha/nosuch_xyz\": no command\n"},
+		// Not joined: /alpha is not there, so the line says the path is no
+		// program and names the slash-free spelling and the members (#1091).
+		{"/alpha/nosuch_xyz; echo st=$?", nil, "bssh: \"/alpha/nosuch_xyz\": no command " +
+			"(no program at /alpha/nosuch_xyz: a path is not a command here -- drop the leading slash to run alpha/nosuch_xyz, or cd /<machine> (alpha, beta) and run it there)\n"},
 		// A path under no member already had the wording, with the hint.
 		{"/nosuch_xyz/nosuch_xyz; echo st=$?", nil, "bssh: \"/nosuch_xyz/nosuch_xyz\": no command " +
 			"(nosuch_xyz is not a machine of home: it has alpha, beta; bssh show home lists them, and /nosuch_xyz/nosuch_xyz does not exist)\n"},
@@ -742,7 +744,11 @@ func TestMissingProgramNamesTheMachines(t *testing.T) {
 			map[string]bool{"beta": true},
 			`bssh: "nosuchprogram": no command (no machine of home that answers has it: beta left out of this session: it does not answer now; check the spelling, or cd /<machine> and run it there, bssh show home lists the machines)` + "\n",
 		},
-		{"/alpha/nosuchprogram", nil, `bssh: "/alpha/nosuchprogram": no command` + "\n"},
+		// A path that is not under a member names the members to stand on
+		// and the slash-free spelling (#1091: the owner's /nosuchprogram got
+		// the bare line with no next step).
+		{"/nosuchprogram", nil, `bssh: "/nosuchprogram": no command (no program at /nosuchprogram: a path is not a command here -- drop the leading slash to run nosuchprogram, or cd /<machine> (alpha, beta) and run it there)` + "\n"},
+		{"/alpha/nosuchprogram", nil, `bssh: "/alpha/nosuchprogram": no command (no program at /alpha/nosuchprogram: a path is not a command here -- drop the leading slash to run alpha/nosuchprogram, or cd /<machine> (alpha, beta) and run it there)` + "\n"},
 	} {
 		t.Run(fmt.Sprint(tc.command, tc.offline), func(t *testing.T) {
 			var out, errOut bytes.Buffer

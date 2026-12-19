@@ -624,7 +624,16 @@ and it is not an error by itself; a quick mount prints nothing after it.
   `/<own name>` is a link to `/` once joined: `/alpha/hostname` really is
   `/hostname`, and no program lives there. `cd /alpha && hostname` (or
   `/usr/bin/hostname`) is what you meant. On a network not joined yet the
-  plain `no command` is said instead, since `/alpha` is not there.
+  line says the path is no program instead, with the members to stand on:
+  `bssh: "/alpha/hostname": no command (no program at /alpha/hostname: a path
+  is not a command here -- drop the leading slash to run alpha/hostname, or cd
+  /<machine> (alpha, beta) and run it there)`.
+- `bssh: "/nosuchprogram": no command (no program at /nosuchprogram: a path is
+  not a command here -- drop the leading slash to run nosuchprogram, or cd
+  /<machine> (alpha, beta) and run it there)` - a leading slash makes the word
+  a path on the machine you typed on, not a command; if you meant the command,
+  type it without the slash, and to run a program of another machine, `cd
+  /<machine>` first. The list leaves out members that are offline.
 - `bssh: "-c": no command (quote the command line: bssh home 'sh -c "..."')` - bssh takes no flags after the network (no `-c` like ssh); quote the whole line instead. A `--` after the network is fine and is dropped, as ssh does.
 - `bssh: no network --; known networks: ...` - the leading `--` was read as a network name. It is now dropped, as ssh does, so `bssh -- home` is `bssh home`; a build older than that fix says this. A `--` after the network is dropped too.
 - `bssh: add: "bad/name" is not a machine name: use letters, digits, '.', '_' or '-'`
