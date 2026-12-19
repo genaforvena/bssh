@@ -538,7 +538,10 @@ and it is not an error by itself; a quick mount prints nothing after it.
   named so -- bssh cannot know a machine that is in no network file -- and
   lists the machines of the first network (home sorts first), with `bssh show
   home` to see them all. With more than one network the others follow as
-  `; other networks: lab` -- networks to open by name, not machines. A name
+  `; other networks: lab` -- networks to open by name, not machines. A
+  network named after a member of the first one is left out of that list
+  (the owner's `router` is a machine of home and also has a `router.net`),
+  since it is not somewhere the machine could be. A name
   that is both a network and a member of another is not this case: `bssh
   router` opens router's network, so the line for a bare command there says
   the member is reached with `/router/...` paths.

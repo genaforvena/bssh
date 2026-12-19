@@ -479,25 +479,34 @@ func machineHint(dir, arg string) string {
 	if err != nil || len(paths) == 0 {
 		return ""
 	}
-	names := make([]string, len(paths))
-	for i, path := range paths {
-		names[i] = strings.TrimSuffix(filepath.Base(path), netfile.Ext)
+	n, err := netfile.Load(paths[0])
+	if err != nil {
+		return fmt.Sprintf("no machine %s (bssh show NETWORK lists a network's machines, e.g. bssh show %s)", arg, strings.TrimSuffix(filepath.Base(paths[0]), netfile.Ext))
 	}
-	if n, err := netfile.Load(paths[0]); err == nil {
-		var members []string
-		for _, m := range n.Machines {
-			members = append(members, m.Name)
-		}
-		line := fmt.Sprintf("no machine %s in %s (bssh show %s lists its machines)", arg, n.Name, n.Name)
-		if len(members) > 0 {
-			line = fmt.Sprintf("no machine %s in %s (%s has %s; bssh show %s lists them)", arg, n.Name, n.Name, strings.Join(members, ", "), n.Name)
-		}
-		if len(names) > 1 {
-			line += "; other networks: " + strings.Join(names[1:], ", ")
-		}
-		return line
+	members := make(map[string]bool, len(n.Machines))
+	var memberNames []string
+	for _, m := range n.Machines {
+		members[m.Name] = true
+		memberNames = append(memberNames, m.Name)
 	}
-	return fmt.Sprintf("no machine %s (bssh show NETWORK lists a network's machines, e.g. bssh show %s)", arg, names[0])
+	line := fmt.Sprintf("no machine %s in %s (bssh show %s lists its machines)", arg, n.Name, n.Name)
+	if len(memberNames) > 0 {
+		line = fmt.Sprintf("no machine %s in %s (%s has %s; bssh show %s lists them)", arg, n.Name, n.Name, strings.Join(memberNames, ", "), n.Name)
+	}
+	// A network whose name is also a member of the first one (the owner's
+	// router) is not somewhere the machine could be: a person reads
+	// "other networks: router" as "maybe it is in the router network".
+	var others []string
+	for _, path := range paths[1:] {
+		name := strings.TrimSuffix(filepath.Base(path), netfile.Ext)
+		if !members[name] {
+			others = append(others, name)
+		}
+	}
+	if len(others) > 0 {
+		line += "; other networks: " + strings.Join(others, ", ")
+	}
+	return line
 }
 
 // loadNetwork loads the network a person named: home, home.net or a path.

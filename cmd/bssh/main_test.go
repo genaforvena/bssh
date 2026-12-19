@@ -96,6 +96,35 @@ func TestLoadNetworkByNameFileNameAndPath(t *testing.T) {
 	}
 }
 
+// TestOtherNetworksSkipsAMemberNetwork: the owner's router is a machine of
+// home and also has a router.net, so `bssh nosuchmachine uptime` read
+// "other networks: router" as "maybe the machine is in the router network".
+// A network named after a member of the first one is not listed.
+func TestOtherNetworksSkipsAMemberNetwork(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("BSSH_CONFIG_DIR", dir)
+	if err := os.WriteFile(filepath.Join(dir, "home.net"), []byte("alpha local\nrouter 192.0.2.1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "router.net"), []byte("router 192.0.2.1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := loadNetwork("nosuchmachine")
+	want := "no machine nosuchmachine in home (home has alpha, router; bssh show home lists them)"
+	if err == nil || err.Error() != want {
+		t.Errorf("unknown machine with a member-named network = %v; want %q", err, want)
+	}
+	// A network that shares no name with a member is still offered.
+	if err := os.WriteFile(filepath.Join(dir, "lab.net"), []byte("box local\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = loadNetwork("nosuchmachine")
+	want += "; other networks: lab"
+	if err == nil || err.Error() != want {
+		t.Errorf("unknown machine with an unrelated network = %v; want %q", err, want)
+	}
+}
+
 // TestNewExistsNamesTheNetwork: `bssh new demo` when demo exists says which
 // name is taken. The path is not in the message: netfile.New returns none on
 // an existing file, so formatting it left "" and the line read "new:  already
