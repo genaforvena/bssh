@@ -192,6 +192,18 @@ $ cat local.txt | bssh home 'cat > /alpha/tmp/local.txt'
 $ bssh home 'cat /alpha/tmp/local.txt' > back.txt
 ```
 
+A `>` outside the quotes is your shell's, on the machine you typed on:
+`bssh home 'echo hi' > /alpha/x` works only when the network is joined and
+alpha's mount is up there, and otherwise fails with a plain OS error that
+names no machine (bash: `/alpha/x: No such file or directory`; dash: `cannot
+create /alpha/x: Directory nonexistent`; a program's shell may say `failed to
+redirect to /alpha/x: ... (os error 2)`). Put the redirect inside the quoted
+line, `bssh home 'echo hi > /alpha/x'`, or pipe into bssh (`... | bssh home
+'cat > /alpha/x'`): bssh's shell opens the path then, and a failure names the
+member (offline: `cannot create /alpha/x: alpha is offline`; not joined yet:
+`... alpha is a machine of home, but /alpha is not here`). A redirect to one
+of your own files, as in `> back.txt` above, is yours and fine.
+
 If a member is offline, a path under it fails at once with `<name> is
 offline`. In a pipeline only the last command's exit status survives: `bssh
 home '/router/ls 2>/dev/null | head -5'` exits 0 with no output, as if router
