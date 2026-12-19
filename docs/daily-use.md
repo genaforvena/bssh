@@ -468,32 +468,36 @@ runs inside a systemd unit or service, which sets `INVOCATION_ID`; otherwise
 another program -- so a run from a mind's or a task's shell, itself under a
 service, counts as a service; the log's raw `who` field is `tty`, `unit` or
 `other`); `bssh usage --since 24h`
-keeps only the last day, and `--last N` adds the N most recent runs, newest
-first, each with its exit code, and for a failed run the first error the log
-kept (`--last` alone shows the last 10). The sections always print in the same
-order -- the counts, a line per day, `errors:`, `slowest:`, `who:`, then
-`last:` -- and `--last` only adds the last list: it does not hide the others,
-so on a long log the recent runs are at the end (`bssh usage --last 50 |
-sed -n '/^last:/,$p'` starts at them). `--since` and `--last` together cover
-the same span: `--last` lists only runs `--since` kept. A long command is cut
-to its last 60 characters, marked with a leading `…`, so its end -- the script
-or argument that failed -- stays readable. Its start, the network and the
-command name, is the first thing lost: two long commands that differ only
-there read the same, and the full line is in the log. An empty or missing log
-says so in one line; a span with no runs inside a log that has runs says how
-many the log holds and their oldest and newest time, so a `--since` that is
-too short is not mistaken for an empty log. `-last` with one dash is the same
-flag (`bssh usage -last 10` works too, and a bare `-last` shows the last 10
-like `--last`): bssh's flags read either way, and `--last --since 24h` means
+keeps only the last day, `--only WHO` keeps one caller (the `who:` words:
+`terminal`, `service` or `program`, or the log's own `tty`, `unit` or
+`other`; every section is then about those runs, and a word that is no caller
+is refused in one sentence), and `--last N` adds the N most recent runs,
+newest first, each with its caller, exit code, and for a failed run the first
+error the log kept (`--last` alone shows the last 10). The sections always
+print in the same order -- the counts, a line per day, `errors:`, `slowest:`,
+`who:`, then `last:` -- and `--last` only adds the last list: it does not
+hide the others, so on a long log the recent runs are at the end (`bssh
+usage --last 50 | sed -n '/^last:/,$p'` starts at them). `--since`, `--only`
+and `--last` together cover the same span: `--last` lists only runs `--since`
+and `--only` kept. A long command is cut to its last 60 characters, marked
+with a leading `…`, so its end -- the script or argument that failed -- stays
+readable. Its start, the network and the command name, is the first thing
+lost: two long commands that differ only there read the same, and the full
+line is in the log. An empty or missing log says so in one line; a span with
+no runs inside a log that has runs says how many the log holds and their
+oldest and newest time, so a `--since` that is too short is not mistaken for
+an empty log. `-last` with one dash is the same flag (`bssh usage -last 10`
+works too, and a bare `-last` shows the last 10 like `--last`): bssh's flags
+read either way, and `--last --since 24h` means
 both. A count that is no number (`--last abc`, `--last -1`, `--last -x`) is
 refused in one sentence, `usage: --last wants a count, not "abc": bssh usage
 --last N` (exit 1), not the flag package's dump; a bad `--since` gets
 `usage: --since wants a duration, not "abc": bssh usage --since 24h`, and a
 negative one (`--since -24h`) the same sentence: it would keep no run.
-There is no flag to show only failed runs or only your own: the `last:` lines
-carry the exit code (`rc N`) and the summary's `who:` line counts callers, so
-narrow with an ordinary filter. `bssh usage --last 50 | grep -v 'rc 0'` keeps
-the failures. The log itself is one JSON object per run (`ts`, `who`, `net`,
+There is no flag to show only failed runs: the `last:` lines carry the exit
+code (`rc N`), so narrow with an ordinary filter. `bssh usage --last 50 |
+grep -v 'rc 0'` keeps the failures. The log itself is one JSON object per run
+(`ts`, `who`, `net`,
 `cmd`, `rc`, `ms`, `err`), so `jq -c 'select(.rc != 0)' ~/.local/state/bssh/usage.jsonl`
 lists every failed run with its error, and `select(.who == "NAME")` keeps one
 caller's runs.

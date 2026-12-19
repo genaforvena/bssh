@@ -34,7 +34,7 @@ func TestSummarizeCounts(t *testing.T) {
 	if err != nil || bad != 0 || len(entries) != 4 {
 		t.Fatalf("ReadLog = %d entries, %d bad, %v; want 4, 0, nil", len(entries), bad, err)
 	}
-	r := Summarize(entries, time.Time{}, 0)
+	r := Summarize(entries, time.Time{}, 0, "")
 	if r.Runs != 4 || r.Failed != 2 {
 		t.Errorf("runs, failed = %d, %d; want 4, 2", r.Runs, r.Failed)
 	}
@@ -58,7 +58,7 @@ func TestSummarizeSince(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := Summarize(entries, time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC), 0)
+	r := Summarize(entries, time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC), 0, "")
 	if r.Runs != 2 || r.Failed != 1 {
 		t.Errorf("since 2026-12-09: runs, failed = %d, %d; want 2, 1", r.Runs, r.Failed)
 	}
@@ -75,7 +75,7 @@ func TestSummarizeSinceKeepsLast(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := Summarize(entries, time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC), 10)
+	r := Summarize(entries, time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC), 10, "")
 	if len(r.Last) != 2 {
 		t.Fatalf("last = %+v, want the 2 runs since 2026-12-09", r.Last)
 	}
@@ -94,7 +94,7 @@ func TestEmptySpanSaysTheLogHasRuns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lines := Summarize(entries, day(11), 0).Lines()
+	lines := Summarize(entries, day(11), 0, "").Lines()
 	if len(lines) != 1 || !strings.HasPrefix(lines[0], "no runs since 2026-12-11T12:00:00Z: ") {
 		t.Fatalf("Lines() = %q, want one line naming the span", lines)
 	}
@@ -112,7 +112,7 @@ func TestSummarizeLast(t *testing.T) {
 		{When: day(10), Cmd: "home sleep 3", Elapsed: 3 * time.Second},
 		{When: day(11), Cmd: "nosuchnet true", RC: 1, Elapsed: 5 * time.Millisecond},
 	}
-	r := Summarize(entries, time.Time{}, 3)
+	r := Summarize(entries, time.Time{}, 3, "")
 	if len(r.Last) != 3 {
 		t.Fatalf("last = %+v, want 3 runs", r.Last)
 	}
@@ -129,8 +129,58 @@ func TestSummarizeLast(t *testing.T) {
 	if !strings.Contains(lines[len(lines)-1], "rc 1") || !strings.Contains(lines[len(lines)-1], "nosuchnet ls") {
 		t.Errorf("the oldest shown line = %q, want nosuchnet ls with rc 1", lines[len(lines)-1])
 	}
-	if len(Summarize(entries, time.Time{}, 0).Last) != 0 {
+	if len(Summarize(entries, time.Time{}, 0, "").Last) != 0 {
 		t.Errorf("lastN 0 kept runs, want none")
+	}
+}
+
+// TestLastRowSaysWho: each last row carries its caller as the who line names
+// it, so runs from several callers in one log are told apart (#1094).
+func TestLastRowSaysWho(t *testing.T) {
+	entries := []Entry{
+		{When: day(9), Who: "unit", Cmd: "home true", Elapsed: time.Millisecond},
+		{When: day(10), Who: "tty", Cmd: "home ls", Elapsed: time.Millisecond},
+	}
+	r := Summarize(entries, time.Time{}, 2, "")
+	if r.Last[0].Who != "terminal" || r.Last[1].Who != "service" {
+		t.Fatalf("last = %+v, want terminal then service", r.Last)
+	}
+	rows := r.Lines()[len(r.Lines())-2:]
+	if !strings.Contains(rows[1], "service") || !strings.Contains(rows[0], "terminal") {
+		t.Errorf("rows = %q, want each row's caller", rows)
+	}
+}
+
+// TestSummarizeOnly: --only keeps one caller in every section, so the counts,
+// who line and last list are all about the runs it kept.
+func TestSummarizeOnly(t *testing.T) {
+	entries, _, err := ReadLog(fixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := Summarize(entries, time.Time{}, 10, "program")
+	if r.Runs != 2 || r.Failed != 2 {
+		t.Errorf("only program: runs, failed = %d, %d; want 2, 2", r.Runs, r.Failed)
+	}
+	if len(r.Who) != 1 || r.Who[0] != (WhoCount{Who: "program", Runs: 2}) {
+		t.Errorf("who = %+v, want program 2 alone", r.Who)
+	}
+	for _, run := range r.Last {
+		if run.Who != "program" {
+			t.Errorf("last kept %+v, want only program runs", run)
+		}
+	}
+	// The log's own short value names the same caller.
+	if got := Summarize(entries, time.Time{}, 0, Caller("other")); got.Runs != 2 {
+		t.Errorf("only other: %d runs, want the 2 program runs", got.Runs)
+	}
+	// A caller with no run says so, naming the filter, not the log.
+	empty := Summarize([]Entry{{When: day(9), Who: "tty"}}, time.Time{}, 0, "service").Lines()
+	if len(empty) != 1 || !strings.Contains(empty[0], "none by service") {
+		t.Errorf("lines = %q, want one line saying no run by service", empty)
+	}
+	if Caller("nobody") != "" || Caller("program") != "program" || Caller("unit") != "service" {
+		t.Errorf("Caller words = %q, %q, %q", Caller("nobody"), Caller("program"), Caller("unit"))
 	}
 }
 
@@ -142,7 +192,7 @@ func TestLastShowsWhyAndTheCommandsEnd(t *testing.T) {
 	entries := []Entry{
 		{When: day(9), Cmd: long, RC: 2, Elapsed: time.Millisecond, Err: "bssh: no member /home/me"},
 	}
-	r := Summarize(entries, time.Time{}, 1)
+	r := Summarize(entries, time.Time{}, 1, "")
 	if len(r.Last) != 1 || r.Last[0].Err != "bssh: no member /home/me" {
 		t.Fatalf("last = %+v, want the run's error kept", r.Last)
 	}
@@ -174,7 +224,7 @@ func TestErrorsCapped(t *testing.T) {
 			Err: fmt.Sprintf("bssh: error %02d", i),
 		})
 	}
-	lines := Summarize(entries, time.Time{}, 0).Lines()
+	lines := Summarize(entries, time.Time{}, 0, "").Lines()
 	shown, last := 0, ""
 	for _, line := range lines {
 		if strings.Contains(line, "× bssh: error") {
@@ -244,7 +294,7 @@ func TestReadLogMissing(t *testing.T) {
 	if err != nil || bad != 0 || len(entries) != 0 {
 		t.Fatalf("ReadLog(missing) = %d, %d, %v; want 0, 0, nil", len(entries), bad, err)
 	}
-	lines := Summarize(entries, time.Time{}, 0).Lines()
+	lines := Summarize(entries, time.Time{}, 0, "").Lines()
 	if len(lines) != 1 || lines[0] != "no runs in the usage log" {
 		t.Errorf("Lines() = %q, want one line saying there are no runs", lines)
 	}
@@ -256,7 +306,7 @@ func TestReportLines(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lines := Summarize(entries, time.Time{}, 0).Lines()
+	lines := Summarize(entries, time.Time{}, 0, "").Lines()
 	want := []string{
 		"4 runs, 2 failed",
 		"  2026-12-09  2 runs, 1 failed",

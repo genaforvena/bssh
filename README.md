@@ -327,15 +327,17 @@ shell's current directory on the machine the name is looked up on, so
 - A private usage log and `bssh usage` to read it: runs and failures per day,
   each error with an example command (the 20 most common, then how many more),
   the slowest commands and who ran them
-  (`--since 24h` keeps the last day, `--last N` lists the recent runs with
-  their exit codes, a failed one with the first error the log kept, its long
-  command cut to its last 60 characters with a leading `…` -- the network and
-  command name go first, so two such commands can read the same, and the full
-  line is in the log; `--last` lists only what
-  `--since` kept, and a span with no runs in a log that has some says how many
-  the log holds and their oldest and newest time; `-last` with one dash is the
-  same flag, so `bssh usage -last 10` works too, and a bad count is one
-  sentence, not the flag package's dump).
+  (`--since 24h` keeps the last day, `--only WHO` keeps one caller -- the
+  `who:` words, `terminal`, `service` or `program` -- and `--last N` lists
+  the recent runs with their callers and exit codes, a failed one with the
+  first error the log kept, its long command cut to its last 60 characters
+  with a leading `…` -- the network and command name go first, so two such
+  commands can read the same, and the full
+  line is in the log; `--last` lists only what `--since` and `--only` kept,
+  and a span with no runs in a log that has some says how many the log holds
+  and their oldest and newest time; `-last` with one dash is the same flag,
+  so `bssh usage -last 10` works too, and a bad count is one sentence, not
+  the flag package's dump).
 - A machine that is offline or asks for a password gives a clear message, not a hang: a
   session's start dials every member at once, a second at most, so sleeping machines cost
   your command almost nothing. A mount whose process has already ended (no

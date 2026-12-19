@@ -35,6 +35,7 @@ type ErrorCount struct {
 
 // RunRef is one run in the slowest list, or one recent run in the last list.
 type RunRef struct {
+	Who    string // as the who line prints it: terminal, service or program
 	Cmd    string
 	Millis int64
 	When   time.Time
@@ -155,18 +156,22 @@ func readLine(r *bufio.Reader) (line []byte, tooLong bool, err error) {
 }
 
 // Summarize counts the runs of entries whose start is after since (all of
-// them when since is zero), and keeps the lastN newest runs in Last (none
-// when lastN is 0). since keeps the last list to the same span as the counts:
-// a run outside it is not one of "the runs" the summary is about, so --since
-// and --last together never disagree on which runs are in the span.
-func Summarize(entries []Entry, since time.Time, lastN int) Report {
+// them when since is zero) and whose caller is only (every caller when only
+// is empty, as whoWord names them), and keeps the lastN newest of those runs
+// in Last (none when lastN is 0). since keeps the last list to the same span
+// as the counts: a run outside it is not one of "the runs" the summary is
+// about, so --since and --last together never disagree on which runs are in
+// the span. only does the same for a caller: every section is about the kept
+// runs, so `--only program` lists no terminal run and its who line counts
+// one caller.
+func Summarize(entries []Entry, since time.Time, lastN int, only string) Report {
 	r := Report{Since: since}
 	days := map[string]*DayCount{}
 	errs := map[string]*ErrorCount{}
 	whoS := map[string]int{}
 	var slowest []RunRef
 	for _, e := range entries {
-		if !since.IsZero() && !e.When.After(since) {
+		if !inSpan(e, since, only) {
 			continue
 		}
 		r.Runs++
@@ -200,9 +205,10 @@ func Summarize(entries []Entry, since time.Time, lastN int) Report {
 		if lastN > 0 {
 			// The end of a long command says what failed (the script or
 			// its argument), the start only where it ran: keep the end.
-			r.Last = append(r.Last, RunRef{Cmd: tailCmd(e.Cmd), Millis: e.Elapsed.Milliseconds(), When: e.When, RC: e.RC, Err: e.Err})
+			r.Last = append(r.Last, RunRef{Who: whoWord(e.Who), Cmd: tailCmd(e.Cmd), Millis: e.Elapsed.Milliseconds(), When: e.When, RC: e.RC, Err: e.Err})
 		}
 	}
+
 	for _, d := range days {
 		r.Days = append(r.Days, *d)
 	}
@@ -241,19 +247,26 @@ func Summarize(entries []Entry, since time.Time, lastN int) Report {
 		}
 		return a.Who < b.Who
 	})
-	r.Empty = emptySpan(r.Runs, entries)
+	r.Empty = emptySpan(r.Runs, entries, since, only)
 	return r
 }
 
-// emptySpan explains a since span with no runs inside a log that has runs:
-// saying "no runs in the usage log" there would hide that --since, not the
+// emptySpan explains a span with no runs inside a log that has runs: saying
+// "no runs in the usage log" there would hide that --since or --only, not the
 // log, is why nothing shows. Empty when the span has runs or the log is empty.
-func emptySpan(runs int, entries []Entry) string {
+func emptySpan(runs int, entries []Entry, since time.Time, only string) string {
 	if runs > 0 || len(entries) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("%d runs in the log, none in this span (oldest %s, newest %s)",
-		len(entries), entries[0].When.UTC().Format(time.RFC3339), entries[len(entries)-1].When.UTC().Format(time.RFC3339))
+	why := "in this span"
+	switch {
+	case only != "" && since.IsZero():
+		why = "by " + only
+	case only != "":
+		why = "by " + only + " in this span"
+	}
+	return fmt.Sprintf("%d runs in the log, none %s (oldest %s, newest %s)",
+		len(entries), why, entries[0].When.UTC().Format(time.RFC3339), entries[len(entries)-1].When.UTC().Format(time.RFC3339))
 }
 
 // whoWord names a log's who value as docs/daily-use.md promises: a terminal, a
@@ -270,6 +283,17 @@ func whoWord(who string) string {
 		return "program"
 	}
 	return who
+}
+
+// Caller names a caller as a person typed it -- terminal, service or program,
+// or the log's own tty, unit or other -- and returns "" for anything else:
+// the word `bssh usage --only` accepts.
+func Caller(s string) string {
+	switch w := whoWord(s); w {
+	case "terminal", "service", "program":
+		return w
+	}
+	return ""
 }
 
 // shortCmd keeps an example command on one line and short, from its start.
@@ -325,6 +349,11 @@ func oneLine(s string) string {
 func (r Report) Lines() []string {
 	if r.Runs == 0 {
 		if r.Empty != "" {
+			if r.Since.IsZero() {
+				// No --since: --only alone left nothing, and the span's
+				// own sentence names the caller.
+				return []string{r.Empty}
+			}
 			return []string{fmt.Sprintf("no runs since %s: %s", r.Since.UTC().Format(time.RFC3339), r.Empty)}
 		}
 		if !r.Since.IsZero() {
@@ -371,7 +400,7 @@ func (r Report) Lines() []string {
 	if len(r.Last) > 0 {
 		lines = append(lines, "last:")
 		for _, s := range r.Last {
-			line := fmt.Sprintf("  %s  rc %d  %5d ms  %s", s.When.UTC().Format("2006-01-02T15:04Z"), s.RC, s.Millis, s.Cmd)
+			line := fmt.Sprintf("  %s  %-8s rc %d  %5d ms  %s", s.When.UTC().Format("2006-01-02T15:04Z"), s.Who, s.RC, s.Millis, s.Cmd)
 			if s.Err != "" {
 				line += "  (" + shortLine(s.Err) + ")"
 			}
@@ -379,4 +408,13 @@ func (r Report) Lines() []string {
 		}
 	}
 	return lines
+}
+
+// inSpan reports whether e is one of the runs a summary is about: started
+// after since (any time when it is zero) and by caller only (any when empty).
+func inSpan(e Entry, since time.Time, only string) bool {
+	if !since.IsZero() && !e.When.After(since) {
+		return false
+	}
+	return only == "" || whoWord(e.Who) == only
 }

@@ -616,6 +616,38 @@ func TestUsageLastThenSince(t *testing.T) {
 	}
 }
 
+// TestUsageOnly: --only keeps one caller, named as the who line says it (the
+// log's own tty/unit/other accepted too), and a word that is no caller is
+// refused in one sentence (#1094: a mind could not see only its own runs).
+func TestUsageOnly(t *testing.T) {
+	t.Setenv("BSSH_CONFIG_DIR", t.TempDir())
+	state := t.TempDir()
+	t.Setenv("BSSH_STATE_DIR", state)
+	usage.Record(state, usage.Entry{When: time.Date(2026, 12, 19, 10, 1, 0, 0, time.UTC), Who: "unit", Cmd: "mine"})
+	usage.Record(state, usage.Entry{When: time.Date(2026, 12, 19, 10, 2, 0, 0, time.UTC), Who: "tty", Cmd: "theirs"})
+	for _, only := range []string{"service", "unit"} {
+		var code int
+		out := captureStdout(t, func() { code = runMain([]string{"usage", "--only", only, "--last", "5"}) })
+		if code != 0 {
+			t.Fatalf("--only %s exited %d: %s", only, code, out)
+		}
+		if !strings.Contains(out, "mine") || strings.Contains(out, "theirs") {
+			t.Errorf("--only %s stdout %q; want only the service run", only, out)
+		}
+		if !strings.Contains(out, "who: service") || strings.Contains(out, "terminal") {
+			t.Errorf("--only %s stdout %q; want only the service caller", only, out)
+		}
+	}
+	errOut := captureStderr(t, func() {
+		if code := runMain([]string{"usage", "--only", "nobody"}); code != 1 {
+			t.Errorf("--only nobody exited %d, want 1", code)
+		}
+	})
+	if !strings.Contains(errOut, `--only wants terminal, service or program, not "nobody"`) {
+		t.Errorf("stderr %q; want one sentence naming the accepted words", errOut)
+	}
+}
+
 // TestUsageBadLastIsOneSentence: a bad --last value printed the flag
 // package's dump ("invalid value ... for flag -last", or for a negative
 // count "flag provided but not defined: -1") instead of a sentence, while
