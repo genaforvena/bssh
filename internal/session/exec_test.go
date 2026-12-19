@@ -883,6 +883,45 @@ func TestCdToUnjoinedMemberNamesJoin(t *testing.T) {
 	}
 }
 
+// A program run with an argument under a member whose /<name> is not here
+// (join has not run) gets the same join line as `cd /<name>`, not the
+// program's bare "No such file or directory": the `no command` hint names
+// `cd /<name>` as the fix, so a path under it must say why it fails and what
+// makes it work (#1039, from the owner's `ls /me`). The program word and a
+// name that is no machine keep their own lines.
+func TestProgramArgumentUnderUnjoinedMemberNamesJoin(t *testing.T) {
+	t.Setenv("BSSH_NO_JOIN", "")
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "alpha", Host: ""},
+	}}
+	const join = "(alpha is a machine of home, but /alpha is not here: run `bssh join home` first, then `cd /alpha` runs commands there)"
+	for _, tc := range []struct{ command, errOut string }{
+		{"ls /alpha/x", "bssh: ls: /alpha/x: No such file or directory " + join + "\n"},
+		// The program word is not an argument: it keeps `no command`.
+		{"/alpha/nosuchprogram", ""},
+		// A name that is no machine keeps its typo line.
+		{"ls /nope/x", ""},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			_ = s.shell(context.Background())
+			if tc.errOut == "" {
+				if strings.Contains(errOut.String(), "is not here") {
+					t.Errorf("stderr = %q, want no join line", errOut.String())
+				}
+				return
+			}
+			if got := errOut.String(); got != tc.errOut {
+				t.Errorf("stderr = %q, want %q", got, tc.errOut)
+			}
+		})
+	}
+}
+
 // A member may carry its network's name (row 9.12): the member branch runs
 // first, so the word is the machine, not "the network". The name is one no
 // directory in / has, so the line is the not-joined one.

@@ -509,6 +509,12 @@ and it is not an error by itself; a quick mount prints nothing after it.
   A machine left out of the session (offline, or skipped) was not searched, so
   the line says so instead: `(no machine of home that answers has it: beta left
   out of this session: it does not answer now)`.
+- `bssh: ls: /me: No such file or directory (me is a machine of demo2, but /me
+  is not here: run `bssh join demo2` first, then `cd /me` runs commands there)`
+  (1) - a program was given a path under a member that has not been joined on
+  this machine, so `/<name>` does not exist yet. The same join line follows
+  `cd /<name>` and the `no command` hint for a member's own name; in a mind's
+  wake it names the owner's act instead of `bssh join`.
 - `bssh: "path": Permission denied` (exit 126) - the file exists but cannot be
   run: a directory, or a file without the execute bit. A missing name is
   `no command` with 127 instead.

@@ -82,6 +82,16 @@ func (s *session) execHandler(next interp.ExecHandlerFunc) interp.ExecHandlerFun
 			fmt.Fprintf(hc.Stderr, "bssh: %s: %s\n", args[0], hint)
 			return interp.ExitStatus(1)
 		}
+		// An argument under a member whose /<name> is not here (join has not
+		// run): the program would say only "No such file or directory" for a
+		// path the `no command` hint promises works after join (#1039). The
+		// program word itself is left to its own `no command` line.
+		for _, a := range args[1:] {
+			if nh := s.notHereMember(a); nh != nil {
+				fmt.Fprintf(hc.Stderr, "bssh: %s: %v\n", args[0], nh.PathReason())
+				return interp.ExitStatus(1)
+			}
+		}
 		// A light member's mount is taken on first access (row 10.8): a
 		// program named with a path under it is that access, since the
 		// program opens the path itself, not through the shell. A builtin
