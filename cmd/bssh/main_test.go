@@ -196,6 +196,8 @@ func captureStdout(t *testing.T, f func()) string {
 // connection fails in bounded time. alpha is reachable and names the entries
 // the unjoined network lacks (the unreachable beta cannot be asked, so it is
 // not claimed joined either); this test creates nothing, so it is not joined.
+// The local member's line carries the host name beside "local", so a person
+// can map it to what a command on that machine prints (#1043).
 func TestShowUnreachableMember(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("BSSH_CONFIG_DIR", dir)
@@ -208,8 +210,12 @@ func TestShowUnreachableMember(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+	hostName, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, want := range []string{
-		"1. alpha (local, the machine you type on; reachable, not joined: ",
+		"1. alpha (local, this machine is " + hostName + "; reachable, not joined: ",
 		"2. beta (ssh 192.0.2.1; unreachable (not checked), not joined)",
 	} {
 		if !strings.Contains(out, want) {

@@ -623,7 +623,7 @@ func memberLine(netName string, m netfile.Machine, joinedErr error, answer strin
 	state, joinedState := "reachable", "joined"
 	switch {
 	case m.Local():
-		where = "local, the machine you type on"
+		where = "local, this machine is " + localHostName()
 	case m.Light():
 		where = "light, ssh " + m.Host + ", read-only"
 		if m.ADB != "" {
@@ -651,6 +651,20 @@ func memberLine(netName string, m netfile.Machine, joinedErr error, answer strin
 		joinedState = "not joined: /" + m.Name + " missing; run " + session.JoinHint(netName)
 	}
 	return where + "; " + state + ", " + joinedState
+}
+
+// localHostName is what this machine calls itself, for the local member's
+// line: the member's name in the network file is the owner's word for it
+// (alpha-host), and the host's own name (uname -n) is what every command and
+// the router's sshd report -- the novice could not map "alpha-host (local)" to
+// the "alpha-host" a command printed and asked which host a line came from
+// (#1043). An unknown name is said as such rather than guessed.
+func localHostName() string {
+	name, err := os.Hostname()
+	if err != nil {
+		return "this machine"
+	}
+	return name
 }
 
 // ownNameLinked reports whether /<name> on this machine is join's own-name

@@ -387,6 +387,12 @@ $ bssh show home       # per machine: reachable or not, joined or not
 $ bssh --version       # which build is running (the commit it was made from)
 ```
 
+Each member's line starts with what it is: `local, this machine is
+<host name>` for the machine you are typing on (the network file may give it
+another name, `alpha-host`; the host name is what commands there print), `ssh
+<destination>` for a member reached over ssh, and `light, ssh ...` or
+`light, adb ...` for a read-only one.
+
 Listing the open sessions on a network (pid, since when, terminal) is part of
 `bssh show` (row 9.6), verified by the breaker. It reads the sessions recorded
 in `/tmp` and in `$TMPDIR` when that is another directory, so a session started
