@@ -567,12 +567,17 @@ func (s *session) unknownMember(p string) *unknownMachineError {
 // does not run: the program's own "No such file or directory" would blame the
 // file, and a path under a missing machine is a typo in the name or a machine
 // missing from the network file, which only bssh can tell.
+//
+// The line leads with the ordinary error for the path, as any shell words it,
+// and keeps the machine list in parentheses (#1100): `cat /no/such/file` read
+// as "no is not a machine" first, when the file may just as well be missing
+// under a directory that is not there. Only the parenthetical is bssh's.
 func (s *session) unknownHint(args []string) string {
 	// The program word is not checked here: a program path under no machine
 	// keeps its documented `no command (...)` line with status 127.
 	for _, a := range args[1:] {
 		if unk := s.unknownMember(a); unk != nil {
-			return unk.details()
+			return unk.PathReason().Error()
 		}
 	}
 	return ""

@@ -695,21 +695,25 @@ func TestUnknownMachinePlainPath(t *testing.T) {
 	if unk := (&session{net: net}).unknownMember("/beta/x"); unk != nil {
 		t.Errorf("unknownMember(/beta/x) = %v, want nil for a known member", unk)
 	}
-	const hint = "nope is not a machine of home: it has alpha, beta; bssh show home lists them, and %s does not exist"
+	const hint = "nope is not a machine of home: it has alpha, beta; bssh show home lists them"
+	const details = hint + ", and %s does not exist"
 	for _, tc := range []struct {
 		command, wantErr string
 		wantOut          string
 	}{
-		{"cat /nope/etc/hostname; echo st=$?", "bssh: cat: " + fmt.Sprintf(hint, "/nope/etc/hostname") + "\n", "st=1\n"},
+		// A command with a path argument leads with the ordinary file error, as
+		// any shell words it, and keeps the machine list in parentheses (#1100:
+		// "no is not a machine" came first for /no/such/file).
+		{"cat /nope/etc/hostname; echo st=$?", "bssh: cat: /nope/etc/hostname: No such file or directory (" +
+			hint + ")\n", "st=1\n"},
 		// cd reaches the unknown name through the stat handler: it leads with
 		// the ordinary error for the path, as any shell words it, then says the
 		// name is no machine, with the machine list (#997).
-		{"cd /nope/x; echo st=$?", "bssh: 1: cd: /nope/x: No such file or directory " +
-			"(nope is not a machine of home: it has alpha, beta; bssh show home lists them)\n", "st=2\n"},
+		{"cd /nope/x; echo st=$?", "bssh: 1: cd: /nope/x: No such file or directory (" + hint + ")\n", "st=2\n"},
 		{"echo x > /nope/x; echo st=$?", "bssh: 1: cannot create /nope/x: nope is not a machine of home\n", "st=2\n"},
 		{"cat < /nope/x; echo st=$?", "bssh: 1: cannot open /nope/x: nope is not a machine of home\n", "st=2\n"},
 		// The program path keeps its no-command wording.
-		{"/nope/bin/ls", `bssh: "/nope/bin/ls": no command (` + fmt.Sprintf(hint, "/nope/bin/ls") + ")\n", ""},
+		{"/nope/bin/ls", `bssh: "/nope/bin/ls": no command (` + fmt.Sprintf(details, "/nope/bin/ls") + ")\n", ""},
 		// A bare top-level name with no directory is not this error, and
 		// neither is a directory of that name in /.
 		{"cat /nosuch_xyz; echo st=$?", "cat: /nosuch_xyz: No such file or directory\n", "st=1\n"},

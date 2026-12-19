@@ -208,11 +208,11 @@ never holds file contents and never changes a run's output.
    "/nope/bin/ls": no command (nope is not a machine of home: it has alpha,
    beta; bssh show home lists them, and /nope/bin/ls does not exist)`.
    A plain path under such a name says so instead of blaming the file:
-   `cat /nope/etc/hostname` is `bssh: cat: nope is not a machine of home: it
-   has alpha, beta; bssh show home lists them, and /nope/etc/hostname does not
-   exist` (1), and the command does not run; `cd /nope/x` says the same after
-   `cd:`, leading with the ordinary `No such file or directory` for the path
-   and the machine list in parentheses (2). The line keeps both facts: the
+   `cat /nope/etc/hostname` is `bssh: cat: /nope/etc/hostname: No such file or
+   directory (nope is not a machine of home: it has alpha, beta; bssh show
+   home lists them)` (1), and the command does not run; `cd /nope/x` says the
+   same after `cd:` (2). The line leads with the ordinary error for the path,
+   as any shell words it, and keeps the machine list in parentheses: the
    name may be a mistyped machine, but the file may just as well be missing
    under a directory that is not there, so it never claims only the first.
    `test`, globbing and `ls`

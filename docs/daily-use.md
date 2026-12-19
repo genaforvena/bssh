@@ -622,9 +622,10 @@ and it is not an error by itself; a quick mount prints nothing after it.
   the path names a machine the network does not have (a typo, or a machine
   missing from its file); the line says which machines there are, and that the
   path itself is missing too. A plain path under the name says the same
-  without the program word: `cat /nope/etc/hostname` is `bssh: cat: nope is
-  not a machine of home: it has alpha, beta; bssh show home lists them, and
-  /nope/etc/hostname does not exist` (1), and `echo x > /nope/x` is `bssh: 1:
+  without the program word, leading with the ordinary error for the path:
+  `cat /nope/etc/hostname` is `bssh: cat: /nope/etc/hostname: No such file or
+  directory (nope is not a machine of home: it has alpha, beta; bssh show
+  home lists them)` (1), and `echo x > /nope/x` is `bssh: 1:
   cannot create /nope/x: nope is not a machine of home` (2). The command does
   not run; `cd /nope/x` says the same after `cd:` (2): `cd: /nope/x: No such
   file or directory (nope is not a machine of home: it has alpha, beta; bssh
