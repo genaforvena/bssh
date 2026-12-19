@@ -310,11 +310,18 @@ Piped or redirected commands get no terminal.
   /router mounted and not answering, the line is instead `cd: router is
   mounted but not answering (a dead mount); unmount it: fusermount3 -uz
   /router, or restart bssh` -- the same line a command under /router gets.
-  For a local member `/router` is a plain directory
-  `join` made, not the member's tree (`/router/etc/hostname` is not there),
-  and `cd /router/tmp` fails with `can't cd to /router/tmp` unless that
-  directory exists on the driver. On a network that was never joined, even
-  the driver's own name is missing (`cd /alpha`: `can't cd to /alpha`).
+  For a local member `/router` is only the directory `join` made, not the
+  member's tree (`/router/etc/hostname` is not there), and `cd /router/tmp`
+  fails with `can't cd to /router/tmp` unless that directory exists on the
+  driver. Before `join`, even the driver's own name is missing, and bssh says
+  which machine it is: `bssh demo 'cd /alpha'` is `bssh: 1: cd: /alpha: No such
+  file or directory (alpha is a machine of demo, but /alpha is not here: run
+  bssh join demo first, then cd /alpha runs commands there)` (in a wake the
+  hint names the owner's shell instead). A leftover mount there is the
+  dead-mount case, not a directory: `ls /router` then fails with an I/O error
+  from whatever `ls` you use (a Rust one prints its raw `Os { code: 5, ... }`),
+  and `bssh home 'cd /router'` gives the readable line that says to unmount
+  it.
   Use a `/router/...` path to run something on the member; opening `bssh
   router` gives you the driver's shell, not router's. The line is left out
   when the command already mentions `/router`.
@@ -332,6 +339,16 @@ anything is read there. `bssh show home` lists which machines answer now. A
 command that never mentions it is not told about it. Start a new session
 after it returns and it is included again. A machine that drops mid-session
 fails in bounded time and works again on return (row 4.3).
+
+Offline, a member's `/<name>` is not listed at all: `ls /beta` and `ls -la
+/beta` both say `bssh: ls: beta is offline` (exit 1), not an empty directory.
+A write under it fails at once too: a shell redirect, which opens the file
+before any command runs, is `bssh home 'echo hi > /beta/x'` -> `bssh: 1:
+cannot create /beta/x: beta is offline` (exit 2), while a command that opens
+the path itself is named by the command: `touch /beta/x` and `cp
+/etc/hostname /beta/x` both print `bssh: touch: beta is offline` (or `cp:`,
+exit 1). Either way it says offline, not a generic I/O error, and never
+waits. `BSSH_SKIP=beta` gives the same lines, as if it were offline.
 
 A mount left behind (a dead mount) is not a sleeping machine: `<name>` is
 mounted but nothing can be read through it, and the command stops with the
