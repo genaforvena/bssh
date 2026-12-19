@@ -98,6 +98,7 @@ func Run(ctx context.Context, n *netfile.Network, opts Options) error {
 	defer unregister()
 	s := &session{net: n, opts: opts}
 	s.offline = map[string]bool{}
+	s.offlineWhy = map[string]string{}
 	// Skip first: a skipped member is left out as if it were offline, and
 	// applySkip promises "no dial" -- the probe below must not dial it.
 	s.applySkip()
@@ -131,17 +132,18 @@ func Run(ctx context.Context, n *netfile.Network, opts Options) error {
 }
 
 type session struct {
-	net     *netfile.Network
-	opts    Options
-	lazyMu  sync.Mutex             // guards lazy: paths touch a member from several goroutines
-	shared  []*sharedMount         // mounts this session uses (sshfs, NFS and the reverse view), in mount order
-	lazy    map[string]*lazyMember // light members mounted on first access (row 10.8)
-	offline map[string]bool        // members left out because they could not be reached
-	notedMu sync.Mutex             // guards noted: background jobs touch members at once
-	noted   map[string]bool        // offline members already named in one line
-	said    map[string]bool        // BSSH_SKIP names already reported: Run applies the list twice
-	reaches map[string]reach       // what the dial found on each remote member
-	signals <-chan os.Signal       // the process signals the shell takes as its own; nil in tests
+	net        *netfile.Network
+	opts       Options
+	lazyMu     sync.Mutex             // guards lazy: paths touch a member from several goroutines
+	shared     []*sharedMount         // mounts this session uses (sshfs, NFS and the reverse view), in mount order
+	lazy       map[string]*lazyMember // light members mounted on first access (row 10.8)
+	offline    map[string]bool        // members left out because they could not be reached
+	offlineWhy map[string]string      // for one left out by a failed mount: why, from the holder's log
+	notedMu    sync.Mutex             // guards noted: background jobs touch members at once
+	noted      map[string]bool        // offline members already named in one line
+	said       map[string]bool        // BSSH_SKIP names already reported: Run applies the list twice
+	reaches    map[string]reach       // what the dial found on each remote member
+	signals    <-chan os.Signal       // the process signals the shell takes as its own; nil in tests
 }
 
 // mountForTest is acquireMount, replaced in tests so a lazy mount is checked
@@ -367,8 +369,18 @@ func (s *session) mountAll() error {
 		// lines for one failure read as two failures), and a bare shell
 		// names it with the other offline members (nameOffline).
 		if !mountAppeared(sm) {
-			_ = sm.close()
 			s.offline[m.Name] = true
+			// The holder's log says why the mount never appeared (FUSE
+			// refused, the member dropped): a path under it would otherwise
+			// say only "offline", blaming the machine for a local failure.
+			// Read before close, which ends the holder and removes its log.
+			if why := WhyMountFailed(sm.log); why != "" {
+				if s.offlineWhy == nil {
+					s.offlineWhy = map[string]string{}
+				}
+				s.offlineWhy[m.Name] = why
+			}
+			_ = sm.close()
 			continue
 		}
 		// Announced only now that it serves (#1003): a member that dropped

@@ -2,6 +2,8 @@ package session
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -21,7 +23,13 @@ func TestMountAllLeavesOutAMemberWhoseMountNeverAppears(t *testing.T) {
 	origMount, origAppeared := mountForTest, mountAppeared
 	defer func() { mountForTest, mountAppeared = origMount, origAppeared }()
 	mountForTest = func(point string, _ []string) (*sharedMount, error) {
-		return &sharedMount{point: point}, nil
+		log := filepath.Join(t.TempDir(), "beta.log")
+		// What the holder writes when its sshfs never mounted: the reason,
+		// then the end marker.
+		if err := os.WriteFile(log, []byte("fusermount3: mount failed: Operation not permitted\nbssh: mount ended\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return &sharedMount{point: point, log: log}, nil
 	}
 	mountAppeared = func(m *sharedMount) bool {
 		if m.point != "/tmp" {
@@ -46,8 +54,11 @@ func TestMountAllLeavesOutAMemberWhoseMountNeverAppears(t *testing.T) {
 	if len(s.shared) != 0 {
 		t.Fatalf("a failed mount was kept: %d shared mounts", len(s.shared))
 	}
-	if got := s.offlineMember("/tmp/x"); got == nil || got.Error() != "tmp is offline" {
-		t.Fatalf("a path under it = %v, want tmp is offline", got)
+	// The holder's reason is carried, without its end marker: the member
+	// answered, it was the mount that failed, and "offline" alone would
+	// blame the machine (#1075: the log said exactly this FUSE refusal).
+	if got := s.offlineMember("/tmp/x"); got == nil || got.Error() != "tmp is offline (fusermount3: mount failed: Operation not permitted)" {
+		t.Fatalf("a path under a failed mount = %v, want the mount's reason", got)
 	}
 	// A mount that never appeared is not announced (#1003): the line would
 	// name a member the command never mentioned, and the member is left out.

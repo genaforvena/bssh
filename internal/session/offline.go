@@ -15,10 +15,16 @@ import (
 
 // offlineError is what a path under a member that was left out fails with,
 // at once: the session never waits on a machine it could not reach (design:
-// Daily use, acceptance row 9.1).
-type offlineError struct{ name string }
+// Daily use, acceptance row 9.1). why is the reason when one is known (a mount
+// that never appeared says why); empty when the member simply did not answer.
+type offlineError struct{ name, why string }
 
-func (e offlineError) Error() string { return e.name + " is offline" }
+func (e offlineError) Error() string {
+	if e.why != "" {
+		return e.name + " is offline (" + e.why + ")"
+	}
+	return e.name + " is offline"
+}
 
 // PathReason: cd prints this instead of dash's "can't cd to PATH", which it
 // uses for every OS failure.
@@ -104,7 +110,7 @@ func (s *session) offlineMember(p string) *offlineError {
 		}
 		point := "/" + m.Name
 		if p == point || len(p) > len(point) && p[:len(point)+1] == point+"/" {
-			return &offlineError{name: m.Name}
+			return &offlineError{name: m.Name, why: s.offlineWhy[m.Name]}
 		}
 	}
 	return nil
@@ -128,7 +134,11 @@ func (s *session) noteOffline(name string) {
 		return
 	}
 	s.noted[name] = true
-	fmt.Fprintf(s.opts.Err, "bssh: %s is offline\n", name)
+	why := ""
+	if w := s.offlineWhy[name]; w != "" {
+		why = " (" + w + ")"
+	}
+	fmt.Fprintf(s.opts.Err, "bssh: %s is offline%s\n", name, why)
 }
 
 // nameOffline names every offline member, once, in network order. An

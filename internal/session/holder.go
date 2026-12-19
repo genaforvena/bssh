@@ -385,7 +385,7 @@ func acquireMount(point string, args []string) (*sharedMount, error) {
 		// holder, and one below is started instead.
 		conn, err := waitDial(p.sock, holderDialWait)
 		if err == nil {
-			return &sharedMount{point: point, conn: conn, holder: pid}, nil
+			return &sharedMount{point: point, conn: conn, holder: pid, log: p.log}, nil
 		}
 		// The holder went away between the check and the dial: give the
 		// reference back and start a fresh one below.
@@ -471,6 +471,29 @@ func logTail(path string, fallback error) string {
 		return last
 	}
 	return fallback.Error()
+}
+
+// WhyMountFailed is the holder's log as one short line for a person: the
+// mount's own reason, with the trailing "mount ended" marker dropped, since
+// the caller is already saying the mount did not appear. Empty when the log
+// says nothing.
+func WhyMountFailed(log string) string {
+	b, err := os.ReadFile(log)
+	if err != nil {
+		return ""
+	}
+	var kept []string
+	for _, line := range strings.Split(string(b), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || line == mountEnded || line == "bssh: "+mountEnded {
+			continue
+		}
+		kept = append(kept, line)
+	}
+	if len(kept) == 0 {
+		return ""
+	}
+	return kept[len(kept)-1]
 }
 
 // close drops this session's reference. The one that drops the last asks the
