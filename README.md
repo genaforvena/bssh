@@ -70,9 +70,9 @@ touches that machine puts the same state in its own words,
 answer, which is exactly what the command then reports.
 
 On this machine the `/<own name>` link `join` makes is
-read too: a member without it is `not joined: /<name> missing`, since
-`cd /<name>` would fail there even while commands run. A light member (a
-router, a phone) is never joined, so its line names the reason ssh gave
+read too: a member without it is `not joined: /<name> missing, but commands
+run`, since `cd /<name>` would fail there even while commands run. A light
+member (a router, a phone) is never joined, so its line names the reason ssh gave
 instead: `unreachable (refused)`, `(timed out)`, `(no answer within 2s)`,
 `(no route to host)`, `(unknown host name)`, `(cannot agree on key exchange,
 host key or cipher)` (an old member whose ssh offers only what yours dropped),

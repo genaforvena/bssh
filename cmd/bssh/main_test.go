@@ -342,6 +342,26 @@ func TestShowSaysNotJoined(t *testing.T) {
 	}
 }
 
+// TestShowOneMemberSaysCommandsRun (#1086): a one-member scratch network runs
+// commands as it is, but /<own name> is missing until join, so show said "not
+// joined" alone and read as a refusal. It keeps the missing entry and the
+// join, and says that commands run.
+func TestShowOneMemberSaysCommandsRun(t *testing.T) {
+	if ownNameLinked("", "showonemember") {
+		t.Skip("/showonemember is linked on this machine: the missing case cannot be shown")
+	}
+	got := memberLine("demo", netfile.Machine{Name: "showonemember", Host: "local", Kind: netfile.Local}, nil, "", nil)
+	for _, want := range []string{
+		"not joined: /showonemember missing, but commands run",
+		"run bssh join demo",
+		"for `cd /showonemember`",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("memberLine = %q, want it to contain %q", got, want)
+		}
+	}
+}
+
 // TestOwnNameLinked: only join's own-name link to / counts, not a file or
 // directory of that name (#862: show said "joined" on a one-member network
 // where /me did not exist, so `cd /me` failed).
