@@ -26,18 +26,21 @@ owner's act, run in their own shell. In a mind's wake (an automated session,
 scratch directory that is a symlink to it counts as it); with
 `BSSH_CONFIG_DIR` set to a scratch directory they can build a test network
 instead (`BSSH_CONFIG_DIR=/tmp/bssh-test bssh new demo`); `join` still refuses,
-so commands run on a scratch network only while it has one member that
-answers, this machine -- but `bssh show` still says that member is `not
+so a command run on a scratch network works with any number of members that
+answer, this machine -- but `bssh show` still says a member is `not
 joined: /<name> missing, but commands run` (there is no `/<name>` link until
 a join), and that is true: commands run, yet `cd /<name>` inside them fails.
 The line names the join for that path; the two lines read differently because
 the single-member one says commands still run. With two or more members that
 answer, even when every one of them is `local` (this same machine), each
-member still needs its `/<name>` entry from `join`, so every command, including
-`bssh demo me CMD` or `bssh demo "echo hi"`, stops with `demo is not joined yet (... missing);
-run bssh join demo from the owner's shell` (`bssh show demo` says the same
-per member, so the two agree; a member that does not answer is left out
-instead, so the others still run). In that two-member case the missing list
+member still needs its `/<name>` entry from `join`: `bssh demo "echo hi"`
+runs, but a path under a member whose entry is missing fails with the join
+line (`cannot create /beta/x: beta is a machine of demo, but /beta is not
+here: run bssh join demo first, then cd /beta runs commands there`). A bare
+`bssh demo` shell says it once at the start instead: `demo is not joined yet
+(... missing); run bssh join demo from the owner's shell` (`bssh show demo`
+says the same per member, so the two agree; a member that does not answer is
+left out instead, so the others still run). The missing list
 is written `alpha:/beta, beta:/alpha missing`: each `MAIN:/NAME` pair is the
 entry `/NAME` that is absent on machine MAIN, so `/alpha` counts as missing
 for beta and `/beta` for alpha -- every member needs every other's name,

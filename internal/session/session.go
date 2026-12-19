@@ -109,8 +109,17 @@ func Run(ctx context.Context, n *netfile.Network, opts Options) error {
 		}
 	}
 	s.applySkip()
-	if err := checkJoined(ctx, n, join.SSHRunner, s.offline); err != nil {
-		return err
+	// A bare shell is the person about to explore: it is told up front what
+	// to join, with the one command that fixes the whole network. A
+	// COMMAND or SCRIPT run is not refused for a member it may never
+	// touch: a path under an unjoined member already names join when it
+	// fails (exec.go, offline.go), as an offline member is named only when
+	// touched (#1090: a redirect to /you2 was refused before its path was
+	// opened).
+	if s.opts.Command == "" && s.opts.Script == "" {
+		if err := checkJoined(ctx, n, join.SSHRunner, s.offline); err != nil {
+			return err
+		}
 	}
 	if err := checkSSHFS(n); err != nil {
 		return err
