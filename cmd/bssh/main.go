@@ -674,6 +674,14 @@ func memberLine(netName string, m netfile.Machine, joinedErr error, answer strin
 			joinedState = "joined not checked"
 			break
 		}
+		if errors.Is(joinedErr, context.DeadlineExceeded) {
+			// show's own 2 s bound returned before ssh's ConnectTimeout
+			// fired: nobody answered, so it is the same state as a timed-out
+			// dial, not a reachable member with a failed check (#1061).
+			state = "unreachable (no answer within " + strconv.Itoa(int(showWait/time.Second)) + "s)"
+			joinedState = "joined not checked"
+			break
+		}
 		// The check failed for a reason that is not the connection: the
 		// member answered (that is where the error came from), so it is
 		// reachable, and the check's own line says what to do (a dead mount
@@ -764,6 +772,7 @@ var sshFailures = []struct{ ssh, reason string }{
 	{"Permission denied", "permission denied, the key was refused"},
 	{"Could not resolve hostname", "unknown host name"},
 	{"No route to host", "no route to host"},
+	{"Network is unreachable", "no route to host"},
 }
 
 // sshReason is a failed ssh test in a few words: whether it was cut by the
@@ -794,7 +803,10 @@ func sshReason(ctx context.Context, m netfile.Machine, err error) string {
 // script and the like are not the connection -- the member answered -- and the
 // caller prints the check's own line for those, which says what to do.
 func sshFailedReason(err error) (reason string, connection bool) {
-	_, msg, _ := strings.Cut(err.Error(), ": ")
+	// ssh's phrases are matched on the whole message, not the part after the
+	// member name: "ssh: connect to host ...: Network is unreachable" has its
+	// own ": " inside it, and cutting at the first one hid the phrase (#1061).
+	msg := err.Error()
 	for _, known := range sshFailures {
 		if strings.Contains(msg, known.ssh) {
 			return known.reason, true
@@ -802,8 +814,12 @@ func sshFailedReason(err error) (reason string, connection bool) {
 	}
 	// ssh's own "ssh: connect to host ..." and "kex_exchange_identification"
 	// lines are the connection; a local error (stat, a script's exit) is not.
-	if strings.HasPrefix(msg, "ssh: ") || strings.HasPrefix(msg, "kex_") {
-		first, _, _ := strings.Cut(msg, ": ")
+	for _, start := range []string{"ssh: ", "kex_"} {
+		i := strings.Index(msg, start)
+		if i < 0 || (i > 0 && !strings.HasSuffix(msg[:i], ": ")) {
+			continue
+		}
+		first, _, _ := strings.Cut(msg[i:], ": ")
 		return first, true
 	}
 	return "", false

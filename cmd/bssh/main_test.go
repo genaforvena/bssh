@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -225,6 +226,22 @@ func TestShowMemberLine(t *testing.T) {
 			beta,
 			errors.New("beta: beta@192.0.2.1: Permission denied (publickey).: exit status 255"),
 			"ssh 192.0.2.1; unreachable (permission denied, the key was refused), joined not checked",
+		},
+		{
+			// #1061: ssh's phrase comes after its own ": ", so the
+			// reason must be matched on the whole message.
+			"network unreachable",
+			beta,
+			errors.New("beta: ssh: connect to host 192.0.2.1 port 22: Network is unreachable: exit status 255"),
+			"ssh 192.0.2.1; unreachable (no route to host), joined not checked",
+		},
+		{
+			// #1061: show's own bound returned before ssh's
+			// ConnectTimeout: nobody answered.
+			"show bound",
+			beta,
+			fmt.Errorf("beta: %w", context.DeadlineExceeded),
+			"ssh 192.0.2.1; unreachable (no answer within 2s), joined not checked",
 		},
 		{
 			"member answered, check failed",
