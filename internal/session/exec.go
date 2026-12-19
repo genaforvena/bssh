@@ -86,10 +86,16 @@ func (s *session) execHandler(next interp.ExecHandlerFunc) interp.ExecHandlerFun
 		// run): the program would say only "No such file or directory" for a
 		// path the `no command` hint promises works after join (#1039). The
 		// program word itself is left to its own `no command` line.
-		for _, a := range args[1:] {
-			if nh := s.notHereMember(a); nh != nil {
-				fmt.Fprintf(hc.Stderr, "bssh: %s: %v\n", args[0], nh.PathReason())
-				return interp.ExitStatus(1)
+		//
+		// Only a program that opens its arguments gets this: dirname and
+		// basename merely read the string, and would otherwise fail on
+		// /alpha/x where they print /alpha (#1045).
+		if opensArgs(args[0]) {
+			for _, a := range args[1:] {
+				if nh := s.notHereMember(a); nh != nil {
+					fmt.Fprintf(hc.Stderr, "bssh: %s: %v\n", args[0], nh.PathReason())
+					return interp.ExitStatus(1)
+				}
 			}
 		}
 		// A light member's mount is taken on first access (row 10.8): a
@@ -772,6 +778,24 @@ var builtinNames = map[string]bool{
 
 // isBuiltin reports whether name is one of the shell's own commands.
 func isBuiltin(name string) bool { return builtinNames[name] }
+
+// stringOnlyNames are programs that only read the text of their arguments:
+// they never open a path, so a path under an unjoined member is just a string
+// they split, not a file they would fail to find (#1045). A name with a slash
+// is not one of these: /bin/dirname is still dirname, decided by its last
+// element.
+var stringOnlyNames = map[string]bool{"dirname": true, "basename": true}
+
+// opensArgs reports whether a program given a path as an argument would open
+// it, which is when an unjoined member's path must be explained before it runs.
+// Builtins are left to the shell itself, and string-only programs never touch
+// the file.
+func opensArgs(name string) bool {
+	if isBuiltin(name) {
+		return false
+	}
+	return !stringOnlyNames[filepath.Base(name)]
+}
 
 // knownTerm reports the terminal type to give a command on the member rooted
 // at point. The user's TERM is kept when the member knows it, else the first

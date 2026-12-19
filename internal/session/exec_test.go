@@ -922,6 +922,36 @@ func TestProgramArgumentUnderUnjoinedMemberNamesJoin(t *testing.T) {
 	}
 }
 
+// A program that only reads its arguments as text never opens the path, so a
+// path under an unjoined member is no reason to fail it: dirname and basename
+// split the string, as at HEAD~1, where the argument check did not exist
+// (#1045). A program that opens the path still gets the join line.
+func TestStringOnlyProgramIgnoresUnjoinedPath(t *testing.T) {
+	t.Setenv("BSSH_NO_JOIN", "")
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "alpha", Host: ""},
+	}}
+	for _, tc := range []struct{ command, out string }{
+		{"dirname /alpha/x; echo st=$?", "/alpha\nst=0\n"},
+		{"basename /alpha/x; echo st=$?", "x\nst=0\n"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			_ = s.shell(context.Background())
+			if got := out.String(); got != tc.out {
+				t.Errorf("stdout = %q, want %q", got, tc.out)
+			}
+			if got := errOut.String(); got != "" {
+				t.Errorf("stderr = %q, want none", got)
+			}
+		})
+	}
+}
+
 // A member may carry its network's name (row 9.12): the member branch runs
 // first, so the word is the machine, not "the network". The name is one no
 // directory in / has, so the line is the not-joined one.
