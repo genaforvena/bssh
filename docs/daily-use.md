@@ -559,8 +559,9 @@ network file (here `me@alpha`) and the mount point `/<name>` -- nothing more,
 and it is not an error by itself; a quick mount prints nothing after it.
 
 - `bssh: no network nosuch; known networks: home, router` - the name is not a
-  network in the config directory; `bssh networks` lists the known ones. When
-  the name is a machine of a network, the line says so:
+  network in the config directory; `bssh networks` lists the known ones. With
+  no network at all the line ends `; create one with bssh new NAME` instead of
+  the list. When the name is a machine of a network, the line says so:
   `no network alpha (alpha is a member of home, not a network: run on it with /alpha/... paths, e.g. 'bssh home "/alpha/CMD"')`.
   That command runs on the driver with the member's path, which reaches alpha
   when the first word is a real program path on it
