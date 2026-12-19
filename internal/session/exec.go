@@ -432,6 +432,12 @@ func (s *session) ownPathHint(name string) string {
 			return ""
 		}
 		// /<name> is a link to /, so the path it names is the rest at /.
+		rest := strings.TrimPrefix(path, "/"+m.Name+"/")
+		base, _, _ := strings.Cut(rest, "/")
+		if isBuiltin(base) || interp.IsBuiltin(base) {
+			return fmt.Sprintf("/%s is / on %s, so this is %s, not a program: %s is the shell's own command, so run it by itself (%s ...), not by its path",
+				m.Name, m.Name, strings.TrimPrefix(path, "/"+m.Name), base, base)
+		}
 		return fmt.Sprintf("/%s is / on %s, so this is %s, not a program: for a command, cd /%s and run it, or type its real path",
 			m.Name, m.Name, strings.TrimPrefix(path, "/"+m.Name), m.Name)
 	}
