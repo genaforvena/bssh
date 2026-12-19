@@ -163,7 +163,13 @@ never holds file contents and never changes a run's output.
    path under that name says so when it is missing: `/alpha/hostname` is
    `bssh: "/alpha/hostname": no command (/alpha is / on alpha, so this is
    /hostname, not a program: for a command, cd /alpha and run it, or type its
-   real path)`.
+   real path)`, and before `join` the same line drops the `/alpha is /` claim
+   and names the members to stand on: `no program at /alpha/hostname: a path
+   is not a command here -- drop the leading slash to run alpha/hostname, or
+   cd /<machine> (alpha, beta) and run it there`. A missing program with a
+   leading slash under no member at all gets that second line too
+   (`/nosuchprogram`), since the slash is either a real path or a command
+   typed with one; the members it names are the ones that answer.
 2. **A path to a program picks the machine.** `/alpha/.../tool` runs on alpha
    wherever you stand.
 3. **A bare name follows where you are.** `tool` runs on the machine that holds
