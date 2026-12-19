@@ -583,6 +583,12 @@ func runShow(r *run, args []string) error {
 	njoined := len(n.Machines)
 	joinedErrs := make([]error, njoined)
 	answers := make([]string, njoined)
+	// probes[i] is what a plain `true` on m said, for a member whose join
+	// check failed for a reason that is not recognisably ssh's: the check's
+	// error alone does not say whether anything connected (this wake's ssh is a
+	// policy shim, #1067), and a session decides the same state with its own
+	// probe, not with the join error. nil means m answered.
+	probes := make([]error, njoined)
 	var wg sync.WaitGroup
 	for i, m := range n.Machines {
 		wg.Add(1)
@@ -592,6 +598,11 @@ func runShow(r *run, args []string) error {
 				answers[i] = answerState(ctx, m, showWait)
 				return
 			}
+			probe := make(chan error, 1)
+			go func() {
+				_, err := join.SSHWithin(m, showWait)(ctx, "", "true")
+				probe <- err
+			}()
 			// The whole network goes to checkJoined, not just m: it asks each
 			// member for every other member's /<name>, and with one member
 			// alone it asked m about itself, which join never creates on the
@@ -603,6 +614,7 @@ func runShow(r *run, args []string) error {
 			if err := session.CheckJoined(ctx, n, func(netfile.Machine) join.Runner { return join.SSHWithin(m, showWait) }); err != nil {
 				joinedErrs[i] = err
 			}
+			probes[i] = <-probe
 		}(i, m)
 	}
 	wg.Wait()
@@ -613,7 +625,7 @@ func runShow(r *run, args []string) error {
 	// facts per member; #843 saw "joined" claimed for a network every
 	// command refused).
 	for i, m := range n.Machines {
-		fmt.Printf("  %d. %s (%s)\n", i+1, m.Name, memberLine(n.Name, m, joinedErrs[i], answers[i]))
+		fmt.Printf("  %d. %s (%s)\n", i+1, m.Name, memberLine(n.Name, m, joinedErrs[i], answers[i], probes[i]))
 	}
 
 	if sessions := session.Sessions(n.Name); len(sessions) == 0 {
@@ -640,14 +652,17 @@ const showWait = 2 * time.Second
 // connection gets ssh's own short reason and says the joined question was
 // left unanswered rather than calling it "not joined"; any other failure is
 // printed as the check worded it, since it knows what to do (a dead mount
-// names the unmount). answer is what answerState found for a light member.
+// names the unmount) -- unless probeErr is set, meaning m did not answer a
+// plain command either: then nothing connected, whatever the check's error
+// looked like (a policy shim's refusal, #1067), and it is unreachable with the
+// probe's reason. answer is what answerState found for a light member.
 //
 // A member's line and a command's line are one state in two words (#1048):
 // show checks with a 2 s bound and says `unreachable (timed out)`, while a
 // command dials on its own and says `<name> is offline`. `unreachable` is
 // show's word for "the check got no answer", which is exactly what a command
 // then reports as offline; both name the member as left out.
-func memberLine(netName string, m netfile.Machine, joinedErr error, answer string) string {
+func memberLine(netName string, m netfile.Machine, joinedErr error, answer string, probeErr error) string {
 	where := "ssh " + m.Host
 	state, joinedState := "reachable", "joined"
 	switch {
@@ -682,11 +697,19 @@ func memberLine(netName string, m netfile.Machine, joinedErr error, answer strin
 			joinedState = "joined not checked"
 			break
 		}
-		// The check failed for a reason that is not the connection: the
-		// member answered (that is where the error came from), so it is
-		// reachable, and the check's own line says what to do (a dead mount
-		// names the unmount, a refused join script says why).
-		joinedState = "joined not checked: " + withoutExitStatus(joinedErr.Error())
+		// The check failed for a reason that is not the connection. If the
+		// member answered a plain command, it is reachable and the check's
+		// own line says what to do (a dead mount names the unmount, a
+		// refused join script says why). If it did not, nothing connected:
+		// the check's error is what ssh said when it was refused before it
+		// ran (this wake's policy shim, #1067), and calling that reachable
+		// would contradict every command to the member.
+		if probeErr == nil {
+			joinedState = "joined not checked: " + withoutExitStatus(joinedErr.Error())
+			break
+		}
+		state = "unreachable (" + sshReason(context.Background(), m, probeErr) + ")"
+		joinedState = "joined not checked"
 	case m.Local() && !ownNameLinked("", m.Name):
 		// The check needs no /<own name> on the driver (it is / once join
 		// makes the link, and nothing is mounted), so a session can run

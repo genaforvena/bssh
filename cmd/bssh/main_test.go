@@ -213,18 +213,21 @@ func TestShowMemberLine(t *testing.T) {
 		name      string
 		m         netfile.Machine
 		joinedErr error
+		probeErr  error
 		want      string
 	}{
 		{
 			"no answer",
 			beta,
 			errors.New("beta: ssh: connect to host 192.0.2.1 port 22: Connection refused: exit status 255"),
+			nil,
 			"ssh 192.0.2.1; unreachable (refused), joined not checked",
 		},
 		{
 			"key refused",
 			beta,
 			errors.New("beta: beta@192.0.2.1: Permission denied (publickey).: exit status 255"),
+			nil,
 			"ssh 192.0.2.1; unreachable (permission denied, the key was refused), joined not checked",
 		},
 		{
@@ -233,6 +236,7 @@ func TestShowMemberLine(t *testing.T) {
 			"network unreachable",
 			beta,
 			errors.New("beta: ssh: connect to host 192.0.2.1 port 22: Network is unreachable: exit status 255"),
+			nil,
 			"ssh 192.0.2.1; unreachable (no route to host), joined not checked",
 		},
 		{
@@ -241,17 +245,30 @@ func TestShowMemberLine(t *testing.T) {
 			"show bound",
 			beta,
 			fmt.Errorf("beta: %w", context.DeadlineExceeded),
+			nil,
 			"ssh 192.0.2.1; unreachable (no answer within 2s), joined not checked",
 		},
 		{
 			"member answered, check failed",
 			beta,
 			errors.New(deadMount),
+			nil,
 			"ssh 192.0.2.1; reachable, joined not checked: " + deadMount,
+		},
+		{
+			// #1067: ssh was refused before it ran (a policy shim),
+			// and a plain command to the member fails too: nothing
+			// connected, so the member is unreachable, with the probe's
+			// own words -- not `reachable` with the check's text.
+			"probe refused too",
+			beta,
+			errors.New("checking me: beta: refused: ssh is allowed only in test containers"),
+			errors.New("beta: refused: ssh is allowed only in test containers: exit status 2"),
+			"ssh 192.0.2.1; unreachable (refused), joined not checked",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := memberLine("home", tc.m, tc.joinedErr, "")
+			got := memberLine("home", tc.m, tc.joinedErr, "", tc.probeErr)
 			// A prefix: the join hint adds where join is the owner's act
 			// when a wake sets BSSH_NO_JOIN.
 			if !strings.HasPrefix(got, tc.want) {
