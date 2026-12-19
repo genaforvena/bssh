@@ -195,40 +195,55 @@ func captureStdout(t *testing.T, f func()) string {
 	return b.String()
 }
 
-// TestShowUnreachableMember: a member that does not answer is called
-// unreachable (not checked), never "not joined", and no raw ssh error or exit
-// status is printed. 192.0.2.1 is TEST-NET, never routed here, so the
-// connection fails in bounded time. alpha is reachable and names the entries
-// the unjoined network lacks (the unreachable beta cannot be asked, so it is
-// not claimed joined either); this test creates nothing, so it is not joined.
-// The local member's line carries the host name beside "local", so a person
-// can map it to what a command on that machine prints (#1043).
-func TestShowUnreachableMember(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("BSSH_CONFIG_DIR", dir)
-	net := "alpha local\nbeta 192.0.2.1\n"
-	if err := os.WriteFile(filepath.Join(dir, "home.net"), []byte(net), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	out := captureStdout(t, func() {
-		if err := runShow(&run{}, []string{"home"}); err != nil {
-			t.Fatal(err)
-		}
-	})
-	hostName, err := os.Hostname()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{
-		"1. alpha (local, this machine is " + hostName + "; reachable, not joined: ",
-		"2. beta (ssh 192.0.2.1; unreachable (not checked), not joined)",
+// TestShowMemberLine (#1048): a member whose check got no answer is
+// `unreachable (<ssh's reason>)` and its joined question is `joined not
+// checked` -- never "not joined", which claims an answer nobody got -- and no
+// raw exit status is printed. A failure that is not the connection (a dead
+// mount, a refused join script) keeps the check's own line, since it says
+// what to do and the member did answer. The reason is ssh's, so the test uses
+// constructed errors instead of a real connection: a network's ssh may be
+// unavailable here (a wake refuses it), and the wording is what is pinned.
+// The two words for one state are the point: show's `unreachable` is what a
+// command reports as `<name> is offline`.
+func TestShowMemberLine(t *testing.T) {
+	beta := netfile.Machine{Name: "beta", Host: "192.0.2.1", Kind: netfile.SSH}
+	deadMount := "/beta is mounted but not answering (a dead mount); unmount it: fusermount3 -uz /beta, or restart beta"
+	for _, tc := range []struct {
+		name      string
+		m         netfile.Machine
+		joinedErr error
+		want      string
+	}{
+		{
+			"no answer",
+			beta,
+			errors.New("beta: ssh: connect to host 192.0.2.1 port 22: Connection refused: exit status 255"),
+			"ssh 192.0.2.1; unreachable (refused), joined not checked",
+		},
+		{
+			"key refused",
+			beta,
+			errors.New("beta: beta@192.0.2.1: Permission denied (publickey).: exit status 255"),
+			"ssh 192.0.2.1; unreachable (permission denied, the key was refused), joined not checked",
+		},
+		{
+			"member answered, check failed",
+			beta,
+			errors.New(deadMount),
+			"ssh 192.0.2.1; reachable, joined not checked: " + deadMount,
+		},
 	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("show output does not contain %q:\n%s", want, out)
-		}
-	}
-	if strings.Contains(out, "exit status") {
-		t.Errorf("show repeats a raw error:\n%s", out)
+		t.Run(tc.name, func(t *testing.T) {
+			got := memberLine("home", tc.m, tc.joinedErr, "")
+			// A prefix: the join hint adds where join is the owner's act
+			// when a wake sets BSSH_NO_JOIN.
+			if !strings.HasPrefix(got, tc.want) {
+				t.Errorf("memberLine = %q, want it to start %q", got, tc.want)
+			}
+			if strings.Contains(got, "exit status") {
+				t.Errorf("show repeats a raw error: %q", got)
+			}
+		})
 	}
 }
 

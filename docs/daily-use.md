@@ -334,17 +334,21 @@ and a path under it fails at once with `<name> is offline` (row 9.1).
 
 The same machine can read differently in the two places, because each checks
 on its own: `bssh show home` calls a member that gave no answer `unreachable
-(not checked)`, while a command that touches it says `<name> is offline`.
-`(not checked)` there means the check failed, not that bssh skipped it: the
-member did not answer to that check. `show` checks every member at once
-within 2 s (`unreachable (refused)`, `(timed out)` and the like say why), a
+(<reason>)` -- `(refused)`, `(timed out)`, `(no answer within 2s)` -- and
+leaves its joined question as `joined not checked`, while a command that
+touches it says `<name> is offline`. They are one state in two words:
+`unreachable` means show's check got no answer, which is what a command then
+reports as offline; `joined not checked` means nobody asked, so it is not
+said either way. `show` checks every member at once within 2 s, a
 command waits up to 4 s when it touches a member for the first time, and a
 machine that is slow, busy or drops packets can answer one and not the
 other -- so `show` saying `unreachable` while a command under the member
 works, or the reverse, is not a contradiction: each line is true for its own
 check at its own moment. Run the command to know whether a member works now,
 and `show` again for the current listing; a new session after a member
-returns includes it again.
+returns includes it again. If the member answered but the check failed for
+another reason, `show` keeps the check's own line (a dead mount names the
+unmount) instead of calling the machine unreachable.
 
 **Row 9.1** (offline members, the exact wording above) is `verified` by the
 breaker (test of record and attack run pass). Running two sessions at once

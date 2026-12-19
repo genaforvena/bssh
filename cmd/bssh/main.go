@@ -607,10 +607,11 @@ func runShow(r *run, args []string) error {
 	}
 	wg.Wait()
 	// The joined check is what makes "reachable" a claim: a member whose
-	// check did not answer is called unreachable (not checked), and one that
-	// answered but lacks a /<name> is called not joined with what to run
-	// (row 7.1 asks for both facts per member; #843 saw "joined" claimed for
-	// a network every command refused).
+	// check got no answer is called unreachable with ssh's reason, and its
+	// joined question is left as not checked; one that answered but lacks a
+	// /<name> is called not joined with what to run (row 7.1 asks for both
+	// facts per member; #843 saw "joined" claimed for a network every
+	// command refused).
 	for i, m := range n.Machines {
 		fmt.Printf("  %d. %s (%s)\n", i+1, m.Name, memberLine(n.Name, m, joinedErrs[i], answers[i]))
 	}
@@ -634,10 +635,18 @@ const showWait = 2 * time.Second
 // memberLine is one member's state as `bssh show` prints it, inside its
 // parentheses: where it is, whether it answers, and whether it is joined.
 // joinedErr is what the joined check found for m: nil when it is joined, the
-// network's missing names (not joined, with what to run), or a refused,
-// timed-out or unreachable check, which is called unreachable (not checked)
-// rather than "not joined" (row 7.1 asks for both facts, kept apart).
-// answer is what answerState found for a light member.
+// network's missing names (not joined, with what to run), or a failed check
+// (row 7.1 asks for both facts, kept apart). A failed check that was a
+// connection gets ssh's own short reason and says the joined question was
+// left unanswered rather than calling it "not joined"; any other failure is
+// printed as the check worded it, since it knows what to do (a dead mount
+// names the unmount). answer is what answerState found for a light member.
+//
+// A member's line and a command's line are one state in two words (#1048):
+// show checks with a 2 s bound and says `unreachable (timed out)`, while a
+// command dials on its own and says `<name> is offline`. `unreachable` is
+// show's word for "the check got no answer", which is exactly what a command
+// then reports as offline; both name the member as left out.
 func memberLine(netName string, m netfile.Machine, joinedErr error, answer string) string {
 	where := "ssh " + m.Host
 	state, joinedState := "reachable", "joined"
@@ -660,8 +669,16 @@ func memberLine(netName string, m netfile.Machine, joinedErr error, answer strin
 	case errors.As(joinedErr, &notJoined):
 		joinedState = "not joined: " + strings.Join(notJoined.Missing, ", ") + " missing; run " + session.JoinHint(notJoined.Network)
 	case joinedErr != nil:
-		state = "unreachable (not checked)"
-		joinedState = "not joined"
+		if reason, connection := sshFailedReason(joinedErr); connection {
+			state = "unreachable (" + reason + ")"
+			joinedState = "joined not checked"
+			break
+		}
+		// The check failed for a reason that is not the connection: the
+		// member answered (that is where the error came from), so it is
+		// reachable, and the check's own line says what to do (a dead mount
+		// names the unmount, a refused join script says why).
+		joinedState = "joined not checked: " + withoutExitStatus(joinedErr.Error())
 	case m.Local() && !ownNameLinked("", m.Name):
 		// The check needs no /<own name> on the driver (it is / once join
 		// makes the link, and nothing is mounted), so a session can run
@@ -671,6 +688,16 @@ func memberLine(netName string, m netfile.Machine, joinedErr error, answer strin
 		joinedState = "not joined: /" + m.Name + " missing; run " + session.JoinHint(netName)
 	}
 	return where + "; " + state + ", " + joinedState
+}
+
+// withoutExitStatus drops a trailing ": exit status N" from a check's error:
+// the number is what bssh exits with, not what the person reads. The rest of
+// the line is kept as given.
+func withoutExitStatus(msg string) string {
+	if i := strings.LastIndex(msg, ": exit status "); i >= 0 {
+		return msg[:i]
+	}
+	return msg
 }
 
 // localHostName is what this machine calls itself, for the local member's
@@ -729,6 +756,16 @@ func answerState(ctx context.Context, m netfile.Machine, wait time.Duration) str
 	return "reachable"
 }
 
+// sshFailures is ssh's own words for a failed connection and the short reason
+// `bssh show` prints for them.
+var sshFailures = []struct{ ssh, reason string }{
+	{"Connection refused", "refused"},
+	{"Connection timed out", "timed out"},
+	{"Permission denied", "permission denied, the key was refused"},
+	{"Could not resolve hostname", "unknown host name"},
+	{"No route to host", "no route to host"},
+}
+
 // sshReason is a failed ssh test in a few words: whether it was cut by the
 // show bound, else ssh's own words without the member name bssh puts in
 // front. A known failure gets the one phrase that names it; anything else is
@@ -737,24 +774,39 @@ func sshReason(ctx context.Context, m netfile.Machine, err error) string {
 	if ctx.Err() != nil {
 		return "no answer within " + strconv.Itoa(int(showWait/time.Second)) + "s"
 	}
-	_, msg, _ := strings.Cut(err.Error(), ": ")
-	for _, known := range []struct{ ssh, reason string }{
-		{"Connection refused", "refused"},
-		{"Connection timed out", "timed out"},
-		{"Permission denied", "permission denied, the key was refused; run bssh join " + m.Name},
-		{"Could not resolve hostname", "unknown host name"},
-		{"No route to host", "no route to host"},
-	} {
-		if strings.Contains(msg, known.ssh) {
-			return known.reason
+	if reason, connection := sshFailedReason(err); connection {
+		if reason == "permission denied, the key was refused" {
+			return reason + "; run bssh join " + m.Name
 		}
+		return reason
 	}
+	_, msg, _ := strings.Cut(err.Error(), ": ")
 	if first, _, _ := strings.Cut(msg, ": "); first != "" {
 		// One line inside the parentheses: ssh's text can run on, and the
 		// listing is one line per member.
 		return first
 	}
 	return "no reason given"
+}
+
+// sshFailedReason is a failed connection in show's few words, and whether the
+// failure was the connection at all. A dead mount's stat error, a refused join
+// script and the like are not the connection -- the member answered -- and the
+// caller prints the check's own line for those, which says what to do.
+func sshFailedReason(err error) (reason string, connection bool) {
+	_, msg, _ := strings.Cut(err.Error(), ": ")
+	for _, known := range sshFailures {
+		if strings.Contains(msg, known.ssh) {
+			return known.reason, true
+		}
+	}
+	// ssh's own "ssh: connect to host ..." and "kex_exchange_identification"
+	// lines are the connection; a local error (stat, a script's exit) is not.
+	if strings.HasPrefix(msg, "ssh: ") || strings.HasPrefix(msg, "kex_") {
+		first, _, _ := strings.Cut(msg, ": ")
+		return first, true
+	}
+	return "", false
 }
 
 // noJoinFromWake refuses the commands that change a network or a member
