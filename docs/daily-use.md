@@ -34,11 +34,13 @@ The line names the join for that path; the two lines read differently because
 the single-member one says commands still run. With two or more members that
 answer, even when every one of them is `local` (this same machine), each
 member still needs its `/<name>` entry from `join`: `bssh demo "echo hi"`
-runs, but a path under a member whose entry is missing fails with the join
-line (`cannot create /beta/x: beta is a machine of demo, but /beta is not
-here: run bssh join demo first, then cd /beta runs commands there`). A bare
-`bssh demo` shell says it once at the start instead: `demo is not joined yet
-(... missing); run bssh join demo from the owner's shell` (`bssh show demo`
+runs, but a path under a member whose entry is missing fails and names join
+(`cannot create /beta/x: beta is a machine of demo, but /beta is not here`;
+`cd /beta` adds `: run bssh join demo first, then cd /beta runs commands
+there`, or in a wake `bssh join demo from the owner's shell`). A bare
+`bssh demo` shell -- or a script on stdin -- says it once at the start
+instead: `demo is not joined yet (... missing); run bssh join demo from the
+owner's shell` (`bssh show demo
 says the same per member, so the two agree; a member that does not answer is
 left out instead, so the others still run). The missing list
 is written `alpha:/beta, beta:/alpha missing`: each `MAIN:/NAME` pair is the

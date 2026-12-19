@@ -107,12 +107,14 @@ skips nothing and is fine).
 `join` is always the owner's act in such a session, so a scratch network of
 one member (this machine) runs commands as it is. Add a second member that
 answers -- even another name for this same machine (`... local`) -- and its
-`/<name>` is missing, so every command stops with `demo is not joined yet
-(... missing); run bssh join demo`: outside a wake, `join` sets the members up.
-A network of two or more answering members therefore cannot run commands
-until the owner joins it, whether or not all of them are this machine. A
-member that does not answer is left out as usual (rule 6), so a network whose
-other members are down still runs on this one.
+`/<name>` is missing: `bssh demo 'echo hi'` still runs, but a path under that
+member fails and names join (`cannot create /beta/x: beta is a machine of
+demo, but /beta is not here`; `cd /beta` adds `: run bssh join demo first, then
+cd /beta runs commands there`). A bare `bssh demo` shell (or a script on stdin)
+says it once before it starts: `demo is not joined yet (... missing); run bssh
+join demo`. Outside a wake, `join` sets the members up. A member that does not
+answer is left out as usual (rule 6), so a network whose other members are down
+still runs on this one.
 
 `BSSH_CONFIG_DIR` also takes a leading `~` or `~/`, expanded to your home
 directory as a shell would (`BSSH_CONFIG_DIR=~/bssh-test` is
