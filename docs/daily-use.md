@@ -408,11 +408,13 @@ keeps only the last day, and `--last N` adds the N most recent runs, newest
 first, each with its exit code, and for a failed run the first error the log
 kept (`--last` alone shows the last 10). `--since` and `--last` together cover
 the same span: `--last` lists only runs `--since` kept. A long command is cut
-from its start, marked with a leading `…`, so its end -- the script or
-argument that failed -- stays readable. An empty or missing log says so in one
-line; a span with no runs inside a log that has runs says how many the log
-holds and their oldest and newest time, so a `--since` that is too short is
-not mistaken for an empty log.
+to its last 60 characters, marked with a leading `…`, so its end -- the script
+or argument that failed -- stays readable. Its start, the network and the
+command name, is the first thing lost: two long commands that differ only
+there read the same, and the full line is in the log. An empty or missing log
+says so in one line; a span with no runs inside a log that has runs says how
+many the log holds and their oldest and newest time, so a `--since` that is
+too short is not mistaken for an empty log.
 There is no flag to show only failed runs or only your own: the `last:` lines
 carry the exit code (`rc N`) and the summary's `who:` line counts callers, so
 narrow with an ordinary filter. `bssh usage --last 50 | grep -v 'rc 0'` keeps

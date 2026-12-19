@@ -307,7 +307,9 @@ shell's current directory on the machine the name is looked up on, so
   the slowest commands and who ran them
   (`--since 24h` keeps the last day, `--last N` lists the recent runs with
   their exit codes, a failed one with the first error the log kept, its long
-  command cut from the start with a leading `…`; `--last` lists only what
+  command cut to its last 60 characters with a leading `…` -- the network and
+  command name go first, so two such commands can read the same, and the full
+  line is in the log; `--last` lists only what
   `--since` kept, and a span with no runs in a log that has some says how many
   the log holds and their oldest and newest time).
 - A machine that is offline or asks for a password gives a clear message, not a hang: a
