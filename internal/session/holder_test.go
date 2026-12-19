@@ -12,7 +12,9 @@ import (
 )
 
 func TestMountRefsCountsUnderFlock(t *testing.T) {
-	point := filepath.Join(t.TempDir(), "beta")
+	dir := t.TempDir()
+	t.Setenv("TMPDIR", dir) // the lock lives under mountStateDir(), removed with dir
+	point := filepath.Join(dir, "beta")
 	const n = 20
 	var wg sync.WaitGroup
 	for i := 0; i < n; i++ {
