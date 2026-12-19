@@ -300,7 +300,12 @@ Piped or redirected commands get no terminal.
   A plain host directory with the member's name is not the member: `/home`
   is the driver's own home, so the line still says `/home is not here` for a
   member named `home`. In a shell, the network's own name (`home ls`, ssh's
-  form) is no command either: run `ls`.
+  form) is no command either: run `ls`. With a slash but no leading one, the
+  word is looked up, not read as a path, so the line says which part is which:
+  `home/command` is `bssh: "home/command": no command (home is the network,
+  not a member: home/command is no path -- run command, or bssh home command
+  to run it there)`, and `home/beta` (a real member) says `beta is a machine
+  of home, not a path: cd /beta runs commands there, or bssh home beta`.
 - **A network named like one of its machines.** When the network's name is
   also a member's (a network `router` with a machine `router`), a command like
   `bssh router ls` still runs on the network, and bssh first prints one line:
@@ -632,8 +637,11 @@ and it is not an error by itself; a quick mount prints nothing after it.
   real path)` - the path is under the machine you typed on, whose
   `/<own name>` is a link to `/` once joined: `/alpha/hostname` really is
   `/hostname`, and no program lives there. `cd /alpha && hostname` (or
-  `/usr/bin/hostname`) is what you meant. On a network not joined yet the
-  line says the path is no program instead, with the members to stand on:
+  `/usr/bin/hostname`) is what you meant. When the first element after
+  `/<own name>` is a shell builtin, the line says to run it by itself: for
+  `/alpha/command/x` (which is `/command/x` on alpha), `command is the
+  shell's own command, so run it by itself (command ...), not by its path`.
+  On a network not joined yet the
   `bssh: "/alpha/hostname": no command (no program at /alpha/hostname: a path
   is not a command here -- drop the leading slash to run alpha/hostname, or cd
   /<machine> (alpha, beta) and run it there)`.

@@ -149,8 +149,9 @@ uname -s` is `bssh home uname -s`.
 
 Every run also appends one line to a private usage log (`bssh usage` reads
 it): time, who ran it, network, command words, exit code, duration and the
-first error (the run's own, not bssh's notices: an offline member or a
-"running on" line is a warning, kept only when nothing else was printed). It
+first error (the run's own, not bssh's notices: an offline member, a
+"running on" line, or the "both a network and a member" line is a warning,
+kept only when nothing else was printed). It
 never holds file contents and never changes a run's output.
 
 ## The rules
@@ -168,10 +169,18 @@ never holds file contents and never changes a run's output.
    real path)`, and before `join` the same line drops the `/alpha is /` claim
    and names the members to stand on: `no program at /alpha/hostname: a path
    is not a command here -- drop the leading slash to run alpha/hostname, or
-   cd /<machine> (alpha, beta) and run it there`. A missing program with a
+   cd /<machine> (alpha, beta) and run it there`. When the first element after
+   `/<own name>` is a shell builtin, no program can live there, so the line
+   says to run it by itself: `/alpha/command/x` (also `/command/x` on alpha)
+   says `command is the shell's own command, so run it by itself (command
+   ...), not by its path`. A missing program with a
    leading slash under no member at all gets that second line too
    (`/nosuchprogram`), since the slash is either a real path or a command
-   typed with one; the members it names are the ones that answer.
+   typed with one; the members it names are the ones that answer. When the
+   first element is the network's own name, dropping the slash would name the
+   network as a directory, so the line says that instead: `/home/someone/x`
+   gets `home is the network, not a directory: run the program itself, or cd
+   /<machine> (alpha, beta) and run it there`.
 2. **A path to a program picks the machine.** `/alpha/.../tool` runs on alpha
    wherever you stand.
 3. **A bare name follows where you are.** `tool` runs on the machine that holds
@@ -185,7 +194,12 @@ never holds file contents and never changes a run's output.
    this session: it does not answer now` for a member that is offline or left
    out by `BSSH_SKIP` (a light member not mounted yet is told its `cd` takes
    the mount on first use). The network's
-   own name (`home ls`, ssh's form) is told to run the command itself, and a
+   own name (`home ls`, ssh's form) is told to run the command itself, and
+   `home/command` (a slash but no leading one, so a name to look up) says
+   `home is the network, not a member: home/command is no path -- run
+   command, or bssh home command to run it there` -- with a member's name
+   after it: `beta is a machine of home, not a path: cd /beta runs commands
+   there, or bssh home beta`. A
    bare name that is no network either is read as a machine you meant:
    `bssh nosuchmachine hostname` says `no machine nosuchmachine in home (home
    has laptop, alpha; bssh show home lists them)`, naming the first network's
