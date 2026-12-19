@@ -718,6 +718,11 @@ func TestUnknownMachinePlainPath(t *testing.T) {
 		// neither is a directory of that name in /.
 		{"cat /nosuch_xyz; echo st=$?", "cat: /nosuch_xyz: No such file or directory\n", "st=1\n"},
 		{"echo hi > /tmp; echo st=$?", "bssh: 1: cannot create /tmp: Is a directory\n", "st=2\n"},
+		// A program that only reads its arguments as text never opens the
+		// path, so it runs and splits the string, as it does locally (#1045):
+		// the hint is for a program that would fail to find the file.
+		{"dirname /nope/x; echo st=$?", "", "/nope\nst=0\n"},
+		{"basename /nope/x; echo st=$?", "", "x\nst=0\n"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer

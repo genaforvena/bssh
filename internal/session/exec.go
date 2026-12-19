@@ -575,6 +575,13 @@ func (s *session) unknownMember(p string) *unknownMachineError {
 func (s *session) unknownHint(args []string) string {
 	// The program word is not checked here: a program path under no machine
 	// keeps its documented `no command (...)` line with status 127.
+	//
+	// Only a program that opens its arguments gets this, as for an unjoined
+	// member (#1045): dirname and basename split the string and never touch
+	// the file, so /nope/x is just text to them.
+	if !opensArgs(args[0]) {
+		return ""
+	}
 	for _, a := range args[1:] {
 		if unk := s.unknownMember(a); unk != nil {
 			return unk.PathReason().Error()
