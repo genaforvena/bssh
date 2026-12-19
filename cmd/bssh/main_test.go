@@ -571,6 +571,32 @@ func TestUsageLastAlone(t *testing.T) {
 	}
 }
 
+// TestUsageBadLastIsOneSentence: a bad --last value printed the flag
+// package's dump ("invalid value ... for flag -last", or for a negative
+// count "flag provided but not defined: -1") instead of a sentence, while
+// a stray argument already got one (owner report #1081).
+func TestUsageBadLastIsOneSentence(t *testing.T) {
+	t.Setenv("BSSH_CONFIG_DIR", t.TempDir())
+	t.Setenv("BSSH_STATE_DIR", t.TempDir())
+	for _, args := range [][]string{
+		{"usage", "--last", "abc"},
+		{"usage", "--last", "-1"},
+		{"usage", "--last=abc"},
+	} {
+		var code int
+		errOut := captureStderr(t, func() { code = runMain(args) })
+		if code != 1 {
+			t.Errorf("bssh %s exited %d, want 1", strings.Join(args, " "), code)
+		}
+		if strings.Contains(errOut, "Usage of usage") || strings.Contains(errOut, "for flag") {
+			t.Errorf("bssh %s said %q; want one sentence, no flag dump", strings.Join(args, " "), errOut)
+		}
+		if !strings.Contains(errOut, "--last wants a count") {
+			t.Errorf("bssh %s said %q; want a sentence naming --last", strings.Join(args, " "), errOut)
+		}
+	}
+}
+
 // TestFlagHelpExitsZero: `bssh usage --help` printed the flags and then
 // "bssh: flag: help requested" with exit 1 (#865): asking for help is not a
 // failure, as `bssh help` already exits 0.

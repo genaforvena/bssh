@@ -290,7 +290,8 @@ func runUsage(args []string) error {
 	// before parsing: docs promise `--last` alone shows the last 10, and
 	// that one-dash `-last` is the same flag.
 	for i, arg := range args {
-		if (arg == "--last" || arg == "-last") && (i+1 == len(args) || strings.HasPrefix(args[i+1], "-")) {
+		bare := i+1 == len(args) || (strings.HasPrefix(args[i+1], "-") && !isCount(args[i+1]))
+		if (arg == "--last" || arg == "-last") && bare {
 			rest := append([]string{arg + "=0"}, args[i+1:]...)
 			args = append(args[:i:i], rest...)
 			break
@@ -299,13 +300,23 @@ func runUsage(args []string) error {
 	var since time.Duration
 	var last int
 	fs := flag.NewFlagSet("usage", flag.ContinueOnError)
-	fs.SetOutput(os.Stderr)
+	// The flag package prints its own "invalid value" dump on a bad value,
+	// so the dump is held back and only shown for flags this wording does
+	// not cover (owner report #1081: --last abc and --last -1 both dumped).
+	var flagErr bytes.Buffer
+	fs.SetOutput(&flagErr)
 	fs.DurationVar(&since, "since", 0, "only runs started within this duration, e.g. 24h")
 	fs.IntVar(&last, "last", -1, "also list the N most recent runs with their exit codes (0: the last few)")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
+			fs.SetOutput(os.Stderr)
+			fs.Usage()
 			return nil // --help printed the flags; asking for help is not a failure
 		}
+		if strings.Contains(err.Error(), "for flag -last:") {
+			return fmt.Errorf("usage: --last wants a count, not %q: bssh usage --last N", lastValue(args))
+		}
+		_, _ = os.Stderr.Write(flagErr.Bytes())
 		return err
 	}
 	if fs.NArg() > 0 {
@@ -336,6 +347,31 @@ func runUsage(args []string) error {
 		fmt.Println(line)
 	}
 	return nil
+}
+
+// isCount reports whether s is a whole number, optionally negative: a
+// --last value. The flag package accepts it, so it must not be read as
+// another flag when deciding whether --last was left bare.
+func isCount(s string) bool {
+	_, err := strconv.Atoi(s)
+	return err == nil
+}
+
+// lastValue is the value written after --last (or -last), for the error
+// that replaces the flag package's dump.
+func lastValue(args []string) string {
+	for i, arg := range args {
+		if (arg == "--last" || arg == "-last") && i+1 < len(args) {
+			return args[i+1]
+		}
+		if v, ok := strings.CutPrefix(arg, "--last="); ok {
+			return v
+		}
+		if v, ok := strings.CutPrefix(arg, "-last="); ok {
+			return v
+		}
+	}
+	return ""
 }
 
 // runNew creates an empty network file, refusing to replace an existing one.
