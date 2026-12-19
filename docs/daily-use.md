@@ -267,6 +267,15 @@ program running.
 A command whose input and output are your terminal gets a real terminal on the
 machine it runs on, so Ctrl-C, Ctrl-D and window resizes reach the program.
 Piped or redirected commands get no terminal.
+Output comes back as the command makes it -- `echo` before a `sleep` shows
+at once -- but a command that prints nothing until it is done stays silent:
+`find`, `du`, and `sort` (which prints only when its input ends) over a big
+tree can take a minute or more with no line at all, on this machine as under
+`sh`. That is not a hang. Bound it with `timeout`, or run the part that is
+slow off the pipeline: `bssh home 'find ~ -xdev -type f -printf "%s %p\n" | sort -rn | head -5'`
+is silent while `find | sort` walks the whole home directory, while
+`bssh home 'find ~ -xdev -printf "%s %p\n" | head -5'` answers at once (no
+whole-tree sort). Ctrl-C still stops it.
 
 ## What is different from ssh
 
