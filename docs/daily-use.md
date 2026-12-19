@@ -74,6 +74,7 @@ Check what you have:
 $ bssh                  # the networks you have and what to type next
 $ bssh networks         # just their names
 $ bssh show home        # the file, and for each machine whether it is reachable and joined
+$ bssh help            # every command and what it takes
 ```
 
 A network is edited by bssh, not by hand: `bssh add home NAME DEST` adds a
