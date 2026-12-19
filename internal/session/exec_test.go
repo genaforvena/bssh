@@ -542,6 +542,13 @@ func TestLocalMemberPathNoCommand(t *testing.T) {
 		// path (a /<own>/... path is / on the member, #1096).
 		{"/alpha/command -v git; echo st=$?", []string{"/alpha"}, "bssh: \"/alpha/command\": no command " +
 			"(/alpha is / on alpha, so this is /command, not a program: command is the shell's own command, so run it by itself (command ...), not by its path)\n"},
+		// The base is the first element after /alpha, not the whole tail:
+		// /alpha/command/x is /command/x on alpha, and command is still the
+		// shell's own, so the line must not name "command/x" as the command
+		// (or say nothing when the tail has a slash).
+		{"/alpha/command/x; echo st=$?", []string{"/alpha"}, "bssh: \"/alpha/command/x\": no command " +
+			"(/alpha is / on alpha, so this is /command/x, not a program: command is the shell's own command, so run it by itself (command ...), not by its path)\n"},
+
 		// Not joined: /alpha is not there, so the line says the path is no
 		// program and names the slash-free spelling and the members (#1091).
 		{"/alpha/nosuch_xyz; echo st=$?", nil, "bssh: \"/alpha/nosuch_xyz\": no command " +
