@@ -340,6 +340,20 @@ func (s *session) noCommandHint(name string) string {
 	if name == s.net.Name {
 		return fmt.Sprintf(" (%s is the network, not a command: `bssh %s ls` runs ls; in a shell run the command itself)", name, name)
 	}
+	// ssh's form continued into a member: `home/command` looks like a path,
+	// but a path without a leading slash is a name to look up, so the line
+	// said only `no command`. The first word is the network, which is no
+	// directory: say the word to type instead.
+	if rest, ok := strings.CutPrefix(name, s.net.Name+"/"); ok && rest != "" {
+		for _, m := range s.net.Machines {
+			if m.Name == rest {
+				return fmt.Sprintf(" (%s is a machine of %s, not a path: cd /%s runs commands there, or bssh %s %s)",
+					rest, s.net.Name, rest, s.net.Name, rest)
+			}
+		}
+		return fmt.Sprintf(" (%s is the network, not a member: %s is no path -- run %s, or bssh %s %s to run it there)",
+			s.net.Name, name, rest, s.net.Name, rest)
+	}
 	// A bare name was looked up on every machine that could be asked. The
 	// machine list never helps find a program, so the line names what does:
 	// a typo, or the member that has it (cd there). A machine left out of

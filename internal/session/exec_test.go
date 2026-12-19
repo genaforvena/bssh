@@ -855,6 +855,19 @@ func TestMemberNameIsNotACommand(t *testing.T) {
 			"bssh: \"home\": no command (home is the network, not a command: " +
 				"`bssh home ls` runs ls; in a shell run the command itself)\nst=127\n",
 		},
+		// ssh's form continued past the network: `home/command` is no path
+		// (no leading slash), so it used to get only `no command`.
+		{
+			"home/command -v git; echo st=$?",
+			nil, nil,
+			`bssh: "home/command": no command (home is the network, not a member: home/command is no path -- run command, or bssh home command to run it there)` + "\nst=127\n",
+		},
+		// ...and with a member's name after it, the member is the fix.
+		{
+			"home/gamma command -v git; echo st=$?",
+			nil, nil,
+			`bssh: "home/gamma": no command (gamma is a machine of home, not a path: cd /gamma runs commands there, or bssh home gamma)` + "\nst=127\n",
+		},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer
