@@ -29,10 +29,10 @@ instead (`BSSH_CONFIG_DIR=/tmp/bssh-test bssh new demo`); `join` still refuses,
 so a command run on a scratch network works with any number of members that
 answer, this machine -- but `bssh show` still says a member is `not
 joined: /<name> missing, but commands run` (there is no `/<name>` link until
-a join), and that is true: commands run, yet `cd /<name>` inside them fails.
-The line names the join for that path; the two lines read differently because
-the single-member one says commands still run. With two or more members that
-answer, even when every one of them is `local` (this same machine), each
+a join). Read that as: a command that does not touch `/<name>` runs; any path
+under it fails (`cd /<name>`, `cat /<name>/etc/hostname`), naming join as
+above. The line names the join for that path.
+With two or more members that answer, even when every one of them is `local` (this same machine), each
 member still needs its `/<name>` entry from `join`: `bssh demo "echo hi"`
 runs, but a path under a member whose entry is missing fails and names join
 (`cannot create /beta/x: beta is a machine of demo, but /beta is not here`;
@@ -588,7 +588,8 @@ and it is not an error by itself; a quick mount prints nothing after it.
   owner's act there, and `bssh show` lists each member as `not joined` with
   the missing entries, so show and the commands agree. On this machine a
   member is also `not joined: /<name> missing, but commands run` when the
-  `/<own name>` link `join` makes is absent: commands run, `cd /<name>` fails.
+  `/<own name>` link `join` makes is absent: commands that stay off
+  `/<name>` run, while `cd /<name>` and any path under it fail.
 - `/<name> is mounted on this machine (...); unmount it first, then run bssh join again`
   or `/<name> is mounted but not answering (a dead mount); ...` - a session
   that crashed or lost its machine left its mount behind. Unmount it as the
