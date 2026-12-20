@@ -197,8 +197,9 @@ never holds file contents and never changes a run's output.
    from the owner's shell (join is the owner's act here, BSSH_NO_JOIN=1) first,
    then cd /alpha runs commands there` when it is not joined, and `left out of
    this session: it does not answer now` for a member that is offline or left
-   out by `BSSH_SKIP` (a light member not mounted yet is told its `cd` takes
-   the mount on first use). The network's
+   out by `BSSH_SKIP` (verbs agree with a list of several: `alpha, beta were
+   left out ..., not checked: they do not answer now`; a light member not
+   mounted yet is told its `cd` takes the mount on first use). The network's
    own name (`home ls`, ssh's form) is told to run the command itself, and
    `home/command` (a slash but no leading one, so a name to look up) says
    `home is the network, not a member: home/command is no path -- run
