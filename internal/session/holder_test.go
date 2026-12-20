@@ -495,6 +495,57 @@ func TestStaleHolderEndsAfterLastSession(t *testing.T) {
 	}
 }
 
+// #1124: a session that dials in after a superseded holder's last drop must
+// not be served by a holder whose mount was already stopped: serve accepts a
+// connection and tracks it without the lock the drop held, so the connection
+// is refused (closed) once the holder has ended, and never counted as attached.
+func TestSupersededHolderRefusesLateSession(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("TMPDIR", dir)
+	point := filepath.Join(dir, "beta")
+	refs, err := openMountRefs(point)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer refs.close()
+	h := &holder{point: point, key: point, paths: pathsFor(point), refs: refs, stop: func() {}}
+	ln, err := net.Listen("unix", filepath.Join(dir, "own.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.ln = ln
+	if err := refs.write(1, os.Getpid()); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := releaseStaleHolder(refs, 1, os.Getpid()); err != nil {
+		t.Fatal(err)
+	}
+	if err := refs.write(1, 1<<30); err != nil {
+		t.Fatal(err)
+	}
+	last, finish := h.drop()
+	if !last {
+		t.Fatal("a superseded holder with no sessions left never ends")
+	}
+	finish()
+	conn, peer := net.Pipe()
+	defer peer.Close() //nolint:errcheck // the test's end
+	if h.track(conn) {
+		h.untrack(conn)
+		t.Fatal("a connection accepted after the holder ended was counted as attached")
+	}
+	h.mu.Lock()
+	n := len(h.conns)
+	h.mu.Unlock()
+	if n != 0 {
+		t.Fatalf("%d connections attached after the holder ended", n)
+	}
+	_ = peer.SetDeadline(time.Now().Add(time.Second))
+	if _, err := peer.Read(make([]byte, 1)); err == nil {
+		t.Fatal("the refused connection was left open")
+	}
+}
+
 // #1124: a drop that finds the count zero (cleared) while other sessions are
 // still attached must not report the last reference.
 func TestDropWithAttachedSessionsIsNotLast(t *testing.T) {

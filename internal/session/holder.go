@@ -793,7 +793,14 @@ func (h *holder) serve() error {
 		if err != nil {
 			break
 		}
-		h.track(conn)
+		if !h.track(conn) {
+			// The holder ended between the accept and this line (the last
+			// drop or a signal): its mount is stopped or going, and a
+			// session served now would read a dead mount. Refuse it and
+			// stop accepting: the listener is closed.
+			_ = conn.Close()
+			break
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -830,14 +837,21 @@ func (h *holder) endOnSignal() {
 	}
 }
 
-// track records an attached session's connection so a signal can close it.
-func (h *holder) track(conn net.Conn) {
+// track records an attached session's connection so a signal can close it. It
+// reports false, tracking nothing, once the holder has ended: serve accepts
+// without the lock a drop holds, so a connection can arrive after the last
+// drop's finish, and serving it would mean serving a stopped mount.
+func (h *holder) track(conn net.Conn) bool {
 	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.done {
+		return false
+	}
 	if h.conns == nil {
 		h.conns = map[net.Conn]struct{}{}
 	}
 	h.conns[conn] = struct{}{}
-	h.mu.Unlock()
+	return true
 }
 
 func (h *holder) untrack(conn net.Conn) {
