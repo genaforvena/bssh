@@ -39,10 +39,10 @@ member still needs its `/<name>` entry from `join`: `bssh demo "echo hi"`
 runs, but a path under a member whose entry is missing fails and names join
 (`cannot create /beta/x: beta is a machine of demo, but /beta is not here`;
 `cd /beta` adds `: run bssh join demo first, then cd /beta runs commands
-there`, or in a wake `bssh join demo from the owner's shell`). A bare
+there`, or in a wake the same with `(join is the owner's act here,
+BSSH_NO_JOIN=1: run it from the owner's shell)` after the command). A bare
 `bssh demo` shell -- or a script on stdin -- says it once at the start
-instead: `demo is not joined yet (... missing); run bssh join demo from the
-owner's shell` (`bssh show demo
+instead: `demo is not joined yet (... missing); run bssh join demo` (`bssh show demo
 says the same per member, so the two agree; a member that does not answer is
 left out instead, so the others still run). The missing list
 is written `alpha:/beta, beta:/alpha missing`: each `MAIN:/NAME` pair is the

@@ -1107,7 +1107,7 @@ func TestNotJoinedHintInWakeNamesOwner(t *testing.T) {
 	_ = s.shell(context.Background())
 	got := errOut.String() + out.String()
 	want := `bssh: "alpha": no command (alpha is a machine of home, but /alpha is not here: ` +
-		"run `bssh join home from the owner's shell (join is the owner's act here, BSSH_NO_JOIN=1)` first, " +
+		"run `bssh join home` (join is the owner's act here, BSSH_NO_JOIN=1: run it from the owner's shell) first, " +
 		"then `cd /alpha` runs commands there)\nst=127\n"
 	if got != want {
 		t.Errorf("stderr+stdout = %q, want %q", got, want)

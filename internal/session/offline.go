@@ -47,8 +47,8 @@ func (e *notHereError) Error() string {
 // with the ordinary error for the path and then the join that fixes it, as
 // the `no command` hint for a member's name already does.
 func (e *notHereError) PathReason() error {
-	return fmt.Errorf("%s: No such file or directory (%s is a machine of %s, but /%s is not here: run `%s` first, then `cd /%s` runs commands there)",
-		e.path, e.name, e.net, e.name, JoinHint(e.net), e.name)
+	return fmt.Errorf("%s: No such file or directory (%s is a machine of %s, but /%s is not here: run `%s`%s first, then `cd /%s` runs commands there)",
+		e.path, e.name, e.net, e.name, JoinHint(e.net), JoinNote(), e.name)
 }
 
 // notHereMember returns the machine a path is under when /<name> is not here

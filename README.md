@@ -204,8 +204,9 @@ never holds file contents and never changes a run's output.
    command is told how to run there instead: `cd /alpha` when `/alpha` really
    is the member's tree (writing there needs a writable path: your files go
    under `$HOME` on that machine, not `/`), `but /alpha is not here: run bssh join home
-   from the owner's shell (join is the owner's act here, BSSH_NO_JOIN=1) first,
-   then cd /alpha runs commands there` when it is not joined, and `left out of
+   first, then cd /alpha runs commands there` when it is not joined (in a mind's
+   wake, which refuses join, it adds `(join is the owner's act here,
+   BSSH_NO_JOIN=1: run it from the owner's shell)` after the command), and `left out of
    this session: it does not answer now` for a member that is offline or left
    out by `BSSH_SKIP` (verbs agree with a list of several: `alpha, beta were
    left out ..., not checked: they do not answer now`; a light member not

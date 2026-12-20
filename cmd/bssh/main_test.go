@@ -98,6 +98,39 @@ func TestLoadNetworkByNameFileNameAndPath(t *testing.T) {
 	}
 }
 
+// TestLoadNetworkSaysWhichConfigDirHidTheNetwork (DM #1175): with
+// BSSH_CONFIG_DIR pointing at a scratch dir holding only demo, `bssh home ...`
+// said "no machine home in demo" and never named the directory that made home
+// vanish. When the name is in the default config dir instead, the error says so
+// and how to get it back.
+func TestLoadNetworkSaysWhichConfigDirHidTheNetwork(t *testing.T) {
+	def := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", def)
+	t.Setenv("BSSH_CONFIG_DIR", "")
+	if err := os.MkdirAll(filepath.Join(def, "bssh"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(def, "bssh", "home.net"), []byte("alpha local\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	scratch := t.TempDir()
+	t.Setenv("BSSH_CONFIG_DIR", scratch)
+	if err := os.WriteFile(filepath.Join(scratch, "demo.net"), []byte("beta local\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := loadNetwork("home", nil)
+	want := "no network home (home is not in " + scratch + ", where BSSH_CONFIG_DIR=" + scratch +
+		" sends the lookup, but it is " + filepath.Join(def, "bssh", "home.net") + ": unset BSSH_CONFIG_DIR to use it); known networks: demo"
+	if err == nil || err.Error() != want {
+		t.Errorf("hidden network = %v; want %q", err, want)
+	}
+	// A name in neither directory is unchanged: no claim about the default.
+	_, err = loadNetwork("nosuchmachine", nil)
+	if err == nil || strings.Contains(err.Error(), "BSSH_CONFIG_DIR") {
+		t.Errorf("unknown name = %v; want no BSSH_CONFIG_DIR hint", err)
+	}
+}
+
 // TestMachineHintNamesAMistypedCommand (#1139): `bssh shwo home` said only
 // "no machine shwo in home", blaming the machine when the command was the
 // typo. A word one typo from a command now leads with the command to type.
@@ -369,7 +402,6 @@ func TestShowMemberLine(t *testing.T) {
 	}
 }
 
-// TestShowSaysNotJoined (#843): a network of two answering members, both this
 // machine, but never joined: show must not claim "joined" (every command
 // refused with "demo is not joined yet"). It names the missing entries and
 // what to run, and in a wake it says join is the owner's act instead of
@@ -383,8 +415,8 @@ func TestShowSaysNotJoined(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ noJoin, want string }{
-		{"", "not joined: me:/second, second:/me missing; run bssh join demo"},
-		{"1", "not joined: me:/second, second:/me missing; run bssh join demo from the owner's shell"},
+		{"", "not joined: me:/second, second:/me missing; run bssh join demo)"},
+		{"1", "not joined: me:/second, second:/me missing; run bssh join demo (join is the owner's act here, BSSH_NO_JOIN=1: run it from the owner's shell))"},
 	} {
 		t.Setenv("BSSH_NO_JOIN", tc.noJoin)
 		out := captureStdout(t, func() {

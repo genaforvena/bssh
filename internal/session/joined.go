@@ -23,18 +23,25 @@ type NotJoinedError struct {
 }
 
 func (e *NotJoinedError) Error() string {
-	return fmt.Sprintf("%s is not joined yet (%s missing); run %s",
-		e.Network, strings.Join(e.Missing, ", "), JoinHint(e.Network))
+	return fmt.Sprintf("%s is not joined yet (%s missing); run %s%s",
+		e.Network, strings.Join(e.Missing, ", "), JoinHint(e.Network), JoinNote())
 }
 
 // JoinHint is what to run to finish a join. In a mind's wake (BSSH_NO_JOIN=1)
-// bssh itself refuses join (#843 asked for the error to say so): then it names
-// the owner's act instead of a command that will only refuse.
+// bssh itself refuses join (#843 asked for the error to say so): the command
+// stays exactly what a person types, and JoinNote carries the reason after it
+// (DM #1173: the reason inside the backticks was copied as join arguments).
 func JoinHint(network string) string {
-	if os.Getenv("BSSH_NO_JOIN") != "" {
-		return "bssh join " + network + " from the owner's shell (join is the owner's act here, BSSH_NO_JOIN=1)"
-	}
 	return "bssh join " + network
+}
+
+// JoinNote is why JoinHint may not be run here, worded for after the command.
+// Empty outside a wake.
+func JoinNote() string {
+	if os.Getenv("BSSH_NO_JOIN") != "" {
+		return " (join is the owner's act here, BSSH_NO_JOIN=1: run it from the owner's shell)"
+	}
+	return ""
 }
 
 // CheckJoined is checkJoined for callers outside the session, such as

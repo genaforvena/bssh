@@ -436,9 +436,10 @@ func (s *session) memberHint(name string) string {
 				name, s.net.Name, name)
 		}
 		// JoinHint, not a literal join: in a mind's wake bssh refuses join,
-		// so the line must name the owner's act there instead (#843).
-		return fmt.Sprintf("%s is a machine of %s, but /%s is not here: run `%s` first, then `cd /%s` runs commands there",
-			name, s.net.Name, name, JoinHint(s.net.Name), name)
+		// so the line names the owner's act there too (#843), outside the
+		// backticks so the command stays copyable (#1173).
+		return fmt.Sprintf("%s is a machine of %s, but /%s is not here: run `%s`%s first, then `cd /%s` runs commands there",
+			name, s.net.Name, name, JoinHint(s.net.Name), JoinNote(), name)
 	}
 	return ""
 }

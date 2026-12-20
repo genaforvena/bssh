@@ -671,6 +671,27 @@ func machineHint(dir, arg string) string {
 	return line
 }
 
+// configDirMovedHint explains a network found in the default config directory
+// but not in the one BSSH_CONFIG_DIR names (DM #1175: with it set to a scratch
+// dir, `bssh home ...` said only "no machine home in demo", never mentioning
+// the directory that made home vanish). Empty when no env override is set, the
+// dirs coincide, or the name is in neither.
+func configDirMovedHint(dir, arg string) string {
+	env := os.Getenv("BSSH_CONFIG_DIR")
+	if env == "" {
+		return ""
+	}
+	def, err := netfile.DefaultConfigDir()
+	if err != nil || def == dir {
+		return ""
+	}
+	path, err := netfile.Find(def, arg)
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf(" (%s is not in %s, where BSSH_CONFIG_DIR=%s sends the lookup, but it is %s: unset BSSH_CONFIG_DIR to use it)", arg, dir, env, path)
+}
+
 // loadNetwork loads the network a person named: home, home.net or a path.
 func loadNetwork(arg string, now func(netfile.Machine) string) (*netfile.Network, error) {
 	dir, err := netfile.ConfigDir()
@@ -682,6 +703,9 @@ func loadNetwork(arg string, now func(netfile.Machine) string) (*netfile.Network
 		hint := memberOfNetworkHint(dir, arg, now)
 		if hint != "" {
 			return nil, fmt.Errorf("no network %s%s; %s", arg, hint, knownNetworks(dir))
+		}
+		if moved := configDirMovedHint(dir, arg); moved != "" {
+			return nil, fmt.Errorf("no network %s%s; %s", arg, moved, knownNetworks(dir))
 		}
 		if strings.HasPrefix(arg, "-") {
 			// A dash-leading word is a flag from ssh's habits, not a network
@@ -858,7 +882,7 @@ func memberLine(netName string, m netfile.Machine, joinedErr error, answer strin
 	var notJoined *session.NotJoinedError
 	switch {
 	case errors.As(joinedErr, &notJoined):
-		joinedState = "not joined: " + strings.Join(notJoined.Missing, ", ") + " missing; run " + session.JoinHint(notJoined.Network)
+		joinedState = "not joined: " + strings.Join(notJoined.Missing, ", ") + " missing; run " + session.JoinHint(notJoined.Network) + session.JoinNote()
 	case joinedErr != nil:
 		if reason, connection := sshFailedReason(joinedErr); connection {
 			state = "unreachable (" + reason + ")"
@@ -900,7 +924,7 @@ func memberLine(netName string, m netfile.Machine, joinedErr error, answer strin
 		// rc 1 while the line said "commands run"). It keeps the missing
 		// entry and the command, and says exactly what still works.
 		joinedState = "not joined: /" + m.Name + " missing, but commands that stay off /" + m.Name +
-			" run; run " + session.JoinHint(netName) + " for `cd /" + m.Name + "`"
+			" run; run " + session.JoinHint(netName) + " for `cd /" + m.Name + "`" + session.JoinNote()
 	}
 	return where + "; " + state + ", " + joinedState
 }
