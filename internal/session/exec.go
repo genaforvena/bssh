@@ -354,14 +354,16 @@ func (s *session) noCommandHint(name string) string {
 	return ""
 }
 
-// bareNameHint is the line for a bare name no machine has. The machine list
-// never helps find a program, so it names what does: a typo, or the member
-// that has it (cd there). A machine left out of the session was not
-// searched: name it as the member-name branch does, instead of claiming it
-// has nothing (#1031). When every machine is left out, `cd /<machine>` is the
-// one command that cannot work, so the line names what can instead, and a
-// member skipped by BSSH_SKIP is not called one that does not answer (DM
-// #1142).
+// bareNameHint is the line for a bare name no machine has: it says the name
+// was not found on the network, names the machines that were not checked, and
+// gives what does help -- a spelling fix, or the member that has it (cd
+// there). The machine list never helps find a program. A machine left out of
+// the session was not searched: name it as the member-name branch does,
+// instead of claiming it has nothing (#1031). When every machine is left out,
+// `cd /<machine>` is the one command that cannot work, so the line names what
+// can instead, and a member skipped by BSSH_SKIP is not called one that does
+// not answer (DM #1142). Short and plain: the owner's DM #1158 said the long
+// parenthetical buries the simple answer.
 func (s *session) bareNameHint() string {
 	var leftOut []string
 	for _, m := range s.net.Machines {
@@ -386,31 +388,26 @@ func (s *session) bareNameHint() string {
 		}
 	}
 	// Two or more machines read as one line: name the list, then say they
-	// were not checked, with the verb agreeing (#1135: "alpha, beta ... it
+	// were not checked, with the verbs agreeing (#1135: "alpha, beta ... it
 	// does not answer" read as one machine).
 	they, were, do := "it", "was", "does"
 	if len(leftOut) > 1 {
 		they, were, do = "they", "were", "do"
 	}
-	why := they + " " + do + " not answer now"
+	why := they + " " + do + " not answer"
+	fix := "check the spelling, or cd /<machine> and run it there"
 	if len(skipped) > 0 {
 		if len(skipped) == len(leftOut) {
-			why = "BSSH_SKIP leaves it out"
-			if len(leftOut) > 1 {
-				why = "BSSH_SKIP leaves them out"
-			}
+			why = they + " " + were + " skipped"
 		} else {
-			why = "BSSH_SKIP leaves the skipped ones out, the rest " + do + " not answer now"
+			why = "the skipped ones are skipped, the rest do not answer"
 		}
-	}
-	next := "cd /<machine> and run it there"
-	if len(skipped) > 0 {
-		next = "unset BSSH_SKIP and run it again"
+		fix = "check the spelling, or unset BSSH_SKIP and run it again"
 	} else if len(leftOut) == len(s.net.Machines) {
-		next = "run it again once a machine answers"
+		fix = "check the spelling, or run it again once a machine answers"
 	}
-	return fmt.Sprintf(" (no machine of %s that answers has it: %s %s left out of this session, not checked: %s; check the spelling, or %s, bssh show %s lists the machines)",
-		s.net.Name, strings.Join(named, ", "), were, why, next, s.net.Name)
+	return fmt.Sprintf(" (not found on %s: %s %s not checked: %s; %s, bssh show %s lists the machines)",
+		s.net.Name, strings.Join(named, ", "), were, why, fix, s.net.Name)
 }
 
 // memberHint says what /<name> is for a member: mounted, offline, light,

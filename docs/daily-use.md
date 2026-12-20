@@ -657,17 +657,20 @@ and it is not an error by itself; a quick mount prints nothing after it.
   there. bssh words a missing program `no command` (a plain `sh` says `not
   found`); the two mean the same thing.
   A machine left out of the session (offline, or skipped) was not searched, so
-  the line says that first, then the same next steps: `(no machine of home
-  that answers has it: beta was left out of this session, not checked: it
-  does not answer now; check the spelling, or cd /<machine> and run it there,
-  bssh show home lists the machines)`. With more than one left out the verbs
-  agree with the list (`alpha, beta were ... they do not answer`), so the
-  line reads as machines that were skipped, not as one that was checked.
+  the line names it and says it was not checked, then the next steps:
+  `(not found on home: beta was not checked: it does not answer; check the
+  spelling, or cd /<machine> and run it there, bssh show home lists the
+  machines)`. With more than one left out they read as a list (`alpha, beta
+  were not checked: they do not answer`), not as one machine that was checked.
   With every machine left out, `cd /<machine>` cannot help, so the line names
   what does instead: `... check the spelling, or run it again once a machine
   answers`. A member skipped by `BSSH_SKIP` is marked `(skipped)` and the
-  reason is BSSH_SKIP, not a dead machine: `... not checked: BSSH_SKIP leaves
-  them out; check the spelling, or unset BSSH_SKIP and run it again`.
+  reason is the skip, not a dead machine: `... not checked: they were skipped;
+  check the spelling, or unset BSSH_SKIP and run it again` (one skipped, one
+  dead: `the skipped ones are skipped, the rest do not answer`). `BSSH_SKIP`
+  comes from the program that started bssh, not from bssh: if a name is
+  skipped and you did not set it, the shell or service around you did, and
+  `env -u BSSH_SKIP bssh ...` runs without it.
   A name one small edit (a dropped, added or wrong letter; two in a name of
   six letters or more) away from a machine's is named as the typo, with what that
   machine is: `bssh: "alpa": no command (alpa is no machine of home: did

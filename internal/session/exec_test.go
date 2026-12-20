@@ -773,7 +773,7 @@ func TestMissingProgramNamesTheMachines(t *testing.T) {
 			"nosuchprogram --version",
 			map[string]bool{"beta": true},
 			"",
-			`bssh: "nosuchprogram": no command (no machine of home that answers has it: beta was left out of this session, not checked: it does not answer now; check the spelling, or cd /<machine> and run it there, bssh show home lists the machines)` + "\n",
+			`bssh: "nosuchprogram": no command (not found on home: beta was not checked: it does not answer; check the spelling, or cd /<machine> and run it there, bssh show home lists the machines)` + "\n",
 		},
 		// Two left out: the verbs agree with the list, so nobody reads the
 		// line as one machine that did not answer. With every machine left
@@ -784,7 +784,7 @@ func TestMissingProgramNamesTheMachines(t *testing.T) {
 			"nosuchprogram --version",
 			map[string]bool{"alpha": true, "beta": true},
 			"",
-			`bssh: "nosuchprogram": no command (no machine of home that answers has it: alpha, beta were left out of this session, not checked: they do not answer now; check the spelling, or run it again once a machine answers, bssh show home lists the machines)` + "\n",
+			`bssh: "nosuchprogram": no command (not found on home: alpha, beta were not checked: they do not answer; check the spelling, or run it again once a machine answers, bssh show home lists the machines)` + "\n",
 		},
 		// A skipped member is not one that does not answer: the line says
 		// BSSH_SKIP left it out, and names unsetting it as the fix.
@@ -792,14 +792,14 @@ func TestMissingProgramNamesTheMachines(t *testing.T) {
 			"nosuchprogram --version",
 			map[string]bool{"alpha": true, "beta": true},
 			"alpha,beta",
-			`bssh: "nosuchprogram": no command (no machine of home that answers has it: alpha (skipped), beta (skipped) were left out of this session, not checked: BSSH_SKIP leaves them out; check the spelling, or unset BSSH_SKIP and run it again, bssh show home lists the machines)` + "\n",
+			`bssh: "nosuchprogram": no command (not found on home: alpha (skipped), beta (skipped) were not checked: they were skipped; check the spelling, or unset BSSH_SKIP and run it again, bssh show home lists the machines)` + "\n",
 		},
 		// One skipped, one dead: the reason is told apart per member.
 		{
 			"nosuchprogram --version",
 			map[string]bool{"alpha": true, "beta": true},
 			"beta",
-			`bssh: "nosuchprogram": no command (no machine of home that answers has it: alpha, beta (skipped) were left out of this session, not checked: BSSH_SKIP leaves the skipped ones out, the rest do not answer now; check the spelling, or unset BSSH_SKIP and run it again, bssh show home lists the machines)` + "\n",
+			`bssh: "nosuchprogram": no command (not found on home: alpha, beta (skipped) were not checked: the skipped ones are skipped, the rest do not answer; check the spelling, or unset BSSH_SKIP and run it again, bssh show home lists the machines)` + "\n",
 		},
 		// A path that is not under a member names the members to stand on
 		// and the slash-free spelling (#1091: the owner's /nosuchprogram got
