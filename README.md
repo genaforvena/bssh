@@ -208,7 +208,12 @@ never holds file contents and never changes a run's output.
    bare name that is no network either is read as a machine you meant:
    `bssh nosuchmachine hostname` says `no machine nosuchmachine in home (home
    has laptop, alpha; bssh show home lists them)`, naming the first network's
-   machines (home sorts first). A
+   machines (home sorts first). When the name is a member of a network, the
+   line says so and how to reach it, and a run that opens a network adds what
+   `bssh show` would say about that member right now: `alpha is a member of
+   home, not a network: run on it with /alpha/... paths, e.g. 'bssh home
+   "/alpha/CMD"'; unreachable (refused)` -- so an offline machine is not read
+   as no such machine. A
    program path under a machine the network does not have says so: `bssh:
    "/nope/bin/ls": no command (nope is not a machine of home: it has alpha,
    beta; bssh show home lists them, and /nope/bin/ls does not exist)`.
@@ -351,7 +356,12 @@ shell's current directory on the machine the name is looked up on, so
   false` prints nothing and the pipeline's status is `false`'s), while a
   write to a closed descriptor is still the builtin's `I/O error`. An
   explicit `kill -PIPE $$` is a signal like any other.
-- Many sessions at once; ending or killing one never takes another's files away.
+- Many sessions at once; ending or killing one never takes another's files
+  away. A second session on the same network reuses the mounted tree and the
+  process holding it: the last session to end unmounts it. A holder left over
+  from a crashed session is cleared before a new one starts, and one that a
+  newer holder superseded ends once its last session detaches, without
+  touching the newer holder's mount, socket or state.
 - A private usage log and `bssh usage` to read it: runs and failures per day,
   each error with an example command (the 20 most common, then how many more),
   the slowest commands and who ran them
