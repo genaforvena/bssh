@@ -209,7 +209,13 @@ never holds file contents and never changes a run's output.
    this session: it does not answer now` for a member that is offline or left
    out by `BSSH_SKIP` (verbs agree with a list of several: `alpha, beta were
    left out ..., not checked: they do not answer now`; a light member not
-   mounted yet is told its `cd` takes the mount on first use). The network's
+   mounted yet is told its `cd` takes the mount on first use). A bare name no
+   machine has names the machines that were left out, so the line never claims
+   a machine without them was searched: `(not found on home: beta was not
+   checked: it does not answer; check the spelling, or cd /<machine> and run it
+   there, bssh show home lists the machines)`, with `(skipped)` after a member
+   `BSSH_SKIP` left out (the reason is the skip, and the fix is to unset it).
+   The network's
    own name (`home ls`, ssh's form) is told to run the command itself, and
    `home/command` (a slash but no leading one, so a name to look up) says
    `home is the network, not a member: home/command is no path -- run
