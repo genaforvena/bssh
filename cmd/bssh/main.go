@@ -564,6 +564,13 @@ func knownNetworks(dir string) string {
 // member right now (memberAnswer): a session run then says the machine is
 // unreachable instead of only "not a network" (#1130), while join keeps the
 // plain hint and dials nothing.
+//
+// For a bare member name the suggested form is `cd /<member> && CMD`, not
+// `/<member>/CMD`: a bare command word is no path at /<member>, so
+// `bssh home "/alpha/uptime"` failed with "no program at /alpha/uptime"
+// (DM #1147), while `cd /alpha` puts the shell where the bare name is
+// looked up. A path the person typed is kept as it is: it names a program
+// by its real path, which is what running a path means.
 func memberOfNetworkHint(dir, arg string, now func(netfile.Machine) string) string {
 	paths, err := netfile.List(dir)
 	if err != nil {
@@ -593,7 +600,7 @@ func memberOfNetworkHint(dir, arg string, now func(netfile.Machine) string) stri
 			if rest != "" {
 				return fmt.Sprintf(" (%s is a member of %s, not a network: run 'bssh %s /%s%s'%s)", member, n.Name, n.Name, member, rest, state)
 			}
-			return fmt.Sprintf(" (%s is a member of %s, not a network: run on it with /%s/... paths, e.g. 'bssh %s \"/%s/CMD\"'%s)", arg, n.Name, member, n.Name, member, state)
+			return fmt.Sprintf(" (%s is a member of %s, not a network: run on it with 'bssh %s \"cd /%s && CMD\"' (/%s is its whole filesystem)%s)", arg, n.Name, n.Name, member, member, state)
 		}
 	}
 	return ""

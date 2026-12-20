@@ -550,9 +550,15 @@ func TestLocalMemberPathNoCommand(t *testing.T) {
 			"(/alpha is / on alpha, so this is /command/x, not a program: command is the shell's own command, so run it by itself (command ...), not by its path)\n"},
 
 		// Not joined: /alpha is not there, so the line says the path is no
-		// program and names the slash-free spelling and the members (#1091).
+		// program and names the members to stand on (#1091). The rest has a
+		// slash, so it is no word to look up and the slash-free spelling is
+		// not named: that spelling is a relative path, which says only
+		// "check the directory it is in" (DM #1147).
 		{"/alpha/nosuch_xyz; echo st=$?", nil, "bssh: \"/alpha/nosuch_xyz\": no command " +
-			"(no program at /alpha/nosuch_xyz: a path is not a command here -- drop the leading slash to run alpha/nosuch_xyz, or cd /<machine> (alpha, beta) and run it there)\n"},
+			"(no program at /alpha/nosuch_xyz: a path is not a command here -- cd /<machine> (alpha, beta) and run it there, or run the program by a path under the machine that has it)\n"},
+		// A one-element rest is a bare name, so the slash-free reading stays.
+		{"/nosuchprogram; echo st=$?", nil, "bssh: \"/nosuchprogram\": no command " +
+			"(no program at /nosuchprogram: a path is not a command here -- drop the leading slash to run nosuchprogram, or cd /<machine> (alpha, beta) and run it there)\n"},
 		// A path under no member already had the wording, with the hint.
 		{"/nosuch_xyz/nosuch_xyz; echo st=$?", nil, "bssh: \"/nosuch_xyz/nosuch_xyz\": no command " +
 			"(nosuch_xyz is not a machine of home: it has alpha, beta; bssh show home lists them, and /nosuch_xyz/nosuch_xyz does not exist)\n"},
@@ -799,7 +805,10 @@ func TestMissingProgramNamesTheMachines(t *testing.T) {
 		// and the slash-free spelling (#1091: the owner's /nosuchprogram got
 		// the bare line with no next step).
 		{"/nosuchprogram", nil, "", `bssh: "/nosuchprogram": no command (no program at /nosuchprogram: a path is not a command here -- drop the leading slash to run nosuchprogram, or cd /<machine> (alpha, beta) and run it there)` + "\n"},
-		{"/alpha/nosuchprogram", nil, "", `bssh: "/alpha/nosuchprogram": no command (no program at /alpha/nosuchprogram: a path is not a command here -- drop the leading slash to run alpha/nosuchprogram, or cd /<machine> (alpha, beta) and run it there)` + "\n"},
+		// A rest with a slash is a relative path, not a word to look up: the
+		// slash-free spelling is not offered (DM #1147: "drop the leading
+		// slash to run alpha/usr/bin/pwd" then said it is no program either).
+		{"/alpha/usr/bin/nosuchprogram", nil, "", `bssh: "/alpha/usr/bin/nosuchprogram": no command (no program at /alpha/usr/bin/nosuchprogram: a path is not a command here -- cd /<machine> (alpha, beta) and run it there, or run the program by a path under the machine that has it)` + "\n"},
 		// /<network>/... is not a path either: "drop the leading slash" would
 		// name home/... , which the network branch then refuses (a path under
 		// a /home directory on the network `home` got both lines).

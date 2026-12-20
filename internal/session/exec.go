@@ -463,6 +463,8 @@ func (s *session) nearestMember(name string) string {
 // bare command typed with one (`/ls`): both readings are named, with the
 // members to stand on, since `cd /beta` is where a program of another
 // machine is run (#1091). A member that has the program is named first.
+// A rest with a slash in it is no word to look up, so only the members to
+// stand on are named then (DM #1147).
 func (s *session) slashPathHint(name string) string {
 	if e := s.elsewhereHint(name); e != "" {
 		return e
@@ -482,11 +484,20 @@ func (s *session) slashPathHint(name string) string {
 	// up: /<network>/... would then name the network as a directory, which
 	// no hint accepts either (a /<network>/<someone>/... path on a network
 	// named like a machine's home got "run <network>/..." and then "<network>
-	// is the network, not a member" from that very spelling).
+	// is the network, not a member" from that very spelling). A rest with a
+	// slash in it (/alpha/usr/bin/pwd) is a relative path, which no lookup
+	// accepts either (DM #1147: the line said "drop the leading slash to run
+	// alpha/usr/bin/pwd", and that said "check the directory it is in"), so
+	// then the members to stand on are the only next step.
 	rest := strings.TrimPrefix(name, "/")
-	if first, _, _ := strings.Cut(rest, "/"); first == s.net.Name {
+	first, tail, nested := strings.Cut(rest, "/")
+	if first == s.net.Name {
 		return fmt.Sprintf(" (no program at %s: a path is not a command here -- %s is the network, not a directory: run the program itself, or cd /<machine> (%s) and run it there)",
 			name, s.net.Name, list)
+	}
+	if nested && tail != "" {
+		return fmt.Sprintf(" (no program at %s: a path is not a command here -- cd /<machine> (%s) and run it there, or run the program by a path under the machine that has it)",
+			name, list)
 	}
 	return fmt.Sprintf(" (no program at %s: a path is not a command here -- drop the leading slash to run %s, or cd /<machine> (%s) and run it there)",
 		name, rest, list)

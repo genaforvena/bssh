@@ -179,8 +179,12 @@ never holds file contents and never changes a run's output.
    /hostname, not a program: for a command, cd /alpha and run it, or type its
    real path)`, and before `join` the same line drops the `/alpha is /` claim
    and names the members to stand on: `no program at /alpha/hostname: a path
-   is not a command here -- drop the leading slash to run alpha/hostname, or
-   cd /<machine> (alpha, beta) and run it there`. When the first element after
+   is not a command here -- cd /<machine> (alpha, beta) and run it there, or
+   run the program by a path under the machine that has it`. Dropping the
+   leading slash is only offered for a one-word rest (`/nosuchprogram`:
+   `drop the leading slash to run nosuchprogram, ...`): `alpha/hostname` with
+   a slash in it is a relative path, which is no command either. When the first
+   element after
    `/<own name>` is a shell builtin, no program can live there, so the line
    says to run it by itself: `/alpha/command/x` (also `/command/x` on alpha)
    says `command is the shell's own command, so run it by itself (command
@@ -218,9 +222,9 @@ never holds file contents and never changes a run's output.
    machines (home sorts first). When the name is a member of a network, the
    line says so and how to reach it, and a run that opens a network adds what
    `bssh show` would say about that member right now: `alpha is a member of
-   home, not a network: run on it with /alpha/... paths, e.g. 'bssh home
-   "/alpha/CMD"'; unreachable (refused)` -- so an offline machine is not read
-   as no such machine. A
+   home, not a network: run on it with 'bssh home "cd /alpha && CMD"' (/alpha
+   is its whole filesystem); unreachable (refused)` -- so an offline machine is
+   not read as no such machine. A
    program path under a machine the network does not have says so: `bssh:
    "/nope/bin/ls": no command (nope is not a machine of home: it has alpha,
    beta; bssh show home lists them, and /nope/bin/ls does not exist)`.

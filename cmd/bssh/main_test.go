@@ -39,10 +39,12 @@ func TestLoadNetworkByNameFileNameAndPath(t *testing.T) {
 	// (#806): the file holds alpha, so `bssh alpha ls` reads as a typo in a
 	// network name unless the line says alpha is a member.
 	// (#915 the owner was told `bssh home CMD` for `bssh alpha ...`, but that
-	// runs on the driver, not alpha: the hint now gives the path form that
-	// reaches the member, which is what docs/daily-use.md documents.)
+	// runs on the driver, not alpha: the hint gives the form that reaches the
+	// member. DM #1147: `/<member>/CMD` failed for a bare CMD, since it is no
+	// path at /<member>, so the form is `cd /<member> && CMD`, which is what
+	// docs/daily-use.md documents.)
 	_, err := loadNetwork("alpha", nil)
-	want := "no network alpha (alpha is a member of home, not a network: run on it with /alpha/... paths, e.g. 'bssh home \"/alpha/CMD\"'); known networks: home"
+	want := `no network alpha (alpha is a member of home, not a network: run on it with 'bssh home "cd /alpha && CMD"' (/alpha is its whole filesystem)); known networks: home`
 	if err == nil || err.Error() != want {
 		t.Errorf("member name in the network slot = %v; want %q", err, want)
 	}
@@ -135,7 +137,7 @@ func TestMemberHintAddsTheMembersState(t *testing.T) {
 		return "unreachable (refused)"
 	}
 	_, err := loadNetwork("beta", now)
-	want := "no network beta (beta is a member of home, not a network: run on it with /beta/... paths, e.g. 'bssh home \"/beta/CMD\"'; unreachable (refused)); known networks: home"
+	want := `no network beta (beta is a member of home, not a network: run on it with 'bssh home "cd /beta && CMD"' (/beta is its whole filesystem); unreachable (refused)); known networks: home`
 	if err == nil || err.Error() != want {
 		t.Errorf("member name with a probe = %v; want %q", err, want)
 	}
