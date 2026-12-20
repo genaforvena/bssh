@@ -471,11 +471,14 @@ offline`) without stopping the others; `|| echo` keeps the loop going and
 marks which one failed. The line says the member is offline, not which
 `/<name>` entries are missing or that a join would fix it: `bssh show home`
 tells a member that is merely unjoined from one that is down. Do not test a
-member with `command -v` (or `[ -x ]` on a bare name) before the `cd`: those
-check this machine's `PATH`, not the member's, so they report a program for a
-machine that is down. Run the check on the member, after `cd`:
-`bssh home "cd /$m && command -v git"`. Run on a two-member network with one
-member offline.
+member with `command -v` (or `[ -x ]` on a bare name): those check this
+machine's `PATH`, not the member's, so they report a program for a machine
+that is down. `cd` does not change that (`command -v` searches `PATH`, and the
+`cd` only moves the directory): after `cd /$m`, `command -v git` still finds
+the driver's git, or nothing. Run the program itself after the `cd` and let
+its status answer: `bssh home "cd /$m && git --version"`. A bare name runs on
+the member holding the directory, and an offline or unjoined member fails on
+the `cd`. Run on a two-member network with one member offline.
 
 ## How to see state
 
