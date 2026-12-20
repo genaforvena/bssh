@@ -76,7 +76,7 @@ func TestOfflineRunNamesMemberOnce(t *testing.T) {
 	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{
 		{Name: "alpha"}, {Name: "beta", Host: "192.0.2.1", Kind: netfile.SSH},
 	}}
-	for _, command := range []string{"cat /beta/etc/hostname", "cat < /beta/etc/hostname", "ls /beta"} {
+	for _, command := range []string{"cat /beta/etc/hostname", "cat < /beta/etc/hostname", "ls /beta", "head -2 /beta/etc/hostname"} {
 		t.Run(command, func(t *testing.T) {
 			var errOut bytes.Buffer
 			s := &session{net: n, opts: Options{
