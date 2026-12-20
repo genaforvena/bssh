@@ -217,15 +217,20 @@ func (l *lazyMember) acquire(logf func(string, ...any)) (*sharedMount, error) {
 // fails every read. It says what to do instead, as checkJoined does for a dead
 // /<name> at the session's start.
 func (s *session) mountLazy(l *lazyMember, path string) error {
+	// A mount left at the point is checked before the dial: when it is dead,
+	// "offline" is the wrong story however the member's ssh answered. The
+	// owner's router was mounted for a day by a holder that never answered,
+	// and every /router access said "router is offline" while the mount, not
+	// the machine, was the failure (#1048's kind, seen again 2026-12-20).
+	if deadMount(l.point) {
+		return deadMountError{l.m.Name}
+	}
 	if l.reachState() == offline {
 		// Not named here: the caller prints the failing line (row 9.1),
 		// so the member is not said twice -- once bare and once as the
 		// command's error -- as it was for a light member touched by a
 		// command (#434). A path handler wraps this in "open ...:".
 		return offlineError{name: l.m.Name}
-	}
-	if deadMount(l.point) {
-		return deadMountError{l.m.Name}
 	}
 	if err := makeMountPoint(l.point); err != nil {
 		return fmt.Errorf("%s: %w", l.point, err)

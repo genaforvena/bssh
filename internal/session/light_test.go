@@ -346,6 +346,42 @@ func TestLazyLightOnDeadMountSaysUnmount(t *testing.T) {
 	}
 }
 
+// The dial can fail while a dead mount is what a path actually meets: the
+// member's ssh was cut by the session's short probe, but /<name> is a mount
+// left behind by a holder that never answered. Saying "offline" there sends
+// the person to wait for a machine that is not the failure; the mount is, and
+// the fix is to unmount it. The owner saw this on the real router
+// (2026-12-20): `ls /router` was EIO while every command said offline.
+func TestLazyLightDeadMountWinsOverAFailedDial(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "notadir")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	point := filepath.Join(file, "beta")
+	orig := mountForTest
+	var acquired []string
+	mountForTest = func(point string, _ []string) (*sharedMount, error) {
+		acquired = append(acquired, point)
+		return &sharedMount{point: point}, nil
+	}
+	defer func() { mountForTest = orig }()
+
+	s := &session{opts: Options{Log: io.Discard}, offline: map[string]bool{}}
+	beta := &lazyMember{m: netfile.Machine{Name: "beta", Host: "beta", Kind: netfile.Light}, point: point}
+	beta.reachOnce.Do(func() { beta.reach = offline }) // the probe did not answer
+	s.lazy = map[string]*lazyMember{"beta": beta}
+	err := s.lazyAt(point + "/locked/x")
+	if err == nil || !strings.Contains(err.Error(), "mounted but not answering") {
+		t.Fatalf("a path under a dead mount with a failed dial = %v, want the dead mount line", err)
+	}
+	if strings.Contains(err.Error(), "is offline") {
+		t.Errorf("a dead mount was called offline: %v", err)
+	}
+	if len(acquired) != 0 {
+		t.Errorf("a new mount was taken over a dead one: %v", acquired)
+	}
+}
+
 // Row 9.1 and 10.8: a command that succeeds says nothing about a member it
 // never used. A light member is dialed on first touch, but the dial alone is
 // not a use: `home mkdir -p ~/x` ran fine while the real router was asleep and
