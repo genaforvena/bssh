@@ -285,3 +285,30 @@ func TestConfigDir(t *testing.T) {
 		t.Errorf("ConfigDir without HOME = %q, %v; want under %q", dir, err, u.HomeDir)
 	}
 }
+
+// TestNearName: a name one small edit from exactly one candidate is named as
+// the typo; an exact name, a far name, or two equally near candidates are not.
+func TestNearName(t *testing.T) {
+	names := []string{"alpha", "beta", "router", "workstation"}
+	for _, tc := range []struct {
+		name  string
+		names []string
+		want  string
+	}{
+		{"alpa", names, "alpha"},
+		{"routr", names, "router"},
+		{"wrkstaton", names, "workstation"}, // two edits, a long name
+		{"alpha", names, ""},                // exact: no typo
+		{"delta", names, ""},                // two edits from the short beta
+		{"nosuchprogram", names, ""},
+		{"alpa", []string{"alpha", "alp"}, ""}, // a tie is no guess
+		{"anything", nil, ""},
+	} {
+		if got := NearName(tc.name, tc.names); got != tc.want {
+			t.Errorf("NearName(%q, %v) = %q, want %q", tc.name, tc.names, got, tc.want)
+		}
+	}
+	if got := EditDistance("kitten", "sitting"); got != 3 {
+		t.Errorf("EditDistance(kitten, sitting) = %d, want 3", got)
+	}
+}

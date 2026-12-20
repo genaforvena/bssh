@@ -508,7 +508,7 @@ func runRemove(args []string) error {
 	path, err := netfile.Find(dir, args[0])
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("remove: no network %s; %s", args[0], knownNetworks(dir))
+			return fmt.Errorf("remove: no network %s%s; %s", args[0], swappedHint(dir, args[0], args[1]), knownNetworks(dir))
 		}
 		return err
 	}
@@ -517,6 +517,20 @@ func runRemove(args []string) error {
 	}
 	fmt.Printf("%s: removed %s\n", filepath.Base(path), args[1])
 	return nil
+}
+
+// swappedHint names the command a person meant when the network argument is
+// no network but the member argument is one: `bssh remove me2 demo` has the
+// two the wrong way round, and "no network me2" alone does not show it. It
+// names the network's own spelling (demo.net -> demo) as well, so the line is
+// a command that runs. With no such network it is the empty string.
+func swappedHint(dir, network, member string) string {
+	path, err := netfile.Find(dir, member)
+	if err != nil {
+		return ""
+	}
+	name := strings.TrimSuffix(filepath.Base(path), netfile.Ext)
+	return fmt.Sprintf(" (did you mean 'bssh remove %s %s'? usage: bssh remove NAME MEMBER)", name, network)
 }
 
 // knownNetworks is the hint an unknown-network error carries.

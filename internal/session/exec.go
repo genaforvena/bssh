@@ -406,59 +406,14 @@ func (s *session) memberHint(name string) string {
 }
 
 // nearestMember is the one machine whose name is a small edit away from
-// name (a dropped, added or wrong letter: `alpa` for `alpha`), or
-// the empty string. Only one candidate is named: with two the guess would be
-// as likely wrong as right, and the machine list follows anyway.
+// name (`alpa` for `alpha`), or the empty string: netfile.NearName decides,
+// over this network's machine names.
 func (s *session) nearestMember(name string) string {
-	best, bestDist, tie := "", 0, false
-	for _, m := range s.net.Machines {
-		if m.Name == name {
-			return ""
-		}
-		d := editDistance(name, m.Name)
-		// One edit is a typo; a second is only plausible in a long name
-		// (`alpa` for `alpha` is one). Short names get one edit
-		// only: `delta` is two edits from `beta` and is no typo of it.
-		bound := 1
-		if len(m.Name) >= 6 {
-			bound = 2
-		}
-		if d == 0 || d > bound {
-			continue
-		}
-		switch {
-		case best == "" || d < bestDist:
-			best, bestDist, tie = m.Name, d, false
-		case d == bestDist:
-			tie = true
-		}
+	names := make([]string, len(s.net.Machines))
+	for i, m := range s.net.Machines {
+		names[i] = m.Name
 	}
-	if tie {
-		return ""
-	}
-	return best
-}
-
-// editDistance is the number of single-letter insertions, deletions and
-// substitutions that turn a into b (Levenshtein, two rows).
-func editDistance(a, b string) int {
-	prev := make([]int, len(b)+1)
-	cur := make([]int, len(b)+1)
-	for j := range prev {
-		prev[j] = j
-	}
-	for i := 1; i <= len(a); i++ {
-		cur[0] = i
-		for j := 1; j <= len(b); j++ {
-			cost := 1
-			if a[i-1] == b[j-1] {
-				cost = 0
-			}
-			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
-		}
-		prev, cur = cur, prev
-	}
-	return prev[len(b)]
+	return netfile.NearName(name, names)
 }
 
 // slashPathHint explains a missing program named by an absolute path that is

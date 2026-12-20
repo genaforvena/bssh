@@ -974,14 +974,6 @@ func TestRemove(t *testing.T) {
 	if !strings.Contains(errOut, "no machine beta") || !strings.Contains(errOut, "alpha") {
 		t.Errorf("stderr %q; want the unknown member and the ones demo has", errOut)
 	}
-	errOut = captureStderr(t, func() {
-		if code := runMain([]string{"remove", "nosuch", "beta"}); code != 1 {
-			t.Errorf("removing from an unknown network exited %d, want 1", code)
-		}
-	})
-	if !strings.Contains(errOut, "known networks: demo") {
-		t.Errorf("stderr %q; want the known networks", errOut)
-	}
 	if out := captureStderr(t, func() {
 		if code := runMain([]string{"remove", "demo"}); code != 1 {
 			t.Errorf("remove with one argument exited %d, want 1", code)
@@ -1070,5 +1062,40 @@ func TestWakeGuardFollowsSymlinks(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(owner, "fresh.net")); err == nil {
 		t.Error("bssh new wrote into the owner's config dir through a symlink")
+	}
+}
+
+// TestRemoveErrorHints: `bssh remove` errors show what to type: an unknown
+// network lists the known ones, and the two arguments the wrong way round
+// (#1137: `bssh remove me2 demo` said only "no network me2") get the command
+// that works with the network's own spelling, plus the use line.
+func TestRemoveErrorHints(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("BSSH_CONFIG_DIR", dir)
+	t.Setenv("BSSH_STATE_DIR", t.TempDir()) // runMain records every run; never the real log
+	if err := os.WriteFile(filepath.Join(dir, "demo.net"), []byte("alpha local\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	errOut := captureStderr(t, func() {
+		if code := runMain([]string{"remove", "nosuch", "beta"}); code != 1 {
+			t.Errorf("removing from an unknown network exited %d, want 1", code)
+		}
+	})
+	if !strings.Contains(errOut, "known networks: demo") {
+		t.Errorf("stderr %q; want the known networks", errOut)
+	}
+	if strings.Contains(errOut, "did you mean") {
+		t.Errorf("stderr %q; no hint when the second argument is no network either", errOut)
+	}
+	errOut = captureStderr(t, func() {
+		if code := runMain([]string{"remove", "me2", "demo"}); code != 1 {
+			t.Errorf("remove with the arguments swapped exited %d, want 1", code)
+		}
+	})
+	for _, want := range []string{"no network me2", "did you mean 'bssh remove demo me2'", "usage: bssh remove NAME MEMBER"} {
+		if !strings.Contains(errOut, want) {
+			t.Errorf("stderr %q; want %q", errOut, want)
+		}
 	}
 }

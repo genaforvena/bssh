@@ -117,6 +117,63 @@ func List(dir string) ([]string, error) {
 	return paths, nil
 }
 
+// NearName is the one name in names whose name is a small edit away from name
+// (a dropped, added or wrong letter: `alpa` for `alpha`), or the empty string.
+// Only one candidate is named: with two the guess would be as likely wrong as
+// right, and the caller lists the names anyway. A name that is itself in names
+// is no typo and gives the empty string.
+func NearName(name string, names []string) string {
+	best, bestDist, tie := "", 0, false
+	for _, other := range names {
+		if other == name {
+			return ""
+		}
+		d := EditDistance(name, other)
+		// One edit is a typo; a second is only plausible in a long name
+		// (`alpa` for `alpha` is one). Short names get one edit
+		// only: `delta` is two edits from `beta` and is no typo of it.
+		bound := 1
+		if len(other) >= 6 {
+			bound = 2
+		}
+		if d == 0 || d > bound {
+			continue
+		}
+		switch {
+		case best == "" || d < bestDist:
+			best, bestDist, tie = other, d, false
+		case d == bestDist:
+			tie = true
+		}
+	}
+	if tie {
+		return ""
+	}
+	return best
+}
+
+// EditDistance is the number of single-letter insertions, deletions and
+// substitutions that turn a into b (Levenshtein, two rows).
+func EditDistance(a, b string) int {
+	prev := make([]int, len(b)+1)
+	cur := make([]int, len(b)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		cur[0] = i
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+		}
+		prev, cur = cur, prev
+	}
+	return prev[len(b)]
+}
+
 // New creates the network file for name in dir and returns its path. It
 // refuses to replace an existing one, so a mistyped name cannot lose a network.
 func New(dir, name string) (string, error) {
