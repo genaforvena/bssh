@@ -68,6 +68,9 @@ touches that machine puts the same state in its own words,
 `<name> is offline` (`bssh: cat: alpha is offline`), so read `unreachable` in
 `show` and `alpha is offline` from a command as one state: show's check got no
 answer, which is exactly what the command then reports.
+A member whose `/<name>` is mounted but dead is named as that mount, with the
+unmount, before bssh dials: `show` reads that way whatever ssh would say,
+since reaching the machine would not clear the mount.
 
 On this machine the `/<own name>` link `join` makes is
 read too: a member without it is `not joined: /<name> missing, but commands
@@ -183,12 +186,15 @@ never holds file contents and never changes a run's output.
    run the program by a path under the machine that has it`. Dropping the
    leading slash is only offered for a one-word rest (`/nosuchprogram`:
    `drop the leading slash to run nosuchprogram, ...`): `alpha/hostname` with
-   a slash in it is a relative path, which is no command either. When the first
-   element after
-   `/<own name>` is a shell builtin, no program can live there, so the line
-   says to run it by itself: `/alpha/command/x` (also `/command/x` on alpha)
-   says `command is the shell's own command, so run it by itself (command
-   ...), not by its path`. A missing program with a
+   a slash in it is a relative path, which is no command either -- when its
+   first element is a member, the line names the absolute spelling instead
+   (`alpha/hostname`: `alpha is a machine of home, not a directory here: for
+   a path on it, use /alpha/hostname; or cd /alpha and run it there`, and a
+   member left out of the session says it does not answer now). When the
+   first element after `/<own name>` is a shell builtin, no program can live
+   there, so the line says to run it by itself: `/alpha/command/x` (also
+   `/command/x` on alpha) says `command is the shell's own command, so run it
+   by itself (command ...), not by its path`. A missing program with a
    leading slash under no member at all gets that second line too
    (`/nosuchprogram`), since the slash is either a real path or a command
    typed with one; the members it names are the ones that answer. When the
