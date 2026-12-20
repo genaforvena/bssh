@@ -699,10 +699,17 @@ and it is not an error by itself; a quick mount prints nothing after it.
   mistyped only the file path (`/nope/nofile.txt` for a real directory) must
   hear that the file is missing, not only that some machine name is wrong.
   `test -e /nope/x` is false, `ls /nope/` and globs see no
-  such directory, and `cd /nope` alone is an ordinary path: `can't cd to
-  /nope` (2) -- unless the name is a small edit off a member's, when it
-  gets the hint too: `cd /alpa` is `cd: /alpa: No such file or directory
-  (alpa is not a machine of home: did you mean alpha? ...)`. A real
+  such directory, and `cd /nope` alone is an ordinary path when /nope is a
+  directory somewhere (a real top-level one like /tmp, or on a local member):
+  `can't cd to /nope` (2). When it is no directory anywhere it names the
+  machines instead, as a machine name that does not exist: `cd /nope` is
+  `cd: /nope: No such file or directory (nope is not a machine of home: it
+  has alpha, beta; bssh show home lists them)`. A small edit off a member's
+  name gets `did you mean` as before: `cd /alpa` is `cd: /alpa: No such
+  file or directory (alpa is not a machine of home: did you mean alpha?
+  ...)`. `test -d /nope` still answers false, and a program's own argument
+  (`cat /nope`) keeps its ordinary line: only `cd` and `test` place a bare
+  name as a directory. A real
   directory of that name in `/` (or on a local member) is an ordinary path.
   When the name is a small edit off a member's, the line says so first:
   `cd /alpa/x` is `cd: /alpa/x: No such file or directory (alpa is not a

@@ -265,6 +265,9 @@ func (s *session) offlineHandlers() []interp.RunnerOption {
 				if nh := s.notHereMember(name); nh != nil {
 					return nil, &os.PathError{Op: "stat", Path: name, Err: nh}
 				}
+				if unk := s.bareUnknownMember(name); unk != nil {
+					return nil, &os.PathError{Op: "stat", Path: name, Err: unk}
+				}
 			}
 			return info, err
 		}),

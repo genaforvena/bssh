@@ -682,6 +682,44 @@ func (s *session) unknownMember(p string) *unknownMachineError {
 	return &unknownMachineError{name: want, net: s.net.Name, members: strings.Join(names, ", "), path: filepath.Clean(p), near: s.nearestMember(want)}
 }
 
+// bareUnknownMember is unknownMember for a one-element path (/nomachine) that
+// the stat handler already found missing: cd and `test -d` on it said only
+// "can't cd" or answered false, naming nothing to try (novice T11). It is a
+// machine name only when the network has no member by it, it is no near miss
+// of one (that has its own did-you-mean line from unknownMember), and /<name>
+// is no real directory on this machine or a local member (/tmp is an ordinary
+// path). Only stat asks: a program's argument keeps its own line, as README
+// says for `cat /nosuch_xyz`.
+func (s *session) bareUnknownMember(p string) *unknownMachineError {
+	p = filepath.Clean(p)
+	if !strings.HasPrefix(p, "/") || strings.Contains(strings.TrimPrefix(p, "/"), "/") {
+		return nil
+	}
+	want := strings.TrimPrefix(p, "/")
+	if want == "" || s.nearestMember(want) != "" {
+		return nil
+	}
+	names := make([]string, 0, len(s.net.Machines))
+	for _, m := range s.net.Machines {
+		if m.Name == want {
+			return nil
+		}
+		names = append(names, m.Name)
+	}
+	if _, err := os.Lstat(p); err == nil {
+		return nil
+	}
+	for _, m := range s.members() {
+		if !m.local() {
+			continue
+		}
+		if info, err := os.Stat(m.point + "/" + want); err == nil && info.IsDir() {
+			return nil
+		}
+	}
+	return &unknownMachineError{name: want, net: s.net.Name, members: strings.Join(names, ", "), path: p}
+}
+
 // unknownHint is the message when a program or one of its arguments is under
 // a machine the network does not have, else the empty string. The command
 // does not run: the program's own "No such file or directory" would blame the

@@ -238,10 +238,16 @@ never holds file contents and never changes a run's output.
    under a directory that is not there, so it never claims only the first.
    `test`, globbing and `ls`
    on a directory of that name do not catch it: `/nope` alone is an ordinary
-   path (`cd /nope` says `can't cd to /nope`, 2) -- unless it is one edit off
-   a member's name, when it gets the hint: `cd /alpa` is `cd: /alpa: No such
+   path while /nope is a real directory somewhere (`cd /nope` says `can't cd
+   to /nope`, 2); a bare name that is no directory anywhere and no member
+   says which machines there are, as a path under one does (`cd /nope` is
+   `cd: /nope: No such file or directory (nope is not a machine of home: it
+   has alpha, beta; bssh show home lists them)`), and one edit off a member's
+   name gets `did you mean`: `cd /alpa` is `cd: /alpa: No such
    file or directory (alpa is not a machine of home: did you mean alpha? it
-   has alpha, beta; bssh show home lists them)`. A program named by a
+   has alpha, beta; bssh show home lists them)`. A program's own argument
+   keeps its ordinary line (`cat /nope` says only `No such file or
+   directory`). A program named by a
    relative path (`./count.sh`, `sub/x`) is looked up from your current
    directory, which the line cannot name: `./count.sh` is `no command (no
    program at ./count.sh: a path is not a command here -- check the directory

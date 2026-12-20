@@ -909,8 +909,49 @@ func TestNearMissMemberPathIsNamed(t *testing.T) {
 		// A one-element path that is one edit from a member is the same
 		// typo: the owner's `cd /mesh-hom` said only "can't cd".
 		{"cd /alpa; echo st=$?", "bssh: 1: cd: /alpa: No such file or directory (" + hint + ")\n", "st=2\n"},
-		// ... but a plain missing file of that shape keeps dash's line.
-		{"cd /nope; echo st=$?", "bssh: 1: cd: can't cd to /nope\n", "st=2\n"},
+		// A bare name under / that is no member and no directory anywhere
+		// now names the machines too (novice T11: `cd /nomachine` said only
+		// "can't cd"); one edit off a member keeps the did-you-mean line.
+		{"cd /nope; echo st=$?", "bssh: 1: cd: /nope: No such file or directory (nope is not a machine of home: it has alpha, beta; bssh show home lists them)\n", "st=2\n"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: net, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			_ = s.shell(context.Background())
+			if got := errOut.String(); got != tc.wantErr {
+				t.Errorf("stderr = %q, want %q", got, tc.wantErr)
+			}
+			if got := out.String(); got != tc.wantOut {
+				t.Errorf("stdout = %q, want %q", got, tc.wantOut)
+			}
+		})
+	}
+}
+
+// A bare missing name under / is placed as a machine by cd and test, and by
+// nothing else (novice T11, DM #1151): `cd /nomachine` said only "can't cd",
+// naming no next step. A real top-level directory (/tmp) and a plain file
+// stay ordinary, `test -e` stays false, and a program's argument keeps its
+// own line: only a directory lookup has the machine question to ask.
+func TestBareUnknownMachineIsNamed(t *testing.T) {
+	net := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "alpha", Host: ""},
+		{Name: "beta", Host: "me@beta", Kind: netfile.SSH},
+	}}
+	const hint = "nomachine is not a machine of home: it has alpha, beta; bssh show home lists them"
+	for _, tc := range []struct{ command, wantErr, wantOut string }{
+		{"cd /nomachine; echo st=$?", "bssh: 1: cd: /nomachine: No such file or directory (" + hint + ")\n", "st=2\n"},
+		// A near miss keeps its did-you-mean line.
+		{"cd /alpa; echo st=$?", "bssh: 1: cd: /alpa: No such file or directory (alpa is not a machine of home: did you mean alpha? it has alpha, beta; bssh show home lists them)\n", "st=2\n"},
+		// A real top-level directory is an ordinary path.
+		{"cd /tmp; echo st=$?", "", "st=0\n"},
+		// A missing file of that shape is still the program's own line.
+		{"cat /nosuch_xyz; echo st=$?", "cat: /nosuch_xyz: No such file or directory\n", "st=1\n"},
+		// test places it as a directory too, but only answers false.
+		{"[ -d /nomachine ] && echo yes || echo no", "", "no\n"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer
@@ -2531,7 +2572,9 @@ func TestPwdCdUmaskOptionsMatchDash(t *testing.T) {
 		{"cd -x /; echo st=$?", "bssh: 1: cd: Illegal option -x\n", "st=2\n"},
 		{"cd -- /; echo st=$?", "", "st=0\n"},
 		{"cd -L /; echo st=$?", "", "st=0\n"},
-		{"cd /nosuchdir; echo st=$?", "bssh: 1: cd: can't cd to /nosuchdir\n", "st=2\n"},
+		// A bare missing name under / is bssh's machine hint now, not
+		// dash's "can't cd": it names what to try (novice T11).
+		{"cd /nosuchdir; echo st=$?", "bssh: 1: cd: /nosuchdir: No such file or directory (nosuchdir is not a machine of home: it has alpha; bssh show home lists them)\n", "st=2\n"},
 		{"cd ''; echo st=$?", "", "st=0\n"},
 		{"umask -9; echo st=$?", "bssh: 1: umask: Illegal option -9\n", "st=2\n"},
 		{"umask -p; echo st=$?", "bssh: 1: umask: Illegal option -p\n", "st=2\n"},
@@ -2580,7 +2623,9 @@ func TestCdPathAndDashMatchDash(t *testing.T) {
 		{"CDPATH=cd; cd nope; echo st=$?", "bssh: 2: cd: can't cd to nope\n", "st=2\n"},
 		{"unset OLDPWD; cd - >/dev/null; echo st=$?", "", "st=0\n"},
 		{"OLDPWD=; cd - >/dev/null; echo st=$?", "", "st=0\n"},
-		{"OLDPWD=/nosuchdir; cd -; echo st=$?", "bssh: 2: cd: can't cd to /nosuchdir\n", "/nosuchdir\nst=2\n"},
+		// OLDPWD is a bare missing name under / too, so it gets the machine
+		// hint; the printed OLDPWD is unchanged.
+		{"OLDPWD=/nosuchdir; cd -; echo st=$?", "bssh: 2: cd: /nosuchdir: No such file or directory (nosuchdir is not a machine of home: it has alpha; bssh show home lists them)\n", "/nosuchdir\nst=2\n"},
 		// A non-OS failure of the path itself (ENOTDIR, a symlink loop) is
 		// dash's "can't cd to PATH" too: dash words every failed chdir
 		// itself and never shows "not a directory".
