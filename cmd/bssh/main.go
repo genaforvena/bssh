@@ -977,6 +977,14 @@ func ownNameLinked(root, name string) bool {
 // permission denied): "unreachable" alone read as "down" while the same machine
 // ran commands fine, and left nothing to act on (#799).
 func answerState(ctx context.Context, m netfile.Machine, wait time.Duration) string {
+	// A mount left at /<name> is checked before the dial, as a session does
+	// (session.mountLazy): when it is dead, "unreachable" is the wrong
+	// story whatever ssh says, and the fix is to unmount, not to reach the
+	// machine. #1177: /router was a dead mount while show called router
+	// "unreachable (refused), never joined" and never named the mount.
+	if dead := deadMountAt("/" + m.Name); dead != "" {
+		return dead
+	}
 	if m.ADB != "" {
 		if _, err := exec.LookPath("adb"); err != nil {
 			return "unknown, adb is not installed"
@@ -994,6 +1002,10 @@ func answerState(ctx context.Context, m netfile.Machine, wait time.Duration) str
 	}
 	return "reachable"
 }
+
+// deadMountAt is session.DeadMount, a variable so a test can pin that a dead
+// mount wins over the dial without needing a real dead mount at /<name>.
+var deadMountAt = session.DeadMount
 
 // memberAnswer is what a session run's member hint says about a member before
 // it refuses the name as a network: the same words `bssh show` uses for that

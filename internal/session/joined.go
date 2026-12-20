@@ -127,6 +127,16 @@ func deadMount(p string) bool {
 	return err != nil && !errors.Is(err, fs.ErrNotExist)
 }
 
+// DeadMount is deadMount for a caller outside the session that must say the
+// same thing before it dials: empty when p is usable, else the dead-mount
+// line (with its unmount, or whom to ask in a wake) for p's name.
+func DeadMount(p string) string {
+	if !deadMount(p) {
+		return ""
+	}
+	return deadMountError{name: strings.TrimPrefix(p, "/")}.Error()
+}
+
 // statWithin is os.Stat, given up on after d: a hung FUSE mount can block a
 // stat forever, and a message that never comes is worse than "not answering".
 func statWithin(p string, d time.Duration) error {

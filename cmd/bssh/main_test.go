@@ -268,7 +268,9 @@ func TestHintWithAnEmptyNetworkName(t *testing.T) {
 func TestShowLightMembers(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("BSSH_CONFIG_DIR", dir)
-	net := "alpha local\nrouter 192.0.2.1 light\nphone adb:good\nother adb:bad\n"
+	// "gateway", not "router": the driver may have a real /router mount, and
+	// show now names a dead one (#1177), which would replace the dial's line.
+	net := "alpha local\ngateway 192.0.2.1 light\nphone adb:good\nother adb:bad\n"
 	if err := os.WriteFile(filepath.Join(dir, "home.net"), []byte(net), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -286,7 +288,7 @@ func TestShowLightMembers(t *testing.T) {
 	})
 	for _, want := range []string{
 		"1. alpha (local",
-		"2. router (light, ssh 192.0.2.1, read-only; unreachable (",
+		"2. gateway (light, ssh 192.0.2.1, read-only; unreachable (",
 		"3. phone (light, adb good, read-only; answers (device), never joined)",
 		"4. other (light, adb bad, read-only; does not answer: adb bad: error: device not found, never joined)",
 	} {
@@ -399,6 +401,31 @@ func TestShowMemberLine(t *testing.T) {
 				t.Errorf("show repeats a raw error: %q", got)
 			}
 		})
+	}
+}
+
+// TestShowNamesADeadMount (#1177): /router was a dead mount while show said
+// only "unreachable (refused), never joined", so nothing on the line named the
+// mount or the unmount. With the mount dead, the member's state is the
+// dead-mount line, whatever ssh would say, for a light member and an ssh one.
+func TestShowNamesADeadMount(t *testing.T) {
+	line := "/router is mounted but not answering (a dead mount); unmount it: fusermount3 -uz /router, or restart bssh"
+	orig := deadMountAt
+	deadMountAt = func(p string) string {
+		if p == "/router" {
+			return line
+		}
+		return ""
+	}
+	defer func() { deadMountAt = orig }()
+	for _, m := range []netfile.Machine{
+		{Name: "router", Host: "router", Kind: netfile.Light},
+		{Name: "router", Host: "192.0.2.1", Kind: netfile.SSH},
+	} {
+		got := answerState(context.Background(), m, showWait)
+		if got != line {
+			t.Errorf("%s member on a dead mount = %q, want the dead-mount line %q", m.Kind, got, line)
+		}
 	}
 }
 

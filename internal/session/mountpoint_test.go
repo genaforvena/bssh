@@ -63,3 +63,25 @@ func TestDeadMountErrorInWakeAsksOwner(t *testing.T) {
 		t.Errorf("in a wake the line does not say whom to ask: %q", inWake)
 	}
 }
+
+// TestDeadMountLine: the exported form says nothing for a usable path and the
+// dead-mount line, naming the path's member, for one that cannot be read.
+func TestDeadMountLine(t *testing.T) {
+	if got := DeadMount(t.TempDir()); got != "" {
+		t.Errorf("a readable directory = %q, want no line", got)
+	}
+	missing := filepath.Join(t.TempDir(), "nosuch")
+	if got := DeadMount(missing); got != "" {
+		t.Errorf("a missing path = %q, want no line", got)
+	}
+	file := filepath.Join(t.TempDir(), "notadir")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	point := filepath.Join(file, "router")
+	got := DeadMount(point)
+	want := strings.TrimPrefix(point, "/") + " is mounted but not answering (a dead mount); unmount it: fusermount3 -uz " + point
+	if !strings.HasPrefix(got, want) {
+		t.Errorf("a dead mount = %q, want it to start %q", got, want)
+	}
+}

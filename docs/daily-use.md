@@ -463,9 +463,12 @@ other -- so `show` saying `unreachable` while a command under the member
 works, or the reverse, is not a contradiction: each line is true for its own
 check at its own moment. Run the command to know whether a member works now,
 and `show` again for the current listing; a new session after a member
-returns includes it again. If the member answered but the check failed for
-another reason, `show` keeps the check's own line (a dead mount names the
-unmount) instead of calling the machine unreachable. `show` opens no session,
+returns includes it again. A `/<name>` left mounted but dead is checked
+before the dial, as a session does: `show` prints the dead-mount line
+(with the unmount) for that member whatever ssh would say, since reaching
+the machine would not clear the mount. If the member answered but the check
+failed for another reason, `show` keeps the check's own line instead of
+calling the machine unreachable. `show` opens no session,
 so `BSSH_SKIP` does not apply to it: a member you skipped is still listed and
 still checked (DM #1165: `BSSH_SKIP=router` yet `show home` tried router). The
 skip only shapes a session's lines, as above.
