@@ -1065,11 +1065,11 @@ func TestWakeGuardFollowsSymlinks(t *testing.T) {
 	}
 }
 
-// TestRemoveErrorHints: `bssh remove` errors show what to type: an unknown
-// network lists the known ones, and the two arguments the wrong way round
-// (#1137: `bssh remove me2 demo` said only "no network me2") get the command
-// that works with the network's own spelling, plus the use line.
-func TestRemoveErrorHints(t *testing.T) {
+// TestEditErrorHints: `bssh remove` and `bssh add` errors show what to type:
+// an unknown network lists the known ones, and the two arguments the wrong way
+// round (#1137: `bssh remove me2 demo` said only "no network me2") get the
+// command that works with the network's own spelling, plus the use line.
+func TestEditErrorHints(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("BSSH_CONFIG_DIR", dir)
 	t.Setenv("BSSH_STATE_DIR", t.TempDir()) // runMain records every run; never the real log
@@ -1088,14 +1088,28 @@ func TestRemoveErrorHints(t *testing.T) {
 	if strings.Contains(errOut, "did you mean") {
 		t.Errorf("stderr %q; no hint when the second argument is no network either", errOut)
 	}
-	errOut = captureStderr(t, func() {
-		if code := runMain([]string{"remove", "me2", "demo"}); code != 1 {
-			t.Errorf("remove with the arguments swapped exited %d, want 1", code)
-		}
-	})
-	for _, want := range []string{"no network me2", "did you mean 'bssh remove demo me2'", "usage: bssh remove NAME MEMBER"} {
-		if !strings.Contains(errOut, want) {
-			t.Errorf("stderr %q; want %q", errOut, want)
+	for _, tc := range []struct {
+		args  []string
+		wants []string
+	}{
+		{
+			[]string{"remove", "me2", "demo"},
+			[]string{"no network me2", "did you mean 'bssh remove demo me2'", "usage: bssh remove NAME MEMBER"},
+		},
+		{
+			[]string{"add", "alpha", "demo", "1.2.3.4"},
+			[]string{"no network alpha", "did you mean 'bssh add demo alpha 1.2.3.4'", "usage: bssh add NAME MEMBER SSH-DESTINATION"},
+		},
+	} {
+		errOut = captureStderr(t, func() {
+			if code := runMain(tc.args); code != 1 {
+				t.Errorf("%v exited %d, want 1", tc.args, code)
+			}
+		})
+		for _, want := range tc.wants {
+			if !strings.Contains(errOut, want) {
+				t.Errorf("%v: stderr %q; want %q", tc.args, errOut, want)
+			}
 		}
 	}
 }

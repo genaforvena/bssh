@@ -612,6 +612,11 @@ and it is not an error by itself; a quick mount prints nothing after it.
   machine that does not answer, or `reachable` for one that does -- so an
   offline machine is not read as "no such machine". `bssh join` keeps the
   plain hint, since it checks the members itself.
+  `bssh remove` and `bssh add` take the network first, and `remove` shows it
+  when the two are the wrong way round: `bssh remove me2 demo` says `no network
+  me2 (did you mean 'bssh remove demo me2'? usage: bssh remove NAME MEMBER);
+  known networks: demo`. The hint appears only when the second word names a
+  network, so a genuinely wrong network name gets no false guess.
 - `bssh: no machine nosuchmachine in home (home has alpha, beta; bssh show home lists them)`
   - a bare name that is no network is read as a machine you meant to run on
   (`bssh MACHINE CMD`), so the line leads with that reading rather than "no
