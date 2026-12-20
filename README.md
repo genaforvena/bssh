@@ -152,6 +152,12 @@ a shell command line use bssh NETWORK 'sh -c "..."')`. A `--` is dropped, as
 ssh does, wherever it stands: `bssh -- home` is `bssh home`, and `bssh home --
 uname -s` is `bssh home uname -s`.
 
+A mistyped command is named before the machine reading: `bssh shwo home` leads
+with `did you mean 'bssh show'?`, since a swapped pair of letters is one typo.
+`add` and `remove` take the network first, and say so when the two are the wrong
+way round: `bssh remove me2 demo` adds `did you mean 'bssh remove demo me2'?`
+when `me2` is not a network but the second word is one.
+
 Every run also appends one line to a private usage log (`bssh usage` reads
 it): time, who ran it, network, command words, exit code, duration and the
 first error (the run's own, not bssh's notices: an offline member, a
