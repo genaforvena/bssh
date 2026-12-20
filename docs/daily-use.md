@@ -481,8 +481,9 @@ machine, and for the machine you typed on `/<own name>` is `/` itself, so
 `/$m/hostname` there is just `/hostname`. `cd` switches to the member first,
 so a bare command runs there; an unjoined member fails on the `cd`.
 
-An offline member makes its own command fail (exit 1, `bssh: 1: cd: beta is
-offline`) without stopping the others; `|| echo` keeps the loop going and
+An offline member makes its own command fail (exit 2, `bssh: 1: cd: beta is
+offline`: `cd` is the shell builtin, and a failed `cd` exits 2) without
+stopping the others; `|| echo` keeps the loop going and
 marks which one failed. The line says the member is offline, not which
 `/<name>` entries are missing or that a join would fix it: `bssh show home`
 tells a member that is merely unjoined from one that is down. Do not test a
@@ -494,6 +495,10 @@ the driver's git, or nothing. Run the program itself after the `cd` and let
 its status answer: `bssh home "cd /$m && git --version"`. A bare name runs on
 the member holding the directory, and an offline or unjoined member fails on
 the `cd`. Run on a two-member network with one member offline.
+
+Not every program takes `--version`: `tmux --version` prints its usage and
+exits 1, while `tmux -V` prints the version. For a program like that try `-V`
+or `--help`, or run the subcommand you actually need and read its error.
 
 ## How to see state
 
