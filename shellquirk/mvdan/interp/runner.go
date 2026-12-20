@@ -2701,22 +2701,28 @@ func (r *Runner) open(ctx context.Context, path string, flags int, mode os.FileM
 	mode &^= r.umask // like bash, apply the shell's umask to created files
 	f, err := r.openHandler(r.handlerCtx(ctx, handlerKindOpen, todoPos), path, flags, mode)
 	// TODO: support wrapped PathError returned from openHandler.
-	switch err.(type) {
-	case nil:
-		return f, nil
-	case *os.PathError:
+	if pe, ok := errors.AsType[*os.PathError](err); ok {
+		// The open handler joins a relative path with the shell's
+		// directory, so the error names the joined path; dash names the
+		// path as the user typed it.
+		if pe.Path != path && absPath(r.Dir, path) == pe.Path {
+			pe = &os.PathError{Op: pe.Op, Path: path, Err: pe.Err}
+			err = pe
+		}
 		if print {
 			// dash words a redirect's open error as `cannot open FILE:
 			// REASON` for input and `cannot create FILE: REASON` for
 			// output, with its own short reason text. bssh printed Go's
 			// `open FILE: reason`, which the owner's usage log kept
 			// failing on. `$(<file)` reads, as dash's `cannot open` shows.
-			r.errf("%s\n", dashOpenError(err.(*os.PathError), flags&(os.O_WRONLY|os.O_RDWR) == 0))
+			r.errf("%s\n", dashOpenError(pe, flags&(os.O_WRONLY|os.O_RDWR) == 0))
 		}
-	default: // handler's custom fatal error
+		return nil, err
+	}
+	if err != nil { // handler's custom fatal error
 		r.exit.fatal(err)
 	}
-	return nil, err
+	return f, nil
 }
 
 // dashOpenError words a failed redirect open as dash does: "cannot open" for

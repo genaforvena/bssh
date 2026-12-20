@@ -125,14 +125,15 @@ ErrPermission/EISDIR only. Found from the owner's usage-log class
 `d57c7ece` (`> /tmp/bssh-test/loglist.txt`, where /tmp/bssh-test is a
 binary): there the path was wrong, but the wording differed.
 
-Fixed 2026-12-20 (breaker), partly: ENOTDIR is now worded as not-existing,
-as dash does, and every other errno keeps the C library's text capitalized
+Fixed 2026-12-20 (breaker): ENOTDIR is worded as not-existing, as dash
+does, every other errno keeps the C library's text capitalized
 (ENAMETOOLONG `File name too long`, ELOOP `Too many levels of symbolic
-links`) instead of Go's lower-case one; `strerrorText` (`os_unix.go`) does
-it. `cases/redirect-open-reason-words.sh` pins it. Still different, and why
-this script stays here: bssh prints a relative path made absolute
-(`cannot create /ABS/nodir/f`) where dash prints it as typed, because the
-open handler joins the shell's directory before opening.
+links`) instead of Go's lower-case one (`strerrorText`, `os_unix.go`), and
+the path is printed as typed, not made absolute (`Runner.open` keeps the
+typed path in the message). `cases/redirect-open-reason-words.sh` and
+`cases/redirect-open-relative-path.sh` pin it, with
+`TestRedirectOpenErrorNamesPathAsTyped`; the script moved to `cases/` as
+`redirect-open-relative-path.sh`.
 
 
 The reference matters: bssh aims at plain `sh` (design rule 5), and the

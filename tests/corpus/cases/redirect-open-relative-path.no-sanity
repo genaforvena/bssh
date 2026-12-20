@@ -1,0 +1,4 @@
+bash --posix words a failed redirect open as `nodir/f: No such file or directory`
+and exits 1, where dash (the reference) says `cannot create nodir/f: Directory
+nonexistent` and exits 2, so the sanity run is skipped; row 2.1 still runs the
+case against bssh (measured 2026-12-20, bash 5.x).

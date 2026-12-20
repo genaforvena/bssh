@@ -55,6 +55,36 @@ func TestRedirectOpenErrorWordsLikeDash(t *testing.T) {
 	}
 }
 
+// TestRedirectOpenErrorNamesPathAsTyped: dash names the redirect's path as
+// the user typed it; the open handler joins a relative path with the shell's
+// directory, so bssh used to print the joined, absolute path.
+func TestRedirectOpenErrorNamesPathAsTyped(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct{ command, want string }{
+		{"echo x > nodir/f", "cannot create nodir/f: Directory nonexistent"},
+		{"cat < nodir/f", "cannot open nodir/f: No such file"},
+	} {
+		var out, errOut bytes.Buffer
+		s := &session{net: n, opts: Options{
+			In: strings.NewReader(""), Command: tc.command,
+			Out: &out, Err: &errOut, Log: io.Discard,
+		}}
+		err := s.shell(context.Background())
+		var status ExitStatus
+		if !errors.As(err, &status) || status.ExitCode() != 2 {
+			t.Fatalf("%q: shell = %v, want exit status 2", tc.command, err)
+		}
+		if !strings.Contains(errOut.String(), tc.want) {
+			t.Errorf("%q: stderr = %q, want %q", tc.command, errOut.String(), tc.want)
+		}
+		if strings.Contains(errOut.String(), dir) {
+			t.Errorf("%q: stderr = %q, names the absolute path %q", tc.command, errOut.String(), dir)
+		}
+	}
+}
+
 // `<>` opens a file for reading and writing: on fd 0 when no descriptor is
 // named, and on 1 or 2 when one is. bssh used to reject a `<>` without an
 // explicit descriptor (`unhandled redirect op: <>`), though dash accepts it.
