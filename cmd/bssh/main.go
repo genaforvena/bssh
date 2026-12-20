@@ -537,8 +537,11 @@ func knownNetworks(dir string) string {
 // name, while alpha is a machine of home. A leading /<member>/... path (#840:
 // `bssh /router/uptime`) gets the same hint, naming the command that works,
 // `bssh home /router/uptime`. A member name is only looked for among the
-// networks whose file loaded.
-func memberOfNetworkHint(dir, arg string) string {
+// networks whose file loaded. now, when not nil, adds what is known about the
+// member right now (memberAnswer): a session run then says the machine is
+// unreachable instead of only "not a network" (#1130), while join keeps the
+// plain hint and dials nothing.
+func memberOfNetworkHint(dir, arg string, now func(netfile.Machine) string) string {
 	paths, err := netfile.List(dir)
 	if err != nil {
 		return ""
@@ -558,10 +561,16 @@ func memberOfNetworkHint(dir, arg string) string {
 			if m.Name != member {
 				continue
 			}
-			if rest != "" {
-				return fmt.Sprintf(" (%s is a member of %s, not a network: run 'bssh %s /%s%s')", member, n.Name, n.Name, member, rest)
+			state := ""
+			if now != nil {
+				if s := now(m); s != "" {
+					state = "; " + s
+				}
 			}
-			return fmt.Sprintf(" (%s is a member of %s, not a network: run on it with /%s/... paths, e.g. 'bssh %s \"/%s/CMD\"')", arg, n.Name, member, n.Name, member)
+			if rest != "" {
+				return fmt.Sprintf(" (%s is a member of %s, not a network: run 'bssh %s /%s%s'%s)", member, n.Name, n.Name, member, rest, state)
+			}
+			return fmt.Sprintf(" (%s is a member of %s, not a network: run on it with /%s/... paths, e.g. 'bssh %s \"/%s/CMD\"'%s)", arg, n.Name, member, n.Name, member, state)
 		}
 	}
 	return ""
@@ -626,14 +635,14 @@ func machineHint(dir, arg string) string {
 }
 
 // loadNetwork loads the network a person named: home, home.net or a path.
-func loadNetwork(arg string) (*netfile.Network, error) {
+func loadNetwork(arg string, now func(netfile.Machine) string) (*netfile.Network, error) {
 	dir, err := netfile.ConfigDir()
 	if err != nil {
 		return nil, err
 	}
 	path, err := netfile.Find(dir, arg)
 	if errors.Is(err, os.ErrNotExist) {
-		hint := memberOfNetworkHint(dir, arg)
+		hint := memberOfNetworkHint(dir, arg, now)
 		if hint != "" {
 			return nil, fmt.Errorf("no network %s%s; %s", arg, hint, knownNetworks(dir))
 		}
@@ -920,6 +929,23 @@ func answerState(ctx context.Context, m netfile.Machine, wait time.Duration) str
 	return "reachable"
 }
 
+// memberAnswer is what a session run's member hint says about a member before
+// it refuses the name as a network: the same words `bssh show` uses for that
+// member (unreachable with ssh's reason, or reachable), bounded by showWait so
+// a sleeping machine costs a couple of seconds and no more. A local member is
+// not dialed: it is this machine, so there is nothing to be offline.
+// #1130: `bssh beta hostname` said only that beta is "not a network" while
+// `bssh show home` called it unreachable and `bssh home /beta/...` said it is
+// offline: a beginner reads "not a network" as "no such machine".
+func memberAnswer(m netfile.Machine) string {
+	if m.Local() {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), showWait)
+	defer cancel()
+	return answerState(ctx, m, showWait)
+}
+
 // sshFailures is ssh's own words for a failed connection and the short reason
 // `bssh show` prints for them.
 var sshFailures = []struct{ ssh, reason string }{
@@ -1088,7 +1114,7 @@ func runJoin(r *run, args []string) error {
 	if fs.NArg() != 1 {
 		return fmt.Errorf("join: want exactly one network file, got %d arguments", fs.NArg())
 	}
-	n, err := loadNetwork(fs.Arg(0))
+	n, err := loadNetwork(fs.Arg(0), nil)
 	if err != nil {
 		return err
 	}
@@ -1120,7 +1146,7 @@ func runJoin(r *run, args []string) error {
 }
 
 func runSession(ctx context.Context, r *run, netPath string, args []string) error {
-	n, err := loadNetwork(netPath)
+	n, err := loadNetwork(netPath, memberAnswer)
 	if err != nil {
 		return err
 	}

@@ -23,15 +23,15 @@ func TestLoadNetworkByNameFileNameAndPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, arg := range []string{"home", "home.net", file} {
-		n, err := loadNetwork(arg)
+		n, err := loadNetwork(arg, nil)
 		if err != nil || len(n.Machines) != 1 {
-			t.Errorf("loadNetwork(%q) = %v, %v", arg, n, err)
+			t.Errorf("loadNetwork(%q, nil) = %v, %v", arg, n, err)
 		}
 	}
 	// #1051: a bare name that is no network is read as a machine, so the line
 	// leads with that reading and names the networks without saying a machine
 	// like router (a member of home that also has a router.net) is one.
-	if _, err := loadNetwork("hmoe"); err == nil || !strings.Contains(err.Error(), "no machine hmoe in home (home has alpha") {
+	if _, err := loadNetwork("hmoe", nil); err == nil || !strings.Contains(err.Error(), "no machine hmoe in home (home has alpha") {
 		t.Errorf("unknown name: %v; want the machine reading with home's machines", err)
 	}
 
@@ -41,7 +41,7 @@ func TestLoadNetworkByNameFileNameAndPath(t *testing.T) {
 	// (#915 the owner was told `bssh home CMD` for `bssh alpha ...`, but that
 	// runs on the driver, not alpha: the hint now gives the path form that
 	// reaches the member, which is what docs/daily-use.md documents.)
-	_, err := loadNetwork("alpha")
+	_, err := loadNetwork("alpha", nil)
 	want := "no network alpha (alpha is a member of home, not a network: run on it with /alpha/... paths, e.g. 'bssh home \"/alpha/CMD\"'); known networks: home"
 	if err == nil || err.Error() != want {
 		t.Errorf("member name in the network slot = %v; want %q", err, want)
@@ -51,7 +51,7 @@ func TestLoadNetworkByNameFileNameAndPath(t *testing.T) {
 	// `bssh /router/uptime`, read the member path's hint "for router, use
 	// /router/...", and got "no network"). The line now names the command
 	// that works, with the whole path kept.
-	_, err = loadNetwork("/alpha/etc/hostname")
+	_, err = loadNetwork("/alpha/etc/hostname", nil)
 	want = "no network /alpha/etc/hostname (alpha is a member of home, not a network: run 'bssh home /alpha/etc/hostname'); known networks: home"
 	if err == nil || err.Error() != want {
 		t.Errorf("member path in the network slot = %v; want %q", err, want)
@@ -63,7 +63,7 @@ func TestLoadNetworkByNameFileNameAndPath(t *testing.T) {
 	// and named a network the person never typed. #1051: it still led with
 	// "no network" though home existed, and the network list read as if a
 	// member were a network; now the machine reading is the whole line.
-	_, err = loadNetwork("nosuchmachine")
+	_, err = loadNetwork("nosuchmachine", nil)
 	want = "no machine nosuchmachine in home (home has alpha; bssh show home lists them)"
 	if err == nil || err.Error() != want {
 		t.Errorf("unknown machine in the network slot = %v; want %q", err, want)
@@ -74,7 +74,7 @@ func TestLoadNetworkByNameFileNameAndPath(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "lab.net"), []byte("box local\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err = loadNetwork("nosuchmachine")
+	_, err = loadNetwork("nosuchmachine", nil)
 	want = "no machine nosuchmachine in home (home has alpha; bssh show home lists them); other networks: lab"
 	if err == nil || err.Error() != want {
 		t.Errorf("unknown machine with several networks = %v; want %q", err, want)
@@ -83,16 +83,51 @@ func TestLoadNetworkByNameFileNameAndPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A network's own name is not a machine: `bssh home` opens the network.
-	if _, err := loadNetwork("home"); err != nil {
+	if _, err := loadNetwork("home", nil); err != nil {
 		t.Errorf("a network name was read as a machine: %v", err)
 	}
 	// A dash-leading word is a flag, not a network: `bssh -c 'echo hi'` was
 	// answered "no machine is named -c" (91 runs), which never says that -c is
 	// ssh's flag and bssh wants the quoted line after the network.
-	_, err = loadNetwork("-c")
+	_, err = loadNetwork("-c", nil)
 	want = `no network -c (-c is not a network: bssh takes a network name first, and for a shell command line use bssh NETWORK 'sh -c "..."'); known networks: home, lab`
 	if err == nil || err.Error() != want {
 		t.Errorf("dash word in the network slot = %v; want %q", err, want)
+	}
+}
+
+// TestMemberHintAddsTheMembersState (#1130): a session run that gets a member's
+// name where a network goes also says what show says about that member, so an
+// offline machine is not only "not a network" -- the DM's one machine, two
+// errors. join passes no probe: it must not dial. A member that answers adds
+// nothing for a local machine, which is this one.
+func TestMemberHintAddsTheMembersState(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("BSSH_CONFIG_DIR", dir)
+	if err := os.WriteFile(filepath.Join(dir, "home.net"), []byte("alpha local\nbeta me@192.0.2.1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	asked := map[string]bool{}
+	now := func(m netfile.Machine) string {
+		asked[m.Name] = true
+		return "unreachable (refused)"
+	}
+	_, err := loadNetwork("beta", now)
+	want := "no network beta (beta is a member of home, not a network: run on it with /beta/... paths, e.g. 'bssh home \"/beta/CMD\"'; unreachable (refused)); known networks: home"
+	if err == nil || err.Error() != want {
+		t.Errorf("member name with a probe = %v; want %q", err, want)
+	}
+	if !asked["beta"] {
+		t.Errorf("the probe was not asked about beta: %v", asked)
+	}
+	_, err = loadNetwork("/beta/etc/hostname", now)
+	want = "no network /beta/etc/hostname (beta is a member of home, not a network: run 'bssh home /beta/etc/hostname'; unreachable (refused)); known networks: home"
+	if err == nil || err.Error() != want {
+		t.Errorf("member path with a probe = %v; want %q", err, want)
+	}
+	// No probe (join): the hint is as before.
+	if _, err := loadNetwork("beta", nil); err == nil || strings.Contains(err.Error(), "unreachable") {
+		t.Errorf("member name without a probe = %v; want the plain hint", err)
 	}
 }
 
@@ -109,7 +144,7 @@ func TestOtherNetworksSkipsAMemberNetwork(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "router.net"), []byte("router 192.0.2.1\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := loadNetwork("nosuchmachine")
+	_, err := loadNetwork("nosuchmachine", nil)
 	want := "no machine nosuchmachine in home (home has alpha, router; bssh show home lists them)"
 	if err == nil || err.Error() != want {
 		t.Errorf("unknown machine with a member-named network = %v; want %q", err, want)
@@ -118,7 +153,7 @@ func TestOtherNetworksSkipsAMemberNetwork(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "lab.net"), []byte("box local\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err = loadNetwork("nosuchmachine")
+	_, err = loadNetwork("nosuchmachine", nil)
 	want += "; other networks: lab"
 	if err == nil || err.Error() != want {
 		t.Errorf("unknown machine with an unrelated network = %v; want %q", err, want)
@@ -157,7 +192,7 @@ func TestHintWithAnEmptyNetworkName(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "home.net"), []byte("alpha local\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := loadNetwork("nosuchmachine")
+	_, err := loadNetwork("nosuchmachine", nil)
 	want := "no machine nosuchmachine in  ( has zulu; bssh show  lists them); other networks: home"
 	if err == nil || err.Error() != want {
 		t.Errorf("unknown machine with an empty network name = %v; want %q", err, want)

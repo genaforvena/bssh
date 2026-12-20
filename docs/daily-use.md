@@ -606,7 +606,12 @@ and it is not an error by itself; a quick mount prints nothing after it.
   the network slot gets the same line with the path kept: `no network
   /router/uptime (router is a member of home, not a network: run 'bssh home
   /router/uptime')`. The list names networks, not machines, and `bssh show
-  home` lists home's machines.
+  home` lists home's machines. A run that opens a network (`bssh NETWORK ...`)
+  also says what `bssh show` would say about that member right now, after the
+  hint: `... e.g. 'bssh home "/beta/CMD"'; unreachable (refused))` for a
+  machine that does not answer, or `reachable` for one that does -- so an
+  offline machine is not read as "no such machine". `bssh join` keeps the
+  plain hint, since it checks the members itself.
 - `bssh: no machine nosuchmachine in home (home has alpha, beta; bssh show home lists them)`
   - a bare name that is no network is read as a machine you meant to run on
   (`bssh MACHINE CMD`), so the line leads with that reading rather than "no
