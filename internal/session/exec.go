@@ -349,27 +349,68 @@ func (s *session) noCommandHint(name string) string {
 		if near := s.nearestMember(name); near != "" {
 			return fmt.Sprintf(" (%s is no machine of %s: did you mean %s? %s)", name, s.net.Name, near, s.memberHint(near))
 		}
-		var leftOut []string
-		for _, m := range s.net.Machines {
-			if s.offline[m.Name] {
-				leftOut = append(leftOut, m.Name)
-			}
+		return s.bareNameHint()
+	}
+	return ""
+}
+
+// bareNameHint is the line for a bare name no machine has. The machine list
+// never helps find a program, so it names what does: a typo, or the member
+// that has it (cd there). A machine left out of the session was not
+// searched: name it as the member-name branch does, instead of claiming it
+// has nothing (#1031). When every machine is left out, `cd /<machine>` is the
+// one command that cannot work, so the line names what can instead, and a
+// member skipped by BSSH_SKIP is not called one that does not answer (DM
+// #1142).
+func (s *session) bareNameHint() string {
+	var leftOut []string
+	for _, m := range s.net.Machines {
+		if s.offline[m.Name] {
+			leftOut = append(leftOut, m.Name)
 		}
-		if len(leftOut) > 0 {
-			// Two or more machines read as one line: name the list, then
-			// say they were not checked, with the verb agreeing (#1135:
-			// "alpha, beta ... it does not answer" read as one machine).
-			they, were, do := "it", "was", "does"
-			if len(leftOut) > 1 {
-				they, were, do = "they", "were", "do"
-			}
-			return fmt.Sprintf(" (no machine of %s that answers has it: %s %s left out of this session, not checked: %s %s not answer now; check the spelling, or cd /<machine> and run it there, bssh show %s lists the machines)",
-				s.net.Name, strings.Join(leftOut, ", "), were, they, do, s.net.Name)
-		}
+	}
+	if len(leftOut) == 0 {
 		return fmt.Sprintf(" (no machine of %s has it: check the spelling, or cd /<machine> and run it there; bssh show %s lists the machines)",
 			s.net.Name, s.net.Name)
 	}
-	return ""
+	skipped, _ := s.net.ApplySkip(s.opts.Skip)
+	skippedSet := map[string]bool{}
+	for _, name := range skipped {
+		skippedSet[name] = true
+	}
+	named := make([]string, len(leftOut))
+	for i, name := range leftOut {
+		named[i] = name
+		if skippedSet[name] {
+			named[i] += " (skipped)"
+		}
+	}
+	// Two or more machines read as one line: name the list, then say they
+	// were not checked, with the verb agreeing (#1135: "alpha, beta ... it
+	// does not answer" read as one machine).
+	they, were, do := "it", "was", "does"
+	if len(leftOut) > 1 {
+		they, were, do = "they", "were", "do"
+	}
+	why := they + " " + do + " not answer now"
+	if len(skipped) > 0 {
+		if len(skipped) == len(leftOut) {
+			why = "BSSH_SKIP leaves it out"
+			if len(leftOut) > 1 {
+				why = "BSSH_SKIP leaves them out"
+			}
+		} else {
+			why = "BSSH_SKIP leaves the skipped ones out, the rest " + do + " not answer now"
+		}
+	}
+	next := "cd /<machine> and run it there"
+	if len(skipped) > 0 {
+		next = "unset BSSH_SKIP and run it again"
+	} else if len(leftOut) == len(s.net.Machines) {
+		next = "run it again once a machine answers"
+	}
+	return fmt.Sprintf(" (no machine of %s that answers has it: %s %s left out of this session, not checked: %s; check the spelling, or %s, bssh show %s lists the machines)",
+		s.net.Name, strings.Join(named, ", "), were, why, next, s.net.Name)
 }
 
 // memberHint says what /<name> is for a member: mounted, offline, light,

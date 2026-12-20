@@ -663,6 +663,11 @@ and it is not an error by itself; a quick mount prints nothing after it.
   bssh show home lists the machines)`. With more than one left out the verbs
   agree with the list (`alpha, beta were ... they do not answer`), so the
   line reads as machines that were skipped, not as one that was checked.
+  With every machine left out, `cd /<machine>` cannot help, so the line names
+  what does instead: `... check the spelling, or run it again once a machine
+  answers`. A member skipped by `BSSH_SKIP` is marked `(skipped)` and the
+  reason is BSSH_SKIP, not a dead machine: `... not checked: BSSH_SKIP leaves
+  them out; check the spelling, or unset BSSH_SKIP and run it again`.
   A name one small edit (a dropped, added or wrong letter; two in a name of
   six letters or more) away from a machine's is named as the typo, with what that
   machine is: `bssh: "alpa": no command (alpa is no machine of home: did

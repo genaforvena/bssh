@@ -753,9 +753,10 @@ func TestMissingProgramNamesTheMachines(t *testing.T) {
 	for _, tc := range []struct {
 		command string
 		offline map[string]bool
+		skip    string
 		wantErr string
 	}{
-		{"nosuchprogram --version", nil, `bssh: "nosuchprogram": no command (no machine of home has it: check the spelling, or cd /<machine> and run it there; bssh show home lists the machines)` + "\n"},
+		{"nosuchprogram --version", nil, "", `bssh: "nosuchprogram": no command (no machine of home has it: check the spelling, or cd /<machine> and run it there; bssh show home lists the machines)` + "\n"},
 		// beta is offline, so it was never searched: the line must not claim
 		// that no machine has it (the member-name branch says the same thing).
 		// It still names what to do next, as design.md promises for a missing
@@ -765,34 +766,54 @@ func TestMissingProgramNamesTheMachines(t *testing.T) {
 		{
 			"nosuchprogram --version",
 			map[string]bool{"beta": true},
+			"",
 			`bssh: "nosuchprogram": no command (no machine of home that answers has it: beta was left out of this session, not checked: it does not answer now; check the spelling, or cd /<machine> and run it there, bssh show home lists the machines)` + "\n",
 		},
 		// Two left out: the verbs agree with the list, so nobody reads the
-		// line as one machine that did not answer.
+		// line as one machine that did not answer. With every machine left
+		// out, `cd /<machine>` is the one command that cannot work, so the
+		// line names what does instead (DM #1142: the owner's `bssh home
+		// nosuchprogram` got only that advice).
 		{
 			"nosuchprogram --version",
 			map[string]bool{"alpha": true, "beta": true},
-			`bssh: "nosuchprogram": no command (no machine of home that answers has it: alpha, beta were left out of this session, not checked: they do not answer now; check the spelling, or cd /<machine> and run it there, bssh show home lists the machines)` + "\n",
+			"",
+			`bssh: "nosuchprogram": no command (no machine of home that answers has it: alpha, beta were left out of this session, not checked: they do not answer now; check the spelling, or run it again once a machine answers, bssh show home lists the machines)` + "\n",
+		},
+		// A skipped member is not one that does not answer: the line says
+		// BSSH_SKIP left it out, and names unsetting it as the fix.
+		{
+			"nosuchprogram --version",
+			map[string]bool{"alpha": true, "beta": true},
+			"alpha,beta",
+			`bssh: "nosuchprogram": no command (no machine of home that answers has it: alpha (skipped), beta (skipped) were left out of this session, not checked: BSSH_SKIP leaves them out; check the spelling, or unset BSSH_SKIP and run it again, bssh show home lists the machines)` + "\n",
+		},
+		// One skipped, one dead: the reason is told apart per member.
+		{
+			"nosuchprogram --version",
+			map[string]bool{"alpha": true, "beta": true},
+			"beta",
+			`bssh: "nosuchprogram": no command (no machine of home that answers has it: alpha, beta (skipped) were left out of this session, not checked: BSSH_SKIP leaves the skipped ones out, the rest do not answer now; check the spelling, or unset BSSH_SKIP and run it again, bssh show home lists the machines)` + "\n",
 		},
 		// A path that is not under a member names the members to stand on
 		// and the slash-free spelling (#1091: the owner's /nosuchprogram got
 		// the bare line with no next step).
-		{"/nosuchprogram", nil, `bssh: "/nosuchprogram": no command (no program at /nosuchprogram: a path is not a command here -- drop the leading slash to run nosuchprogram, or cd /<machine> (alpha, beta) and run it there)` + "\n"},
-		{"/alpha/nosuchprogram", nil, `bssh: "/alpha/nosuchprogram": no command (no program at /alpha/nosuchprogram: a path is not a command here -- drop the leading slash to run alpha/nosuchprogram, or cd /<machine> (alpha, beta) and run it there)` + "\n"},
+		{"/nosuchprogram", nil, "", `bssh: "/nosuchprogram": no command (no program at /nosuchprogram: a path is not a command here -- drop the leading slash to run nosuchprogram, or cd /<machine> (alpha, beta) and run it there)` + "\n"},
+		{"/alpha/nosuchprogram", nil, "", `bssh: "/alpha/nosuchprogram": no command (no program at /alpha/nosuchprogram: a path is not a command here -- drop the leading slash to run alpha/nosuchprogram, or cd /<machine> (alpha, beta) and run it there)` + "\n"},
 		// /<network>/... is not a path either: "drop the leading slash" would
 		// name home/... , which the network branch then refuses (a path under
 		// a /home directory on the network `home` got both lines).
-		{"/home/someone/nosuchscript", nil, `bssh: "/home/someone/nosuchscript": no command (no program at /home/someone/nosuchscript: a path is not a command here -- home is the network, not a directory: run the program itself, or cd /<machine> (alpha, beta) and run it there)` + "\n"},
+		{"/home/someone/nosuchscript", nil, "", `bssh: "/home/someone/nosuchscript": no command (no program at /home/someone/nosuchscript: a path is not a command here -- home is the network, not a directory: run the program itself, or cd /<machine> (alpha, beta) and run it there)` + "\n"},
 		// A relative path is a path too: the owner's `./bssh-test/count.sh`
 		// got the bare line with no next step, while an absolute one names
 		// the fix. It is resolved from the shell's directory, so the line
 		// says to run it from where it is.
-		{"./nosuchscript", nil, `bssh: "./nosuchscript": no command (no program at ./nosuchscript: a path is not a command here -- check the directory it is in, or cd /<machine> (alpha, beta) and run it there)` + "\n"},
+		{"./nosuchscript", nil, "", `bssh: "./nosuchscript": no command (no program at ./nosuchscript: a path is not a command here -- check the directory it is in, or cd /<machine> (alpha, beta) and run it there)` + "\n"},
 	} {
 		t.Run(fmt.Sprint(tc.command, tc.offline), func(t *testing.T) {
 			var out, errOut bytes.Buffer
 			s := &session{net: net, offline: tc.offline, opts: Options{
-				In: strings.NewReader(""), Command: tc.command,
+				In: strings.NewReader(""), Command: tc.command, Skip: tc.skip,
 				Out: &out, Err: &errOut, Log: io.Discard,
 			}}
 			_ = s.shell(context.Background())
