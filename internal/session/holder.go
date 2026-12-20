@@ -136,6 +136,26 @@ func (r *mountRefs) add(delta, pid int) (int, error) {
 	return ref, r.write(ref, old)
 }
 
+// addOwn changes the count by delta under the lock, but only while the state
+// names own (or no holder): a stale holder whose state was cleared for a newer
+// one must not count its sessions against the newer holder (#1124). It reports
+// superseded, with the state untouched, when the pid there is another's.
+func (r *mountRefs) addOwn(delta, own int) (ref int, superseded bool, err error) {
+	if err := r.lockFile(); err != nil {
+		return 0, false, err
+	}
+	defer r.unlockFile() //nolint:errcheck // nothing left to report to
+	ref, pid := r.read()
+	if pid != 0 && pid != own {
+		return 0, true, nil
+	}
+	ref += delta
+	if ref < 0 {
+		ref = 0
+	}
+	return ref, false, r.write(ref, pid)
+}
+
 // processAlive reports whether pid is a running process.
 func processAlive(pid int) bool {
 	if pid <= 0 {
@@ -445,7 +465,10 @@ func acquireMount(point string, args []string) (*sharedMount, error) {
 		if why := logTail(p.log, nil); why != "" {
 			return nil, fmt.Errorf("%s: %s", point, why)
 		}
-		return nil, fmt.Errorf("%s: mount holder %d is not serving it (no socket); end it with kill %d and try again", point, holderPID, holderPID)
+		if processAlive(holderPID) {
+			return nil, fmt.Errorf("%s: mount holder %d is not serving it (no socket); end it with kill %d and try again", point, holderPID, holderPID)
+		}
+		return nil, fmt.Errorf("%s: the mount holder ended without serving it (no socket); try again", point)
 	}
 	return &sharedMount{point: point, conn: conn, holder: holderPID, log: p.log}, nil
 }
@@ -824,14 +847,15 @@ func (h *holder) untrack(conn net.Conn) {
 }
 
 // session serves one attached session: "q" asks for a drop with a reply, and
-// a closed connection (a killed session) is a drop without one.
+// a closed connection (a killed session) is a drop without one. The connection
+// is untracked before the drop, so drop sees only the sessions still attached.
 func (h *holder) session(conn net.Conn) {
 	defer conn.Close() //nolint:errcheck // the session's end
-	defer h.untrack(conn)
 	buf := make([]byte, 64)
 	for {
 		n, err := conn.Read(buf)
 		if n > 0 && strings.Contains(string(buf[:n]), "q") {
+			h.untrack(conn)
 			last, finish := h.drop()
 			if last {
 				// Answer first: unmounting can take a while, and the
@@ -848,6 +872,7 @@ func (h *holder) session(conn net.Conn) {
 			return
 		}
 		if err != nil {
+			h.untrack(conn)
 			if last, finish := h.drop(); last {
 				finish()
 			}
@@ -865,8 +890,20 @@ func (h *holder) drop() (last bool, finish func()) {
 	if h.done {
 		return true, func() {}
 	}
-	ref, err := h.refs.add(-1, 0)
+	ref, superseded, err := h.refs.addOwn(-1, os.Getpid())
+	if superseded {
+		// A newer holder owns the state: this one serves the sessions still
+		// attached to it, and its files are not touched (#1124).
+		return false, nil
+	}
 	if err != nil || ref > 0 {
+		return false, nil
+	}
+	if n := len(h.conns); n > 0 {
+		// Its count was cleared while sessions were still attached: the
+		// state now counts the newer holder's sessions, so an old session's
+		// drop must not be taken for the last reference. Serve the attached
+		// ones to their end first.
 		return false, nil
 	}
 	return true, h.takeLocked()
@@ -930,10 +967,15 @@ func (h *holder) ownsMount() bool {
 func (h *holder) needsUnmount() bool { return !h.light }
 
 // removeFilesLocked deletes the holder's socket, state, log and lock, under the
-// state lock drop took: no new holder can have started meanwhile.
+// state lock drop took. A newer holder may have written its pid there since
+// this holder's state was cleared (releaseStaleHolder, #1124): the files are
+// this holder's only while the state still names it, or names nothing (the
+// dead-pid case this cleanup exists for).
 func (h *holder) removeFilesLocked(stateErr error) {
-	// The state lock is held from the zeroed state through here, so no new
-	// holder can have written its pid: these files are this holder's.
+	_, pid := h.refs.read()
+	if pid != 0 && pid != os.Getpid() {
+		return
+	}
 	_ = os.Remove(h.paths.sock)
 	_ = os.Remove(h.paths.log)
 	if stateErr != nil {

@@ -358,6 +358,118 @@ func TestReleaseStaleHolder(t *testing.T) {
 	}
 }
 
+// #1124: a stale holder's count is cleared for a newer one, but its attached
+// sessions still drop. Such a drop must neither count against the newer
+// holder nor end the old one while sessions are attached to it.
+func TestReleaseStaleHolderWithOtherRefs(t *testing.T) {
+	point := t.TempDir() + "/beta"
+	refs, err := openMountRefs(point)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer refs.close()
+	if err := refs.write(3, os.Getpid()); err != nil { // the old holder, three sessions
+		t.Fatal(err)
+	}
+	if _, _, err := releaseStaleHolder(refs, 3, os.Getpid()); err != nil {
+		t.Fatal(err)
+	}
+	// The newer holder takes the point with its own session.
+	const newer = 1 << 30 // not alive: only the pid matters here
+	if err := refs.write(1, newer); err != nil {
+		t.Fatal(err)
+	}
+	// An old session drops: the newer holder's count stays.
+	if ref, superseded, err := refs.addOwn(-1, os.Getpid()); err != nil || !superseded || ref != 0 {
+		t.Fatalf("old drop = %d, %v, %v; want superseded, untouched", ref, superseded, err)
+	}
+	if ref, pid := refs.read(); ref != 1 || pid != newer {
+		t.Fatalf("state after an old drop = %d %d; want the newer holder's 1 %d", ref, pid, newer)
+	}
+	// The newer holder's own drop is the last reference.
+	if ref, superseded, err := refs.addOwn(-1, newer); err != nil || superseded || ref != 0 {
+		t.Fatalf("newer drop = %d, %v, %v; want 0, false, nil", ref, superseded, err)
+	}
+}
+
+// #1124: the old holder keeps serving its attached sessions; it does not end
+// on a drop taken for the last reference, and it leaves the newer holder's
+// files alone.
+func TestStaleHolderDropKeepsAttachedSessions(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("TMPDIR", dir)
+	point := filepath.Join(dir, "beta")
+	refs, err := openMountRefs(point)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer refs.close()
+	p := pathsFor(point)
+	if err := os.WriteFile(p.sock, nil, 0o600); err != nil { // the newer holder's socket
+		t.Fatal(err)
+	}
+	conn, peer := net.Pipe()
+	defer peer.Close() //nolint:errcheck // the test's end
+	h := &holder{point: point, key: point, paths: p, refs: refs, stop: func() {}}
+	h.track(conn)
+	if err := refs.write(3, os.Getpid()); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := releaseStaleHolder(refs, 3, os.Getpid()); err != nil {
+		t.Fatal(err)
+	}
+	const newer = 1 << 30
+	if err := refs.write(1, newer); err != nil {
+		t.Fatal(err)
+	}
+	h.untrack(conn)
+	if last, finish := h.drop(); last {
+		finish()
+		t.Fatal("a drop of the stale holder was taken for the last reference of the newer one")
+	}
+	if _, err := os.Stat(p.sock); err != nil {
+		t.Fatalf("the newer holder's socket was removed by the stale holder: %v", err)
+	}
+	if ref, pid := refs.read(); ref != 1 || pid != newer {
+		t.Fatalf("state = %d %d; want the newer holder's 1 %d", ref, pid, newer)
+	}
+}
+
+// #1124: a drop that finds the count zero (cleared) while other sessions are
+// still attached must not report the last reference.
+func TestDropWithAttachedSessionsIsNotLast(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("TMPDIR", dir)
+	point := filepath.Join(dir, "beta")
+	refs, err := openMountRefs(point)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer refs.close()
+	stopped := false
+	h := &holder{
+		point: point, key: point, paths: pathsFor(point), refs: refs,
+		stop: func() { stopped = true },
+	}
+	dropping, peer1 := net.Pipe()
+	defer peer1.Close() //nolint:errcheck // the test's end
+	attached, peer2 := net.Pipe()
+	defer peer2.Close() //nolint:errcheck // the test's end
+	h.track(dropping)
+	h.track(attached)
+	if err := refs.write(1, os.Getpid()); err != nil {
+		t.Fatal(err)
+	}
+	h.untrack(dropping)
+	if last, finish := h.drop(); last {
+		finish()
+		t.Fatal("a drop with a session still attached ended the holder")
+	}
+	if stopped {
+		t.Fatal("the holder's mount was stopped while a session was attached")
+	}
+}
+
 // stubExit rewrites the ssh stub to exit with status.
 func stubExit(t *testing.T, stub string, status int) {
 	t.Helper()
