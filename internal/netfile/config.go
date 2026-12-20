@@ -152,9 +152,12 @@ func NearName(name string, names []string) string {
 	return best
 }
 
-// EditDistance is the number of single-letter insertions, deletions and
-// substitutions that turn a into b (Levenshtein, two rows).
+// EditDistance is the number of single-letter insertions, deletions,
+// substitutions and adjacent swaps that turn a into b (Levenshtein with a
+// swap counted once, two rows plus the one before them). A swap is one typo,
+// not two: `shwo` for `show` (#1139) and `alhpa` for `alpha`.
 func EditDistance(a, b string) int {
+	prev2 := make([]int, len(b)+1)
 	prev := make([]int, len(b)+1)
 	cur := make([]int, len(b)+1)
 	for j := range prev {
@@ -168,8 +171,11 @@ func EditDistance(a, b string) int {
 				cost = 0
 			}
 			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+			if i > 1 && j > 1 && a[i-1] == b[j-2] && a[i-2] == b[j-1] {
+				cur[j] = min(cur[j], prev2[j-2]+1)
+			}
 		}
-		prev, cur = cur, prev
+		prev2, prev, cur = prev, cur, prev2
 	}
 	return prev[len(b)]
 }

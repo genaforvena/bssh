@@ -47,6 +47,12 @@ A NETWORK is a name like home (looked up in the config directory) or a path to a
 The config directory is $BSSH_CONFIG_DIR, else bssh under the user config directory.
 `
 
+// commands are bssh's own command words, for a hint when a person typed one
+// wrong: `bssh shwo home` is a mistyped `show`, not a machine named shwo
+// (#1139). dispatch's switch is the list that runs them; this is what to
+// suggest from.
+var commands = []string{"add", "help", "join", "networks", "new", "remove", "show", "usage", "version"}
+
 // run is one bssh run as the usage log records it: the command words, the
 // network when one was named, the members it touched, and what bssh printed
 // to stderr (for the first error line).
@@ -634,6 +640,13 @@ func machineHint(dir, arg string) string {
 	line := fmt.Sprintf("no machine %s in %s (bssh show %s lists its machines)", arg, n.Name, n.Name)
 	if len(memberNames) > 0 {
 		line = fmt.Sprintf("no machine %s in %s (%s has %s; bssh show %s lists them)", arg, n.Name, n.Name, strings.Join(memberNames, ", "), n.Name)
+	}
+	// A word one typo from a command is read as that command first: `bssh
+	// shwo home` (#1139) got only "no machine shwo", which blames the
+	// machine when the command was the typo. The machine reading stays,
+	// after the suggested command.
+	if near := netfile.NearName(arg, commands); near != "" {
+		line = fmt.Sprintf("did you mean 'bssh %s'? %s", near, line)
 	}
 	// A network whose name is also a member of the first one (the owner's
 	// router) is not somewhere the machine could be: a person reads

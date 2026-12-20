@@ -298,6 +298,7 @@ func TestNearName(t *testing.T) {
 		{"alpa", names, "alpha"},
 		{"routr", names, "router"},
 		{"wrkstaton", names, "workstation"}, // two edits, a long name
+		{"alhpa", names, "alpha"},           // a swap is one typo
 		{"alpha", names, ""},                // exact: no typo
 		{"delta", names, ""},                // two edits from the short beta
 		{"nosuchprogram", names, ""},
@@ -310,5 +311,9 @@ func TestNearName(t *testing.T) {
 	}
 	if got := EditDistance("kitten", "sitting"); got != 3 {
 		t.Errorf("EditDistance(kitten, sitting) = %d, want 3", got)
+	}
+	// A swap counts once (#1139: `shwo` for `show` is one typo, not two).
+	if got := EditDistance("shwo", "show"); got != 1 {
+		t.Errorf(`EditDistance(shwo, show) = %d, want 1`, got)
 	}
 }

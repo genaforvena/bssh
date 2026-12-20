@@ -631,6 +631,10 @@ and it is not an error by itself; a quick mount prints nothing after it.
   that is both a network and a member of another is not this case: `bssh
   router` opens router's network, so the line for a bare command there says
   the member is reached with `/router/...` paths.
+  A word one typo from a command leads with that command: `bssh shwo home`
+  says `bssh: did you mean 'bssh show'? no machine shwo in home (home has
+  alpha; bssh show home lists them)` -- a mistyped command is not a wrong
+  machine name. A swapped pair of letters counts as one typo.
 - `<name> is not joined yet (... missing); run bssh join <name>` - run that.
   In a mind's wake (`BSSH_NO_JOIN=1`) the line says instead that join is the
   owner's act there, and `bssh show` lists each member as `not joined` with

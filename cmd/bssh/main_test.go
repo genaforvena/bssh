@@ -96,6 +96,28 @@ func TestLoadNetworkByNameFileNameAndPath(t *testing.T) {
 	}
 }
 
+// TestMachineHintNamesAMistypedCommand (#1139): `bssh shwo home` said only
+// "no machine shwo in home", blaming the machine when the command was the
+// typo. A word one typo from a command now leads with the command to type.
+func TestMachineHintNamesAMistypedCommand(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("BSSH_CONFIG_DIR", dir)
+	if err := os.WriteFile(filepath.Join(dir, "home.net"), []byte("alpha local\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ arg, want string }{
+		{"shwo", "did you mean 'bssh show'? no machine shwo in home"},
+		{"netwroks", "did you mean 'bssh networks'? no machine netwroks in home"},
+		// A name that is no command typo keeps the plain line.
+		{"nosuchmachine", "no machine nosuchmachine in home"},
+	} {
+		_, err := loadNetwork(tc.arg, nil)
+		if err == nil || !strings.HasPrefix(err.Error(), tc.want) {
+			t.Errorf("loadNetwork(%q) = %v; want it to start %q", tc.arg, err, tc.want)
+		}
+	}
+}
+
 // TestMemberHintAddsTheMembersState (#1130): a session run that gets a member's
 // name where a network goes also says what show says about that member, so an
 // offline machine is not only "not a network" -- the DM's one machine, two
