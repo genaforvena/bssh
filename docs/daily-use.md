@@ -64,9 +64,12 @@ NETWORK` -- so an old `demo.net` with machines in it is what makes `new demo`
 say `demo already exists`.
 
 Unset `BSSH_SKIP` first if your shell has one: a name left over from your home
-network is not a machine of demo, so every command on it starts with a notice
-about that name (`unset BSSH_SKIP`, or `env -u BSSH_SKIP bssh demo ...`), and a
-fresh demo network seems broken when it is not.
+network is not a machine of demo, so every command on it starts with the
+notice `bssh: BSSH_SKIP names NAME, which is not a machine of demo: it is
+skipped` (`unset BSSH_SKIP`, or `env -u BSSH_SKIP bssh demo ...`). Nothing is
+actually skipped -- demo has no machine of that name -- but the line comes on
+every run, so a fresh demo network seems broken when it is not. An empty value
+(`BSSH_SKIP=`) skips nothing and prints no line.
 
 It is safe to run a join again after one that stopped (for example at a
 password): it finishes the members that are missing and says which were
