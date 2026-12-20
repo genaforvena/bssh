@@ -121,9 +121,13 @@ d/file/x: not a directory`, `cannot open d/file/x: not a directory`,
 `Directory nonexistent` (output), `No such file` (input) and `Too many
 levels of symbolic links`. Both exit 2. `dashOpenError`
 (`shellquirk/mvdan/interp/runner.go`) maps ErrNotExist/ErrExist/
-ErrPermission/EISDIR only. Found from the owner's usage-log class
-`d57c7ece` (`> /tmp/bssh-test/loglist.txt`, where /tmp/bssh-test is a
-binary): there the path was wrong, but the wording differed.
+ErrPermission/EISDIR only. Two more differences in the same line, measured
+at the same HEAD: bssh prints the path made absolute (`cannot create
+/ABS/nodir/f`) where dash prints it as typed, and an ENAMETOOLONG reason is
+Go's lower-case `file name too long` against dash's `File name too long`.
+Found from the owner's usage-log class `d57c7ece` (`> /tmp/bssh-test/loglist.txt`,
+where /tmp/bssh-test is a binary): there the path was wrong, but the wording
+differed.
 
 
 The reference matters: bssh aims at plain `sh` (design rule 5), and the
