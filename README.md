@@ -290,8 +290,10 @@ never holds file contents and never changes a run's output.
    (`expecting primary: " 1 + "`) for the errors the mapping knows; the rest keep
    bssh's own `VALUE: arithmetic syntax error in expression` (see the
    known-divergence README).
-   A redirect that cannot open its file says why in dash's words (`cannot create FILE: File exists`,
-   `cannot open FILE: No such file`), not Go's `open FILE: reason`.
+   A redirect that cannot open its file says why in dash's words, naming the path as typed
+   (`cannot create FILE: File exists`, `cannot open FILE: No such file`, `File name too
+   long`), not Go's `open FILE: reason`; a failed `$(<FILE)` is one such line and leaves
+   the substitution's status at 2, as dash's does, so `x=$(<missing)` fails and errexit acts.
    A syntax error also exits 2 with dash's words: a script file is named as dash names it,
    `FILE: LINE: Syntax error: ";" unexpected` (the line is where dash reports it, the line
    after the last one for an error at the end of the input, except an unclosed `${`: dash
