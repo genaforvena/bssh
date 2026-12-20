@@ -2,6 +2,9 @@ package session
 
 import (
 	"bytes"
+	"context"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -69,6 +72,33 @@ func TestMountAllLeavesOutAMemberWhoseMountNeverAppears(t *testing.T) {
 	// error of the path that touches it, not also at mount time (#998).
 	if strings.Contains(errb.String(), "bssh: tmp is offline") {
 		t.Fatalf("the member is named at mount time, before anything touched it:\n%s", errb.String())
+	}
+}
+
+// TestMountFailReasonReachesTheCommandsLine: the reason a mount never
+// appeared is on the line the command itself prints for an offline member
+// (`bssh: ls: <name> is offline (fusermount3: ...)`), not only on the path
+// error offlineMember returns: that line is what the owner reads (#1075).
+func TestMountFailReasonReachesTheCommandsLine(t *testing.T) {
+	const reason = "fusermount3: mount failed: Operation not permitted"
+	var errOut bytes.Buffer
+	s := &session{
+		net: &netfile.Network{Name: "home", Machines: []netfile.Machine{
+			{Name: "tmp", Host: "beta", Kind: netfile.SSH},
+		}},
+		opts: Options{
+			In: strings.NewReader(""), Command: "ls /tmp",
+			Out: io.Discard, Err: &errOut, Log: io.Discard,
+		},
+		offline:    map[string]bool{"tmp": true},
+		offlineWhy: map[string]string{"tmp": reason},
+	}
+	var status ExitStatus
+	if err := s.shell(context.Background()); !errors.As(err, &status) || status.ExitCode() == 0 {
+		t.Fatalf("Run = %v, want a non-zero exit status", err)
+	}
+	if want := "bssh: ls: tmp is offline (" + reason + ")\n"; errOut.String() != want {
+		t.Fatalf("stderr = %q, want %q", errOut.String(), want)
 	}
 }
 
