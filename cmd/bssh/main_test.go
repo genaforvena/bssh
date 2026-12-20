@@ -656,9 +656,12 @@ func TestUsageLastThenSince(t *testing.T) {
 	t.Setenv("BSSH_CONFIG_DIR", t.TempDir())
 	state := t.TempDir()
 	t.Setenv("BSSH_STATE_DIR", state)
+	// Recent stamps: --since 24h is measured from the wall clock, so a
+	// fixed date in the fixture goes stale and the span drops the runs.
+	now := time.Now()
 	for i := 1; i <= 2; i++ {
 		usage.Record(state, usage.Entry{
-			When: time.Date(2026, 12, 19, 10, i, 0, 0, time.UTC),
+			When: now.Add(-time.Duration(3-i) * time.Minute),
 			Who:  "tty", Cmd: fmt.Sprintf("ls %d", i),
 		})
 	}
