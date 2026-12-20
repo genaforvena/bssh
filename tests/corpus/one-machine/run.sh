@@ -12,6 +12,7 @@ here=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 corpus=${here%/one-machine}
 root=${corpus%/tests/corpus}
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/bssh-one.XXXXXX") || exit 2
+# No exec below: it would replace this shell and skip the EXIT trap.
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 (cd "$root" && go build -o "$tmp/bssh" ./cmd/bssh) || exit 2
-HOME=$tmp BSSH_SKIP= exec "$corpus/run.sh" --bssh "$tmp/bssh $here/alpha.net" "$@"
+HOME=$tmp BSSH_SKIP= "$corpus/run.sh" --bssh "$tmp/bssh $here/alpha.net" "$@"
