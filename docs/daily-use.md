@@ -155,6 +155,19 @@ command as `env -i PATH=/usr/bin:/bin bssh ...` is showing the shape, not a
 PATH that finds bssh: with bssh installed in `~/.local/bin`, use its full path
 there (`~/.local/bin/bssh`) or add that directory to the PATH you pass.
 
+A bare environment changes more than PATH. `env -i` keeps only the variables
+you name, and ssh reads others to reach a machine: `HOME` for `~/.ssh/config`,
+its keys and known hosts, `SSH_AUTH_SOCK` for a key held by your agent. Two
+shells that differ in those (or in `PATH`, which may hold a different `ssh`)
+can give different answers for the same network in the same second: `bssh
+show home` said `reachable, joined` under
+`env -i PATH=$HOME/.local/bin:/usr/bin:/bin HOME=$HOME`, and
+`unreachable (refused), joined not checked` in a shell where ssh was refused.
+Both are true for the ssh each one ran. Pass the variables
+you need -- `env -i PATH=$HOME/.local/bin:/usr/bin:/bin HOME=$HOME
+SSH_AUTH_SOCK=$SSH_AUTH_SOCK bssh home ...` -- or compare two shells only when
+both reach the network the same way.
+
 A service example: `bssh home 'systemctl --user is-active dbus'` prints
 `active` (exit 0) when the unit runs, `inactive` or `failed` otherwise. A
 plain command runs on the machine you typed on, the driver, so that is your
