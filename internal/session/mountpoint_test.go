@@ -46,3 +46,20 @@ func TestMakeMountPoint(t *testing.T) {
 		t.Fatalf("the error does not name the mount and the fix: %v", err)
 	}
 }
+
+// TestDeadMountErrorInWakeAsksOwner: in a mind's wake the unmount the
+// dead-mount line names is not something the wake may run (mount is the
+// owner's act, as join is), so the line says whom to ask instead (DM #1165).
+// Outside a wake it is unchanged.
+func TestDeadMountErrorInWakeAsksOwner(t *testing.T) {
+	t.Setenv("BSSH_NO_JOIN", "")
+	plain := deadMountError{name: "router"}.Error()
+	if strings.Contains(plain, "ask the owner") {
+		t.Errorf("outside a wake the line names the owner: %q", plain)
+	}
+	t.Setenv("BSSH_NO_JOIN", "1")
+	inWake := deadMountError{name: "router"}.Error()
+	if !strings.HasPrefix(inWake, plain) || !strings.Contains(inWake, "ask the owner") {
+		t.Errorf("in a wake the line does not say whom to ask: %q", inWake)
+	}
+}

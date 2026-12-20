@@ -443,7 +443,10 @@ check at its own moment. Run the command to know whether a member works now,
 and `show` again for the current listing; a new session after a member
 returns includes it again. If the member answered but the check failed for
 another reason, `show` keeps the check's own line (a dead mount names the
-unmount) instead of calling the machine unreachable.
+unmount) instead of calling the machine unreachable. `show` opens no session,
+so `BSSH_SKIP` does not apply to it: a member you skipped is still listed and
+still checked (DM #1165: `BSSH_SKIP=router` yet `show home` tried router). The
+skip only shapes a session's lines, as above.
 
 **Row 9.1** (offline members, the exact wording above) is `verified` by the
 breaker (test of record and attack run pass). Running two sessions at once

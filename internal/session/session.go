@@ -271,7 +271,14 @@ func makeMountPoint(point string) error {
 type deadMountError struct{ name string }
 
 func (e deadMountError) Error() string {
-	return e.name + " is mounted but not answering (a dead mount); unmount it: fusermount3 -uz /" + e.name + ", or restart bssh"
+	msg := e.name + " is mounted but not answering (a dead mount); unmount it: fusermount3 -uz /" + e.name + ", or restart bssh"
+	if os.Getenv("BSSH_NO_JOIN") != "" {
+		// A mind's wake may not unmount either (mount is the owner's act,
+		// as join is): say whom to ask instead of naming a command it would
+		// be refused (DM #1165).
+		msg += " (a mind's wake cannot unmount: ask the owner)"
+	}
+	return msg
 }
 
 // PathReason: cd prints this instead of dash's "can't cd to PATH".
