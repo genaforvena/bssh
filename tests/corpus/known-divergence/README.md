@@ -113,6 +113,18 @@ case (`XYz`, `XYZ`, `xYz`, `xyz`), returns the value unchanged for the fix
 forms, and words the bad index as ``[`` must follow a name like a[i] or
 ``%`` must follow an expression. `${v/[}` is the no-replacement side of
 `param-bad-substitution.sh`'s `${x/foo}` and `param-bash-substring-replace.sh`.
+`redirect-open-enotdir-eloop.sh` (2026-12-20, HEAD `094012d`, dash 0.5.12):
+a redirect open whose path fails with ENOTDIR (a component is a file) or
+ELOOP (a symlink loop) keeps Go's errno text in bssh: `cannot create
+d/file/x: not a directory`, `cannot open d/file/x: not a directory`,
+`cannot create loop: too many levels of symbolic links`. dash says
+`Directory nonexistent` (output), `No such file` (input) and `Too many
+levels of symbolic links`. Both exit 2. `dashOpenError`
+(`shellquirk/mvdan/interp/runner.go`) maps ErrNotExist/ErrExist/
+ErrPermission/EISDIR only. Found from the owner's usage-log class
+`d57c7ece` (`> /tmp/bssh-test/loglist.txt`, where /tmp/bssh-test is a
+binary): there the path was wrong, but the wording differed.
+
 
 The reference matters: bssh aims at plain `sh` (design rule 5), and the
 reference shells disagree with each other, so say which dash when comparing.
