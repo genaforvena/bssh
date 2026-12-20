@@ -97,7 +97,13 @@ func (r *Runner) fillExpandConfig(ctx context.Context) {
 				path := r.literal(word)
 				f, err := r.open(ctx, path, os.O_RDONLY, 0, true)
 				if err != nil {
-					return err
+					// The message is already worded by open; dash's
+					// failed redirect leaves the substitution's status
+					// at 2, which an assignment takes as its own (and
+					// errexit acts on). Returning the error would print
+					// it a second time, in Go's wording.
+					r.lastExpandExit = exitStatus{code: 2}
+					return nil
 				}
 				_, err = io.Copy(w, f)
 				f.Close()

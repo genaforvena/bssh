@@ -85,6 +85,32 @@ func TestRedirectOpenErrorNamesPathAsTyped(t *testing.T) {
 	}
 }
 
+// TestCatShortcutOpenErrorOnce: `$(<missing)` prints dash's line once and
+// leaves the substitution's status at 2; bssh printed a second Go line and
+// reported 0, so `x=$(<missing)` did not fail and errexit did not act.
+func TestCatShortcutOpenErrorOnce(t *testing.T) {
+	t.Chdir(t.TempDir())
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct{ command, out, err string }{
+		{`$(<nodir/f); echo "rc=$?"`, "rc=2\n", "cannot open nodir/f: No such file\n"},
+		{`x=$(<nodir/f); echo "rc=$? x=[$x]"`, "rc=2 x=[]\n", "cannot open nodir/f: No such file\n"},
+		{`set -e; x=$(<nodir/f); echo after`, "", "cannot open nodir/f: No such file\n"},
+	} {
+		var out, errOut bytes.Buffer
+		s := &session{net: n, opts: Options{
+			In: strings.NewReader(""), Command: tc.command,
+			Out: &out, Err: &errOut, Log: io.Discard,
+		}}
+		_ = s.shell(context.Background())
+		if got := out.String(); got != tc.out {
+			t.Errorf("%q: stdout = %q, want %q", tc.command, got, tc.out)
+		}
+		if got := errOut.String(); !strings.HasSuffix(got, tc.err) || strings.Count(got, "\n") != strings.Count(tc.err, "\n") {
+			t.Errorf("%q: stderr = %q, want one line ending in %q", tc.command, got, tc.err)
+		}
+	}
+}
+
 // `<>` opens a file for reading and writing: on fd 0 when no descriptor is
 // named, and on 1 or 2 when one is. bssh used to reject a `<>` without an
 // explicit descriptor (`unhandled redirect op: <>`), though dash accepts it.

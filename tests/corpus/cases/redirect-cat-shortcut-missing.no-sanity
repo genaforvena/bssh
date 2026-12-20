@@ -1,0 +1,4 @@
+bash --posix words a failed $(<file) as `nodir/f: No such file or directory`
+and exits 1, where dash (the reference) says `cannot open nodir/f: No such
+file` and leaves status 2, so the sanity run is skipped; row 2.1 still runs the
+case against bssh (measured 2026-12-20).
