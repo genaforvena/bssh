@@ -759,11 +759,20 @@ func TestMissingProgramNamesTheMachines(t *testing.T) {
 		// beta is offline, so it was never searched: the line must not claim
 		// that no machine has it (the member-name branch says the same thing).
 		// It still names what to do next, as design.md promises for a missing
-		// program (#1080: the owner got only the offline fact).
+		// program (#1080: the owner got only the offline fact), and one
+		// machine keeps the singular (#1135: "alpha, beta ... it does not
+		// answer" read as if one machine, or as if both had been checked).
 		{
 			"nosuchprogram --version",
 			map[string]bool{"beta": true},
-			`bssh: "nosuchprogram": no command (no machine of home that answers has it: beta left out of this session: it does not answer now; check the spelling, or cd /<machine> and run it there, bssh show home lists the machines)` + "\n",
+			`bssh: "nosuchprogram": no command (no machine of home that answers has it: beta was left out of this session, not checked: it does not answer now; check the spelling, or cd /<machine> and run it there, bssh show home lists the machines)` + "\n",
+		},
+		// Two left out: the verbs agree with the list, so nobody reads the
+		// line as one machine that did not answer.
+		{
+			"nosuchprogram --version",
+			map[string]bool{"alpha": true, "beta": true},
+			`bssh: "nosuchprogram": no command (no machine of home that answers has it: alpha, beta were left out of this session, not checked: they do not answer now; check the spelling, or cd /<machine> and run it there, bssh show home lists the machines)` + "\n",
 		},
 		// A path that is not under a member names the members to stand on
 		// and the slash-free spelling (#1091: the owner's /nosuchprogram got

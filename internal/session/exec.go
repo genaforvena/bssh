@@ -356,8 +356,15 @@ func (s *session) noCommandHint(name string) string {
 			}
 		}
 		if len(leftOut) > 0 {
-			return fmt.Sprintf(" (no machine of %s that answers has it: %s left out of this session: it does not answer now; check the spelling, or cd /<machine> and run it there, bssh show %s lists the machines)",
-				s.net.Name, strings.Join(leftOut, ", "), s.net.Name)
+			// Two or more machines read as one line: name the list, then
+			// say they were not checked, with the verb agreeing (#1135:
+			// "alpha, beta ... it does not answer" read as one machine).
+			they, were, do := "it", "was", "does"
+			if len(leftOut) > 1 {
+				they, were, do = "they", "were", "do"
+			}
+			return fmt.Sprintf(" (no machine of %s that answers has it: %s %s left out of this session, not checked: %s %s not answer now; check the spelling, or cd /<machine> and run it there, bssh show %s lists the machines)",
+				s.net.Name, strings.Join(leftOut, ", "), were, they, do, s.net.Name)
 		}
 		return fmt.Sprintf(" (no machine of %s has it: check the spelling, or cd /<machine> and run it there; bssh show %s lists the machines)",
 			s.net.Name, s.net.Name)

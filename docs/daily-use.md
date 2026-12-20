@@ -649,9 +649,11 @@ and it is not an error by itself; a quick mount prints nothing after it.
   found`); the two mean the same thing.
   A machine left out of the session (offline, or skipped) was not searched, so
   the line says that first, then the same next steps: `(no machine of home
-  that answers has it: beta left out of this session: it does not answer now;
-  check the spelling, or cd /<machine> and run it there, bssh show home lists
-  the machines)`.
+  that answers has it: beta was left out of this session, not checked: it
+  does not answer now; check the spelling, or cd /<machine> and run it there,
+  bssh show home lists the machines)`. With more than one left out the verbs
+  agree with the list (`alpha, beta were ... they do not answer`), so the
+  line reads as machines that were skipped, not as one that was checked.
   A name one small edit (a dropped, added or wrong letter; two in a name of
   six letters or more) away from a machine's is named as the typo, with what that
   machine is: `bssh: "alpa": no command (alpa is no machine of home: did
