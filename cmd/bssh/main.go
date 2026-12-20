@@ -775,7 +775,12 @@ func runShow(r *run, args []string) error {
 			// line reads the same missing list, as the session's own preflight
 			// would. A member that does not answer is cut by ssh's own
 			// ConnectTimeout, so an unreachable one costs showWait and no more.
-			if err := session.CheckJoined(ctx, n, func(netfile.Machine) join.Runner { return join.SSHWithin(m, showWait) }); err != nil {
+			// The closure must run on the member CheckJoined asks about:
+			// capturing the outer m ran every member's script on one machine,
+			// so each line listed all members' missing /<name> entries
+			// (message #1144: one member lacked one /<name>, and every
+			// line listed it).
+			if err := session.CheckJoined(ctx, n, func(mem netfile.Machine) join.Runner { return join.SSHWithin(mem, showWait) }); err != nil {
 				joinedErrs[i] = err
 			}
 			probes[i] = <-probe

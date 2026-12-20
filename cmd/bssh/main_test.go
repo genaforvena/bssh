@@ -399,6 +399,54 @@ func TestShowSaysNotJoined(t *testing.T) {
 	}
 }
 
+// TestShowChecksEachMemberItself (#1144): the joined check asks every member
+// for every other member's /<name>, and its runner must be the member being
+// asked. It captured the outer loop's member instead, so every member's line
+// listed one member's missing entries: with 4 members where only beta lacked
+// /gamma, every line said "alpha:/gamma, beta:/gamma, gamma:/gamma missing". A stub
+// ssh answers which /<name> entries its member lacks (by the host it was
+// given), so the missing list can only be right if each check ran on its own
+// member.
+func TestShowChecksEachMemberItself(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("BSSH_CONFIG_DIR", dir)
+	t.Setenv("BSSH_SKIP", "")
+	t.Setenv("BSSH_NO_JOIN", "")
+	net := "beta beta.stub\ngamma gamma.stub\ndelta delta.stub\n"
+	if err := os.WriteFile(filepath.Join(dir, "home.net"), []byte(net), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	// ssh ... HOST sh, the script on stdin: only beta lacks /gamma; every
+	// other entry is there.
+	stub := `#!/bin/sh
+# ssh -o ConnectTimeout=2 -o BatchMode=yes HOST sh SCRIPT
+host=$5
+script=$(cat)
+case $host in
+beta.stub) if printf %s "$script" | grep -q /gamma; then echo gamma; fi ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(stub), 0o755); err != nil { //nolint:gosec // a test stub
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	out := captureStdout(t, func() {
+		if err := runShow(&run{}, []string{"home"}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if !strings.Contains(out, "beta:/gamma missing") {
+		t.Errorf("show does not name beta:/gamma as missing:\n%s", out)
+	}
+	for _, wrong := range []string{"beta:/beta", "gamma:/gamma", "delta:/gamma"} {
+		if strings.Contains(out, wrong) {
+			t.Errorf("show names %s, which is there: a check ran on the wrong member:\n%s", wrong, out)
+		}
+	}
+}
+
 // TestShowOneMemberSaysCommandsRun (#1086, #1101): a one-member scratch
 // network runs commands as it is, but /<own name> is missing until join, so
 // show said "not joined" alone and read as a refusal. It keeps the missing
