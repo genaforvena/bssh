@@ -395,12 +395,21 @@ func acquireMount(point string, args []string) (*sharedMount, error) {
 			return nil, err
 		}
 	}
+	// A holder that is alive but serves nothing keeps its pid in the state:
+	// a holder started below would read that pid in RunHolder, take it for a
+	// newer holder and exit without serving a socket, and the session would
+	// fail on a dial error that names nothing (#1121: two runs at once).
+	// Clearing the state makes it drop its reference and end; a mount it
+	// still had is not unmounted by it, since it does not own the point.
+	if _, _, err = releaseStaleHolder(refs, ref, pid); err != nil {
+		_ = refs.unlockFile()
+		return nil, err
+	}
 	// The lock stays held from the stale-state read until the new holder's
 	// pid is written: a holder started for a dead one reads the state in
 	// RunHolder and must see its own pid there, not the dead one's, or it
 	// exits as "a newer holder took over" and no socket is ever served.
 	// It is released before the dial: the holder needs it to serve.
-
 	exe, err := os.Executable()
 	if err != nil {
 		return nil, err
@@ -431,9 +440,32 @@ func acquireMount(point string, args []string) (*sharedMount, error) {
 
 	conn, err := waitDial(p.sock, mountWait)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %s", point, logTail(p.log, err))
+		// A holder that never served and logged nothing is named with its
+		// pid: a raw dial error says nothing a person can act on (#1121).
+		if why := logTail(p.log, nil); why != "" {
+			return nil, fmt.Errorf("%s: %s", point, why)
+		}
+		return nil, fmt.Errorf("%s: mount holder %d is not serving it (no socket); end it with kill %d and try again", point, holderPID, holderPID)
 	}
 	return &sharedMount{point: point, conn: conn, holder: holderPID, log: p.log}, nil
+}
+
+// releaseStaleHolder clears the state of a holder that is alive but serves
+// nothing, so a new holder's pid can be written there. Without it the new
+// holder reads the old pid in RunHolder, takes it for a newer holder and exits
+// without serving a socket, and the session fails on a dial error that names
+// nothing (#1121: two runs at once). The old holder, on its next drop, reads a
+// zero count and ends; a mount it still had is not unmounted by it, since
+// ownsMount is false for a mount that went away. It returns the state to use
+// for the new holder: zero.
+func releaseStaleHolder(refs *mountRefs, ref, pid int) (int, int, error) {
+	if ref <= 0 || !processAlive(pid) {
+		return ref, pid, nil
+	}
+	if err := refs.write(0, 0); err != nil {
+		return ref, pid, err
+	}
+	return 0, 0, nil
 }
 
 // mountFailed reports whether m's holder logged that its mount process ended
@@ -461,17 +493,23 @@ func waitDial(sock string, timeout time.Duration) (net.Conn, error) {
 	}
 }
 
-// logTail is the holder's last logged line, else the fallback error.
+// logTail is the holder's last logged line, else the fallback error (empty
+// when there is none).
 func logTail(path string, fallback error) string {
+	none := func() string { return "" }
+	last := none
+	if fallback != nil {
+		last = fallback.Error
+	}
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return fallback.Error()
+		return last()
 	}
 	lines := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
-	if last := strings.TrimSpace(lines[len(lines)-1]); last != "" {
-		return last
+	if line := strings.TrimSpace(lines[len(lines)-1]); line != "" {
+		return line
 	}
-	return fallback.Error()
+	return last()
 }
 
 // WhyMountFailed is the holder's log as one short line for a person: the

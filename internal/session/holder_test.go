@@ -327,6 +327,37 @@ func TestHolderReuseCheckIsTheLiveMount(t *testing.T) {
 	}
 }
 
+// A holder that is alive but serves nothing keeps its pid in the state: a
+// new holder started for the point reads that pid, takes it for a newer
+// holder and exits without serving (#1121: two runs at once, one failing on
+// a raw dial error). releaseStaleHolder clears it first, so the new holder
+// sees its own pid.
+func TestReleaseStaleHolder(t *testing.T) {
+	point := t.TempDir() + "/beta"
+	refs, err := openMountRefs(point)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer refs.close()
+	if err := refs.write(1, os.Getpid()); err != nil {
+		t.Fatal(err)
+	}
+	ref, pid, err := releaseStaleHolder(refs, 1, os.Getpid())
+	if err != nil || ref != 0 || pid != 0 {
+		t.Fatalf("releaseStaleHolder = %d, %d, %v; want 0, 0, nil", ref, pid, err)
+	}
+	if ref, pid := refs.read(); ref != 0 || pid != 0 {
+		t.Fatalf("state = %d %d after releasing a stale holder; want 0 0", ref, pid)
+	}
+	// A dead holder's state is no blocker: it is overwritten anyway.
+	if err := refs.write(1, 1<<30); err != nil {
+		t.Fatal(err)
+	}
+	if ref, pid, err := releaseStaleHolder(refs, 1, 1<<30); err != nil || ref != 1 || pid != 1<<30 {
+		t.Fatalf("releaseStaleHolder for a dead pid = %d, %d, %v; want the state untouched", ref, pid, err)
+	}
+}
+
 // stubExit rewrites the ssh stub to exit with status.
 func stubExit(t *testing.T, stub string, status int) {
 	t.Helper()
