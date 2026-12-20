@@ -57,6 +57,12 @@ is expanded to your home directory, as a shell would
 (`BSSH_CONFIG_DIR=~/bssh-test`), so
 a quoted value is fine too.
 
+To start a scratch network over, delete its file and run `new` again: `rm
+$BSSH_CONFIG_DIR/demo.net` (or `rm -r` the whole scratch directory). `new`
+never replaces an existing file -- there is no `--force` and no `remove
+NETWORK` -- so an old `demo.net` with machines in it is what makes `new demo`
+say `demo already exists`.
+
 Unset `BSSH_SKIP` first if your shell has one: a name left over from your home
 network is not a machine of demo, so every command on it starts with a notice
 about that name (`unset BSSH_SKIP`, or `env -u BSSH_SKIP bssh demo ...`), and a

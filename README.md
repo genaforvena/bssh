@@ -101,6 +101,10 @@ $ BSSH_CONFIG_DIR=/tmp/bssh-test bssh show demo
 $ BSSH_CONFIG_DIR=/tmp/bssh-test bssh demo 'echo hi'   # one member, on this machine: works
 ```
 
+To start over, delete the network's file (or use another name): `rm
+/tmp/bssh-test/demo.net` makes `bssh new demo` work again -- a directory is
+not enough, an old `demo.net` in it is what `new` refuses to replace.
+
 Unset `BSSH_SKIP` first: a member name left over from another network is
 reported on every command (`unset BSSH_SKIP`; an empty value, `BSSH_SKIP=`,
 skips nothing and is fine).
