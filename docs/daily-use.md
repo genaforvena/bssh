@@ -410,9 +410,12 @@ waits up to half a minute for the check before it says so. The `fusermount3`
 line printed works only for a mount of your own, with no root needed; a mount
 another user made (a shared machine) needs that user or root to unmount it.
 Then run the command again; if the mount stays, the machine it points at or
-the session that made it needs restarting. If the member is offline as well,
-there is no such wait: the check is skipped, the member is named as offline,
-and a path under it fails at once with `<name> is offline` (row 9.1).
+the session that made it needs restarting. For a light member, mounted on
+first use, the mount is checked before the dial: if /<name> is a dead mount
+and the member's ssh does not answer either, the line is still the dead-mount
+one, not `<name> is offline`, since the mount, not the machine, is what the
+path meets. In a mind's wake (`BSSH_NO_JOIN=1`) the line ends by saying a
+mind's wake cannot unmount and to ask the owner.
 
 The same machine can read differently in the two places, because each checks
 on its own: `bssh show home` calls a member that gave no answer `unreachable
