@@ -892,9 +892,14 @@ func (h *holder) drop() (last bool, finish func()) {
 	}
 	ref, superseded, err := h.refs.addOwn(-1, os.Getpid())
 	if superseded {
-		// A newer holder owns the state: this one serves the sessions still
-		// attached to it, and its files are not touched (#1124).
-		return false, nil
+		// A newer holder owns the state. This one serves the sessions still
+		// attached to it, but once none are left it has nothing more: it ends
+		// without touching the newer holder's files or mount (#1124).
+		if len(h.conns) > 0 {
+			return false, nil
+		}
+		h.done = true
+		return true, h.supersededFinishLocked()
 	}
 	if err != nil || ref > 0 {
 		return false, nil
@@ -941,6 +946,27 @@ func (h *holder) takeLocked() func() {
 		h.stop()
 		h.removeFilesLocked(stateErr)
 		_ = h.ln.Close()
+	}
+}
+
+// supersededFinishLocked ends a holder whose state a newer holder owns. It
+// removes no files and unmounts nothing: both belong to the newer holder now
+// (#1124, row 9.9). Its mount process is waited for, but not forever: while a
+// newer mount covers this one, this holder's sshfs may still serve underneath
+// it, and ending it would unmount the newer mount. The kernel's cleanup of a
+// dead sshfs is the fallback.
+func (h *holder) supersededFinishLocked() func() {
+	return func() {
+		_ = h.ln.Close()
+		ended := make(chan struct{})
+		go func() {
+			h.stop()
+			close(ended)
+		}()
+		select {
+		case <-ended:
+		case <-time.After(holderDialWait):
+		}
 	}
 }
 

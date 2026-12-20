@@ -422,10 +422,70 @@ func TestStaleHolderDropKeepsAttachedSessions(t *testing.T) {
 	if err := refs.write(1, newer); err != nil {
 		t.Fatal(err)
 	}
-	h.untrack(conn)
+	// The session is still attached: the drop is not the holder's end.
 	if last, finish := h.drop(); last {
 		finish()
 		t.Fatal("a drop of the stale holder was taken for the last reference of the newer one")
+	}
+	if _, err := os.Stat(p.sock); err != nil {
+		t.Fatalf("the newer holder's socket was removed by the stale holder: %v", err)
+	}
+	if ref, pid := refs.read(); ref != 1 || pid != newer {
+		t.Fatalf("state = %d %d; want the newer holder's 1 %d", ref, pid, newer)
+	}
+}
+
+// #1124: a stale holder is not kept forever. Once its state is owned by a newer
+// holder and its last session has detached, a drop ends it -- its listener
+// closed, its mount waited for -- without touching the newer holder's files.
+func TestStaleHolderEndsAfterLastSession(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("TMPDIR", dir)
+	point := filepath.Join(dir, "beta")
+	refs, err := openMountRefs(point)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer refs.close()
+	p := pathsFor(point)
+	if err := os.WriteFile(p.sock, nil, 0o600); err != nil { // the newer holder's socket
+		t.Fatal(err)
+	}
+	stopped := false
+	h := &holder{point: point, key: point, paths: p, refs: refs, stop: func() { stopped = true }}
+	ln, err := net.Listen("unix", filepath.Join(dir, "own.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.ln = ln
+	conn, peer := net.Pipe()
+	defer peer.Close() //nolint:errcheck // the test's end
+	h.track(conn)
+	if err := refs.write(1, os.Getpid()); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := releaseStaleHolder(refs, 1, os.Getpid()); err != nil {
+		t.Fatal(err)
+	}
+	const newer = 1 << 30
+	if err := refs.write(1, newer); err != nil {
+		t.Fatal(err)
+	}
+	if last, finish := h.drop(); last {
+		finish()
+		t.Fatal("a drop ended the holder while its session was attached")
+	}
+	h.untrack(conn)
+	last, finish := h.drop()
+	if !last {
+		t.Fatal("a superseded holder with no sessions left never ends")
+	}
+	finish()
+	if !stopped {
+		t.Fatal("the superseded holder's mount was not waited for")
+	}
+	if _, err := ln.Accept(); err == nil {
+		t.Fatal("the superseded holder's listener is still open")
 	}
 	if _, err := os.Stat(p.sock); err != nil {
 		t.Fatalf("the newer holder's socket was removed by the stale holder: %v", err)
