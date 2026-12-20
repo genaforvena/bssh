@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -189,6 +190,40 @@ func TestRecordLineIsBounded(t *testing.T) {
 	}
 	if !json.Valid([]byte(line)) {
 		t.Fatalf("line is not valid JSON: %q", line)
+	}
+}
+
+// TestShortWriteLeavesNoCutLine: a write that stops short (a file-size limit,
+// a quota, a full disk) is cut back, so the log never keeps a half line that
+// poisons its readers (row 11.2, tests/harness/row-11.2-partial.sh). The limit
+// is set on this process by the test itself, as `ulimit -f` does in the
+// harness, and restored at once.
+func TestShortWriteLeavesNoCutLine(t *testing.T) {
+	dir := t.TempDir()
+	Record(dir, Entry{When: time.Now(), Cmd: "seed"})
+	seed, err := os.ReadFile(Path(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var old syscall.Rlimit
+	if err := syscall.Getrlimit(syscall.RLIMIT_FSIZE, &old); err != nil {
+		t.Skipf("no RLIMIT_FSIZE: %v", err)
+	}
+	// Ten bytes more than the seed: the next line cannot fit whole.
+	lim := syscall.Rlimit{Cur: uint64(len(seed)) + 10, Max: old.Max}
+	if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &lim); err != nil {
+		t.Skipf("cannot set RLIMIT_FSIZE: %v", err)
+	}
+	Record(dir, Entry{When: time.Now(), Cmd: strings.Repeat("x", 200)})
+	if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &old); err != nil {
+		t.Fatalf("restoring RLIMIT_FSIZE: %v", err)
+	}
+	got, err := os.ReadFile(Path(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(seed) {
+		t.Fatalf("a short write left a cut line: %q, want the seed line %q", got, seed)
 	}
 }
 

@@ -149,7 +149,10 @@ in the user's state directory (`~/.local/state/bssh/usage.jsonl`, readable only 
 committed, never sent anywhere). A line says when, who (terminal, service or other program), which
 network, the command words, exit code, duration and the first error bssh printed; it never holds file
 contents. Logging must never change a run: one append per run (`O_APPEND`, a single write below 4 KB),
-the directory `0700` and the file `0600`, every logging error swallowed. `bssh usage` summarises it for
+the directory `0700` and the file `0600`, every logging error swallowed. A write that stops short (a
+file-size limit, a quota, a full disk mid-line) is taken back: under an exclusive `flock`, when the
+file still ends where the write stopped, it is truncated to its size before the write, so no half line
+is left to poison the readers. `bssh usage` summarises it for
 a person; the plant reads the same file to steer development: each error class that is not handled is a
 task, and handling one needs a test that fails without the fix.
 

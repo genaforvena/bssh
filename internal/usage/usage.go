@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/genaforvena/bssh/internal/home"
@@ -303,6 +304,31 @@ func Record(dir string, e Entry) {
 	if err != nil {
 		return
 	}
-	_, _ = f.Write(line) // one write per line, below 4 KB
-	_ = f.Close()
+	defer func() { _ = f.Close() }()
+	var start int64
+	if fi, err := f.Stat(); err == nil {
+		start = fi.Size()
+	}
+	if n, err := f.Write(line); err != nil || n < len(line) { // one write per line, below 4 KB
+		cutBack(f, start, int64(n))
+	}
+}
+
+// cutBack removes a short write from the log: the kernel stored n of the line's
+// bytes (a file-size limit, a quota, a full disk) and sent the rest back with an
+// error. Under an exclusive lock, when the file still ends exactly there, it is
+// cut back to start, so no half line stays to poison the readers. If another run
+// appended after the cut, the cut line is left: readers skip a line that is not
+// a whole record, and rewriting a tail under O_APPEND (whose writes ignore an
+// offset) would risk the other run's line.
+func cutBack(f *os.File, start, n int64) {
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		return
+	}
+	defer func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }()
+	fi, err := f.Stat()
+	if err != nil || fi.Size() != start+n {
+		return
+	}
+	_ = f.Truncate(start)
 }
