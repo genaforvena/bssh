@@ -1074,6 +1074,24 @@ func TestMemberNameIsNotACommand(t *testing.T) {
 			nil, nil,
 			`bssh: "home/gamma": no command (gamma is a machine of home, not a path: cd /gamma runs commands there, or bssh home gamma)` + "\nst=127\n",
 		},
+		// A member's name as the first element of a relative path: the
+		// person meant a path on that member (`alpha/hostname`),
+		// so the line gives the absolute spelling instead of "check the
+		// directory it is in".
+		{
+			"gamma/hostname; echo st=$?",
+			nil,
+			[]string{"/gamma"},
+			`bssh: "gamma/hostname": no command (gamma is a machine of home, not a directory here: for a path on it, use /gamma/hostname; or cd /gamma and run it there)` + "\nst=127\n",
+		},
+		// Left out of the session: the path cannot work now, and the line
+		// says so rather than naming a broken one.
+		{
+			"beta/hostname; echo st=$?",
+			map[string]bool{"beta": true},
+			nil,
+			`bssh: "beta/hostname": no command (beta is a machine of home, left out of this session: it does not answer now -- for a path on it, use /beta/hostname once it answers)` + "\nst=127\n",
+		},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer

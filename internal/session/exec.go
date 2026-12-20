@@ -332,6 +332,24 @@ func (s *session) noCommandHint(name string) string {
 		return fmt.Sprintf(" (%s is the network, not a member: %s is no path -- run %s, or bssh %s %s to run it there)",
 			s.net.Name, name, rest, s.net.Name, rest)
 	}
+	// A member's name as the first element of a relative path is the same
+	// confusion as the network's (`alpha/hostname`): the person meant a path
+	// on that member, and the fix is the absolute spelling. Said only when
+	// the whole path is no program, so a real relative directory of that
+	// name still runs.
+	if first, rest, ok := strings.Cut(name, "/"); ok && rest != "" {
+		for _, m := range s.net.Machines {
+			if m.Name != first {
+				continue
+			}
+			if s.offline[m.Name] {
+				return fmt.Sprintf(" (%s is a machine of %s, left out of this session: it does not answer now -- for a path on it, use /%s/%s once it answers)",
+					first, s.net.Name, first, rest)
+			}
+			return fmt.Sprintf(" (%s is a machine of %s, not a directory here: for a path on it, use /%s/%s; or cd /%s and run it there)",
+				first, s.net.Name, first, rest, first)
+		}
+	}
 	if strings.ContainsRune(name, '/') {
 		return s.relativePathHint(name)
 	}
