@@ -413,8 +413,11 @@ shell's current directory on the machine the name is looked up on, so
 - A mount a crashed session left behind is named, not hung on: a command
   touching it (or `cd /<name>`) says `/<name> is mounted but not answering (a
   dead mount); unmount it: fusermount3 -uz /<name>, or restart bssh` -- not
-  "offline", since the member itself may answer -- and the session that ends
-  it detaches the mount lazily instead of waiting on a gone machine.
+  "offline", since the member itself may answer. For a light member, mounted
+  on first use, the mount is checked before the dial: a dead mount is named
+  even when the member's ssh does not answer either, since the mount, not the
+  machine, is what the path meets. The session that ends it detaches the
+  mount lazily instead of waiting on a gone machine.
 - One mount point, one network's tree: `/<name>` is one path in `/`, so if a
   session of another network already holds it (a member of the same name
   there), a second network's session is refused, not served the first
