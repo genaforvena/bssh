@@ -91,24 +91,6 @@ def read_handled(path: Path) -> tuple[dict, float | None]:
     return handled, epoch
 
 
-def is_warning(err: str) -> bool:
-    """bssh's notice of what it did, not why a run failed: a member that did not
-    answer (with the mount's reason in parentheses when it has one), a command
-    it ran elsewhere (design rule 4), or a bare command that ran in the
-    driver's shell because the network name is also a member's."""
-    offline = err.endswith(" is offline") or (err.endswith(")") and " is offline (" in err)
-    return (
-        offline
-        or ": running on " in err
-        or " is both a network and a member of it; " in err
-    )
-
-
-def counts_as_task(err: str, rc: int) -> bool:
-    """A bssh error is a task unless it is a warning on a run that succeeded."""
-    return rc != 0 or not is_warning(err)
-
-
 def config_dir() -> Path:
     if dir := os.environ.get("BSSH_CONFIG_DIR"):
         return Path(dir)
@@ -227,7 +209,11 @@ def main() -> int:
                 exits.setdefault(f"exit status {rc}, no error line", []).append(cmd)
                 continue
             if err:
-                bucket = errors if counts_as_task(err, rc) else warnings
+                # A run that exited 0 has no failure to explain: its line
+                # (an offline member, where a command ran, a program's own
+                # usage line) is a notice, listed apart. Only a failed run's
+                # line is a task.
+                bucket = errors if rc != 0 else warnings
                 bucket.setdefault(err, []).append(cmd)
 
     rate = (100.0 * failed / runs) if runs else 0.0

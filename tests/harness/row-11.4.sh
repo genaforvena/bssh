@@ -99,6 +99,15 @@ printf '{"ts":"%s","who":"tty","net":"router","cmd":"router hostname","rc":0,"ms
 expect 0 "the network-named-like-a-member hint" python3 "$check" --network router
 printf '%s\n' "$last" | grep -qF -- "warning" || { echo "row 11.4: the hint is not listed as a warning: $last" >&2; exit 1; }
 
+# A program's own line on a run that succeeded is a warning too, whatever it
+# says: `home tmux --version` exits 0 (the shell's status), and tmux's usage
+# line is not a bssh error. Only a failed run's line is a task.
+printf '{"ts":"%s","who":"unit","net":"home","cmd":"home tmux --version; echo rc=$?","rc":0,"ms":4,"err":"usage: tmux [-2CDlNuVv] [-c shell-command] [-f file] [-L socket-name]","members":[]}\n' "$now" > "$log"
+expect 0 "a program's usage line on a successful run" python3 "$check"
+printf '%s\n' "$last" | grep -qF -- "warning" || { echo "row 11.4: the usage line is not listed apart: $last" >&2; exit 1; }
+printf '{"ts":"%s","who":"unit","net":"home","cmd":"home tmux -X","rc":1,"ms":4,"err":"usage: tmux [-2CDlNuVv]","members":[]}\n' "$now" > "$log"
+expect 2 "the same line on a failed run" python3 "$check"
+
 # A run on a fixture network is a test, not the owner: it stays in the log but
 # is not reported, and with --network only the configured names count.
 printf '{"ts":"%s","who":"unit","net":"/tmp/one.net","cmd":"/tmp/one.net cat /nope/f","rc":1,"ms":5,"err":"","members":[]}\n' "$now" > "$log"

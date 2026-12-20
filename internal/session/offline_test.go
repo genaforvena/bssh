@@ -149,6 +149,21 @@ func TestOfflineRunNamesMemberOnce(t *testing.T) {
 	if errOut.String() != want {
 		t.Fatalf("stderr = %q, want %q", errOut.String(), want)
 	}
+	// touch is a program, not a redirect: the exec hint names the member
+	// once, in its own line, and the command exits 1. A fresh session and
+	// reader: reusing the first run's would race its stdin copy.
+	errOut.Reset()
+	s = &session{net: n, opts: Options{
+		In: strings.NewReader(""), Command: "touch /beta/x",
+		Out: io.Discard, Err: &errOut, Log: io.Discard,
+	}, offline: map[string]bool{"beta": true}}
+	var status ExitStatus
+	if err := s.shell(context.Background()); !errors.As(err, &status) || status.ExitCode() != 1 {
+		t.Fatalf("touch Run = %v, want exit status 1", err)
+	}
+	if want := "bssh: touch: beta is offline\n"; errOut.String() != want {
+		t.Fatalf("touch stderr = %q, want %q", errOut.String(), want)
+	}
 }
 
 // TestApplySkip: BSSH_SKIP leaves members out as if offline, and an unknown
