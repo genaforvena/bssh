@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/user"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 
@@ -128,4 +129,19 @@ func processErrText(err error) string {
 		return "Operation not permitted"
 	}
 	return err.Error()
+}
+
+// strerrorText is the C library's strerror text for an errno: dash prints it,
+// capitalized ("Not a directory", "File name too long"), where Go's errno
+// text is lower-case.
+func strerrorText(err error) string {
+	var errno syscall.Errno
+	if !errors.As(err, &errno) {
+		return ""
+	}
+	text := errno.Error() // "not a directory"
+	if text == "" || text == "errno 0" {
+		return ""
+	}
+	return strings.ToUpper(text[:1]) + text[1:]
 }

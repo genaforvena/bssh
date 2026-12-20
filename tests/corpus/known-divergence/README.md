@@ -115,19 +115,24 @@ forms, and words the bad index as ``[`` must follow a name like a[i] or
 `param-bad-substitution.sh`'s `${x/foo}` and `param-bash-substring-replace.sh`.
 `redirect-open-enotdir-eloop.sh` (2026-12-20, HEAD `094012d`, dash 0.5.12):
 a redirect open whose path fails with ENOTDIR (a component is a file) or
-ELOOP (a symlink loop) keeps Go's errno text in bssh: `cannot create
+ELOOP (a symlink loop) kept Go's errno text in bssh: `cannot create
 d/file/x: not a directory`, `cannot open d/file/x: not a directory`,
 `cannot create loop: too many levels of symbolic links`. dash says
 `Directory nonexistent` (output), `No such file` (input) and `Too many
 levels of symbolic links`. Both exit 2. `dashOpenError`
-(`shellquirk/mvdan/interp/runner.go`) maps ErrNotExist/ErrExist/
-ErrPermission/EISDIR only. Two more differences in the same line, measured
-at the same HEAD: bssh prints the path made absolute (`cannot create
-/ABS/nodir/f`) where dash prints it as typed, and an ENAMETOOLONG reason is
-Go's lower-case `file name too long` against dash's `File name too long`.
-Found from the owner's usage-log class `d57c7ece` (`> /tmp/bssh-test/loglist.txt`,
-where /tmp/bssh-test is a binary): there the path was wrong, but the wording
-differed.
+(`shellquirk/mvdan/interp/runner.go`) mapped ErrNotExist/ErrExist/
+ErrPermission/EISDIR only. Found from the owner's usage-log class
+`d57c7ece` (`> /tmp/bssh-test/loglist.txt`, where /tmp/bssh-test is a
+binary): there the path was wrong, but the wording differed.
+
+Fixed 2026-12-20 (breaker), partly: ENOTDIR is now worded as not-existing,
+as dash does, and every other errno keeps the C library's text capitalized
+(ENAMETOOLONG `File name too long`, ELOOP `Too many levels of symbolic
+links`) instead of Go's lower-case one; `strerrorText` (`os_unix.go`) does
+it. `cases/redirect-open-reason-words.sh` pins it. Still different, and why
+this script stays here: bssh prints a relative path made absolute
+(`cannot create /ABS/nodir/f`) where dash prints it as typed, because the
+open handler joins the shell's directory before opening.
 
 
 The reference matters: bssh aims at plain `sh` (design rule 5), and the

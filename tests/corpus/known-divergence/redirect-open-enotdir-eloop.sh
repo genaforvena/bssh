@@ -1,17 +1,15 @@
 #!/bin/sh
-# A redirect open that fails with ENOTDIR or ELOOP, or that names a relative
-# path: dash words it with its own text and the path as typed, bssh with Go's
-# errno text and the path made absolute.
+# A redirect open that names a relative path: dash prints the path as typed,
+# bssh prints it made absolute (the open handler joins the shell's directory
+# before opening). The reason texts agree now, including ENOTDIR, ELOOP and
+# ENAMETOOLONG (fixed 2026-12-20 in `dashOpenError`,
+# shellquirk/mvdan/interp/runner.go).
 #
 # sh:   cannot create FILE: Directory nonexistent   (output)
 #       cannot open FILE: No such file             (input)
-#       cannot create FILE: Too many levels of symbolic links
-# bssh: cannot create /ABS/FILE: not a directory
-#       cannot open /ABS/FILE: not a directory
-#       cannot create /ABS/loop: too many levels of symbolic links
-# Status 2 in both. `dashOpenError` (shellquirk/mvdan/interp/runner.go)
-# maps ErrNotExist/ErrExist/ErrPermission/EISDIR only; the path is made
-# absolute by DefaultOpenHandler (handler.go) before the open.
+# bssh: cannot create /ABS/FILE: Directory nonexistent
+#       cannot open /ABS/FILE: No such file
+# Status 2 in both.
 #
 #   sh redirect-open-enotdir-eloop.sh
 #   bssh net redirect-open-enotdir-eloop.sh

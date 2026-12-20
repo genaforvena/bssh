@@ -2740,10 +2740,25 @@ func dashOpenError(pe *os.PathError, in bool) string {
 		reason = errors.New("File exists")
 	case errors.Is(reason, fs.ErrPermission):
 		reason = errors.New("Permission denied")
+	case errors.Is(reason, syscall.ENOTDIR):
+		// A component of the path is a file. dash words it as if the path
+		// did not exist: "No such file" (input), "Directory nonexistent".
+		if in {
+			reason = errors.New("No such file")
+		} else {
+			reason = errors.New("Directory nonexistent")
+		}
 	case strings.Contains(reason.Error(), "is a directory"):
 		// EISDIR has no portable errors.Is target (it is a syscall.Errno
 		// on unix); its text is the only cross-platform handle.
 		reason = errors.New("Is a directory")
+	default:
+		// Other errnos (ENOTDIR, ELOOP, ENAMETOOLONG, ...) keep the C
+		// library's text as dash prints it, capitalized, instead of Go's
+		// lower-case one.
+		if text := strerrorText(reason); text != "" {
+			reason = errors.New(text)
+		}
 	}
 	return fmt.Sprintf("%s %s: %s", verb, pe.Path, reason)
 }

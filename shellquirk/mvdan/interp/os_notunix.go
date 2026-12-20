@@ -88,3 +88,6 @@ func (r *Runner) signalProcess(int, uint8) error { return fmt.Errorf("unsupporte
 
 // processErrText is the error as sh names it; no names are known here.
 func processErrText(err error) string { return err.Error() }
+
+// strerrorText is not available here: there is no errno table to name.
+func strerrorText(error) string { return "" }

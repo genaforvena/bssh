@@ -33,6 +33,11 @@ func TestRedirectOpenErrorWordsLikeDash(t *testing.T) {
 		{"echo x > " + filepath.Join(dir, "nodir", "f"), "cannot create " + filepath.Join(dir, "nodir", "f") + ": Directory nonexistent"},
 		{"set -C; echo a > " + existing + "; echo b > " + existing, "cannot create " + existing + ": File exists"},
 		{"echo x > " + dir, "cannot create " + dir + ": Is a directory"},
+		// ENOTDIR, ELOOP and ENAMETOOLONG: dash's short reason text, not
+		// Go's "not a directory"/"too many levels"/"file name too long".
+		{"echo x > " + filepath.Join(dir, "exists", "x"), "cannot create " + filepath.Join(dir, "exists", "x") + ": Directory nonexistent"},
+		{"cat < " + filepath.Join(dir, "exists", "x"), "cannot open " + filepath.Join(dir, "exists", "x") + ": No such file"},
+		{"echo x > " + strings.Repeat("x", 5000), "File name too long"},
 	} {
 		var out, errOut bytes.Buffer
 		s := &session{net: n, opts: Options{
