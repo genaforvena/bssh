@@ -1,0 +1,4 @@
+bash --posix exits 1 on a failed redirect open where dash (the reference) exits 2
+(measured 2026-12-20: "sh exit 0, other exit 0" with rc=2 vs rc=1 lines), so the
+sanity run is skipped; the dash side is the reference and row 2.1 still runs the
+case against bssh.
