@@ -109,6 +109,12 @@ Inside the shell a bare name runs on the machine holding the current directory,
 and `/alpha/...` always means alpha. bssh prints where a command ran when that
 was not the machine you are standing on.
 
+To run one command on a machine that is not the first one, `cd` there first
+inside the quoted line: `bssh home 'cd /alpha && uptime'` runs `uptime` on
+alpha. A `/<name>/...` path at the start of the line works only for a program
+path, `bssh home /alpha/bin/uname -s`; a bare name like `bssh alpha uptime`
+is refused, and the error names the `cd /alpha && CMD` form.
+
 The shell's own line editing, history and completion work (row 5.1). That row
 was verified on a one-machine network; on a network with several machines it
 has not been tested yet.
