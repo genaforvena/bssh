@@ -337,7 +337,9 @@ whole-tree sort). Ctrl-C still stops it.
   `bssh router ls` still runs on the network, and bssh first prints one line:
   `bssh: router is both a network and a member of it; a bare command runs in
   the driver's shell, not on router, and exits with that shell's status: for
-  router, use /router/... or open the shell with bssh router and cd /router`.
+  router, use /router/... or open the shell with bssh router and cd /router
+  (to run on a machine, cd /<member> in a shell: bssh <member> COMMAND runs
+  locally only when <member> is a network too)`.
   The exit status is the driver shell's: `bssh router ls` exits 0, and `bssh router cat
   /router/etc/hostname` exits 1 ("router is offline" on stderr) when router
   does not answer. `cd /router` is not a way onto a remote member either: it
@@ -466,7 +468,14 @@ so a bare command runs there; an unjoined member fails on the `cd`.
 
 An offline member makes its own command fail (exit 1, `bssh: 1: cd: beta is
 offline`) without stopping the others; `|| echo` keeps the loop going and
-marks which one failed. Run on a two-member network with one member offline.
+marks which one failed. The line says the member is offline, not which
+`/<name>` entries are missing or that a join would fix it: `bssh show home`
+tells a member that is merely unjoined from one that is down. Do not test a
+member with `command -v` (or `[ -x ]` on a bare name) before the `cd`: those
+check this machine's `PATH`, not the member's, so they report a program for a
+machine that is down. Run the check on the member, after `cd`:
+`bssh home "cd /$m && command -v git"`. Run on a two-member network with one
+member offline.
 
 ## How to see state
 

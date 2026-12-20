@@ -494,7 +494,7 @@ func TestNetworkNamedLikeAMemberSaysWhereTheCommandRuns(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "router.net"), []byte("alpha local\nrouter 192.0.2.1 light\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	hint := "bssh: router is both a network and a member of it; a bare command runs in the driver's shell, not on router, and exits with that shell's status: for router, use /router/... or open the shell with bssh router and cd /router\n"
+	hint := "bssh: router is both a network and a member of it; a bare command runs in the driver's shell, not on router, and exits with that shell's status: for router, use /router/... or open the shell with bssh router and cd /router (to run on a machine, cd /<member> in a shell: bssh <member> COMMAND runs locally only when <member> is a network too)\n"
 	for _, tc := range []struct {
 		args []string
 		want bool
