@@ -196,6 +196,11 @@ never holds file contents and never changes a run's output.
    network as a directory, so the line says that instead: `/home/someone/x`
    gets `home is the network, not a directory: run the program itself, or cd
    /<machine> (alpha, beta) and run it there`.
+   An `Input/output error` on a `/<name>` path from an ordinary command
+   (`ls -la /` prints `ls: cannot access '/alpha': Input/output error`, with
+   no bssh line) is a dead mount left by a crashed session, not a sleeping
+   machine: run a command straight on it (`bssh home 'cd /alpha'`) for the
+   line that names it and says to unmount, or `fusermount3 -uz /alpha`.
 2. **A path to a program picks the machine.** `/alpha/.../tool` runs on alpha
    wherever you stand.
 3. **A bare name follows where you are.** `tool` runs on the machine that holds

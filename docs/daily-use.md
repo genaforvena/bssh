@@ -327,6 +327,12 @@ whole-tree sort). Ctrl-C still stops it.
   on, `/<own name>` is `/` itself once joined (row 1.5), so `/alpha/tmp`
   there is `/tmp` and `/alpha$HOME` is `$HOME`; before `join` there is no
   `/<name>` at all, even for it.
+  An `Input/output error` on a `/<name>` path from an ordinary command
+  (`ls -la /` prints `ls: cannot access '/alpha': Input/output error`, with
+  no bssh line) is a dead mount left by a crashed session, not a sleeping
+  machine: run a command straight on it (`bssh home 'cd /alpha'`) for the
+  line that names it and says to unmount, or `fusermount3 -uz /alpha` (see
+  "How to read an error" below).
 - **Nothing stays behind.** When the session ends, every mount and socket is
   gone (row 4.2).
 - **A bare name follows your directory.** `tool` runs on the machine holding
