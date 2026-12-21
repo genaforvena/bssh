@@ -808,12 +808,16 @@ and it is not an error by itself; a quick mount prints nothing after it.
   network in the config directory; `bssh networks` lists the known ones. With
   no network at all the line ends `; create one with bssh new NAME` instead of
   the list. When the name is a machine of a network, the line says so:
-  `no network alpha (alpha is a member of home, not a network: run on it with /alpha/... paths, e.g. 'bssh home "/alpha/CMD"')`.
+  `no network alpha (alpha is a member of home, not a network: run on it with 'bssh home "cd /alpha && CMD"' (/alpha is its whole filesystem))`.
   That command runs on the driver with the member's path, which reaches alpha
   when the first word is a real program path on it
   (`/alpha/usr/bin/hostname`), not a shell builtin or a bare command name:
   `/alpha/ls` is `/ls`, and `bssh home "/alpha/ls"` fails with `no command`.
   For anything else, stand on the member: `bssh home 'cd /alpha && ls'`.
+  When alpha does not answer, that command says so at the `cd`: `bssh: 1: cd:
+  alpha is offline` (or `alpha is mounted but not answering (a dead mount); ...`),
+  and then nothing under /alpha can be read -- the hint is the shape to use,
+  not a promise the machine answers now.
   `bssh home CMD` alone runs on the driver itself. A `/<member>/...` path in
   the network slot gets the same line with the path kept: `no network
   /router/uptime (router is a member of home, not a network: run 'bssh home
