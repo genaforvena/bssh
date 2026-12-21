@@ -261,6 +261,24 @@ $ cat local.txt | bssh home 'cat > /alpha/tmp/local.txt'
 $ bssh home 'cat /alpha/tmp/local.txt' > back.txt
 ```
 
+To write a command's output into a file on a member, put the whole pipeline
+inside the quoted line -- the file is opened by bssh's shell, on the session:
+
+```console
+$ bssh home 'date -u | tee /alpha/tmp/x.txt'      # x.txt is written on alpha
+$ bssh home 'date -u' > ~/pipe.txt                 # pipe.txt is written here
+```
+
+The `>` outside the quotes in the second line is your own shell's, on the
+machine you typed on, so it writes a local file whatever member the command
+runs on (see below). A `tee` (or a `cat >`) inside the quotes writes at the
+member's path. If that member is offline, the write fails at once and names
+it, and the status is the pipeline's last command's: `bssh home 'date -u |
+tee /beta/tmp/x.txt'` prints `bssh: tee: beta is offline` and exits 1, while
+a plain redirect, `bssh home 'date -u > /beta/tmp/x.txt'`, exits 2 with
+`bssh: 1: cannot create /beta/tmp/x.txt: beta is offline`. The member's file
+is not written either way; run it again when the member is back.
+
 A `>` outside the quotes is your shell's, on the machine you typed on:
 `bssh home 'echo hi' > /alpha/x` works only when the network is joined and
 alpha's mount is up there, and otherwise fails with a plain OS error that
