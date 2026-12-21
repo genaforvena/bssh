@@ -185,6 +185,13 @@ command over the listing. The same command in a normal shell, with your ssh and
 keys, calls it `reachable`. The listing is a snapshot: to know whether a
 member works now, run a command there, `bssh home 'cd /alpha && hostname'`.
 
+`unreachable (<reason>)` in `show` and `offline` in a command are one state in
+two words, whatever the reason: `(refused)`, `(timed out)`, `(no answer within
+2s)` all mean the machine did not answer, which a command then reports as
+`<name> is offline`. "When a machine is asleep" below has the full reading,
+including the case where `show` says the machine is reachable but `/<name>`
+is a dead mount.
+
 If a line reads unlike this page, check `bssh --version` first: it prints the
 commit you run, and the installed program is the newest commit whose CI
 passed, so it can be older than the source that words the line better.
@@ -279,6 +286,18 @@ On a one-member network there is no `/<name>` before `join` (you are on the
 machine already), so copy with ordinary paths, or between it and your own
 filesystem. When the missing member returns, start a new session and move
 the file across.
+
+`/<own name>` is not `/`, even on the machine you typed on: it is the entry
+`join` makes (the view the others get of this machine), so before a join, or
+when it is missing, a write under it fails even though `/` is yours:
+`printf x > /me/tmp/f` says `cannot create /me/tmp/f: me is offline` while
+`printf x > /tmp/f` works (reproduced on a scratch network). For your own
+files use ordinary paths (`~`, `/tmp/...`); `/<name>/...` is for standing on
+a member.
+
+With only this machine answering, do the copy as two ordinary paths on it --
+`bssh home "cp ~/a ~/b"` -- rather than through another member's `/<name>`,
+which is offline and fails the whole copy (`cp: <name> is offline`).
 
 ## Edit a file on another machine
 
@@ -390,6 +409,14 @@ whole-tree sort). Ctrl-C still stops it.
   router, use /router/... or open the shell with bssh router and cd /router
   (to run on a machine, cd /<member> in a shell: bssh <member> COMMAND runs
   locally only when <member> is a network too)`.
+  So `bssh router 'tail -n 20 /var/log/messages'` runs the `tail` in your
+  shell, on the driver: a `tail: cannot open ...` after the paragraph is your
+  file missing, not router's answer, and router's own state is not in that
+  output at all. Ask router's state separately -- `bssh router 'cd /router'`
+  says `router is offline` or `router is mounted but not answering (a dead
+  mount); ...` (reproduced on a scratch network with a member `router` that
+  does not answer: the paragraph, then `tail: cannot open
+  '/var/log/messages' ...`, then `bssh: 1: cd: router is offline`).
   The exit status is the driver shell's: `bssh router ls` exits 0, and `bssh router cat
   /router/etc/hostname` exits 1 ("router is offline" on stderr) when router
   does not answer. `cd /router` is not a way onto a remote member either: it
