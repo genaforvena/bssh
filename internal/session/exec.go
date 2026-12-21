@@ -1111,8 +1111,9 @@ var scriptArgNames = map[string]bool{
 // after the program, minus the program text of a program that takes it as an
 // operand. Program text comes from -e/-f (or joined: -e/x/p) and from the
 // first non-flag operand when no -e/-f gave it; the value of -v/-F (-F:,
-// -v x=1) is not a path either. Other flags are flags alone: that is a limit
-// of this check, not of the run.
+// -v x=1) is not a path either, nor grep's context count or match limit
+// (-A 2, -m 1). Other flags are flags alone: that is a limit of this check,
+// not of the run.
 func operandArgs(args []string) []string {
 	if !scriptArgNames[filepath.Base(args[0])] {
 		return args[1:]
@@ -1123,12 +1124,12 @@ func operandArgs(args []string) []string {
 	for _, a := range args[1:] {
 		switch {
 		case value:
-			// The value of -e/-f/-v/-F: program text or a setting, never a
-			// path.
+			// The value of -e/-f/-v/-F/-A/-B/-C/-m: program text or a
+			// setting, never a path.
 			value = false
 		case a == "-e" || a == "-f":
 			value, text = true, true
-		case a == "-v" || a == "-F":
+		case a == "-v" || a == "-F" || grepValueFlags[a]:
 			value = true
 		case len(a) > 2 && strings.HasPrefix(a, "-") && strings.ContainsRune("ef", rune(a[1])):
 			text = true
@@ -1142,6 +1143,14 @@ func operandArgs(args []string) []string {
 		}
 	}
 	return out
+}
+
+// grepValueFlags are grep's flags whose next word is a value, not a path: the
+// context counts, the match limit and the device action. `grep -A 2 /nope/x f`
+// was refused for the 2, and a program after `-m 1` was not seen as the
+// program.
+var grepValueFlags = map[string]bool{
+	"-A": true, "-B": true, "-C": true, "-m": true, "-D": true,
 }
 
 // opensArgs reports whether a program given a path as an argument would open

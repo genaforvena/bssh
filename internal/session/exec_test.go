@@ -754,6 +754,11 @@ func TestUnknownMachinePlainPath(t *testing.T) {
 		// -f FILE puts the script in the file, not in the argument: the word
 		// after it is an ordinary operand again, and a path there is checked.
 		{"sed -n -f /dev/null /nope/x; echo st=$?", "bssh: sed: /nope/x: No such file or directory (nope is not a machine of home: it has alpha, beta; bssh show home lists them)\n", "st=1\n"},
+		// grep's context count and match limit take a value: `-A 2 /nope/x`
+		// has 2 as the count and /nope/x as the pattern, so neither is a
+		// path (GNU grep: rc 1, no match, no file error).
+		{"grep -A 2 /nope/x /etc/hostname; echo st=$?", "", "st=1\n"},
+		{"grep -m 1 /nope/x /etc/hostname; echo st=$?", "", "st=1\n"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer
