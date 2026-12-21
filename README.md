@@ -155,6 +155,15 @@ a shell command line use bssh NETWORK 'sh -c "..."')`. A `--` is dropped, as
 ssh does, wherever it stands: `bssh -- home` is `bssh home`, and `bssh home --
 uname -s` is `bssh home uname -s`.
 
+`-h`, `--help` and `help` print the command list, and after a command word
+they are that command's help: `bssh show --help`, `bssh add -h` and `bssh
+join --help` all print the usage instead of reading `--help` as a network or
+member. `usage` keeps its own flags (`bssh usage --help` lists them). A `--`
+ends the help scan, so `bssh show -- --help` is not help: show counts both
+words as arguments. Before the command word `--` is dropped, as above, so
+`bssh -- show` is `bssh show`. After the network, `-h` belongs to the
+command, as any other word: `bssh demo -h` is `bssh: "-h": no command`.
+
 A mistyped command is named before the machine reading: `bssh shwo home` leads
 with `did you mean 'bssh show'?`, since a swapped pair of letters is one typo.
 `add` and `remove` take the network first, and say so when the two are the wrong
