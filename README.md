@@ -492,6 +492,12 @@ shell's current directory on the machine the name is looked up on, so
   reused, and unmounted at the end, only while the member still has it
   mounted, asked over ssh; a member that does not answer counts as not
   mounted, so a session never waits on a machine that went away.
+  What a member sees through that reverse mount is this machine's whole
+  filesystem minus the `/<machine>` entries bssh mounts there: every
+  member's name is left out, its own included, so a member never sees
+  itself through this machine and a recursive walk ends (row 4.4). Links
+  are followed before that check, so a link into one of those trees reads
+  as not found.
 
 What is tested, and what is not there yet, is listed in
 [docs/acceptance.md](docs/acceptance.md): every row is one behaviour with an
