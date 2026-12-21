@@ -93,9 +93,14 @@ if ! flock -n 9; then
 	exit 1
 fi
 sudo -n mount -t tmpfs tmpfs \"\$point\" || exit 1
+# A real mount_nfs returns once the mount is up; the client keeps serving it
+# in the background. Run in the foreground, the script never reached its
+# bssh-mounted line, the holder start timed out after 10 s and died, and the
+# ref count never reached 2: the client went away with A.
 # stdin is detached: the ssh running this script keeps the tunnel, and
-# the channel end must not read as the mount being closed.
-exec /nfsclient -port \"\$port\" -point \"\$point\" -results \"\$dir/results\" -watch < /dev/zero
+# the channel end must not read as the mount being closed. The lock on fd 9
+# is inherited, so it stays held until the client exits.
+/nfsclient -port \"\$port\" -point \"\$point\" -results \"\$dir/results\" -watch < /dev/zero > \"\$dir/client.log\" 2>&1 &
 EOF
 cat > /usr/local/bin/umount <<\"EOF\"
 #!/bin/sh
@@ -172,7 +177,7 @@ chmod +x /usr/local/bin/mount_nfs /usr/local/bin/umount"
 		done
 	}
 
-	start B; start A
+	start A; start B
 	i=0
 	while [ -z "$(session_pid A)" ] || [ -z "$(session_pid B)" ]; do
 		i=$((i + 1))
