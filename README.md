@@ -301,8 +301,14 @@ never holds file contents and never changes a run's output.
    keeps its ordinary line (`cat /nope` says only `No such file or
    directory`), and a program's program text is no path either: awk's
    program, sed's script and grep's pattern are not read as machine names,
-   so `awk /nope/ file` runs as it does locally and the hint is for its file
-   operands. A program named by a
+   whether given as the first operand or by `-e`/`-f` (also the long
+   `--expression`, `--regexp`, `--file`), so `awk /nope/ file` and
+   `sed --expression /nope/p --expression /nope2/p file` run as they do
+   locally and the hint is for their file operands. A flag's value is a
+   setting, not a path, too: grep's context count, match limit and device or
+   directory action (`-A 2`, `-m 1`, `-iA2`, `--after-context 2`, `-d skip`),
+   awk's `-v x=1`/`-F:` and their long forms (`--assign`,
+   `--field-separator`). A program named by a
    relative path (`./count.sh`, `sub/x`) is looked up from your current
    directory, which the line names: `./count.sh` is `no command (no
    program at ./count.sh: a path is not a command here -- it is looked up
