@@ -161,16 +161,19 @@ full walk-through, case by case, is [docs/daily-use.md](docs/daily-use.md).
 line instead, and the error says so). A dash-leading word in the network slot
 is answered as what it is, not as a missing machine: `bssh -c 'echo hi'` says
 `no network -c (-c is not a network: bssh takes a network name first, and for
-a shell command line use bssh NETWORK 'sh -c "..."')`. A `--` is dropped, as
-ssh does, wherever it stands: `bssh -- home` is `bssh home`, and `bssh home --
-uname -s` is `bssh home uname -s`.
+a shell command line use bssh NETWORK 'sh -c "..."')`. A `--` is dropped in
+two places, as ssh does: before the command word (`bssh -- home` is `bssh
+home`) and after the network (`bssh home -- uname -s` is `bssh home uname
+-s`). A command's own arguments keep it: `bssh show -- demo` is show with two
+arguments, and says so.
 
 `-h`, `--help` and `help` print the command list, and after a command word
 they are that command's help: `bssh show --help`, `bssh add -h` and `bssh
 join --help` all print the usage instead of reading `--help` as a network or
 member. `usage` keeps its own flags (`bssh usage --help` lists them). A `--`
-ends the help scan, so `bssh show -- --help` is not help: show counts both
-words as arguments. Before the command word `--` is dropped, as above, so
+ends the help scan, so `bssh show -- --help` is not help: show gets both
+words as arguments and refuses the dash-leading one by name (`no flag --`).
+Before the command word `--` is dropped, as above, so
 `bssh -- show` is `bssh show`. After the network, `-h` belongs to the
 command, as any other word: `bssh demo -h` is `bssh: "-h": no command`.
 

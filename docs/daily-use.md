@@ -639,6 +639,10 @@ refused in one sentence, `usage: --last wants a count, not "abc": bssh usage
 --last N` (exit 1), not the flag package's dump; a bad `--since` gets
 `usage: --since wants a duration, not "abc": bssh usage --since 24h`, and a
 negative one (`--since -24h`) the same sentence: it would keep no run.
+An unknown flag is named with the three bssh usage takes: `usage: no flag
+--fail: bssh usage takes --since DURATION, --last COUNT and --only WHO (bssh
+usage --help lists them)`, and `bssh usage --help` prints those three, one
+line each, in bssh's own style rather than the flag package's dump.
 There is no flag to show only failed runs: the `last:` lines carry the exit
 code (`rc N`), so narrow with an ordinary filter. `bssh usage --last 50 |
 grep -v 'rc 0'` keeps the failures. The log itself is one JSON object per run
@@ -837,9 +841,11 @@ and it is not an error by itself; a quick mount prints nothing after it.
   type it without the slash, and to run a program of another machine, `cd
   /<machine>` first. The list leaves out members that are offline.
 - `bssh: "-c": no command (quote the command line: bssh home 'sh -c "..."')` - bssh takes no flags after the network (no `-c` like ssh); quote the whole line instead. A `--` after the network is fine and is dropped, as ssh does.
-- `bssh: no network --; known networks: ...` - the leading `--` was read as a network name. It is now dropped, as ssh does, so `bssh -- home` is `bssh home`; a build older than that fix says this. A `--` after the network is dropped too.
+- `bssh: no network --; known networks: ...` - the leading `--` was read as a network name. It is now dropped, as ssh does, so `bssh -- home` is `bssh home`; a build older than that fix says this. A `--` after the network is dropped too (`bssh home -- uname -s`), but a command's own arguments keep it: `bssh show -- demo` is two arguments, and show names the dash-leading one (`no flag --`).
 - `bssh: add: "bad/name" is not a machine name: use letters, digits, '.', '_' or '-'`
   - machine names cannot contain `/`.
+- `bssh: show: no flag -c (show takes only an optional NETWORK; bssh help lists the commands, and bssh usage --help its flags)` - show reads at most one network and takes no flags: `bssh show -c foo` is ssh's `-c` habit, not a machine. With two plain networks it still says `show: want at most one network, got 2 arguments`.
+- `bssh: new: want exactly one network name, got 2 arguments (new takes only NAME: did you mean 'bssh new alpha' then 'bssh add alpha beta.example SSH-DESTINATION'?)` - `new` makes an empty network, so a second word is refused: the line spells out the two commands, create the network and then add the member. Three or more words keep the plain count (`got 3 arguments`).
 - `bssh: new: demo already exists (/home/me/.config/bssh/demo.net); pick another name, or edit it with bssh add demo MEMBER SSH-DESTINATION / bssh remove demo MEMBER, or delete the file`
   - the network file is already there, so `new` made nothing. The path in the
   line (elsewhere under `$BSSH_CONFIG_DIR`) is the file `bssh networks` lists
