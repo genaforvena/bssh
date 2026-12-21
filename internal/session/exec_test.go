@@ -763,6 +763,14 @@ func TestUnknownMachinePlainPath(t *testing.T) {
 		// by its long name (--after-context 2): the 2 is still the count.
 		{"grep -iA 2 /nope/x /etc/hostname; echo st=$?", "", "st=1\n"},
 		{"grep --after-context 2 /nope/x /etc/hostname; echo st=$?", "", "st=1\n"},
+		// A value flag repeated by its long name: the second value is program
+		// text too, and the first expression must not hide it (GNU sed runs
+		// both: b is printed, the second matches nothing).
+		{"echo a | sed --expression s/a/b/ --expression /nope/p; echo st=$?", "", "b\nst=0\n"},
+		// grep -d takes a directory action (skip, recurse) as its value: with
+		// skip, /nope/x is an ordinary missing file and GNU grep prints
+		// nothing but rc 1.
+		{"grep -d skip /nope/x /etc/hostname; echo st=$?", "", "st=1\n"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer

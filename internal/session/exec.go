@@ -1109,11 +1109,12 @@ var scriptArgNames = map[string]bool{
 
 // operandArgs are the arguments of args[0] that may be paths: everything
 // after the program, minus the program text of a program that takes it as an
-// operand. Program text comes from -e/-f (or joined: -e/x/p) and from the
-// first non-flag operand when no -e/-f gave it; the value of -v/-F (-F:,
-// -v x=1) is not a path either, nor grep's context count, match limit or
-// device action (-A 2, -m 1, -iA2, --after-context 2). Other flags are flags
-// alone: that is a limit of this check, not of the run.
+// operand. Program text comes from -e/-f (or joined: -e/x/p, or the long
+// --regexp/--file/--expression) and from the first non-flag operand when no
+// -e/-f gave it; the value of -v/-F/--assign/--field-separator (-F:, -v x=1)
+// is not a path either, nor grep's context count, match limit, device action
+// or directory action (-A 2, -m 1, -iA2, -d skip, --after-context 2). Other
+// flags are flags alone: that is a limit of this check, not of the run.
 func operandArgs(args []string) []string {
 	if !scriptArgNames[filepath.Base(args[0])] {
 		return args[1:]
@@ -1123,79 +1124,98 @@ func operandArgs(args []string) []string {
 	text, value := false, false
 	for _, a := range args[1:] {
 		if value {
-			// The value of -e/-f/-v/-F/-A/-B/-C/-m: program text or a
-			// setting, never a path.
+			// The value of -e/-f/-v/-F/-A/-B/-C/-m/-d: program text
+			// or a setting, never a path.
 			value = false
 			continue
 		}
-		switch grepValue(a) {
+		switch kind, isText := flagKind(a); kind {
 		case valueNext:
-			value = true
-			continue
+			value, text = true, text || isText
 		case valueJoined:
-			// -A2, -iA2, --after-context=2: the value is in the word.
-			continue
-		}
-		switch {
-		case a == "-e" || a == "-f":
-			value, text = true, true
-		case a == "-v" || a == "-F":
-			value = true
-		case len(a) > 2 && strings.HasPrefix(a, "-") && strings.ContainsRune("ef", rune(a[1])):
-			text = true
-		case len(a) > 2 && strings.HasPrefix(a, "-") && strings.ContainsRune("vF", rune(a[1])):
-			// The value is joined to the flag: -vn=1, -F:.
-		case !text && !strings.HasPrefix(a, "-"):
-			// The program itself, with no -e/-f before it.
-			text = true
+			text = text || isText
 		default:
+			// A word that is no flag before the program text is the
+			// program itself; every other word is a possible path.
+			if !text && !strings.HasPrefix(a, "-") {
+				text = true
+				continue
+			}
 			out = append(out, a)
 		}
 	}
 	return out
 }
 
-// How a grep flag word takes its value, when it takes one.
+// How a flag word takes its value, when it takes one.
 const (
 	noValue = iota
 	valueNext
 	valueJoined
 )
 
-// grepLongValueFlags are grep's long options whose next word (or the text
-// after =) is a value, not a path.
-var grepLongValueFlags = map[string]bool{
+// longValueFlags are the long options whose next word (or the text after =)
+// is a value, not a path. grep's context count, match limit, device action and
+// directory action are here with the ones awk and sed take.
+var longValueFlags = map[string]bool{
 	"after-context": true, "before-context": true, "context": true,
-	"max-count": true, "devices": true,
+	"max-count": true, "devices": true, "directories": true,
+	"assign": true, "field-separator": true,
 }
 
-// grepValue reports how a is a grep flag with a value. Short flags may be
-// clustered and carry the value joined: -A, -iA take the next word, -A2 and
-// -iA2 carry it. The value of -e/-f is handled by the caller, and a flag
-// after a value letter in the cluster (rare: -Ai) is not looked at.
-func grepValue(a string) int {
+// longTextFlags are the long options whose next word (or the text after =) is
+// program text: grep's pattern and pattern file, sed's script.
+var longTextFlags = map[string]bool{
+	"regexp": true, "file": true, "expression": true,
+}
+
+// flagKind reports how a flag word takes its value, when it takes one, and
+// whether that value is program text. Short flags may be clustered and carry
+// the value joined: -e, -iA take the next word, -e/x/p, -A2 and -iA2 carry it,
+// and -d does for grep's directory action. A flag after a value letter in the
+// cluster (rare: -Ai) is not looked at.
+func flagKind(a string) (kind int, text bool) {
 	if !strings.HasPrefix(a, "-") || a == "-" || a == "--" {
-		return noValue
+		return noValue, false
 	}
 	if strings.HasPrefix(a, "--") {
 		name, _, joined := strings.Cut(a[2:], "=")
-		if !grepLongValueFlags[name] {
-			return noValue
-		}
+		kind = valueNext
 		if joined {
-			return valueJoined
+			kind = valueJoined
 		}
-		return valueNext
+		switch {
+		case longTextFlags[name]:
+			return kind, true
+		case longValueFlags[name]:
+			return kind, false
+		}
+		return noValue, false
+	}
+	switch a {
+	case "-e", "-f":
+		return valueNext, true
+	case "-v", "-F":
+		return valueNext, false
+	}
+	if len(a) > 2 {
+		switch a[1] {
+		case 'e', 'f':
+			return valueJoined, true
+		case 'v', 'F':
+			// The value is joined to the flag: -vn=1, -F:.
+			return valueJoined, false
+		}
 	}
 	for i := 1; i < len(a); i++ {
-		if strings.ContainsRune("ABCmD", rune(a[i])) {
+		if strings.ContainsRune("ABCmDd", rune(a[i])) {
 			if i == len(a)-1 {
-				return valueNext
+				return valueNext, false
 			}
-			return valueJoined
+			return valueJoined, false
 		}
 	}
-	return noValue
+	return noValue, false
 }
 
 // opensArgs reports whether a program given a path as an argument would open
