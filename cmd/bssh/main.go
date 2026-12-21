@@ -499,7 +499,8 @@ func runNew(args []string) error {
 	path, err := netfile.New(dir, args[0])
 	if err != nil {
 		if errors.Is(err, os.ErrExist) {
-			return fmt.Errorf("new: %s already exists; pick another name or edit it with bssh show", args[0])
+			return fmt.Errorf("new: %s already exists (%s); pick another name, or edit it with bssh add %s MEMBER SSH-DESTINATION / bssh remove %s MEMBER, or delete the file",
+				args[0], filepath.Join(dir, args[0]+netfile.Ext), args[0], args[0])
 		}
 		return fmt.Errorf("new: %w", err)
 	}

@@ -293,7 +293,8 @@ func TestNewExistsNamesTheNetwork(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := runNew([]string{"demo"})
-	want := "new: demo already exists; pick another name or edit it with bssh show"
+	want := fmt.Sprintf("new: demo already exists (%s); pick another name, or edit it with bssh add demo MEMBER SSH-DESTINATION / bssh remove demo MEMBER, or delete the file",
+		filepath.Join(dir, "demo.net"))
 	if err == nil || err.Error() != want {
 		t.Errorf("runNew(demo) = %v; want %q", err, want)
 	}
