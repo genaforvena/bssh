@@ -759,6 +759,10 @@ func TestUnknownMachinePlainPath(t *testing.T) {
 		// path (GNU grep: rc 1, no match, no file error).
 		{"grep -A 2 /nope/x /etc/hostname; echo st=$?", "", "st=1\n"},
 		{"grep -m 1 /nope/x /etc/hostname; echo st=$?", "", "st=1\n"},
+		// The value flag may be clustered after another flag (-iA 2) or given
+		// by its long name (--after-context 2): the 2 is still the count.
+		{"grep -iA 2 /nope/x /etc/hostname; echo st=$?", "", "st=1\n"},
+		{"grep --after-context 2 /nope/x /etc/hostname; echo st=$?", "", "st=1\n"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer

@@ -1111,9 +1111,9 @@ var scriptArgNames = map[string]bool{
 // after the program, minus the program text of a program that takes it as an
 // operand. Program text comes from -e/-f (or joined: -e/x/p) and from the
 // first non-flag operand when no -e/-f gave it; the value of -v/-F (-F:,
-// -v x=1) is not a path either, nor grep's context count or match limit
-// (-A 2, -m 1). Other flags are flags alone: that is a limit of this check,
-// not of the run.
+// -v x=1) is not a path either, nor grep's context count, match limit or
+// device action (-A 2, -m 1, -iA2, --after-context 2). Other flags are flags
+// alone: that is a limit of this check, not of the run.
 func operandArgs(args []string) []string {
 	if !scriptArgNames[filepath.Base(args[0])] {
 		return args[1:]
@@ -1122,14 +1122,24 @@ func operandArgs(args []string) []string {
 	// text: -e/-f gave the program. value: the next word is a flag's value.
 	text, value := false, false
 	for _, a := range args[1:] {
-		switch {
-		case value:
+		if value {
 			// The value of -e/-f/-v/-F/-A/-B/-C/-m: program text or a
 			// setting, never a path.
 			value = false
+			continue
+		}
+		switch grepValue(a) {
+		case valueNext:
+			value = true
+			continue
+		case valueJoined:
+			// -A2, -iA2, --after-context=2: the value is in the word.
+			continue
+		}
+		switch {
 		case a == "-e" || a == "-f":
 			value, text = true, true
-		case a == "-v" || a == "-F" || grepValueFlags[a]:
+		case a == "-v" || a == "-F":
 			value = true
 		case len(a) > 2 && strings.HasPrefix(a, "-") && strings.ContainsRune("ef", rune(a[1])):
 			text = true
@@ -1145,12 +1155,47 @@ func operandArgs(args []string) []string {
 	return out
 }
 
-// grepValueFlags are grep's flags whose next word is a value, not a path: the
-// context counts, the match limit and the device action. `grep -A 2 /nope/x f`
-// was refused for the 2, and a program after `-m 1` was not seen as the
-// program.
-var grepValueFlags = map[string]bool{
-	"-A": true, "-B": true, "-C": true, "-m": true, "-D": true,
+// How a grep flag word takes its value, when it takes one.
+const (
+	noValue = iota
+	valueNext
+	valueJoined
+)
+
+// grepLongValueFlags are grep's long options whose next word (or the text
+// after =) is a value, not a path.
+var grepLongValueFlags = map[string]bool{
+	"after-context": true, "before-context": true, "context": true,
+	"max-count": true, "devices": true,
+}
+
+// grepValue reports how a is a grep flag with a value. Short flags may be
+// clustered and carry the value joined: -A, -iA take the next word, -A2 and
+// -iA2 carry it. The value of -e/-f is handled by the caller, and a flag
+// after a value letter in the cluster (rare: -Ai) is not looked at.
+func grepValue(a string) int {
+	if !strings.HasPrefix(a, "-") || a == "-" || a == "--" {
+		return noValue
+	}
+	if strings.HasPrefix(a, "--") {
+		name, _, joined := strings.Cut(a[2:], "=")
+		if !grepLongValueFlags[name] {
+			return noValue
+		}
+		if joined {
+			return valueJoined
+		}
+		return valueNext
+	}
+	for i := 1; i < len(a); i++ {
+		if strings.ContainsRune("ABCmD", rune(a[i])) {
+			if i == len(a)-1 {
+				return valueNext
+			}
+			return valueJoined
+		}
+	}
+	return noValue
 }
 
 // opensArgs reports whether a program given a path as an argument would open
