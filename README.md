@@ -146,7 +146,7 @@ alone.
 
 | You used to type | You type now |
 |---|---|
-| `ssh alpha` | `bssh home`, then `cd /alpha` |
+| `ssh alpha` | `bssh home`, then `cd /alpha` (an interactive shell: with no terminal, `bssh home` reads stdin as a script, so for one command use `bssh home 'cd /alpha && CMD'`) |
 | `ssh alpha uname -s` | `bssh home /alpha/bin/uname -s` |
 | `ssh alpha 'make -j4'` | `bssh home 'cd /alpha/src && make -j4'` |
 | `scp alpha:report.txt .` | `bssh home 'cp /alpha/home/me/report.txt .'` |
