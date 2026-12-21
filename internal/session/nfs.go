@@ -9,7 +9,9 @@ import (
 	"bufio"
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
+	"io"
 	"math/big"
 	"net"
 	"os"
@@ -163,6 +165,32 @@ func nfsMountScript(point string, port int) string {
 		"cat >/dev/null\n"
 }
 
+// lastLine is the last non-empty line of s, trimmed: a command's own last
+// words about why it failed, or "" when it said nothing.
+func lastLine(s string) string {
+	last := ""
+	for _, line := range strings.Split(s, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			last = line
+		}
+	}
+	return last
+}
+
+// mountBackFailed is startNFS's failure as one line for a person and for the
+// usage log: what was being mounted, why it did not appear, and the member's
+// own last words on stderr when it said any. A bare "EOF" from the ended ssh
+// is replaced by what it means, since the member's error was printed to the
+// stderr and is not kept in the log.
+func mountBackFailed(host, point string, cause error, memberOut string) error {
+	if said := lastLine(memberOut); said != "" {
+		cause = fmt.Errorf("%w: %s", cause, said)
+	} else if cause.Error() == "EOF" {
+		cause = errors.New("the connection to it ended before the mount appeared (its error is above; bssh show " + strings.TrimPrefix(point, "/") + " says whether it is reachable and joined)")
+	}
+	return fmt.Errorf("%s: mounting this machine at %s failed: %w", host, point, cause)
+}
+
 // onceMount grants the first mount request and refuses every later one.
 type onceMount struct {
 	nfs.Handler
@@ -234,12 +262,17 @@ func startNFS(host, point string, hide []string) (func(), error) {
 	cmd := exec.CommandContext(ctx, "ssh", "-o", "ControlPath=none", "-o", "ExitOnForwardFailure=yes",
 		"-R", fmt.Sprintf("127.0.0.1:%d:127.0.0.1:%d", remotePort, local.Port),
 		host, nfsMountScript(point, remotePort))
-	cmd.Stderr = os.Stderr
+	// The member's own words (mount_nfs's error, ssh's refusal) go to this
+	// process's stderr, which a run's output shows but the usage log does not
+	// keep: one line here names the failure for the log too, instead of a bare
+	// "EOF" from the ended ssh (the owner's runs showed 12x that).
+	var memberOut strings.Builder
+	cmd.Stderr = io.MultiWriter(os.Stderr, &memberOut)
 	cmd.SysProcAttr = childAttr()
 	fail := func(cause error) (func(), error) {
 		cancel()
 		_ = listener.Close()
-		return nil, fmt.Errorf("%s: mounting this machine at %s: %w", host, point, cause)
+		return nil, mountBackFailed(host, point, cause, memberOut.String())
 	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

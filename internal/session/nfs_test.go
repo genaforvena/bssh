@@ -2,6 +2,7 @@ package session
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -58,6 +59,39 @@ func TestNFSScriptUnmountsWhenInputEnds(t *testing.T) {
 			t.Fatalf("script lacks %q:\n%s", want, s)
 		}
 	}
+}
+
+// TestLastLine: the member's last words reach the failure line; silence and
+// trailing blank lines add nothing.
+func TestLastLine(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"", ""},
+		{"\n \n", ""},
+		{"mount_nfs: /alpha: Permission denied\n", "mount_nfs: /alpha: Permission denied"},
+		{"ssh: connect to host beta port 22: Connection refused\nwarning: x\n\n", "warning: x"},
+	}
+	for _, c := range cases {
+		if got := lastLine(c.in); got != c.want {
+			t.Errorf("lastLine(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+// TestMountBackFailedSaysWhatHappened: the failure names the member and the
+// point, keeps the member's own last words, and never leaves a bare "EOF".
+func TestMountBackFailedSaysWhatHappened(t *testing.T) {
+	same := func(err error, want string) {
+		t.Helper()
+		if err.Error() != want {
+			t.Errorf("got %q, want %q", err, want)
+		}
+	}
+	same(mountBackFailed("me@beta", "/alpha", io.EOF, "mount_nfs: /alpha: Permission denied\n"),
+		"me@beta: mounting this machine at /alpha failed: EOF: mount_nfs: /alpha: Permission denied")
+	same(mountBackFailed("me@beta", "/alpha", io.EOF, ""),
+		"me@beta: mounting this machine at /alpha failed: the connection to it ended before the mount appeared (its error is above; bssh show alpha says whether it is reachable and joined)")
+	same(mountBackFailed("me@beta", "/alpha", fmt.Errorf("unexpected output %q", "x\n"), ""),
+		`me@beta: mounting this machine at /alpha failed: unexpected output "x\n"`)
 }
 
 func TestNFSGrantsOneMount(t *testing.T) {
