@@ -115,6 +115,13 @@ alpha. A `/<name>/...` path at the start of the line works only for a program
 path, `bssh home /alpha/bin/uname -s`; a bare name like `bssh alpha uptime`
 is refused, and the error names the `cd /alpha && CMD` form.
 
+The same holds inside a loop: each `cd` moves the rest of that line, so
+`bssh home 'for m in alpha beta; do (cd /$m && echo "$m $(hostname)"); done'`
+prints each machine's own hostname. A bare `$(hostname)` in the loop stays on
+the driver for every `$m`; the parentheses keep the loop's working directory
+out of the next round. The hostname can differ from the name bssh knows the
+machine by (`beta` may answer `beta-box.lan`).
+
 The shell's own line editing, history and completion work (row 5.1). That row
 was verified on a one-machine network; on a network with several machines it
 has not been tested yet.
