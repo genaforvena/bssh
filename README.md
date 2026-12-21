@@ -189,8 +189,9 @@ when `me2` is not a network but the second word is one.
 Every run also appends one line to a private usage log (`bssh usage` reads
 it): time, who ran it, network, command words, exit code, duration and the
 first error (the run's own, not bssh's notices: an offline member, a
-"running on" line, or the "both a network and a member" line is a warning,
-kept only when nothing else was printed). It
+"running on" line, or the "both a network and a member" line (said before
+the output and again after it) is a warning, kept only when nothing else
+was printed). It
 never holds file contents and never changes a run's output.
 
 ## The rules
@@ -298,7 +299,10 @@ never holds file contents and never changes a run's output.
    file or directory (alpa is not a machine of home: did you mean alpha? it
    has alpha, beta; bssh show home lists them)`. A program's own argument
    keeps its ordinary line (`cat /nope` says only `No such file or
-   directory`). A program named by a
+   directory`), and a program's program text is no path either: awk's
+   program, sed's script and grep's pattern are not read as machine names,
+   so `awk /nope/ file` runs as it does locally and the hint is for its file
+   operands. A program named by a
    relative path (`./count.sh`, `sub/x`) is looked up from your current
    directory, which the line names: `./count.sh` is `no command (no
    program at ./count.sh: a path is not a command here -- it is looked up
@@ -433,7 +437,10 @@ shell's current directory on the machine the name is looked up on, so
   touching the newer holder's mount, socket or state.
 - A private usage log and `bssh usage` to read it: runs and failures per day,
   each error with an example command (the 20 most common, then how many more),
-  the slowest commands and who ran them
+  the slowest commands and who ran them -- a slowest row is its duration,
+  start time, caller, exit code and command, under a header that says how
+  many runs it chose from (`slowest: (of 45623 runs)`), so a 28-hour row
+  reads as one session that sat open, not a hung command
   (`--since 24h` keeps the last day, `--only WHO` keeps one caller -- the
   `who:` words, `terminal`, `service` or `program` -- and `--last N` lists
   the recent runs with their callers and exit codes, a failed one with the
