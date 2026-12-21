@@ -1402,11 +1402,16 @@ func runSession(ctx context.Context, r *run, netPath string, args []string) erro
 	// afterwards, and only a remote member is even mounted at /<name> -- a
 	// local one has no /<name> at all (#824). So the line says where the
 	// command runs, and how to really stand on the member.
-	if opts.Command != "" && memberNamed(n, n.Name) {
-		if !strings.Contains(opts.Command, "/"+n.Name) {
-			fmt.Fprintf(r.stderr(), "bssh: %s is both a network and a member of it; a bare command runs in the driver's shell, not on %s, and exits with that shell's status: for %s, use /%s/... or open the shell with bssh %s and cd /%s (to run on a machine, cd /<member> in a shell: bssh <member> COMMAND runs locally only when <member> is a network too)\n",
-				n.Name, n.Name, n.Name, n.Name, n.Name, n.Name)
-		}
+	if opts.Command != "" && memberNamed(n, n.Name) && !strings.Contains(opts.Command, "/"+n.Name) {
+		fmt.Fprintf(r.stderr(), "bssh: %s is both a network and a member of it; a bare command runs in the driver's shell, not on %s, and exits with that shell's status: for %s, use /%s/... or open the shell with bssh %s and cd /%s (to run on a machine, cd /<member> in a shell: bssh <member> COMMAND runs locally only when <member> is a network too)\n",
+			n.Name, n.Name, n.Name, n.Name, n.Name, n.Name)
+		// The notice before the output is off the screen by the time a person
+		// reads its last line: the owner took `df` of the driver for router's
+		// answer (#1234). So the same fact is said again after it, on stderr,
+		// where it cannot be mistaken for the command's own output.
+		defer func() {
+			fmt.Fprintf(r.stderr(), "bssh: the output above is from this machine's shell, here, not from %s: for %s, use /%s/... or cd /%s in a shell\n", n.Name, n.Name, n.Name, n.Name)
+		}()
 	}
 	return session.Run(ctx, n, opts)
 }

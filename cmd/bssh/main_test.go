@@ -823,6 +823,13 @@ func TestNetworkNamedLikeAMemberSaysWhereTheCommandRuns(t *testing.T) {
 		if got != tc.want {
 			t.Errorf("bssh %q stderr = %q; hint %v, want %v", tc.args, r.errOut.String(), got, tc.want)
 		}
+		// The hint before the output scrolls away: the same fact closes the
+		// run, after the output, so the last line read is not the command's
+		// own (the owner took the driver's `df` for router's, #1234).
+		closing := "bssh: the output above is from this machine's shell, here, not from router: for router, use /router/... or cd /router in a shell\n"
+		if got := strings.Contains(r.errOut.String(), closing); got != tc.want {
+			t.Errorf("bssh %q stderr = %q; closing line %v, want %v", tc.args, r.errOut.String(), got, tc.want)
+		}
 	}
 }
 

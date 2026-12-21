@@ -329,6 +329,17 @@ func TestFirstError(t *testing.T) {
 			[]string{"bssh: router is both a network and a member of it; a bare command runs in the driver's shell, not on router, and exits with that shell's status: for router, use /router/... or open the shell with bssh router and cd /router\n", "bssh: \"/router/bin/tail\": no command\n"},
 			"bssh: \"/router/bin/tail\": no command",
 		},
+		// The closing line after the output is the same notice, not an error:
+		// alone on a successful run it is kept as a warning, and it never
+		// hides the command's own error before it.
+		{
+			[]string{"bssh: the output above is from this machine's shell, here, not from router: for router, use /router/... or cd /router in a shell"},
+			"bssh: the output above is from this machine's shell, here, not from router: for router, use /router/... or cd /router in a shell",
+		},
+		{
+			[]string{"bssh: the output above is from this machine's shell, here, not from router: for router, use /router/... or cd /router in a shell\n", "bssh: \"/router/bin/tail\": no command\n"},
+			"bssh: \"/router/bin/tail\": no command",
+		},
 		// A shell trace from `set -x` ("+ echo hi") is what the shell ran, not
 		// an error: the owner's `home set -x; echo hi` was logged as one.
 		{[]string{"+ echo hi"}, ""},

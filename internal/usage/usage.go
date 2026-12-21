@@ -189,9 +189,15 @@ func isWarning(line string) bool {
 // isAmbiguityNotice reports whether line is bssh's notice that a network name
 // is also a member's, so a bare command ran in the driver's shell (cmd/bssh
 // main.go, #817/#820/#827): it says where the command ran, not that it failed,
-// and the owner's successful `router hostname` runs were logged as errors.
+// and the owner's successful `router hostname` runs were logged as errors. The
+// closing line after the output ("the output above is from this machine's
+// shell ...") is the same notice, repeated where a person reads it (#1234).
 func isAmbiguityNotice(line string) bool {
-	return strings.HasPrefix(line, "bssh: ") && strings.Contains(line, " is both a network and a member of it; ")
+	if !strings.HasPrefix(line, "bssh: ") {
+		return false
+	}
+	return strings.Contains(line, " is both a network and a member of it; ") ||
+		strings.HasPrefix(line, "bssh: the output above is from this machine's shell, here, not from ")
 }
 
 // isSkipNotice reports whether line is bssh's notice that BSSH_SKIP named a
