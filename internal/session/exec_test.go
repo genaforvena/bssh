@@ -771,6 +771,13 @@ func TestUnknownMachinePlainPath(t *testing.T) {
 		// skip, /nope/x is an ordinary missing file and GNU grep prints
 		// nothing but rc 1.
 		{"grep -d skip /nope/x /etc/hostname; echo st=$?", "", "st=1\n"},
+		// A value flag at the end of its word takes the next word whatever it
+		// looks like, even another dash word: `grep -A -2` reads -2 as the
+		// count. So a member-like word there is grep's value, not a path, and
+		// grep itself rejects it (rc 2, "invalid context length argument");
+		// bssh must not refuse the command with its machine hint first.
+		{"grep -A /nope/x /etc/hostname; echo st=$?", "grep: /nope/x: invalid context length argument\n", "st=2\n"},
+		{"grep --max-count /nope/x /etc/hostname; echo st=$?", "grep: invalid max count\n", "st=2\n"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer
