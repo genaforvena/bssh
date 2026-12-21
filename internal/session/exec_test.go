@@ -751,6 +751,9 @@ func TestUnknownMachinePlainPath(t *testing.T) {
 		{"echo a | sed -e s/a/b/ -e /nope/p; echo st=$?", "", "b\nst=0\n"},
 		{"echo a | awk -v x=1 /nope/x; echo st=$?", "", "a\nst=0\n"},
 		{"grep -e /nope/ /etc/hostname; echo st=$?", "", "st=1\n"},
+		// -f FILE puts the script in the file, not in the argument: the word
+		// after it is an ordinary operand again, and a path there is checked.
+		{"sed -n -f /dev/null /nope/x; echo st=$?", "bssh: sed: /nope/x: No such file or directory (nope is not a machine of home: it has alpha, beta; bssh show home lists them)\n", "st=1\n"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer
