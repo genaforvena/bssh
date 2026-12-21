@@ -729,6 +729,12 @@ func TestUnknownMachinePlainPath(t *testing.T) {
 		// the hint is for a program that would fail to find the file.
 		{"dirname /nope/x; echo st=$?", "", "/nope\nst=0\n"},
 		{"basename /nope/x; echo st=$?", "", "x\nst=0\n"},
+		// A program whose first operand is program text, not a path: sed's
+		// script and awk's program may hold a member-like /nope/, and the
+		// hint must not refuse the command for it. They run as they do
+		// locally, on the file operand that follows.
+		{"sed -n /nope/p /etc/hostname; echo st=$?", "", "st=0\n"},
+		{"awk /nope/ /etc/hostname; echo st=$?", "", "st=0\n"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer

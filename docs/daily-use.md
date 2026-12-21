@@ -877,7 +877,9 @@ and it is not an error by itself; a quick mount prints nothing after it.
   file or directory (alpa is not a machine of home: did you mean alpha?
   ...)`. `test -d /nope` still answers false, and a program's own argument
   (`cat /nope`) keeps its ordinary line: only `cd` and `test` place a bare
-  name as a directory. A real
+  name as a directory. A program's *program text* is not a path either:
+  `awk /nope/ file`, `sed -n /nope/p file` and `grep /nope/x file` run as
+  they do locally, with the member hint only on their file operands. A real
   directory of that name in `/` (or on a local member) is an ordinary path.
   When the name is a small edit off a member's, the line says so first:
   `cd /alpa/x` is `cd: /alpa/x: No such file or directory (alpa is not a

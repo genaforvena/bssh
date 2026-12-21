@@ -74,7 +74,7 @@ func (s *session) execHandler(next interp.ExecHandlerFunc) interp.ExecHandlerFun
 		// A program or argument under a member left out of this session
 		// fails at once, naming the member instead of the path; one under a
 		// name that is no machine of the network names the typo instead.
-		if hint := s.offlineHint(args...); hint != "" {
+		if hint := s.offlineHint(append([]string{args[0]}, operandArgs(args)...)...); hint != "" {
 			fmt.Fprintf(hc.Stderr, "bssh: %s: %s\n", args[0], hint)
 			return interp.ExitStatus(1)
 		}
@@ -91,7 +91,7 @@ func (s *session) execHandler(next interp.ExecHandlerFunc) interp.ExecHandlerFun
 		// basename merely read the string, and would otherwise fail on
 		// /alpha/x where they print /alpha (#1045).
 		if opensArgs(args[0]) {
-			for _, a := range args[1:] {
+			for _, a := range operandArgs(args) {
 				if nh := s.notHereMember(a); nh != nil {
 					fmt.Fprintf(hc.Stderr, "bssh: %s: %v\n", args[0], nh.PathReason())
 					return interp.ExitStatus(1)
@@ -809,7 +809,7 @@ func (s *session) unknownHint(args []string) string {
 	if !opensArgs(args[0]) {
 		return ""
 	}
-	for _, a := range args[1:] {
+	for _, a := range operandArgs(args) {
 		if unk := s.unknownMember(a); unk != nil {
 			return unk.PathReason().Error()
 		}
@@ -1096,6 +1096,36 @@ func isBuiltin(name string) bool { return builtinNames[name] }
 // is not one of these: /bin/dirname is still dirname, decided by its last
 // element.
 var stringOnlyNames = map[string]bool{"dirname": true, "basename": true}
+
+// scriptArgNames are programs whose first operand is program text, not a
+// path: awk's program, sed's script, grep's pattern. `awk /x/ y` splits y as
+// the program's text and opens nothing named /x/, so the unjoined-member and
+// unknown-machine hints must not read /x/ as a path (the owner's
+// `awk "/x/ y"` was refused with a machine list).
+var scriptArgNames = map[string]bool{
+	"awk": true, "gawk": true, "mawk": true, "sed": true,
+	"grep": true, "egrep": true, "fgrep": true,
+}
+
+// operandArgs are the arguments of args[0] that may be paths: everything
+// after the program, minus the first non-flag operand of a program that takes
+// its text there. A flag's own value (-F:, -e PAT) is not told apart from a
+// path; that is a limit of this check, not of the run.
+func operandArgs(args []string) []string {
+	if !scriptArgNames[filepath.Base(args[0])] {
+		return args[1:]
+	}
+	out := make([]string, 0, len(args)-1)
+	script := false
+	for _, a := range args[1:] {
+		if !script && !strings.HasPrefix(a, "-") {
+			script = true
+			continue
+		}
+		out = append(out, a)
+	}
+	return out
+}
 
 // opensArgs reports whether a program given a path as an argument would open
 // it, which is when an unjoined member's path must be explained before it runs.
