@@ -488,6 +488,16 @@ func TestShowMemberLine(t *testing.T) {
 			nil,
 			"ssh 192.0.2.1; reachable, joined not checked: checking gamma: no answer within 2s",
 		},
+		{
+			// #1206: a policy shim refused ssh before it ran. The member
+			// was never asked, so the line says that and what a person
+			// can do, not the shim's words about the environment.
+			"another member's ssh was refused before it ran",
+			beta,
+			errors.New("checking gamma: gamma: refused: ssh is allowed only in test containers"),
+			nil,
+			"ssh 192.0.2.1; reachable, joined not checked: checking gamma: ssh was refused before it ran; run bssh join gamma there",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := memberLine("home", tc.m, tc.joinedErr, "", tc.probeErr)

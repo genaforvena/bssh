@@ -981,6 +981,14 @@ func joinedText(err error) string {
 		}
 		return msg + " no answer within " + strconv.Itoa(int(showWait/time.Second)) + "s"
 	}
+	if name, rest, ok := strings.Cut(strings.TrimPrefix(msg, "checking "), ": "); ok && strings.HasPrefix(rest, name+": refused:") {
+		// ssh was refused before it ran (a policy shim, #1206): the member
+		// was never asked, so its key is not known to be refused. The
+		// shim's own words are about the environment that runs bssh, not
+		// about the member, and a person cannot act on them; say the one
+		// thing that does help.
+		return "checking " + name + ": ssh was refused before it ran; run bssh join " + name + " there"
+	}
 	return msg
 }
 
