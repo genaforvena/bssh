@@ -168,6 +168,21 @@ you need -- `env -i PATH=$HOME/.local/bin:/usr/bin:/bin HOME=$HOME
 SSH_AUTH_SOCK=$SSH_AUTH_SOCK bssh home ...` -- or compare two shells only when
 both reach the network the same way.
 
+What a machine check needs to answer, and what `no answer within 2s` means:
+`show` asks each member over ssh for the join check, so it needs what a session
+does -- a `PATH` holding your `ssh`, `HOME` for its config, keys and known
+hosts, and `SSH_AUTH_SOCK` for an agent-held key. Under `env -i` ssh has none of
+these and can spend the whole bound connecting. `unreachable (no answer within
+2s)` is that bound, not a verdict on the machine: `show` cuts every check at two
+seconds and says this about a member still connecting. It is not ssh's own
+`(timed out)`, which is ssh giving up on the connection itself. The check is the
+network-wide one described above, with one bound for all members, so `bssh show
+home` under `env -i` can print `no answer within 2s` for the machine you typed
+on even though that machine answered: another member's connecting spent the
+bound. The same command in a normal shell, with your ssh and keys, calls it
+`reachable`. The listing is a snapshot: to know whether a member works now, run
+a command there, `bssh home 'cd /alpha && hostname'`.
+
 A service example: `bssh home 'systemctl --user is-active dbus'` prints
 `active` (exit 0) when the unit runs, `inactive` or `failed` otherwise. A
 plain command runs on the machine you typed on, the driver, so that is your
