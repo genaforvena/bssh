@@ -225,9 +225,37 @@ func runOverview() error {
 	return nil
 }
 
+// wantsHelp reports whether the words after a command ask for its help:
+// --help or -h before any `--` (`bssh show --help`, `bssh add --help`,
+// `bssh usage -h`). Every command answers them the same way, before its own
+// argument parsing reads them as a network name or arguments (#1182:
+// `bssh show --help` said "no network --help", `bssh add --help` "want
+// NETWORK MEMBER SSH-DESTINATION, got 1 arguments", and `bssh new --help`
+// created a network named --help).
+func wantsHelp(args []string) bool {
+	for _, a := range args {
+		if a == "--" {
+			return false
+		}
+		if a == "-h" || a == "--help" {
+			return true
+		}
+	}
+	return false
+}
+
 // dispatch runs the subcommand named by the first argument, or opens a
 // session on a network when it is a network.
 func dispatch(ctx context.Context, r *run, cmd string, args []string) error {
+	// --help and -h after a command word are its help, for every command and
+	// before any of them reads its arguments: the usage text names the
+	// commands and `bssh help` prints it. "usage" keeps its own flag set,
+	// which prints its flags, and a session's flags belong to the shell
+	// command after the network (`bssh home -h` runs `-h` on home).
+	if wantsHelp(args) && cmd != "usage" && !sessionRun([]string{cmd}) {
+		fmt.Print(usageText)
+		return nil
+	}
 	switch cmd {
 	case "-v", "--version", "version":
 		fmt.Println(version())

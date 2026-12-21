@@ -117,6 +117,52 @@ func TestLoadNetworkHelpFlag(t *testing.T) {
 	}
 }
 
+// TestHelpFlagAfterEveryCommand: --help and -h after a command word are its
+// help, for every command (DM #1182): `bssh show --help` said "no network
+// --help", `bssh add --help` "want NETWORK MEMBER SSH-DESTINATION, got 1
+// arguments", and `bssh new --help` created a network named --help. They
+// print the usage text and exit 0. A session is not a command: `bssh home -h`
+// runs -h on home, and `--` ends the flags, so `bssh remove home -- --help`
+// still removes a member named --help.
+func TestHelpFlagAfterEveryCommand(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("BSSH_CONFIG_DIR", dir)
+	t.Setenv("BSSH_STATE_DIR", t.TempDir())
+	if err := os.WriteFile(filepath.Join(dir, "home.net"), []byte("alpha local\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range []string{"show", "add", "remove", "new", "networks", "join"} {
+		for _, flag := range []string{"--help", "-h"} {
+			var err error
+			out := captureStdout(t, func() {
+				err = dispatch(context.Background(), &run{}, cmd, []string{flag})
+			})
+			if err != nil || out != usageText {
+				t.Errorf("bssh %s %s = %q, %v; want the usage text, no error", cmd, flag, out, err)
+			}
+		}
+	}
+	// Nothing was created or changed on the way.
+	paths, listErr := netfile.List(dir)
+	if listErr != nil || len(paths) != 1 {
+		t.Errorf("networks after help = %v, %v; want only home", paths, listErr)
+	}
+	// usage keeps its own flag set: it prints its flags on stderr and is not
+	// an error (runUsage's flag.ErrHelp branch).
+	err := dispatch(context.Background(), &run{}, "usage", []string{"--help"})
+	if err != nil {
+		t.Errorf("bssh usage --help = %v; want no error", err)
+	}
+	// -- ends the flags: after it, --help is an argument the command sees, not
+	// help (usage takes none, so it says so).
+	out := captureStdout(t, func() {
+		err = dispatch(context.Background(), &run{}, "usage", []string{"--", "--help"})
+	})
+	if err == nil || !strings.Contains(err.Error(), "usage takes no arguments") {
+		t.Errorf("bssh usage -- --help = %q, %v; want the arguments error", out, err)
+	}
+}
+
 // TestLoadNetworkSaysWhichConfigDirHidTheNetwork (DM #1175): with
 // BSSH_CONFIG_DIR pointing at a scratch dir holding only demo, `bssh home ...`
 // said "no machine home in demo" and never named the directory that made home
