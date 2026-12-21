@@ -907,3 +907,10 @@ binary behaves the same. `export-error-still-lists.sh` -- `export ${x?}`
 the whole `export -p` listing to stdout, dash prints nothing; both exit 2.
 The declaration loop reaches the listing branch after the error. Its
 listing format is already `export-p-format.sh`'s divergence.
+Measured 2026-12-21 at HEAD `340fc8b` (breaker; dash 0.5.12, one-machine
+`alpha.net`): `dot-args.sh` -- `. FILE a b` gives the sourced file no
+positional parameters in dash (`in lib:   0`: it ignores the dot's
+arguments) while bssh makes them `$1 $2` with `$#` the dot's own (`in lib: a
+b 2`). The caller's parameters are restored after the dot in both (`after: x
+1`). POSIX specifies bssh's behaviour; dash does not implement it. Recorded,
+not asserted: which one the corpus follows is builder's call.
