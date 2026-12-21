@@ -732,9 +732,9 @@ func TestUnknownMachinePlainPath(t *testing.T) {
 		// A program whose first operand is program text, not a path: sed's
 		// script and awk's program may hold a member-like /nope/, and the
 		// hint must not refuse the command for it. They run as they do
-		// locally, on the file operand that follows.
-		// A flag's own value is skipped too: -F: is awk's field separator, not a
-		// path, so the program after it is still the one skipped.
+		// locally, on the file operand that follows. A flag's own value is
+		// skipped too: -F: is awk's field separator, not a path, so the program
+		// after it is still the one skipped.
 		{"sed -n /nope/p /etc/hostname; echo st=$?", "", "st=0\n"},
 		{"awk /nope/ /etc/hostname; echo st=$?", "", "st=0\n"},
 		{"awk -F: /nope/ /etc/passwd; echo st=$?", "", "st=0\n"},
