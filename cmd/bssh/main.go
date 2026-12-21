@@ -711,7 +711,13 @@ func loadNetwork(arg string, now func(netfile.Machine) string) (*netfile.Network
 			// A dash-leading word is a flag from ssh's habits, not a network
 			// or a machine: `bssh -c 'echo hi'` is a shell command line
 			// without the shell (91 runs read "no machine is named -c").
-			// Name the form that runs it.
+			// Name the form that runs it. --help and -h are the help flag
+			// everywhere else (DM #1182: the owner typed `bssh show --help`
+			// twice, and got "no network --help; known networks: ..."):
+			// point at the command that prints the usage.
+			if arg == "-h" || arg == "--help" {
+				return nil, fmt.Errorf("no network %s (%s is the help flag, not a network: bssh help prints every command, and bssh COMMAND --help its flags); %s", arg, arg, knownNetworks(dir))
+			}
 			hint = fmt.Sprintf(" (%s is not a network: bssh takes a network name first, and for a shell command line use bssh NETWORK 'sh %s \"...\"')", arg, arg)
 			return nil, fmt.Errorf("no network %s%s; %s", arg, hint, knownNetworks(dir))
 		}

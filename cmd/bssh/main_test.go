@@ -98,6 +98,25 @@ func TestLoadNetworkByNameFileNameAndPath(t *testing.T) {
 	}
 }
 
+// TestLoadNetworkHelpFlag: --help and -h in the network slot are the help
+// flag, not a network (DM #1182: `bssh show --help` said only "no network
+// --help", which the owner typed twice): the line points at the command that
+// prints help.
+func TestLoadNetworkHelpFlag(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("BSSH_CONFIG_DIR", dir)
+	if err := os.WriteFile(filepath.Join(dir, "home.net"), []byte("alpha local\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, arg := range []string{"--help", "-h"} {
+		_, err := loadNetwork(arg, nil)
+		want := "no network " + arg + " (" + arg + " is the help flag, not a network: bssh help prints every command, and bssh COMMAND --help its flags); known networks: home"
+		if err == nil || err.Error() != want {
+			t.Errorf("help flag in the network slot = %v; want %q", err, want)
+		}
+	}
+}
+
 // TestLoadNetworkSaysWhichConfigDirHidTheNetwork (DM #1175): with
 // BSSH_CONFIG_DIR pointing at a scratch dir holding only demo, `bssh home ...`
 // said "no machine home in demo" and never named the directory that made home
