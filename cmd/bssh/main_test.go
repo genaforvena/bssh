@@ -408,14 +408,14 @@ func TestShowMemberLine(t *testing.T) {
 			"no answer",
 			beta,
 			errors.New("beta: ssh: connect to host 192.0.2.1 port 22: Connection refused: exit status 255"),
-			nil,
+			errors.New("beta: ssh: connect to host 192.0.2.1 port 22: Connection refused: exit status 255"),
 			"ssh 192.0.2.1; unreachable (refused), joined not checked",
 		},
 		{
 			"key refused",
 			beta,
 			errors.New("beta: beta@192.0.2.1: Permission denied (publickey).: exit status 255"),
-			nil,
+			errors.New("beta: beta@192.0.2.1: Permission denied (publickey).: exit status 255"),
 			"ssh 192.0.2.1; unreachable (permission denied, the key was refused), joined not checked",
 		},
 		{
@@ -424,7 +424,7 @@ func TestShowMemberLine(t *testing.T) {
 			"network unreachable",
 			beta,
 			errors.New("beta: ssh: connect to host 192.0.2.1 port 22: Network is unreachable: exit status 255"),
-			nil,
+			errors.New("beta: ssh: connect to host 192.0.2.1 port 22: Network is unreachable: exit status 255"),
 			"ssh 192.0.2.1; unreachable (no route to host), joined not checked",
 		},
 		{
@@ -433,7 +433,7 @@ func TestShowMemberLine(t *testing.T) {
 			"show bound",
 			beta,
 			fmt.Errorf("beta: %w", context.DeadlineExceeded),
-			nil,
+			fmt.Errorf("beta: %w", context.DeadlineExceeded),
 			"ssh 192.0.2.1; unreachable (no answer within 2s), joined not checked",
 		},
 		{
@@ -453,6 +453,27 @@ func TestShowMemberLine(t *testing.T) {
 			errors.New("checking me: beta: refused: ssh is allowed only in test containers"),
 			errors.New("beta: refused: ssh is allowed only in test containers: exit status 2"),
 			"ssh 192.0.2.1; unreachable (refused), joined not checked",
+		},
+		{
+			// #1186: the joined check is network-wide and its first
+			// failure may be another member's. This member answered
+			// its probe, so it is reachable and the other member's
+			// timeout is said on the line, not as this member's state.
+			"another member failed the check",
+			beta,
+			errors.New("checking gamma: gamma: ssh: connect to host gamma port 22: Connection timed out: exit status 255"),
+			nil,
+			"ssh 192.0.2.1; reachable, joined not checked: checking gamma: gamma: ssh: connect to host gamma port 22: Connection timed out",
+		},
+		{
+			// #1186: the check was cut by show's bound (the gamma
+			// timed out): one line naming the member, not Go's error
+			// chain ("gamma: : context deadline exceeded: signal: killed").
+			"another member's check was cut",
+			beta,
+			fmt.Errorf("checking gamma: gamma: : %w: signal: killed", context.DeadlineExceeded),
+			nil,
+			"ssh 192.0.2.1; reachable, joined not checked: checking gamma: no answer within 2s",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

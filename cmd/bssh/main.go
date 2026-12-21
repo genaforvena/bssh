@@ -880,16 +880,19 @@ const showWait = 2 * time.Second
 
 // memberLine is one member's state as `bssh show` prints it, inside its
 // parentheses: where it is, whether it answers, and whether it is joined.
-// joinedErr is what the joined check found for m: nil when it is joined, the
-// network's missing names (not joined, with what to run), or a failed check
-// (row 7.1 asks for both facts, kept apart). A failed check that was a
+// joinedErr is what the joined check found: nil when every member is joined,
+// the network's missing names (not joined, with what to run), or a failed
+// check (row 7.1 asks for both facts, kept apart). The check is for the whole
+// network, so its failure may be another member's. A failed check that was a
 // connection gets ssh's own short reason and says the joined question was
-// left unanswered rather than calling it "not joined"; any other failure is
-// printed as the check worded it, since it knows what to do (a dead mount
-// names the unmount) -- unless probeErr is set, meaning m did not answer a
-// plain command either: then nothing connected, whatever the check's error
-// looked like (a policy shim's refusal, #1067), and it is unreachable with the
-// probe's reason. answer is what answerState found for a light member.
+// left unanswered rather than calling it "not joined" -- but only when
+// probeErr is set too, meaning m did not answer a plain command either (#1186:
+// under `env -i` the local member was called unreachable because the gamma
+// timed out). Any other failure is printed as the check worded it, since it
+// knows what to do (a dead mount names the unmount); with probeErr set it is
+// the probe's reason instead, nothing having connected, whatever the check's
+// error looked like (a policy shim's refusal, #1067). answer is what
+// answerState found for a light member.
 //
 // A member's line and a command's line are one state in two words (#1048):
 // show checks with a 2 s bound and says `unreachable (timed out)`, while a
@@ -918,12 +921,18 @@ func memberLine(netName string, m netfile.Machine, joinedErr error, answer strin
 	case errors.As(joinedErr, &notJoined):
 		joinedState = "not joined: " + strings.Join(notJoined.Missing, ", ") + " missing; run " + session.JoinHint(notJoined.Network) + session.JoinNote()
 	case joinedErr != nil:
-		if reason, connection := sshFailedReason(joinedErr); connection {
+		// The joined check is for the whole network and returns its first
+		// failure, which may be another member's: a connection error of it
+		// speaks for m only when m's own probe failed too -- m answered
+		// `true`, so it is reachable and the error is some other member's
+		// (#1186: under `env -i` the local member was called unreachable
+		// because the gamma timed out). A nil probeErr means m answered.
+		if reason, connection := sshFailedReason(joinedErr); connection && probeErr != nil {
 			state = "unreachable (" + reason + ")"
 			joinedState = "joined not checked"
 			break
 		}
-		if errors.Is(joinedErr, context.DeadlineExceeded) {
+		if errors.Is(joinedErr, context.DeadlineExceeded) && probeErr != nil {
 			// show's own 2 s bound returned before ssh's ConnectTimeout
 			// fired: nobody answered, so it is the same state as a timed-out
 			// dial, not a reachable member with a failed check (#1061).
@@ -939,7 +948,7 @@ func memberLine(netName string, m netfile.Machine, joinedErr error, answer strin
 		// ran (this wake's policy shim, #1067), and calling that reachable
 		// would contradict every command to the member.
 		if probeErr == nil {
-			joinedState = "joined not checked: " + withoutExitStatus(joinedErr.Error())
+			joinedState = "joined not checked: " + joinedText(joinedErr)
 			break
 		}
 		state = "unreachable (" + sshReason(context.Background(), m, probeErr) + ")"
@@ -969,6 +978,23 @@ func memberLine(netName string, m netfile.Machine, joinedErr error, answer strin
 func withoutExitStatus(msg string) string {
 	if i := strings.LastIndex(msg, ": exit status "); i >= 0 {
 		return msg[:i]
+	}
+	return msg
+}
+
+// joinedText is a failed joined check in one readable line. A check cut by
+// show's bound (the context's deadline, then ssh killed) is said as that, not
+// as Go's chain of error text (#1186: "gamma: : context deadline exceeded:
+// signal: killed"), and keeps the member it was checking ("checking gamma:" is
+// the check's own prefix); anything else keeps the check's own words.
+func joinedText(err error) string {
+	msg := withoutExitStatus(err.Error())
+	if errors.Is(err, context.DeadlineExceeded) {
+		name, rest, _ := strings.Cut(strings.TrimPrefix(msg, "checking "), ":")
+		if rest != "" {
+			msg = "checking " + name + ":"
+		}
+		return msg + " no answer within " + strconv.Itoa(int(showWait/time.Second)) + "s"
 	}
 	return msg
 }
