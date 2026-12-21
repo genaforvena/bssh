@@ -723,6 +723,11 @@ func TestUnknownMachinePlainPath(t *testing.T) {
 		// A bare top-level name with no directory is not this error, and
 		// neither is a directory of that name in /.
 		{"cat /nosuch_xyz; echo st=$?", "cat: /nosuch_xyz: No such file or directory\n", "st=1\n"},
+		// A missing path, or a missing directory with a trailing slash, is the
+		// program's own line too: no machine named x or nope exists, and the
+		// line is the one a local shell prints.
+		{"cat /nope; echo st=$?", "cat: /nope: No such file or directory\n", "st=1\n"},
+		{"cat /x/; echo st=$?", "cat: /x/: No such file or directory\n", "st=1\n"},
 		{"echo hi > /tmp; echo st=$?", "bssh: 1: cannot create /tmp: Is a directory\n", "st=2\n"},
 		// A program that only reads its arguments as text never opens the
 		// path, so it runs and splits the string, as it does locally (#1045):
