@@ -47,6 +47,14 @@ A NETWORK is a name like home (looked up in the config directory) or a path to a
 The config directory is $BSSH_CONFIG_DIR, else bssh under the user config directory.
 `
 
+// usageFlagsText is `bssh usage --help`: the flags in bssh's own one-line
+// style, not the flag package's dump. usageText names the same three.
+const usageFlagsText = `bssh usage [--since DURATION] [--last COUNT] [--only WHO]
+  --since DURATION  only runs started within this duration, e.g. 24h
+  --last COUNT      also list the COUNT most recent runs with their exit codes (0: the last few)
+  --only WHO        keep only runs by this caller: terminal, service or program
+`
+
 // commands are bssh's own command words, for a hint when a person typed one
 // wrong: `bssh shwo home` is a mistyped `show`, not a machine named shwo
 // (#1139). dispatch's switch is the list that runs them; this is what to
@@ -337,8 +345,11 @@ func runUsage(args []string) error {
 	fs.StringVar(&only, "only", "", "keep only runs by this caller: terminal, service or program")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			fs.SetOutput(os.Stderr)
-			fs.Usage()
+			// The flag package's own dump ("Usage of usage:", "-last int")
+			// is not bssh's help style, and it is the first thing a person
+			// sees for `bssh usage --help` (the owner ran it twice): one
+			// line per flag, as usageText has it.
+			fmt.Print(usageFlagsText)
 			return nil // --help printed the flags; asking for help is not a failure
 		}
 		if strings.Contains(err.Error(), "flag -since") {

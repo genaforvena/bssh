@@ -1002,6 +1002,36 @@ func TestFlagHelpExitsZero(t *testing.T) {
 	}
 }
 
+// TestUsageHelpIsBsshStyle: `bssh usage --help` printed the flag package's
+// dump ("Usage of usage:", "-last int") while every other command prints
+// bssh's own usage text (the owner ran it twice). It is one line per flag,
+// on stdout, with no dump and no error line.
+func TestUsageHelpIsBsshStyle(t *testing.T) {
+	t.Setenv("BSSH_CONFIG_DIR", t.TempDir())
+	t.Setenv("BSSH_STATE_DIR", t.TempDir())
+	for _, args := range [][]string{{"usage", "--help"}, {"usage", "-h"}} {
+		var code int
+		var errOut string
+		out := captureStdout(t, func() {
+			errOut = captureStderr(t, func() { code = runMain(args) })
+		})
+		if code != 0 {
+			t.Errorf("bssh %s exited %d, want 0", strings.Join(args, " "), code)
+		}
+		const want = `bssh usage [--since DURATION] [--last COUNT] [--only WHO]
+  --since DURATION  only runs started within this duration, e.g. 24h
+  --last COUNT      also list the COUNT most recent runs with their exit codes (0: the last few)
+  --only WHO        keep only runs by this caller: terminal, service or program
+`
+		if out != want {
+			t.Errorf("bssh %s printed %q; want %q", strings.Join(args, " "), out, want)
+		}
+		if errOut != "" {
+			t.Errorf("bssh %s said %q on stderr; want nothing", strings.Join(args, " "), errOut)
+		}
+	}
+}
+
 // TestUsageUnknownFlagIsOneSentence: `bssh usage --last 3 --fail` printed the
 // flag package's dump and "flag provided but not defined: -fail" (the owner's
 // run). A flag usage does not have is one mistake: name it and the three it
