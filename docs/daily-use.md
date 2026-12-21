@@ -1025,9 +1025,12 @@ and it is not an error by itself; a quick mount prints nothing after it.
   `/tmp` here and running on `beta` says `cannot cd to /alpha/tmp on beta`
   when `alpha` is the driver. When it differs from your directory, the line
   adds it: `(your directory /tmp, which beta sees there)`. What is there is
-  this machine's whole filesystem, except the other machines' own trees (a
-  member never sees itself through this machine), so `/tmp` is there too
-  when the reverse mount is up.
+  this machine's whole filesystem, except the `/<machine>` entries bssh
+  mounts there: every member's name is left out, so a member never sees
+  itself through this machine, and `/tmp` is there too when the reverse
+  mount is up. A link is followed before that check, so a link into one of
+  those trees (or a file made through such a link) reads as not found, not
+  as the other machine's file.
 
 ## In progress
 
