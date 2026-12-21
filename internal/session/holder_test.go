@@ -177,6 +177,47 @@ func TestMountKeyNamesTheMachine(t *testing.T) {
 	}
 }
 
+// The member a holder's reuse check asks is the host the args name, not a
+// slice of the key: a back host may itself contain "@" or "/", and the key is
+// a file name built from both. Reading it from the key asked "nfs:nfs:beta"
+// (a name no member has) for an NFS mount, so the check was false every time
+// and each session mounted its own NFS view instead of reusing the holder's
+// (row 9.2).
+func TestHolderMemberIsTheHostTheArgsName(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"nfs", "beta", "/alpha"}, "beta"},
+		{[]string{"back", "me@host", "/alpha"}, "me@host"},
+		{[]string{"sshfs", "beta:/", "/alpha", "-f"}, "beta"},
+		{[]string{"light", "n2", "SSH", "n2"}, ""},
+		{[]string{"nfs"}, ""},
+	} {
+		if got := holderMember(c.args); got != c.want {
+			t.Errorf("holderMember(%q) = %q, want %q", c.args, got, c.want)
+		}
+	}
+	// The NFS reuse check asks the member itself, not a key-derived name.
+	dir := t.TempDir()
+	log := filepath.Join(dir, "ssh.log")
+	stub := filepath.Join(dir, "ssh")
+	if err := os.WriteFile(stub, []byte("#!/bin/sh\necho \"$*\" >> "+log+"\nexit 0\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(stub, 0o755); err != nil { //nolint:gosec // a test stub must be executable
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	key := mountKey("/alpha", []string{"nfs", "beta"})
+	if !holderReuseServes(key, "/alpha", []string{"nfs", "beta"}) {
+		t.Fatal("an NFS holder is not reused while its mount is on the member")
+	}
+	if !strings.Contains(lines(t, log), "BatchMode=yes beta ") {
+		t.Fatalf("the member was not the one the args name:\n%s", lines(t, log))
+	}
+}
+
 // Two networks with a member of the same name on different machines want one
 // point: the second mount must be refused, naming the first network's member,
 // not silently serve the first network's tree (tests/harness/row-9.9.sh).
@@ -316,7 +357,7 @@ func TestHolderReuseCheckIsTheLiveMount(t *testing.T) {
 		}
 		stubExit(t, stub, 0)
 	}
-	if !strings.Contains(lines(t, log), "n2 grep -qsF -- ' /alpha ' /proc/self/mounts") {
+	if !strings.Contains(lines(t, log), "n2 if [ -r /proc/self/mounts ]; then grep -qsF -- ' /alpha ' /proc/self/mounts; else mount | grep -qF -- '/alpha' || { [ -r /etc/mtab ] && grep -qF -- '/alpha' /etc/mtab; }; fi") {
 		t.Fatalf("the member was not asked about the point:\n%s", lines(t, log))
 	}
 	// The forward mount is checked: a holder of n2 is not reused under a

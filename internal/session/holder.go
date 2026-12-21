@@ -196,6 +196,22 @@ func mountKey(point string, args []string) string {
 	return point
 }
 
+// holderMember names the member a mount is on: the machine the args name (the
+// nfs or back host, the sshfs source's host), or "" for a mount that is only
+// this machine's. It is read from the args, not from the key: the key is a
+// file name, and a back host may itself contain "@" or "/".
+func holderMember(args []string) string {
+	if len(args) > 1 {
+		switch args[0] {
+		case "back", "nfs":
+			return args[1]
+		case "sshfs":
+			return strings.TrimSuffix(args[1], ":/")
+		}
+	}
+	return ""
+}
+
 // pointOwner names the holder whose mount covers point, if any. The point is
 // one name in /, shared by every network: a member of the same name in another
 // network must not be served the first network's tree (the kernel refuses the
@@ -229,7 +245,7 @@ func holderAt(point, key, dir string) (string, bool) {
 		}
 		refs := &mountRefs{state: filepath.Join(dir, name)}
 		if ref, pid := refs.read(); ref > 0 && processAlive(pid) {
-			return holderMember(stem), true
+			return holderLabel(stem), true
 		}
 	}
 	return "", false
@@ -269,9 +285,11 @@ func unescapeMount(s string) string {
 	return b.String()
 }
 
-// holderMember names the member a holder key's mount is for: the machine part
-// after "@", or the whole key for a point without one.
-func holderMember(key string) string {
+// holderLabel names the member a holder's key says, for a person: the machine
+// part after "@", or the whole key for a point without one. It is only a
+// message (holderAt's "already mounted by"): the member the checks use is
+// holderMember(args), since a back host may itself contain "@".
+func holderLabel(key string) string {
 	if i := strings.IndexByte(key, '@'); i >= 0 {
 		return key[i+1:]
 	}
@@ -304,7 +322,7 @@ func holderServesMount(key, src string) bool {
 	if src == "" {
 		return false
 	}
-	want := holderMember(key)
+	want := holderLabel(key)
 	if i := strings.IndexByte(src, ':'); i >= 0 {
 		return src[:i] == want
 	}
@@ -322,7 +340,7 @@ func holderReuseServes(key, point string, args []string) bool {
 	case len(args) > 0 && args[0] == "sshfs":
 		return holderServesMount(key, mountSource(point, "/proc/self/mounts"))
 	case len(args) > 0 && (args[0] == "back" || args[0] == "nfs"):
-		return remotelyMounted(holderMember(key), point)
+		return remotelyMounted(holderMember(args), point)
 	}
 	return true
 }
@@ -358,8 +376,12 @@ func forwardMounted(m *sharedMount) bool {
 // it serves nothing, and a session must not wait on it (a mount whose machine
 // went away keeps its ssh forever).
 //
-// The check is /proc/self/mounts read there, not mountpoint(1): macOS 10.13 has
-// no mountpoint, and the Darwin member's mount is the NFS one this exists for.
+// The check is the member's own mount listing, not mountpoint(1): macOS 10.13
+// has no mountpoint, and the Darwin member's mount is the NFS one this exists
+// for. /proc/self/mounts is read where there is one; where there is not (macOS
+// has no /proc) `mount` is read, its "SOURCE on POINT (type...)" lines, and
+// /etc/mtab too, since the NFS client records its mount there. A member with
+// none of them (or one that does not answer) is not mounted.
 // The point is passed as the shell's own word, not pasted into the command.
 func remotelyMounted(host, point string) bool {
 	if host == "" || point == "" {
@@ -368,8 +390,10 @@ func remotelyMounted(host, point string) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), mountWait)
 	defer cancel()
 	// #nosec G204 -- host is the network file's SSH destination; the command is fixed and the point is quoted.
-	return exec.CommandContext(ctx, "ssh", "-o", "BatchMode=yes", host,
-		"grep -qsF -- "+shellQuote(" "+point+" ")+" /proc/self/mounts").Run() == nil
+	p := shellQuote(point)
+	probe := "if [ -r /proc/self/mounts ]; then grep -qsF -- " + shellQuote(" "+point+" ") + " /proc/self/mounts; " +
+		"else mount | grep -qF -- " + p + " || { [ -r /etc/mtab ] && grep -qF -- " + p + " /etc/mtab; }; fi"
+	return exec.CommandContext(ctx, "ssh", "-o", "BatchMode=yes", host, probe).Run() == nil
 }
 
 // acquireMount takes a reference to point's mount, starting a holder with
