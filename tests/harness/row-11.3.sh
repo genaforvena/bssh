@@ -135,6 +135,25 @@ plain=$(usage) || fail "plain usage failed: $plain"
 echo "$plain" | grep -q '^last:$' && fail "plain usage grew a last: section: $plain"
 if usage --last -1 >/dev/null 2>&1; then fail "--last -1 was accepted"; fi
 
+# --- --only keeps one caller; a flag mistake is one sentence ----------------
+# The log has who program 2, service 1, terminal 1 (the who line above).
+out=$(usage --only service) || fail "--only service failed: $out"
+echo "$out" | head -n 1 | grep -q '^1 runs, 0 failed' || fail "--only service's head is wrong: $out"
+echo "$out" | grep -q 'who: service 1$' || fail "--only service's who line is wrong: $out"
+echo "$out" | grep -q 'nosuchnet' && fail "--only service kept another caller's run: $out"
+if usage --only nobody >/dev/null 2>&1; then fail "--only nobody was accepted"; fi
+# --help and an unknown flag: bssh's own lines, never the flag package's dump.
+help=$(usage --help 2>&1) || fail "usage --help exited nonzero: $help"
+echo "$help" | grep -q '^bssh usage \[--since DURATION\]' || fail "usage --help is not bssh's line: $help"
+echo "$help" | grep -q 'Usage of usage' && fail "usage --help printed the flag dump: $help"
+for bad in '--fail' '--last 3 --fail'; do
+	if out=$(usage $bad 2>&1); then fail "usage $bad was accepted"; fi
+	one_line "$out" "usage $bad"
+	echo "$out" | grep -q 'no flag .*--since DURATION, --last COUNT and --only WHO' ||
+		fail "usage $bad does not name the flag and the flags it takes: $out"
+	echo "$out" | grep -q 'Usage of usage' && fail "usage $bad printed the flag dump: $out"
+done
+
 # --- a cut line does not stop the summary ----------------------------------
 docker exec "$node" sh -c 'chmod 700 /home/mesh/state/bssh && chown mesh: '"$log"' && chmod 600 '"$log"
 docker exec -i "$node" sh -c 'cat >> '"$log" <<'CUT'
