@@ -1073,6 +1073,13 @@ func TestMemberNameIsNotACommand(t *testing.T) {
 			nil, nil,
 			`bssh: "home/command": no command (home is the network, not a member: home/command is no path -- run command, or bssh home command to run it there)` + "\nst=127\n",
 		},
+		// The same shape with a command that is no builtin: `home/true` is the
+		// network typed as a directory, and the fix is still the bare word.
+		{
+			"home/true; echo st=$?",
+			nil, nil,
+			`bssh: "home/true": no command (home is the network, not a member: home/true is no path -- run true, or bssh home true to run it there)` + "\nst=127\n",
+		},
 		// ...and with a member's name after it, the member is the fix.
 		{
 			"home/gamma command -v git; echo st=$?",
@@ -1112,6 +1119,35 @@ func TestMemberNameIsNotACommand(t *testing.T) {
 				t.Errorf("stderr+stdout = %q, want %q", got, tc.wantErr)
 			}
 		})
+	}
+}
+
+// A dash-leading word after the network is not bssh's flag: bssh's own are
+// before the network word. The line must say both what to type instead and
+// where the flags do go: the owner tried `home -h`, `home --version` and
+// `home -x`, and the old line only offered `sh -c "..."`, which says nothing
+// about the help and version flags they wanted.
+func TestDashWordAfterNetworkSaysWhereFlagsGo(t *testing.T) {
+	net := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha", Host: ""}}}
+	for _, word := range []string{"-h", "--help", "-v", "--version", "-x"} {
+		var out, errOut bytes.Buffer
+		s := &session{net: net, opts: Options{
+			In: strings.NewReader(""), Command: word,
+			Out: &out, Err: &errOut, Log: io.Discard,
+		}}
+		_ = s.shell(context.Background())
+		got := errOut.String()
+		for _, want := range []string{
+			`bssh: "` + word + `": no command`,
+			`bssh home 'sh -c "..."'`,
+			"bssh's own flags come before the network",
+			"bssh --help",
+			"bssh --version",
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s: stderr = %q, want it to contain %q", word, got, want)
+			}
+		}
 	}
 }
 

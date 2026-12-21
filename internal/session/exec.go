@@ -299,7 +299,12 @@ func (s *session) elsewhereHint(name string) string {
 // both, with the members to stand on, so a typo is fixed from it (#1091).
 func (s *session) noCommandHint(name string) string {
 	if strings.HasPrefix(name, "-") {
-		return fmt.Sprintf(" (quote the command line: bssh %s 'sh -c \"...\"')", s.net.Name)
+		// The flags of the program people mean most often (`-h`, `-c`) are
+		// not bssh's: bssh's own are before the network word, and after it
+		// the words go to the shell on the network. So name what bssh does
+		// take, not only the quoting (the owner tried `home -h`,
+		// `home --version` and `home -x`).
+		return fmt.Sprintf(" (quote the command line: bssh %s 'sh -c \"...\"'; bssh's own flags come before the network, e.g. bssh --help, bssh --version)", s.net.Name)
 	}
 	// The owner's `home 'df -h / | tail -1'` (inside the shell) quoted the
 	// whole line, so it became one word: a name with spaces is no program

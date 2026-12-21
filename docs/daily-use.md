@@ -840,7 +840,7 @@ and it is not an error by itself; a quick mount prints nothing after it.
   a path on the machine you typed on, not a command; if you meant the command,
   type it without the slash, and to run a program of another machine, `cd
   /<machine>` first. The list leaves out members that are offline.
-- `bssh: "-c": no command (quote the command line: bssh home 'sh -c "..."')` - bssh takes no flags after the network (no `-c` like ssh); quote the whole line instead. A `--` after the network is fine and is dropped, as ssh does.
+- `bssh: "-c": no command (quote the command line: bssh home 'sh -c "..."'; bssh's own flags come before the network, e.g. bssh --help, bssh --version)` - bssh takes no flags after the network (no `-c`, `-h` or `--version` like ssh); quote the whole line instead, and put bssh's own flags before the network word. A `--` after the network is fine and is dropped, as ssh does.
 - `bssh: no network --; known networks: ...` - the leading `--` was read as a network name. It is now dropped, as ssh does, so `bssh -- home` is `bssh home`; a build older than that fix says this. A `--` after the network is dropped too (`bssh home -- uname -s`), but a command's own arguments keep it: `bssh show -- demo` is two arguments, and show names the dash-leading one (`no flag --`).
 - `bssh: add: "bad/name" is not a machine name: use letters, digits, '.', '_' or '-'`
   - machine names cannot contain `/`.
