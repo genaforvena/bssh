@@ -154,7 +154,7 @@ func (s *session) execHandler(next interp.ExecHandlerFunc) interp.ExecHandlerFun
 				}
 				// "bssh:" like every other line bssh prints, so the usage log
 				// keeps it as the run's error (design.md, "Usage log").
-				fmt.Fprintf(hc.Stderr, "bssh: %q: no command%s\n", args[0], s.noCommandHint(args[0]))
+				fmt.Fprintf(hc.Stderr, "bssh: %q: no command%s\n", args[0], s.noCommandHint(args[0], hc.Dir))
 				return interp.ExitStatus(127)
 			}
 		}
@@ -297,7 +297,7 @@ func (s *session) elsewhereHint(name string) string {
 // a program path elsewhere on this machine (spelled wrong) or a bare command
 // with a stray leading slash (`bssh home /ls` is not `ls`): the line says
 // both, with the members to stand on, so a typo is fixed from it (#1091).
-func (s *session) noCommandHint(name string) string {
+func (s *session) noCommandHint(name, dir string) string {
 	if strings.HasPrefix(name, "-") {
 		// The flags of the program people mean most often (`-h`, `-c`) are
 		// not bssh's: bssh's own are before the network word, and after it
@@ -367,7 +367,7 @@ func (s *session) noCommandHint(name string) string {
 		}
 	}
 	if strings.ContainsRune(name, '/') {
-		return s.relativePathHint(name)
+		return s.relativePathHint(name, dir)
 	}
 	// A bare name was looked up on every machine that could be asked. The
 	// machine list never helps find a program, so the line names what does:
@@ -568,10 +568,11 @@ func (s *session) slashPathHint(name string) string {
 }
 
 // relativePathHint explains a missing program named by a relative path
-// (./x, sub/x). It is resolved from the shell's directory, which the line
-// cannot know, so it says to check that directory and names the members to
-// stand on. Left bare, `./count.sh` said only `no command`.
-func (s *session) relativePathHint(name string) string {
+// (./x, sub/x). It is resolved from the shell's directory, so the line names
+// that directory: the owner's bssh-test/hd.sh existed one level up from the
+// checkout and the line said only "check the directory it is in" (DM
+// #1230). Left bare, `./count.sh` said only `no command`.
+func (s *session) relativePathHint(name, dir string) string {
 	var names []string
 	for _, m := range s.net.Machines {
 		if !s.offline[m.Name] {
@@ -582,8 +583,12 @@ func (s *session) relativePathHint(name string) string {
 	if list == "" {
 		list = "none answers now"
 	}
-	return fmt.Sprintf(" (no program at %s: a path is not a command here -- check the directory it is in, or cd /<machine> (%s) and run it there)",
-		name, list)
+	if dir == "" {
+		return fmt.Sprintf(" (no program at %s: a path is not a command here -- check the directory it is in, or cd /<machine> (%s) and run it there)",
+			name, list)
+	}
+	return fmt.Sprintf(" (no program at %s: a path is not a command here -- it is looked up from %s: check that directory, or cd /<machine> (%s) and run it there)",
+		name, dir, list)
 }
 
 // ownPathHint explains a missing program named by a path under this machine's

@@ -756,6 +756,10 @@ func TestMissingProgramNamesTheMachines(t *testing.T) {
 		{Name: "alpha", Host: ""},
 		{Name: "beta", Host: "me@beta", Kind: netfile.SSH},
 	}}
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		command string
 		offline map[string]bool
@@ -824,8 +828,9 @@ func TestMissingProgramNamesTheMachines(t *testing.T) {
 		// A relative path is a path too: the owner's `./bssh-test/count.sh`
 		// got the bare line with no next step, while an absolute one names
 		// the fix. It is resolved from the shell's directory, so the line
-		// says to run it from where it is.
-		{"./nosuchscript", nil, "", `bssh: "./nosuchscript": no command (no program at ./nosuchscript: a path is not a command here -- check the directory it is in, or cd /<machine> (alpha, beta) and run it there)` + "\n"},
+		// names that directory (DM #1230: the owner's bssh-test/hd.sh was
+		// one level up from the checkout and the line said only to check).
+		{"./nosuchscript", nil, "", `bssh: "./nosuchscript": no command (no program at ./nosuchscript: a path is not a command here -- it is looked up from ` + wd + `: check that directory, or cd /<machine> (alpha, beta) and run it there)` + "\n"},
 	} {
 		t.Run(fmt.Sprint(tc.command, tc.offline), func(t *testing.T) {
 			var out, errOut bytes.Buffer

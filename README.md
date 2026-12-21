@@ -300,9 +300,10 @@ never holds file contents and never changes a run's output.
    keeps its ordinary line (`cat /nope` says only `No such file or
    directory`). A program named by a
    relative path (`./count.sh`, `sub/x`) is looked up from your current
-   directory, which the line cannot name: `./count.sh` is `no command (no
-   program at ./count.sh: a path is not a command here -- check the directory
-   it is in, or cd /<machine> (alpha, beta) and run it there)`. A program
+   directory, which the line names: `./count.sh` is `no command (no
+   program at ./count.sh: a path is not a command here -- it is looked up
+   from /where/you/are: check that directory, or cd /<machine> (alpha, beta)
+   and run it there)`. A program
    that exists but cannot run (a directory, a file without the execute bit)
    is `bssh: "tool": Permission denied` with 126, as in `sh`. A real top-level
    directory of that name, or one on a local member, is still an ordinary
