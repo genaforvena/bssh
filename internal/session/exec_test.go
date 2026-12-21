@@ -804,8 +804,11 @@ func TestMissingProgramNamesTheMachines(t *testing.T) {
 		// The owner's `home 'df -h / | tail -1'` (inside the shell) quoted
 		// the whole line: the first word is then a name with spaces, no
 		// program and no path, and it got "check the directory it is in".
-		// The line names the quotes instead, with the command as typed.
-		{`'df -h / | tail -1'`, nil, "", `bssh: "df -h / | tail -1": no command (quoted as one name: the shell already parses the line -- drop the quotes: df -h / | tail -1)` + "\n"},
+		// The line names the quotes instead, and the form that keeps the
+		// line whole; it is not echoed back, since the caller's shell
+		// already expanded it (`$m`, `cd /$m` -> `cd /`), so a copy would
+		// run on the driver (the owner's `home '"df ...; done"'`).
+		{`'df -h / | tail -1'`, nil, "", `bssh: "df -h / | tail -1": no command (quoted as one name: the shell already parses the line -- drop the outer quotes and pass it once, single-quoted so your shell keeps $names: bssh home '<line>')` + "\n"},
 		// A path that is not under a member names the members to stand on
 		// and the slash-free spelling (#1091: the owner's /nosuchprogram got
 		// the bare line with no next step).

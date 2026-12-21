@@ -310,9 +310,14 @@ func (s *session) noCommandHint(name string) string {
 	// whole line, so it became one word: a name with spaces is no program
 	// and no path, and the path hints then said "check the directory it is
 	// in". In the shell the quotes are the whole mistake -- the shell parses
-	// the line itself -- so name that, with the line as typed.
+	// the line itself -- so name that. The line is not echoed back: the
+	// caller's shell already expanded it (`$m` is gone, `cd /$m` reads
+	// `cd /`), so a copy of it would run on the driver; the name itself is
+	// already quoted in the message's first line. Quoting it again around
+	// the whole word (`bssh home '"echo hi"'`) keeps the quotes in the name
+	// and fails the same way (the owner's `home '"df ...; done"'` did).
 	if strings.ContainsAny(name, " \t") {
-		return fmt.Sprintf(" (quoted as one name: the shell already parses the line -- drop the quotes: %s)", name)
+		return fmt.Sprintf(" (quoted as one name: the shell already parses the line -- drop the outer quotes and pass it once, single-quoted so your shell keeps $names: bssh %s '<line>')", s.net.Name)
 	}
 	if hint := s.ownPathHint(name); hint != "" {
 		return " (" + hint + ")"
