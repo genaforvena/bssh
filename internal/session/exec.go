@@ -301,6 +301,14 @@ func (s *session) noCommandHint(name string) string {
 	if strings.HasPrefix(name, "-") {
 		return fmt.Sprintf(" (quote the command line: bssh %s 'sh -c \"...\"')", s.net.Name)
 	}
+	// The owner's `home 'df -h / | tail -1'` (inside the shell) quoted the
+	// whole line, so it became one word: a name with spaces is no program
+	// and no path, and the path hints then said "check the directory it is
+	// in". In the shell the quotes are the whole mistake -- the shell parses
+	// the line itself -- so name that, with the line as typed.
+	if strings.ContainsAny(name, " \t") {
+		return fmt.Sprintf(" (quoted as one name: the shell already parses the line -- drop the quotes: %s)", name)
+	}
 	if hint := s.ownPathHint(name); hint != "" {
 		return " (" + hint + ")"
 	}
@@ -310,10 +318,8 @@ func (s *session) noCommandHint(name string) string {
 	if strings.HasPrefix(name, "/") {
 		return s.slashPathHint(name)
 	}
-	for _, m := range s.net.Machines {
-		if m.Name == name {
-			return " (" + s.memberHint(name) + ")"
-		}
+	if hint, ok := s.memberNamedHint(name); ok {
+		return " (" + hint + ")"
 	}
 	if name == s.net.Name {
 		return fmt.Sprintf(" (%s is the network, not a command: `bssh %s ls` runs ls; in a shell run the command itself)", name, name)
@@ -426,6 +432,17 @@ func (s *session) bareNameHint() string {
 	}
 	return fmt.Sprintf(" (not found on %s: %s %s not checked: %s; %s, bssh show %s lists the machines)",
 		s.net.Name, strings.Join(named, ", "), were, why, fix, s.net.Name)
+}
+
+// memberNamedHint is memberHint for a word that is exactly a member's name,
+// and whether it is: a member is a machine, not a program.
+func (s *session) memberNamedHint(name string) (string, bool) {
+	for _, m := range s.net.Machines {
+		if m.Name == name {
+			return s.memberHint(name), true
+		}
+	}
+	return "", false
 }
 
 // memberHint says what /<name> is for a member: mounted, offline, light,

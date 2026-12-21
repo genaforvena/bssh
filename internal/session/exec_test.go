@@ -801,6 +801,11 @@ func TestMissingProgramNamesTheMachines(t *testing.T) {
 			"beta",
 			`bssh: "nosuchprogram": no command (not found on home: alpha, beta (skipped) were not checked: the skipped ones are skipped, the rest do not answer; check the spelling, or unset BSSH_SKIP and run it again, bssh show home lists the machines)` + "\n",
 		},
+		// The owner's `home 'df -h / | tail -1'` (inside the shell) quoted
+		// the whole line: the first word is then a name with spaces, no
+		// program and no path, and it got "check the directory it is in".
+		// The line names the quotes instead, with the command as typed.
+		{`'df -h / | tail -1'`, nil, "", `bssh: "df -h / | tail -1": no command (quoted as one name: the shell already parses the line -- drop the quotes: df -h / | tail -1)` + "\n"},
 		// A path that is not under a member names the members to stand on
 		// and the slash-free spelling (#1091: the owner's /nosuchprogram got
 		// the bare line with no next step).
