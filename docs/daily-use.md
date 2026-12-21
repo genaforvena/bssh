@@ -728,8 +728,16 @@ error the log kept (`--last` alone shows the last 10). The sections always
 print in the same order -- the counts, a line per day, `errors:`, `slowest:`,
 `who:`, then `last:` -- and `--last` only adds the last list: it does not
 hide the others, so on a long log the recent runs are at the end (`bssh
-usage --last 50 | sed -n '/^last:/,$p'` starts at them). `slowest:` is the
-5 slowest runs of the whole span, not of the `last:` list, and its header
+usage --last 50 | sed -n '/^last:/,$p'` starts at them). The page above
+`last:` is not yours alone: it counts every run in the span, by every
+caller on this account (the `who:` line splits them by kind), so to find
+your own runs narrow it: `--only` keeps one
+caller kind, `--since` one time span, and the `last:` list (with `--last`)
+is already newest first. There is no per-person filter: `who` is the kind of
+caller, not a name, so narrow by kind and time, or read the log itself
+(`jq -c 'select(.who == "tty")' ~/.local/state/bssh/usage.jsonl` keeps the
+runs made at a terminal). `slowest:` is the 5 slowest runs of the whole
+span, not of the `last:` list, and its header
 says how many runs it chose from (`slowest: (of 45623 runs)`); each row is
 the duration, the start time, the caller, the exit code and the command, so
 a 28-hour row reads as the one session that sat open, not as a hung command
