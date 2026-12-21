@@ -747,9 +747,11 @@ and it is not an error by itself; a quick mount prints nothing after it.
   /router/uptime (router is a member of home, not a network: run 'bssh home
   /router/uptime')`. The list names networks, not machines, and `bssh show
   home` lists home's machines. A run that opens a network (`bssh NETWORK ...`)
-  also says what `bssh show` would say about that member right now, after the
-  hint: `... e.g. 'bssh home "/beta/CMD"'; unreachable (refused))` for a
-  machine that does not answer, or `reachable` for one that does -- so an
+  also says what `bssh show` would say about that member right now, and puts
+  it first, since that is the fact a person needs: `no network beta
+  (unreachable (refused): beta is a member of home, not a network: run on it
+  with 'bssh home "cd /beta && CMD"' (/beta is its whole filesystem))` for a
+  machine that does not answer, or `reachable: ...` for one that does -- so an
   offline machine is not read as "no such machine". `bssh join` keeps the
   plain hint, since it checks the members itself.
   `bssh remove` and `bssh add` take the network first, and `remove` shows it

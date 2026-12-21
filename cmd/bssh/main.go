@@ -674,16 +674,29 @@ func memberOfNetworkHint(dir, arg string, now func(netfile.Machine) string) stri
 			if m.Name != member {
 				continue
 			}
-			state := ""
+			// The member's state leads when it is known: the first words of
+			// the line are what a person reads, and "no network beta"
+			// buried the useful fact (unreachable) at the end (DM #1218).
+			// state is show's own words, "(refused)" or a whole sentence
+			// about a dead mount, so it is kept as given after a colon.
+			state, known := "", false
 			if now != nil {
 				if s := now(m); s != "" {
-					state = "; " + s
+					state, known = s, true
 				}
 			}
 			if rest != "" {
-				return fmt.Sprintf(" (%s is a member of %s, not a network: run 'bssh %s /%s%s'%s)", member, n.Name, n.Name, member, rest, state)
+				run := fmt.Sprintf("run 'bssh %s /%s%s'", n.Name, member, rest)
+				if known {
+					return fmt.Sprintf(" (%s: %s is a member of %s, not a network: %s)", state, member, n.Name, run)
+				}
+				return fmt.Sprintf(" (%s is a member of %s, not a network: %s)", member, n.Name, run)
 			}
-			return fmt.Sprintf(" (%s is a member of %s, not a network: run on it with 'bssh %s \"cd /%s && CMD\"' (/%s is its whole filesystem)%s)", arg, n.Name, n.Name, member, member, state)
+			run := fmt.Sprintf("run on it with 'bssh %s \"cd /%s && CMD\"' (/%s is its whole filesystem)", n.Name, member, member)
+			if known {
+				return fmt.Sprintf(" (%s: %s is a member of %s, not a network: %s)", state, arg, n.Name, run)
+			}
+			return fmt.Sprintf(" (%s is a member of %s, not a network: %s)", arg, n.Name, run)
 		}
 	}
 	return ""

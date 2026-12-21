@@ -235,7 +235,7 @@ func TestMemberHintAddsTheMembersState(t *testing.T) {
 		return "unreachable (refused)"
 	}
 	_, err := loadNetwork("beta", now)
-	want := `no network beta (beta is a member of home, not a network: run on it with 'bssh home "cd /beta && CMD"' (/beta is its whole filesystem); unreachable (refused)); known networks: home`
+	want := `no network beta (unreachable (refused): beta is a member of home, not a network: run on it with 'bssh home "cd /beta && CMD"' (/beta is its whole filesystem)); known networks: home`
 	if err == nil || err.Error() != want {
 		t.Errorf("member name with a probe = %v; want %q", err, want)
 	}
@@ -243,7 +243,7 @@ func TestMemberHintAddsTheMembersState(t *testing.T) {
 		t.Errorf("the probe was not asked about beta: %v", asked)
 	}
 	_, err = loadNetwork("/beta/etc/hostname", now)
-	want = "no network /beta/etc/hostname (beta is a member of home, not a network: run 'bssh home /beta/etc/hostname'; unreachable (refused)); known networks: home"
+	want = "no network /beta/etc/hostname (unreachable (refused): beta is a member of home, not a network: run 'bssh home /beta/etc/hostname'); known networks: home"
 	if err == nil || err.Error() != want {
 		t.Errorf("member path with a probe = %v; want %q", err, want)
 	}
