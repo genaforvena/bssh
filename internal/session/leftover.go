@@ -46,15 +46,13 @@ func leftoverAs(root, name string, euid int) string {
 	if err != nil || len(entries) == 0 {
 		return ""
 	}
-	msg := fmt.Sprintf("/%s is a leftover directory, not %s's mount: a plain shell there reads old files as %s's",
-		name, name, name)
-	// As root every directory is root's own, /home included: the removal is
-	// offered only where ownership really tells a leftover from a system
-	// directory. The session still mounts over it in either case.
-	if euid != 0 && uid != 0 {
-		msg += fmt.Sprintf("; remove it (rm -rf /%s)", name)
-	}
-	return msg + fmt.Sprintf(", or start a session, which mounts %s over it", name)
+	// The message never offers `rm -rf /<name>`: a person reading an error
+	// line may copy it, and the directory is only the user's when the
+	// ownership check passed -- a removal is something to decide after
+	// looking, not a command to paste (DM #1252). A session mounts over it,
+	// which is the safe fix the line names.
+	return fmt.Sprintf("/%s is a leftover directory, not %s's mount: a plain shell there reads old files as %s's; start a session, which mounts %s over it",
+		name, name, name, name)
 }
 
 // Leftover is leftoverPoint for a caller outside the session, such as

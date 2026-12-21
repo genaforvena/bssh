@@ -232,9 +232,10 @@ never holds file contents and never changes a run's output.
    line: `mountpoint /alpha` says it is not a mountpoint) is a leftover, and a
    plain shell there serves those files as if they were alpha's. `bssh show
    home` names it on alpha's line, and so does a command that touches alpha
-   while it is offline; remove it (`rm -rf /alpha`) or start a session, which
-   mounts alpha over it. Only your own directory is named: `/home` or `/tmp`
-   at a member's name belong to the system.
+   while it is offline; start a session, which mounts alpha over it (a
+   removal is your decision after looking, not a command the line hands you).
+   Only your own directory is named: `/home` or `/tmp` at a member's name
+   belong to the system.
    An `Input/output error` on a `/<name>` path from an ordinary command
    (`ls -la /` prints `ls: cannot access '/alpha': Input/output error`, with
    no bssh line) is a dead mount left by a crashed session, not a sleeping
