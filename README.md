@@ -57,16 +57,23 @@ question left as `joined not checked`: bssh did try, the check got no answer
 (refused, timed out or no route) or the machine's ssh refused the check
 before it ran (a policy that allows ssh only in its own containers, a refused
 key), and nobody asked the machine, so "not joined" would be a guess; the
-next run checks it again. If the check fails for another reason, a plain
-command to the member decides: it ran, so the member is `reachable` and the
-line keeps the check's text; it failed too, so nothing connected and the line
-is `unreachable (<reason>)` with the plain command's reason. Because the
+next run checks it again. The reason on that line is the member's own answer,
+not the check's: the check is shared by the whole network and returns its
+first failure, so it can name another member, while a plain command to this
+one says why it did not answer (`(refused)`, `(timed out)`, `(no answer within
+2s)` when the two-second bound cut it). If the check fails for another reason
+(a dead mount, a refused join script), the member's own answer decides: if it
+answers, the member is `reachable` and the line keeps the check's text; if it
+does not, nothing connected and the line is `unreachable (<reason>)` with the
+plain command's reason. Because the
 check is the network-wide join check, the text after `joined not checked:`
 is about the first member it asked
 (`checking me: ...`), not always the member on that line -- so a member that
 itself answers is `reachable` even when that text names another member's
-timeout, and a check cut by the two-second bound reads `checking me: no
-answer within 2s`. A command that
+timeout, a check cut by the two-second bound reads `checking me: no
+answer within 2s`, and an ssh refused before the check ran (a policy that
+allows ssh only in its own containers) reads
+`checking me: ssh was refused before it ran; run bssh join me there`. A command that
 touches that machine puts the same state in its own words,
 `<name> is offline` (`bssh: cat: alpha is offline`), so read `unreachable` in
 `show` and `alpha is offline` from a command as one state: show's check got no

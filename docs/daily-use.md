@@ -492,15 +492,26 @@ leaves its joined question as `joined not checked`, while a command that
 touches it says `<name> is offline`. They are one state in two words:
 `unreachable` means show's check got no answer, which is what a command then
 reports as offline; `joined not checked` means nobody asked, so it is not
-said either way. The check is the whole network's join check, so a line's
-text after `joined not checked:` can name another member: it starts with
+said either way. The reason on an `unreachable` line is the member's own
+plain command, not the shared check's: the check is the whole network's join
+check and returns its first failure, which can be another member's, so its
+words would change between runs for the same machine (`(no answer within 2s)`
+one run, `(refused)` the next). Usually they agree and you cannot tell; when
+they disagree, the member's own answer is the one shown.
+A refused key reads `(permission denied, the key was refused; run bssh join
+NAME)`, so the fix is on the line.
+The check's own words still appear after `joined not checked:` when the
+member answered, and there they can name another member: the text starts with
 `checking <name>`, the first member asked, and only then gives the error
 (`checking me: n80: refused: ...` on n80's line too). An ssh that refuses
 the check before it runs -- a policy allowing ssh only in its own
-containers, or a refused key -- is `unreachable (<reason>)` as well, the
-refused key with `run bssh join NAME`. A check that failed for a reason
+containers -- is said in a person's words, not the shim's:
+`checking me: ssh was refused before it ran; run bssh join me there` (the
+member was never asked, so its key is not known to be the problem). A check
+that failed for a reason
 that is not the connection -- a dead mount, a refused join script -- stays
-`reachable`, since the member answered, and its line keeps the check's own
+`reachable` only if the member answered a plain command too, and its line
+keeps the check's own
 text after `joined not checked:`. "Answered" means a plain command ran on
 the member as well: if ssh refused that too, nothing connected whatever the
 check's error looked like, and the line is `unreachable (<reason>)` with the
