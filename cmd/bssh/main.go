@@ -839,6 +839,15 @@ func runShow(r *run, args []string) error {
 		return nil
 	}
 	if len(args) > 1 {
+		// A dash-leading word is a flag from ssh's habits, not a second
+		// network: `bssh show -c foo` (the owner's 7 runs) said only the
+		// argument count. -h/--help already print the usage; any other flag
+		// is named with the command that lists them.
+		for _, a := range args {
+			if strings.HasPrefix(a, "-") && a != "-" {
+				return fmt.Errorf("show: no flag %s (show takes only an optional NETWORK; bssh help lists the commands, and bssh usage --help its flags)", a)
+			}
+		}
 		return fmt.Errorf("show: want at most one network, got %d arguments", len(args))
 	}
 	path, err := netfile.Find(dir, args[0])

@@ -319,6 +319,25 @@ func TestNewExtraArgumentShowsTheTwoCommands(t *testing.T) {
 	}
 }
 
+// TestShowFlagIsNamed: `bssh show -c foo` (the owner's 7 runs) said only
+// "want at most one network, got 2 arguments", which reads as if -c were a
+// network. A dash-leading word is named as the flag it is, with where the
+// flags are listed; two plain networks keep the count line.
+func TestShowFlagIsNamed(t *testing.T) {
+	t.Setenv("BSSH_CONFIG_DIR", t.TempDir())
+	r := &run{}
+	err := runShow(r, []string{"-c", "foo"})
+	want := "show: no flag -c (show takes only an optional NETWORK; bssh help lists the commands, and bssh usage --help its flags)"
+	if err == nil || err.Error() != want {
+		t.Errorf("runShow(-c foo) = %v; want %q", err, want)
+	}
+	err = runShow(r, []string{"home", "router"})
+	want = "show: want at most one network, got 2 arguments"
+	if err == nil || err.Error() != want {
+		t.Errorf("runShow(home router) = %v; want %q", err, want)
+	}
+}
+
 // TestHintWithAnEmptyNetworkName: a file named ".net" is a network whose name
 // is the empty string, and netfile.List sorts it first, so the machine hint
 // read "no machine is named x:  has alpha; bssh show  lists them". The empty
