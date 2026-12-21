@@ -369,17 +369,20 @@ To run a long command and a quick one at once, use the shell's own `&` and
 `wait` inside the quoted line:
 
 ```console
-$ bssh home 'sleep 3 & echo quick; wait; echo long-done'
+$ bssh home 'sleep 3 & p=$!; echo quick; wait $p; echo long-done'
 quick
 long-done                            # printed when sleep ends
 ```
 
 The command returns when the last foreground command finishes, with its exit
-status: here `wait`, which with no job returns 0. To keep a job's own status,
-wait for it by pid: `bssh home 'exit 4 & wait $!'; echo $?` prints `4`. A
-background job started with plain `&` does not outlive the command line -- it
-is gone when bssh returns -- so use `nohup ... &` (the line above) to leave a
-program running.
+status: here `wait $p`, which is the status of `sleep`. `echo quick` is a
+second job of its own, so a bare `wait` (no argument) waits for every job and
+returns only the last one's status: in `bssh home 'exit 4 & wait; echo $?'`
+the line prints `0`, not `4`. Name the job you care about: `wait $p` returns
+that job's status, `bssh home 'exit 4 & p=$!; wait $p; echo $?'` prints `4`.
+A background job started with plain `&` does not outlive the command line --
+it is gone when bssh returns -- so use `nohup ... &` (the line above) to leave
+a program running.
 
 A command whose input and output are your terminal gets a real terminal on the
 machine it runs on, so Ctrl-C, Ctrl-D and window resizes reach the program.
@@ -641,6 +644,25 @@ the driver's git, or nothing. Run the program itself after the `cd` and let
 its status answer: `bssh home "cd /$m && git --version"`. A bare name runs on
 the member holding the directory, and an offline or unjoined member fails on
 the `cd`. Run on a two-member network with one member offline.
+
+The `||` above also fires on a member that answered and then failed, so
+`failed on $m` alone does not say the machine was down. Check the member
+once, then run on it, so a machine that is down is named once instead of
+printing the long `cd` line for every program:
+
+```console
+$ for m in $(bssh show home | sed -n 's/^ *[0-9]*\. \([^ ]*\) .*/\1/p'); do
+    if bssh home "cd /$m && true" >/dev/null 2>&1; then
+      for p in git tmux python3; do
+        bssh home "cd /$m && $p --version >/dev/null 2>&1 && echo \"$p: $m\""
+      done
+    else echo "== $m: no"; fi
+  done
+```
+
+A member that does not answer is the `== $m: no` line, and a program that is
+missing on a member that does answer prints nothing for that pair -- `no` is
+never said about a machine that was not checked.
 
 `bssh home` keeps the status of its line's last command: `bssh home 'false'`
 is 1, `bssh home 'cd /beta && hostname'` is 2. With `;` instead of `&&` the
