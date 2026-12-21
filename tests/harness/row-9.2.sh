@@ -16,7 +16,8 @@
 #   - killing D with SIGKILL while C runs leaves C reading ok and mounted;
 #   - ending C leaves no mounts or processes on either node.
 #
-# The NFS variant ("the same with the NFS member") is not in this script yet.
+# The NFS half ("the same with the NFS member") is its own script, which CI
+# runs through this one: a two-containers run cannot start inside another.
 #
 # The nodes need FUSE, so they are started with the device and capability
 # AGENTS.md names for it.
@@ -168,4 +169,6 @@ LOOP
 	sleep 1
 	leftovers "end C"
 '
+# row-9.2-nfs.sh uses its own two containers, and CI runs only row-9.2.sh.
+"$root/tests/harness/row-9.2-nfs.sh"
 echo "PASS row 9.2: two concurrent sessions; ending one kept the other usable, killing one kept the other working, and nothing stayed mounted"
