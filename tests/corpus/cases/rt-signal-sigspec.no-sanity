@@ -1,0 +1,2 @@
+bash --posix has a different real-time signal range: RTMIN+16 and RTMIN+0 are
+legal there, and dash rejects them.

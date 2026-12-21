@@ -96,14 +96,12 @@ func signalSpec(s string) (uint8, bool) {
 	if n := slices.Index(signalNames[:], up); n > 0 {
 		return uint8(n), true
 	}
-	// The real-time signals are named around RTMIN and RTMAX, as kill -l
-	// names them: RTMIN or RTMAX alone, else RTMIN+n or RTMAX-n.
-	if rest, ok := strings.CutPrefix(up, "RTMIN"); ok {
-		return rtSpec(rtMin, rest)
-	}
-	if rest, ok := strings.CutPrefix(up, "RTMAX"); ok {
-		n, ok := rtOffset(rest)
-		return uint8(rtMax - n), ok && n >= 0 && n <= rtMax-rtMin
+	// The real-time signals are named as kill -l names them: RTMIN or
+	// RTMAX alone, else RTMIN+n below the middle and RTMAX-n above it,
+	// with no leading zero or zero offset (dash looks the name up in
+	// its table, so RTMIN+0 and RTMAX-15 are bad).
+	if sig, ok := rtName(up); ok {
+		return sig, true
 	}
 	return 0, false
 }
@@ -135,45 +133,56 @@ func listSignal(s string) (string, bool) {
 	return signalName(n), true
 }
 
-// rtSpec parses the n of RTMIN+n, or RTMIN itself.
-func rtSpec(base int, rest string) (uint8, bool) {
-	n, ok := rtOffset(rest)
-	return uint8(base + n), ok && base+n <= rtMax
-}
-
-// rtOffset parses "" as 0 and "+n" as n.
+// rtOffset parses "" as 0, "+n" as n and "-n" as -n.
 func rtOffset(rest string) (int, bool) {
 	if rest == "" {
 		return 0, true
 	}
-	digits, ok := strings.CutPrefix(rest, "+")
+	if rest[0] != '+' && rest[0] != '-' {
+		return 0, false
+	}
+	n, err := strconv.Atoi(rest)
+	return n, err == nil
+}
+
+// rtName is the sigspec of a real-time signal named RTMIN, RTMAX, RTMIN+n
+// or RTMAX-n, any case. It is accepted only as signalName spells it, which
+// is the lookup dash does: one of its table's entries.
+func rtName(up string) (uint8, bool) {
+	rest, ok := strings.CutPrefix(up, "RTMIN")
+	base := rtMin
+	if !ok {
+		rest, ok = strings.CutPrefix(up, "RTMAX")
+		base = rtMax
+	}
 	if !ok {
 		return 0, false
 	}
-	n, err := strconv.Atoi(digits)
-	return n, err == nil
+	n, ok := rtOffset(rest)
+	if !ok || base+n < rtMin || base+n > rtMax {
+		return 0, false
+	}
+	if !strings.EqualFold(signalName(base+n), up) {
+		return 0, false
+	}
+	return uint8(base + n), true
 }
 
 // parseSignal is the sigspec trap takes: a number up to the real-time
 // maximum, or a signal name in any case but without a SIG prefix (dash
-// rejects "SIGTERM" and "sigterm"), or the real-time signals as any case
-// of RTMIN+n or RTMAX-n. dash's trap is lenient where kill is not.
+// rejects "SIGTERM" and "sigterm"), or a real-time signal named as
+// rtName reads it. It is signalSpec: dash's trap and kill look a name
+// up in the same table, so RTMIN+0 or RTMAX-15 is bad in both.
 func parseSignal(s string) (uint8, bool) {
 	if n, err := strconv.Atoi(s); err == nil {
 		// 0 is the null signal, which trap reads as EXIT.
 		return uint8(n), n >= 0 && n <= rtMax
 	}
-	if n := slices.Index(signalNames[:], strings.ToUpper(s)); n > 0 {
+	up := strings.ToUpper(s)
+	if n := slices.Index(signalNames[:], up); n > 0 {
 		return uint8(n), true
 	}
-	if rest, ok := strings.CutPrefix(strings.ToUpper(s), "RTMIN"); ok {
-		return rtSpec(rtMin, rest)
-	}
-	if rest, ok := strings.CutPrefix(strings.ToUpper(s), "RTMAX"); ok {
-		n, ok := rtOffset(rest)
-		return uint8(rtMax - n), ok && n >= 0 && n <= rtMax-rtMin
-	}
-	return 0, false
+	return rtName(up)
 }
 
 // validSignal reports whether n names a real signal: a positive number up
