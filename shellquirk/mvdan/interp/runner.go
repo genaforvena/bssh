@@ -2954,7 +2954,7 @@ func (r *Runner) takeShellSignal(ctx context.Context) {
 		return
 	}
 	if cb, ok := r.sigTrap[sig]; ok {
-		r.trapCallback(ctx, cb, signalNames[sig]+" trap")
+		r.trapCallback(ctx, cb, signalName(int(sig))+" trap")
 		return
 	}
 	r.exit = exitStatus{code: 128 + sig, exiting: true}

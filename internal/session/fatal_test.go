@@ -1470,6 +1470,33 @@ func TestKillList(t *testing.T) {
 	}
 }
 
+// TestTrapRealTimeSignal: a trap on a real-time signal is legal (parseSignal
+// takes up to rtMax) and runs when the signal arrives. Naming it used to index
+// signalNames, which ends at 31, and panicked on RTMIN (34): the name comes
+// from signalName, which covers the real-time range.
+func TestTrapRealTimeSignal(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
+	for _, tc := range []struct{ name, command, out string }{
+		{"RTMIN", `trap 'echo t' RTMIN; kill -s RTMIN $$; echo after`, "t\nafter\n"},
+		{"RTMAX", `trap 'echo t' RTMAX; kill -s RTMAX $$; echo after`, "t\nafter\n"},
+		{"number", `trap 'echo t' 40; kill -s 40 $$; echo after`, "t\nafter\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			s := &session{net: n, opts: Options{
+				In: strings.NewReader(""), Command: tc.command,
+				Out: &out, Err: &errOut, Log: io.Discard,
+			}}
+			if err := s.shell(context.Background()); err != nil {
+				t.Fatalf("shell = %v (stderr %q), want nil", err, errOut.String())
+			}
+			if got := out.String(); got != tc.out {
+				t.Errorf("stdout = %q, want %q", got, tc.out)
+			}
+		})
+	}
+}
+
 // TestCommandV: command -v and -V know the shell's own words. A keyword is
 // named before any builtin or path, -V says when a builtin is special, and
 // -v prints just the name. A missing name is sh's: the message on stdout and
