@@ -81,3 +81,13 @@ prints `before` then exits 2 (the line's earlier statements run), but
 `after`, so the gap is still the parser dropping the enclosing statement
 when the arith error stops it (and `script` in internal/session ending
 the program on the line's error), not the interpreter's containment.
+
+Re-measured 2026-12-21 (breaker, ec5f78f, container `bssh-*` alpine, dash
+0.5.12 installed, one-machine `me local` netfile, HEAD build): unchanged and
+still open, and the background-job form is the same: `( echo $((1+)) ) &
+wait; echo bg-after` prints only the error and exits 2 in bssh, while dash
+prints the error and `bg-after 0`, rc 0. The runtime half (`1/0` in the same
+three forms) is still contained in bssh exactly as in dash (`after 2`,
+`after-pipe 0`, `after-assign 2 y=[]`), so this is the static parse half only.
+The full corpus at this HEAD is 224 passed, 0 failed; this finding is why
+arith-subshell-continues.sh is not one of them.
