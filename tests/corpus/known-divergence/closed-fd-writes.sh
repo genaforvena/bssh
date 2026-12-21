@@ -20,8 +20,11 @@
 # descriptor. So `cat <&-` reads an empty /dev/null and exits 0, `wc -l <&-`
 # prints 0 and exits 0, `head -1 <&-` exits 0, where dash's child gets EBADF
 # on every read and exits 1 ("cat: -: Bad file descriptor"). The shell's own
-# `read x <&-` fails on both (status 1). The write side has closedWriter
-# (EBADF); the input side has no counterpart. Written up in
+# `read x <&-` fails on both (status 1). `exec 0<&-` is the same hole with a
+# lasting close: `cat-after-exec=0 wc-after-exec=0` in bssh against
+# `cat-after-exec=1 wc-after-exec=1` in dash (the child still sees
+# /dev/null). The write side has closedWriter (EBADF); the input side has no
+# counterpart. Written up in
 # .mishe-tauftauf/artifacts/breaker/closed-stdin-child.md (2026-12-21).
 echo x >&-
 echo "echo-closed=$?"
@@ -37,3 +40,11 @@ exec 3>&-
 echo z >&3
 echo "st=$?"
 echo after
+exec 0<&-
+echo "exec-in=$?"
+cat
+echo "cat-after-exec=$?"
+wc -l
+echo "wc-after-exec=$?"
+read x
+echo "read-after-exec=$?"
