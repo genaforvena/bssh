@@ -227,6 +227,13 @@ never holds file contents and never changes a run's output.
    network as a directory, so the line says that instead: `/home/someone/x`
    gets `home is the network, not a directory: run the program itself, or cd
    /<machine> (alpha, beta) and run it there`.
+   A `/<name>` that is a plain directory holding old files (no mount, no bssh
+   line: `mountpoint /alpha` says it is not a mountpoint) is a leftover, and a
+   plain shell there serves those files as if they were alpha's. `bssh show
+   home` names it on alpha's line, and so does a command that touches alpha
+   while it is offline; remove it (`rm -rf /alpha`) or start a session, which
+   mounts alpha over it. Only your own directory is named: `/home` or `/tmp`
+   at a member's name belong to the system.
    An `Input/output error` on a `/<name>` path from an ordinary command
    (`ls -la /` prints `ls: cannot access '/alpha': Input/output error`, with
    no bssh line) is a dead mount left by a crashed session, not a sleeping
