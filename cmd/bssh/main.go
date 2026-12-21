@@ -533,8 +533,17 @@ func sinceValue(args []string) string {
 }
 
 // runNew creates an empty network file, refusing to replace an existing one.
+// `bssh new alpha beta.example` (the owner's run) wrote name and member
+// into `new`, which takes only a name: the extra arguments are named back as
+// the likely mistake, as `add`/`remove` do when their two arguments are
+// swapped, so the line says what to type instead of only counting words.
 func runNew(args []string) error {
-	if len(args) != 1 {
+	switch len(args) {
+	case 1:
+	case 2:
+		name, member := args[0], args[1]
+		return fmt.Errorf("new: want exactly one network name, got 2 arguments (new takes only NAME: did you mean 'bssh new %s' then 'bssh add %s %s SSH-DESTINATION'?)", name, name, member)
+	default:
 		return fmt.Errorf("new: want exactly one network name, got %d arguments", len(args))
 	}
 	dir, err := netfile.ConfigDir()

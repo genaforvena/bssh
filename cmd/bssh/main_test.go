@@ -300,6 +300,25 @@ func TestNewExistsNamesTheNetwork(t *testing.T) {
 	}
 }
 
+// TestNewExtraArgumentShowsTheTwoCommands: `bssh new alpha beta.example`
+// (the owner's run, 12-19 20:21Z) said only "want exactly one network name,
+// got 2 arguments", which does not show that the second word is a member
+// destination `add` takes. The line names both commands that do the job, and
+// an argument count that is no swap pair keeps the plain count.
+func TestNewExtraArgumentShowsTheTwoCommands(t *testing.T) {
+	t.Setenv("BSSH_CONFIG_DIR", t.TempDir())
+	err := runNew([]string{"alpha", "beta.example"})
+	want := "new: want exactly one network name, got 2 arguments (new takes only NAME: did you mean 'bssh new alpha' then 'bssh add alpha beta.example SSH-DESTINATION'?)"
+	if err == nil || err.Error() != want {
+		t.Errorf("runNew(alpha beta.example) = %v; want %q", err, want)
+	}
+	err = runNew([]string{"a", "b", "c"})
+	want = "new: want exactly one network name, got 3 arguments"
+	if err == nil || err.Error() != want {
+		t.Errorf("runNew(a b c) = %v; want %q", err, want)
+	}
+}
+
 // TestHintWithAnEmptyNetworkName: a file named ".net" is a network whose name
 // is the empty string, and netfile.List sorts it first, so the machine hint
 // read "no machine is named x:  has alpha; bssh show  lists them". The empty
