@@ -745,6 +745,11 @@ func TestUnknownMachinePlainPath(t *testing.T) {
 		{"awk -F: /nope/ /etc/passwd; echo st=$?", "", "st=0\n"},
 		{"awk -v x=1 /nope/ /etc/hostname; echo st=$?", "", "st=0\n"},
 		{"sed -n -e /nope/p /etc/hostname; echo st=$?", "", "st=0\n"},
+		// -e gives the program, so the operand after it is still program
+		// text, not a path: `sed -e s/x/y/ -e /nope/p` has two scripts, and
+		// the first must not hide the second (the owner's shape).
+		{"echo a | sed -e s/a/b/ -e /nope/p; echo st=$?", "", "b\nst=0\n"},
+		{"echo a | awk -v x=1 /nope/x; echo st=$?", "", "a\nst=0\n"},
 		{"grep -e /nope/ /etc/hostname; echo st=$?", "", "st=1\n"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {

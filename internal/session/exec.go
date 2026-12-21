@@ -1108,21 +1108,38 @@ var scriptArgNames = map[string]bool{
 }
 
 // operandArgs are the arguments of args[0] that may be paths: everything
-// after the program, minus the first non-flag operand of a program that takes
-// its text there. A flag's own value (-F:, -e PAT) is not told apart from a
-// path; that is a limit of this check, not of the run.
+// after the program, minus the program text of a program that takes it as an
+// operand. Program text comes from -e/-f (or joined: -e/x/p) and from the
+// first non-flag operand when no -e/-f gave it; the value of -v/-F (-F:,
+// -v x=1) is not a path either. Other flags are flags alone: that is a limit
+// of this check, not of the run.
 func operandArgs(args []string) []string {
 	if !scriptArgNames[filepath.Base(args[0])] {
 		return args[1:]
 	}
 	out := make([]string, 0, len(args)-1)
-	script := false
+	// text: -e/-f gave the program. value: the next word is a flag's value.
+	text, value := false, false
 	for _, a := range args[1:] {
-		if !script && !strings.HasPrefix(a, "-") {
-			script = true
-			continue
+		switch {
+		case value:
+			// The value of -e/-f/-v/-F: program text or a setting, never a
+			// path.
+			value = false
+		case a == "-e" || a == "-f":
+			value, text = true, true
+		case a == "-v" || a == "-F":
+			value = true
+		case len(a) > 2 && strings.HasPrefix(a, "-") && strings.ContainsRune("ef", rune(a[1])):
+			text = true
+		case len(a) > 2 && strings.HasPrefix(a, "-") && strings.ContainsRune("vF", rune(a[1])):
+			// The value is joined to the flag: -vn=1, -F:.
+		case !text && !strings.HasPrefix(a, "-"):
+			// The program itself, with no -e/-f before it.
+			text = true
+		default:
+			out = append(out, a)
 		}
-		out = append(out, a)
 	}
 	return out
 }
