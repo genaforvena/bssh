@@ -52,19 +52,41 @@ type osHandler struct {
 // The kernel resolves symbolic links only after this check, so a link whose
 // own name is visible could still reach a hidden tree (/tmp/x -> /proc). The
 // path is therefore resolved first and the result checked as well.
+//
+// A leaf that does not exist yet (create, rename target) is checked by where
+// its parent really is -- and by where a dangling link at the leaf points:
+// creating through it would land at the link's target, so the target is
+// resolved too, as many times as the link chain needs.
 func (h osHandler) check(p string) (string, error) {
 	clean := path.Clean("/" + p)
 	if h.hide.hidden(clean) {
 		return "", os.ErrNotExist
 	}
-	if resolved, err := filepath.EvalSymlinks(clean); err == nil {
+	// A link at the leaf whose target does not exist yet is followed by hand:
+	// creating through it creates the target, and EvalSymlinks alone stops at
+	// the first missing element.
+	leaf := clean
+	for i := 0; i < 40; i++ { // bounded, as EvalSymlinks bounds a chain
+		target, err := os.Readlink(leaf)
+		if err != nil {
+			break // not a link: the parent check below is the remaining question
+		}
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(filepath.Dir(leaf), target)
+		}
+		leaf = filepath.Clean(target)
+		if h.hide.hidden(leaf) {
+			return "", os.ErrNotExist
+		}
+	}
+	if resolved, err := filepath.EvalSymlinks(leaf); err == nil {
 		if h.hide.hidden(resolved) {
 			return "", os.ErrNotExist
 		}
-	} else if resolved, err := filepath.EvalSymlinks(filepath.Dir(clean)); err == nil {
+	} else if resolved, err := filepath.EvalSymlinks(filepath.Dir(leaf)); err == nil {
 		// The leaf does not exist yet (create, rename target): check where
 		// its parent really is.
-		if h.hide.hidden(filepath.Join(resolved, filepath.Base(clean))) {
+		if h.hide.hidden(filepath.Join(resolved, filepath.Base(leaf))) {
 			return "", os.ErrNotExist
 		}
 	}

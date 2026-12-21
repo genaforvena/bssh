@@ -125,3 +125,43 @@ func TestSFTPNoEscapeThroughLinks(t *testing.T) {
 	}
 	_ = os.Remove("/tmp/bssh-test-link")
 }
+
+// A dangling link at the leaf: its target does not exist yet, but creating
+// through the link creates it. The link's own parent is visible, so only the
+// link's target says the write would land in the hidden tree.
+func TestSFTPNoCreateThroughADanglingLinkIntoAHiddenTree(t *testing.T) {
+	dir := t.TempDir()
+	hidden := filepath.Join(dir, "hidden")
+	if err := os.Mkdir(hidden, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "dangling")
+	if err := os.Symlink(filepath.Join(hidden, "made"), link); err != nil {
+		t.Fatal(err)
+	}
+	c := sftpPair(t, hideList{hidden})
+	if f, err := c.Create(link); !os.IsNotExist(err) {
+		if err == nil {
+			_ = f.Close()
+		}
+		t.Fatalf("Create(dangling link) = %v; want not exist", err)
+	}
+	if _, err := os.Stat(filepath.Join(hidden, "made")); err == nil {
+		t.Fatal("a file was created in the hidden tree through a dangling link")
+	}
+	// A dangling link to a visible path still works: the check follows the
+	// link rather than refusing every dangling one.
+	ok := filepath.Join(dir, "dangling-ok")
+	out := filepath.Join(dir, "outside")
+	if err := os.Symlink(out, ok); err != nil {
+		t.Fatal(err)
+	}
+	f, err := c.Create(ok)
+	if err != nil {
+		t.Fatalf("Create(dangling link to a visible path) = %v", err)
+	}
+	_ = f.Close()
+	if _, err := os.Stat(out); err != nil {
+		t.Fatalf("the visible target was not created: %v", err)
+	}
+}
