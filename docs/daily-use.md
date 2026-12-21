@@ -582,7 +582,9 @@ machine, and for the machine you typed on `/<own name>` is `/` itself, so
 so a bare command runs there; an unjoined member fails on the `cd`.
 
 An offline member makes its own command fail (exit 2, `bssh: 1: cd: beta is
-offline`: `cd` is the shell builtin, and a failed `cd` exits 2) without
+offline`: `cd` is the shell builtin, a failed `cd` exits 2, and `1:` is the
+line number of the script bssh ran -- not an error code; a failure on the
+second line of a multi-line script reads `bssh: 2: cd: ...`) without
 stopping the others; `|| echo` keeps the loop going and
 marks which one failed. The line says the member is offline, not which
 `/<name>` entries are missing or that a join would fix it: `bssh show home`
@@ -595,6 +597,23 @@ the driver's git, or nothing. Run the program itself after the `cd` and let
 its status answer: `bssh home "cd /$m && git --version"`. A bare name runs on
 the member holding the directory, and an offline or unjoined member fails on
 the `cd`. Run on a two-member network with one member offline.
+
+`bssh home` keeps the status of its line's last command: `bssh home 'false'`
+is 1, `bssh home 'cd /beta && hostname'` is 2. With `;` instead of `&&` the
+`cd` failure is still printed but the status is 0, because `hostname` ran
+last (`cd /beta; hostname`), and a trailing `true` hides any failure. Use
+`&&` so a failed `cd` skips the rest and its status is kept. The loop keeps
+no summary, though: after `done`, `$?` is the last iteration's, so
+`echo $?` can print 0 while earlier members failed. Record the failures
+yourself:
+
+```console
+$ failed=
+$ for m in $(bssh show home | sed -n 's/^ *[0-9]*\. \([^ ]*\) .*/\1/p'); do
+    bssh home "cd /$m && hostname" || failed="$failed $m"
+  done
+$ echo "failed:$failed"
+```
 
 Not every program takes `--version`: `tmux --version` prints its usage and
 exits 1, while `tmux -V` prints the version. For a program like that try `-V`
