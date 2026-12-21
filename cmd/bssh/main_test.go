@@ -837,13 +837,20 @@ func TestDashCommandSaysQuoteTheLine(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "home.net"), []byte("alpha local\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	errOut := captureStderr(t, func() {
-		if code := runMain([]string{"home", "-c", "echo", "hi"}); code != 127 {
-			t.Errorf("bssh home -c ... exited %d, want 127", code)
-		}
-	})
-	if !strings.Contains(errOut, `"-c": no command`) || !strings.Contains(errOut, `quote the command line: bssh home 'sh -c "..."'`) {
-		t.Errorf("stderr %q; want the no command line naming the quoted form", errOut)
+	for _, flag := range []string{"-c", "-h", "--version", "-v", "-x"} {
+		t.Run(flag, func(t *testing.T) {
+			errOut := captureStderr(t, func() {
+				if code := runMain([]string{"home", flag, "echo", "hi"}); code != 127 {
+					t.Errorf("bssh home %s ... exited %d, want 127", flag, code)
+				}
+			})
+			if !strings.Contains(errOut, fmt.Sprintf("%q: no command", flag)) || !strings.Contains(errOut, `quote the command line: bssh home 'sh -c "..."'`) {
+				t.Errorf("stderr %q; want the no command line naming the quoted form", errOut)
+			}
+			if !strings.Contains(errOut, "bssh --help, bssh --version") {
+				t.Errorf("stderr %q; want bssh's own flags named before the network", errOut)
+			}
+		})
 	}
 }
 
