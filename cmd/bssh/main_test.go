@@ -417,7 +417,8 @@ func TestShowMemberLine(t *testing.T) {
 			beta,
 			errors.New("beta: beta@192.0.2.1: Permission denied (publickey).: exit status 255"),
 			errors.New("beta: beta@192.0.2.1: Permission denied (publickey).: exit status 255"),
-			"ssh 192.0.2.1; unreachable (permission denied, the key was refused), joined not checked",
+			// The refused key says what to run, as a command's reason does.
+			"ssh 192.0.2.1; unreachable (permission denied, the key was refused; run bssh join beta), joined not checked",
 		},
 		{
 			// #1061: ssh's phrase comes after its own ": ", so the
@@ -427,6 +428,17 @@ func TestShowMemberLine(t *testing.T) {
 			errors.New("beta: ssh: connect to host 192.0.2.1 port 22: Network is unreachable: exit status 255"),
 			errors.New("beta: ssh: connect to host 192.0.2.1 port 22: Network is unreachable: exit status 255"),
 			"ssh 192.0.2.1; unreachable (no route to host), joined not checked",
+		},
+		{
+			// #1203: the network-wide check is shared, so its words are
+			// not this member's. Here the check was refused at once while
+			// the member's own probe was cut by show's bound: the reason
+			// is the probe's, in words, not the check's "refused".
+			"check's reason is not the member's",
+			beta,
+			errors.New("checking gamma: gamma: refused: ssh is allowed only in test containers"),
+			fmt.Errorf("beta: %w: signal: killed", context.DeadlineExceeded),
+			"ssh 192.0.2.1; unreachable (no answer within 2s), joined not checked",
 		},
 		{
 			// #1061: show's own bound returned before ssh's

@@ -923,31 +923,15 @@ func memberLine(netName string, m netfile.Machine, joinedErr error, answer strin
 		joinedState = "not joined: " + strings.Join(notJoined.Missing, ", ") + " missing; run " + session.JoinHint(notJoined.Network) + session.JoinNote()
 	case joinedErr != nil:
 		// The joined check is for the whole network and returns its first
-		// failure, which may be another member's: a connection error of it
-		// speaks for m only when m's own probe failed too -- m answered
-		// `true`, so it is reachable and the error is some other member's
-		// (#1186: under `env -i` the local member was called unreachable
-		// because the gamma timed out). A nil probeErr means m answered.
-		if reason, connection := sshFailedReason(joinedErr); connection && probeErr != nil {
-			state = "unreachable (" + reason + ")"
-			joinedState = "joined not checked"
-			break
-		}
-		if errors.Is(joinedErr, context.DeadlineExceeded) && probeErr != nil {
-			// show's own 2 s bound returned before ssh's ConnectTimeout
-			// fired: nobody answered, so it is the same state as a timed-out
-			// dial, not a reachable member with a failed check (#1061).
-			state = "unreachable (no answer within " + strconv.Itoa(int(showWait/time.Second)) + "s)"
-			joinedState = "joined not checked"
-			break
-		}
-		// The check failed for a reason that is not the connection. If the
-		// member answered a plain command, it is reachable and the check's
-		// own line says what to do (a dead mount names the unmount, a
-		// refused join script says why). If it did not, nothing connected:
-		// the check's error is what ssh said when it was refused before it
-		// ran (this wake's policy shim, #1067), and calling that reachable
-		// would contradict every command to the member.
+		// failure, which may be another member's: its words cannot say why
+		// this member did not answer. m's own plain probe is the direct
+		// answer, and it is the only source of the reason -- the check may
+		// be cut by show's bound on one run ("no answer within 2s") and be
+		// refused at once on the next ("refused") for the same machine
+		// (#1203: one member's reason changed between two runs a minute apart).
+		// A nil probeErr means m answered, and then the check's line is
+		// kept as text, not as m's state (#1186: under `env -i` the local
+		// member was called unreachable because the gamma timed out).
 		if probeErr == nil {
 			joinedState = "joined not checked: " + joinedText(joinedErr)
 			break
@@ -1105,7 +1089,7 @@ var sshFailures = []struct{ ssh, reason string }{
 // front. A known failure gets the one phrase that names it; anything else is
 // kept as ssh said it, since that is the only evidence there is.
 func sshReason(ctx context.Context, m netfile.Machine, err error) string {
-	if ctx.Err() != nil {
+	if ctx.Err() != nil || errors.Is(err, context.DeadlineExceeded) {
 		return "no answer within " + strconv.Itoa(int(showWait/time.Second)) + "s"
 	}
 	if reason, connection := sshFailedReason(err); connection {
