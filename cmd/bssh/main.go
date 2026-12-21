@@ -991,7 +991,7 @@ func memberLine(netName string, m netfile.Machine, joinedErr error, answer strin
 		state = answer
 	}
 	if m.Light() {
-		return where + "; " + state + ", " + joinedState + showLeftover(m)
+		return where + "; " + state + ", " + joinedState + showLeftover(m, state != "reachable")
 	}
 	var notJoined *session.NotJoinedError
 	switch {
@@ -1031,14 +1031,16 @@ func memberLine(netName string, m netfile.Machine, joinedErr error, answer strin
 			" run; run " + session.JoinHint(netName) + " for `cd /" + m.Name + "`" + session.JoinNote()
 	}
 	line := where + "; " + state + ", " + joinedState
-	return line + showLeftover(m)
+	return line + showLeftover(m, state != "reachable")
 }
 
 // showLeftover names a /<name> that is a plain directory rather than the
 // member's mount: the state words above are about the machine, and this is
-// about what a path there really serves (DM #1226).
-func showLeftover(m netfile.Machine) string {
-	if l := session.Leftover(m.Name); l != "" {
+// about what a path there really serves (DM #1226). unreachable is the state
+// just printed: a member that does not answer cannot be mounted over, so the
+// leftover sentence must not offer that session (DM #1257).
+func showLeftover(m netfile.Machine, unreachable bool) string {
+	if l := session.Leftover(m.Name, unreachable); l != "" {
 		return "; " + l
 	}
 	return ""

@@ -116,7 +116,7 @@ func (s *session) offlineMember(p string) *offlineError {
 		}
 		point := "/" + m.Name
 		if p == point || len(p) > len(point) && p[:len(point)+1] == point+"/" {
-			return &offlineError{name: m.Name, why: s.offlineWhy[m.Name], note: leftoverAt(m.Name)}
+			return &offlineError{name: m.Name, why: s.offlineWhy[m.Name], note: leftoverAt(m.Name, true)}
 		}
 	}
 	return nil
@@ -144,7 +144,7 @@ func (s *session) noteOffline(name string) {
 	if w := s.offlineWhy[name]; w != "" {
 		why = " (" + w + ")"
 	}
-	if l := leftoverAt(name); l != "" {
+	if l := leftoverAt(name, true); l != "" {
 		why += "; " + l
 	}
 	fmt.Fprintf(s.opts.Err, "bssh: %s is offline%s\n", name, why)

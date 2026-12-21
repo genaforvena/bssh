@@ -20,13 +20,15 @@ import (
 // get no removal to copy. A missing path is not this either (join makes it),
 // and a mount, dead or live, has its own line. root is "" in a run, a
 // directory in a test.
-func leftoverPoint(root, name string) string {
-	return leftoverAs(root, name, os.Geteuid())
+func leftoverPoint(root, name string, unreachable bool) string {
+	return leftoverAs(root, name, os.Geteuid(), unreachable)
 }
 
 // leftoverAs is leftoverPoint for a given user id: a test runs as the owner of
 // its temp directory, so only a uid it passes can show the not-yours case.
-func leftoverAs(root, name string, euid int) string {
+// unreachable says the member does not answer now: then no session can mount
+// over the directory, and the line must not send the reader to one.
+func leftoverAs(root, name string, euid int, unreachable bool) string {
 	p := root + "/" + name
 	info, err := os.Lstat(p)
 	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
@@ -49,23 +51,33 @@ func leftoverAs(root, name string, euid int) string {
 	// The message never offers `rm -rf /<name>`: a person reading an error
 	// line may copy it, and the directory is only the user's when the
 	// ownership check passed -- a removal is something to decide after
-	// looking, not a command to paste (DM #1252). A session mounts over it,
-	// which is the safe fix the line names.
-	return fmt.Sprintf("/%s is a leftover directory, not %s's mount: a plain shell there reads old files as %s's; start a session, which mounts %s over it",
-		name, name, name, name)
+	// looking, not a command to paste (DM #1252). The safe fix is a session
+	// that mounts over it, but only a member that answers can be mounted:
+	// with a session already open and the member not answering, "start a
+	// session" is advice that cannot work (DM #1257), so that case says
+	// why and what is left instead.
+	fix := fmt.Sprintf("start a session, which mounts %s over it", name)
+	if unreachable {
+		fix = fmt.Sprintf("%s does not answer, so it cannot be mounted over it; nothing to do until %s is up", name, name)
+	}
+	return fmt.Sprintf("/%s is a leftover directory, not %s's mount: a plain shell there reads old files as %s's; %s",
+		name, name, name, fix)
 }
 
 // Leftover is leftoverPoint for a caller outside the session, such as
 // `bssh show`: the sentence for a leftover at /<name>, else empty.
-func Leftover(name string) string { return leftoverPoint("", name) }
+// unreachable is the member's state now: an answering member gets the
+// session fix, one that does not is told why that cannot work.
+func Leftover(name string, unreachable bool) string { return leftoverPoint("", name, unreachable) }
 
 // leftoverAt is Leftover as the session's lines use it: a test replaces it to
 // put a leftover under a member without writing to /.
 var leftoverAt = Leftover
 
 // leftoverSuffix names a leftover after a line about its member, or nothing.
-func leftoverSuffix(name string) string {
-	if l := leftoverAt(name); l != "" {
+// unreachable is the member's state, as for Leftover.
+func leftoverSuffix(name string, unreachable bool) string {
+	if l := leftoverAt(name, unreachable); l != "" {
 		return "; " + l
 	}
 	return ""

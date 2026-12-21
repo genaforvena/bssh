@@ -429,11 +429,14 @@ whole-tree sort). Ctrl-C still stops it.
   bssh line: `mountpoint /alpha` says it is not a mountpoint) is a leftover
   too, and a plain shell there serves those files as if they were alpha's.
   `bssh show home` names it on alpha's line, and so does a command that
-  touches alpha while it is offline (`bssh home 'cd /alpha'`); mount over it
-  by starting a session. The line does not offer a removal: deleting it is
-  your decision after looking (`ls /alpha`), not a command to paste from an
-  error. Only your own directory is named: `/home` or `/tmp` at a member's
-  name belong to the system, and bssh says nothing about them.
+  touches alpha while it is offline (`bssh home 'cd /alpha'`); start a
+  session to mount over it. A member that does not answer cannot be mounted
+  over, so that line says `alpha does not answer, so it cannot be mounted
+  over it; nothing to do until alpha is up` instead of the session fix. The
+  line does not offer a removal: deleting it is your decision after looking
+  (`ls /alpha`), not a command to paste from an error. Only your own
+  directory is named: `/home` or `/tmp` at a member's name belong to the
+  system, and bssh says nothing about them.
 - **Nothing stays behind.** When the session ends, every mount and socket is
   gone (row 4.2).
 - **A bare name follows your directory.** `tool` runs on the machine holding
