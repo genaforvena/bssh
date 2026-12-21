@@ -402,8 +402,11 @@ whole-tree sort). Ctrl-C still stops it.
   A `/<name>` that is a plain directory holding old files (no mount, no
   bssh line: `mountpoint /alpha` says it is not a mountpoint) is a leftover
   too, and a plain shell there serves those files as if they were alpha's.
-  `bssh show home` names it on alpha's line; remove it (`rm -rf /alpha`) or
-  mount over it by starting a session.
+  `bssh show home` names it on alpha's line, and so does a command that
+  touches alpha while it is offline (`bssh home 'cd /alpha'`); remove it
+  (`rm -rf /alpha`) or mount over it by starting a session. Only your own
+  directory is named: `/home` or `/tmp` at a member's name belong to the
+  system, and bssh says nothing about them.
 - **Nothing stays behind.** When the session ends, every mount and socket is
   gone (row 4.2).
 - **A bare name follows your directory.** `tool` runs on the machine holding

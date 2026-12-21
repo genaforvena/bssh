@@ -478,8 +478,8 @@ func (s *session) memberHint(name string) string {
 			return deadMountError{name: m.Name}.Error()
 		}
 		if s.offline[m.Name] {
-			return fmt.Sprintf("%s is a machine of %s, left out of this session: it does not answer now",
-				name, s.net.Name)
+			return fmt.Sprintf("%s is a machine of %s, left out of this session: it does not answer now%s",
+				name, s.net.Name, leftoverSuffix(name))
 		}
 		if s.memberMounted(m) {
 			return fmt.Sprintf("%s is a machine of %s, not a command: `cd /%s` runs commands there; write files under $HOME there",

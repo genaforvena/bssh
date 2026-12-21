@@ -991,7 +991,7 @@ func memberLine(netName string, m netfile.Machine, joinedErr error, answer strin
 		state = answer
 	}
 	if m.Light() {
-		return where + "; " + state + ", " + joinedState + leftoverSuffix(m)
+		return where + "; " + state + ", " + joinedState + showLeftover(m)
 	}
 	var notJoined *session.NotJoinedError
 	switch {
@@ -1031,14 +1031,14 @@ func memberLine(netName string, m netfile.Machine, joinedErr error, answer strin
 			" run; run " + session.JoinHint(netName) + " for `cd /" + m.Name + "`" + session.JoinNote()
 	}
 	line := where + "; " + state + ", " + joinedState
-	return line + leftoverSuffix(m)
+	return line + showLeftover(m)
 }
 
-// leftoverSuffix names a /<name> that is a plain directory rather than the
+// showLeftover names a /<name> that is a plain directory rather than the
 // member's mount: the state words above are about the machine, and this is
 // about what a path there really serves (DM #1226).
-func leftoverSuffix(m netfile.Machine) string {
-	if l := leftoverPoint("", m.Name); l != "" {
+func showLeftover(m netfile.Machine) string {
+	if l := session.Leftover(m.Name); l != "" {
 		return "; " + l
 	}
 	return ""
@@ -1106,51 +1106,6 @@ func ownNameLinked(root, name string) bool {
 	}
 	resolved, err := filepath.EvalSymlinks(p)
 	return err == nil && resolved == "/"
-}
-
-// leftoverPoint names a /<name> that is an ordinary directory of this machine
-// -- not a mount, not join's own-name link -- so a plain shell under it serves
-// whatever an earlier session or a person left there, not the member's tree.
-// `mountpoint` says "is not a mountpoint", and `bssh show` said nothing about
-// it: the owner's /alpha held an old tmp/ and x for days, and `cd /alpha` in a
-// plain shell read them as alpha's files (DM #1226). A missing path is not this
-// (join makes it), and a mount, dead or live, has its own line. root is "" in
-// a run, a directory in a test.
-func leftoverPoint(root, name string) string {
-	p := root + "/" + name
-	info, err := os.Lstat(p)
-	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return ""
-	}
-	if mountedHere(p) {
-		return ""
-	}
-	// An empty directory is join's own mount point, and a session mounts over
-	// it: nothing old is served, and every network before its first session
-	// has one. Only a directory that holds something is a leftover.
-	entries, err := os.ReadDir(p)
-	if err != nil || len(entries) == 0 {
-		return ""
-	}
-	return fmt.Sprintf("/%s is a leftover directory, not %s's mount: a plain shell there reads old files as %s's; remove it (rm -rf /%s, with sudo if it is not yours), or start a session, which mounts %s over it",
-		name, name, name, name, name)
-}
-
-// mountedHere reports whether point is in this machine's mount table: an
-// sshfs mount, live or dead, is the member's tree (or was), never a leftover.
-// (session.mountedAt is the same read inside the session, on a table a test
-// can hand it.)
-func mountedHere(point string) bool {
-	b, err := os.ReadFile("/proc/self/mounts")
-	if err != nil {
-		return false
-	}
-	for _, line := range strings.Split(string(b), "\n") {
-		if f := strings.Fields(line); len(f) > 1 && strings.ReplaceAll(f[1], `\040`, " ") == point {
-			return true
-		}
-	}
-	return false
 }
 
 // answerState says whether a light member answers now, in one word: for adb it

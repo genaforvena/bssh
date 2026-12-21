@@ -17,13 +17,19 @@ import (
 // at once: the session never waits on a machine it could not reach (design:
 // Daily use, acceptance row 9.1). why is the reason when one is known (a mount
 // that never appeared says why); empty when the member simply did not answer.
-type offlineError struct{ name, why string }
+// note is extra state of the point itself (a leftover directory at /<name>),
+// so the line about the member also says what a path there really serves.
+type offlineError struct{ name, why, note string }
 
 func (e offlineError) Error() string {
+	msg := e.name + " is offline"
 	if e.why != "" {
-		return e.name + " is offline (" + e.why + ")"
+		msg += " (" + e.why + ")"
 	}
-	return e.name + " is offline"
+	if e.note != "" {
+		msg += "; " + e.note
+	}
+	return msg
 }
 
 // PathReason: cd prints this instead of dash's "can't cd to PATH", which it
@@ -110,7 +116,7 @@ func (s *session) offlineMember(p string) *offlineError {
 		}
 		point := "/" + m.Name
 		if p == point || len(p) > len(point) && p[:len(point)+1] == point+"/" {
-			return &offlineError{name: m.Name, why: s.offlineWhy[m.Name]}
+			return &offlineError{name: m.Name, why: s.offlineWhy[m.Name], note: leftoverAt(m.Name)}
 		}
 	}
 	return nil
@@ -137,6 +143,9 @@ func (s *session) noteOffline(name string) {
 	why := ""
 	if w := s.offlineWhy[name]; w != "" {
 		why = " (" + w + ")"
+	}
+	if l := leftoverAt(name); l != "" {
+		why += "; " + l
 	}
 	fmt.Fprintf(s.opts.Err, "bssh: %s is offline%s\n", name, why)
 }

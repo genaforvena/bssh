@@ -576,45 +576,6 @@ func TestShowNamesADeadMount(t *testing.T) {
 	}
 }
 
-// TestShowNamesALeftoverDirectory (DM #1226): /alpha was an ordinary directory
-// of the host (an old tmp/ and x), not a mount, so a plain shell there served
-// old files as alpha's; show listed alpha only as unreachable and said nothing
-// about it. A plain directory at a member's name is named on that member's
-// line, with how to remove it; a mount, a link and a missing path are not.
-func TestShowNamesALeftoverDirectory(t *testing.T) {
-	root := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(root, "leftover", "tmp"), 0o750); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Join(root, "empty"), 0o750); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink("/", filepath.Join(root, "linked")); err != nil {
-		t.Fatal(err)
-	}
-	if got := leftoverPoint(root, "leftover"); !strings.Contains(got, "leftover directory") || !strings.Contains(got, "rm -rf /leftover") {
-		t.Errorf("leftoverPoint for a plain directory = %q, want it named with the removal", got)
-	}
-	// An empty directory is the mount point join makes: a session mounts over
-	// it and nothing old is served.
-	if got := leftoverPoint(root, "empty"); got != "" {
-		t.Errorf("leftoverPoint for join's empty mount point = %q, want nothing", got)
-	}
-	if got := leftoverPoint(root, "linked"); got != "" {
-		t.Errorf("leftoverPoint for join's own-name link = %q, want nothing", got)
-	}
-	if got := leftoverPoint(root, "missing"); got != "" {
-		t.Errorf("leftoverPoint for a missing name = %q, want nothing", got)
-	}
-	// A mount, dead or live, is the member's tree (or was): not a leftover.
-	if mountedHere(t.TempDir()) {
-		t.Skip("/ has a mount of its own here: the mount case cannot be shown")
-	}
-	if !mountedHere("/") {
-		t.Error("mountedHere(/) = false: / is in every mount table")
-	}
-}
-
 // machine, but never joined: show must not claim "joined" (every command
 // refused with "demo is not joined yet"). It names the missing entries and
 // what to run, and in a wake it says join is the owner's act instead of
