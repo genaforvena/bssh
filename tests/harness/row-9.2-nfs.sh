@@ -81,15 +81,21 @@ done
 [ -n \"\$point\" ] || { echo mount_nfs: no point >&2; exit 1; }
 dir=/tmp/row92/\$(basename \"\$point\")
 mkdir -p \"\$dir\"
-# One mount per server, as the NFS server on macOS does: the second
-# mount_nfs of the same point gets EPERM, with its own words. The lock
-# is held by the client process, so it is free again when the client exits.
+# A real mount at the point, so the bssh check of the member mount
+# listing (remotelyMounted) finds it, as it would find the macOS NFS mount.
+# The point belongs to root (join made it), hence sudo. One mount
+# per server, as the NFS server on macOS does: a second mount_nfs of
+# the same point gets EPERM, with its own words. The lock is held by the
+# client process, so it is free again when the client exits.
 exec 9>\"\$dir/mount.lock\"
 if ! flock -n 9; then
 	printf \"mount_nfs: can\\047t mount / from 127.0.0.1 onto %s: Operation not permitted\\n\" \"\$point\" >&2
 	exit 1
 fi
-exec /nfsclient -port \"\$port\" -point \"\$point\" -results \"\$dir/results\" -watch
+sudo -n mount -t tmpfs tmpfs \"\$point\" || exit 1
+# stdin is detached: the ssh running this script keeps the tunnel, and
+# the channel end must not read as the mount being closed.
+exec /nfsclient -port \"\$port\" -point \"\$point\" -results \"\$dir/results\" -watch < /dev/zero
 EOF
 cat > /usr/local/bin/umount <<\"EOF\"
 #!/bin/sh
@@ -98,6 +104,12 @@ for p in /proc/[0-9]*; do
 	cmd=\$(tr \"\\\\0\" \" \" < \"\$p/cmdline\" 2>/dev/null) || continue
 	case \$cmd in */nfsclient*\"-point \$1 \"*) kill -TERM \"\$pid\" ;; esac
 done
+# The client ends the mount when it is signalled; wait for it to go.
+i=0
+while [ \"\$i\" -lt 10 ] && grep -q \" \$1 \" /proc/self/mounts; do
+	i=\$((i + 1)); sleep 1
+done
+sudo -n umount \"\$1\" 2>/dev/null || :
 EOF
 chmod +x /usr/local/bin/mount_nfs /usr/local/bin/umount"
 	docker cp "$NFSCLIENT" "$node2:/nfsclient"
@@ -160,7 +172,7 @@ chmod +x /usr/local/bin/mount_nfs /usr/local/bin/umount"
 		done
 	}
 
-	start A; start B
+	start B; start A
 	i=0
 	while [ -z "$(session_pid A)" ] || [ -z "$(session_pid B)" ]; do
 		i=$((i + 1))
@@ -186,6 +198,12 @@ chmod +x /usr/local/bin/mount_nfs /usr/local/bin/umount"
 	[ "$(reads)" -gt "$before" ] || {
 		echo "row 9.2 nfs: reading stopped after A ended ($before reads)" >&2
 		docker exec "$node2" sh -c "cat /tmp/row92/*/results 2>/dev/null || :" >&2
+		echo "--- holder state on alpha:" >&2
+		docker exec "$node1" sh -c "for f in /tmp/bssh-mounts-*/*.state; do echo \"\$f: \$(cat \"\$f\")\"; done" >&2 || :
+		echo "--- processes on alpha:" >&2
+		docker exec "$node1" sh -c "ps -eo pid,ppid,args | grep -e bssh -e mount -e ssh | grep -v grep" >&2 || :
+		echo "--- processes on beta:" >&2
+		docker exec "$node2" sh -c "ps -eo pid,ppid,args | grep -e nfsclient -e mount -e ssh | grep -v grep" >&2 || :
 		exit 1
 	}
 
