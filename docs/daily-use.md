@@ -179,9 +179,16 @@ seconds and says this about a member still connecting. It is not ssh's own
 network-wide one described above, with one bound for all members, so `bssh show
 home` under `env -i` can print `no answer within 2s` for the machine you typed
 on even though that machine answered: another member's connecting spent the
-bound. The same command in a normal shell, with your ssh and keys, calls it
-`reachable`. The listing is a snapshot: to know whether a member works now, run
-a command there, `bssh home 'cd /alpha && hostname'`.
+bound. That includes the member that is this machine: its line can say
+`unreachable (no answer within 2s)` while `bssh home df /` works, so trust the
+command over the listing. The same command in a normal shell, with your ssh and
+keys, calls it `reachable`. The listing is a snapshot: to know whether a
+member works now, run a command there, `bssh home 'cd /alpha && hostname'`.
+
+If a line reads unlike this page, check `bssh --version` first: it prints the
+commit you run, and the installed program is the newest commit whose CI
+passed, so it can be older than the source that words the line better.
+`tools/install.sh` updates it.
 
 A service example: `bssh home 'systemctl --user is-active dbus'` prints
 `active` (exit 0) when the unit runs, `inactive` or `failed` otherwise. A
