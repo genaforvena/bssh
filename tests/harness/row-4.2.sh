@@ -58,7 +58,7 @@ EOF
 		for n in "$node1" "$node2"; do
 			m=$(docker exec "$n" sh -c "
 				mount | grep -E \" on /(alpha|beta) \" || :
-				ps -eo args | grep -E \"^/bssh|(sshfs|sftp-server)\" | grep -v grep || :")
+				ps -eo args | grep -E \"^/bssh|(sshfs|sftp-server|fusermount)|^ssh \" | grep -v grep || :")
 			[ -z "$m" ] || bad="$bad $n: $m"
 		done
 		[ -z "$bad" ] || { echo "row 4.2: leftovers after $1:$bad" >&2; exit 1; }
