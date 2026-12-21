@@ -682,9 +682,15 @@ error the log kept (`--last` alone shows the last 10). The sections always
 print in the same order -- the counts, a line per day, `errors:`, `slowest:`,
 `who:`, then `last:` -- and `--last` only adds the last list: it does not
 hide the others, so on a long log the recent runs are at the end (`bssh
-usage --last 50 | sed -n '/^last:/,$p'` starts at them). `--since`, `--only`
-and `--last` together cover the same span: `--last` lists only runs `--since`
-and `--only` kept. A long command is cut to its last 60 characters, marked
+usage --last 50 | sed -n '/^last:/,$p'` starts at them). `slowest:` is the
+5 slowest runs of the whole span, not of the `last:` list, and its header
+says how many runs it chose from (`slowest: (of 45623 runs)`); each row is
+the duration, the start time, the caller, the exit code and the command, so
+a 28-hour row reads as the one session that sat open, not as a hung command
+(`102065663 ms  2026-12-10T05:40Z  terminal rc 129  home`). `--since`,
+`--only` and `--last` together cover the same span: `--last` lists only runs
+`--since` and `--only` kept. A long command is cut to its last 60
+characters, marked
 with a leading `…`, so its end -- the script or argument that failed -- stays
 readable. Its start, the network and the command name, is the first thing
 lost: two long commands that differ only there read the same, and the full

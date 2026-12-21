@@ -313,14 +313,46 @@ func TestReportLines(t *testing.T) {
 		"  2026-12-08  2 runs, 1 failed",
 		"errors:",
 		"  2× bssh: unknown network nosuchnet  (nosuchnet true)",
-		"slowest:",
-		"    3000 ms  home sleep 3",
-		"      20 ms  home true",
-		"       6 ms  nosuchnet ls",
-		"       5 ms  nosuchnet true",
+		"slowest: (of 4 runs)",
+		"    3000 ms  2026-12-09T12:00Z  service  rc 0  home sleep 3",
+		"      20 ms  2026-12-08T12:00Z  terminal rc 0  home true",
+		"       6 ms  2026-12-09T12:00Z  program  rc 1  nosuchnet ls",
+		"       5 ms  2026-12-08T12:00Z  program  rc 1  nosuchnet true",
 		"who: program 2, service 1, terminal 1",
 	}
 	if got := strings.Join(lines, "\n"); got != strings.Join(want, "\n") {
 		t.Errorf("Lines() =\n%s\nwant\n%s", got, strings.Join(want, "\n"))
+	}
+}
+
+// TestSlowestRowSaysWhenWhoAndRC: a slowest row is not just a duration (#1236:
+// a 28-hour row read as a hung command when it was a session that sat open).
+// It names the run's start, caller and exit code, and its header says how many
+// runs it was chosen from -- the whole span, also when --last lists fewer.
+func TestSlowestRowSaysWhenWhoAndRC(t *testing.T) {
+	entries := []Entry{
+		{When: day(8), Who: "tty", Cmd: "home sleep 100", Elapsed: 100 * time.Second, RC: 129},
+		{When: day(9), Who: "unit", Cmd: "home true", Elapsed: time.Millisecond},
+	}
+	lines := Summarize(entries, time.Time{}, 1, "").Lines()
+	// The slowest section runs from its header to the who line.
+	start := -1
+	for i, line := range lines {
+		if strings.HasPrefix(line, "slowest:") {
+			start = i
+			break
+		}
+	}
+	end := start
+	for end < len(lines) && !strings.HasPrefix(lines[end], "who:") {
+		end++
+	}
+	slow := lines[start:end]
+	if len(slow) != 3 || slow[0] != "slowest: (of 2 runs)" {
+		t.Fatalf("slowest section = %q, want a header over 2 runs and 2 rows", slow)
+	}
+	want := "  100000 ms  2026-12-08T12:00Z  terminal rc 129  home sleep 100"
+	if slow[1] != want {
+		t.Errorf("slowest row = %q, want %q", slow[1], want)
 	}
 }

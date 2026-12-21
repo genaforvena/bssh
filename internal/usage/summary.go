@@ -201,7 +201,10 @@ func Summarize(entries []Entry, since time.Time, lastN int, only string) Report 
 			}
 		}
 		whoS[e.Who]++
-		slowest = append(slowest, RunRef{Cmd: shortCmd(e.Cmd), Millis: e.Elapsed.Milliseconds()})
+		// A slowest row says what ran, when, by whom and how it ended: a
+		// session that sat open for 28 hours is one row of "home", and the
+		// duration alone cannot tell it from a hung command (#1236).
+		slowest = append(slowest, RunRef{Who: whoWord(e.Who), Cmd: shortCmd(e.Cmd), Millis: e.Elapsed.Milliseconds(), When: e.When, RC: e.RC})
 		if lastN > 0 {
 			// The end of a long command says what failed (the script or
 			// its argument), the start only where it ran: keep the end.
@@ -384,10 +387,12 @@ func (r Report) Lines() []string {
 			lines = append(lines, fmt.Sprintf("  … %d more distinct errors", rest))
 		}
 	}
+	// The slowest list is over every run of the span, not the --last list: it
+	// is the whole report's, and says how many runs it chose from.
 	if len(r.Slowest) > 0 {
-		lines = append(lines, "slowest:")
+		lines = append(lines, fmt.Sprintf("slowest: (of %d runs)", r.Runs))
 		for _, s := range r.Slowest {
-			lines = append(lines, fmt.Sprintf("  %6d ms  %s", s.Millis, s.Cmd))
+			lines = append(lines, fmt.Sprintf("  %6d ms  %s  %-8s rc %d  %s", s.Millis, s.When.UTC().Format("2006-01-02T15:04Z"), s.Who, s.RC, s.Cmd))
 		}
 	}
 	if len(r.Who) > 0 {
