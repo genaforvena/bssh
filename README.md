@@ -63,7 +63,10 @@ line keeps the check's text; it failed too, so nothing connected and the line
 is `unreachable (<reason>)` with the plain command's reason. Because the
 check is the network-wide join check, the text after `joined not checked:`
 is about the first member it asked
-(`checking me: ...`), not always the member on that line. A command that
+(`checking me: ...`), not always the member on that line -- so a member that
+itself answers is `reachable` even when that text names another member's
+timeout, and a check cut by the two-second bound reads `checking me: no
+answer within 2s`. A command that
 touches that machine puts the same state in its own words,
 `<name> is offline` (`bssh: cat: alpha is offline`), so read `unreachable` in
 `show` and `alpha is offline` from a command as one state: show's check got no
