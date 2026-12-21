@@ -399,6 +399,11 @@ whole-tree sort). Ctrl-C still stops it.
   machine: run a command straight on it (`bssh home 'cd /alpha'`) for the
   line that names it and says to unmount, or `fusermount3 -uz /alpha` (see
   "How to read an error" below).
+  A `/<name>` that is a plain directory holding old files (no mount, no
+  bssh line: `mountpoint /alpha` says it is not a mountpoint) is a leftover
+  too, and a plain shell there serves those files as if they were alpha's.
+  `bssh show home` names it on alpha's line; remove it (`rm -rf /alpha`) or
+  mount over it by starting a session.
 - **Nothing stays behind.** When the session ends, every mount and socket is
   gone (row 4.2).
 - **A bare name follows your directory.** `tool` runs on the machine holding
