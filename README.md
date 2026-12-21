@@ -106,7 +106,10 @@ session (a wake, where `BSSH_NO_JOIN=1` is set) `new`, `add` and `remove` are
 refused only for the owner's real network, and are fine with `BSSH_CONFIG_DIR`
 pointing at a scratch directory:
 
+Ran this before? Start clean first -- `new` will not replace an old file:
+
 ```console
+$ rm -rf /tmp/bssh-test
 $ BSSH_CONFIG_DIR=/tmp/bssh-test bssh new demo
 $ BSSH_CONFIG_DIR=/tmp/bssh-test bssh add demo laptop local
 $ BSSH_CONFIG_DIR=/tmp/bssh-test bssh remove demo laptop   # and take one out again
