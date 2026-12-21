@@ -142,6 +142,13 @@ $ bssh home 'echo hi | wc -c' # a whole shell line in quotes
 $ bssh home 'exit 3'; echo $? # 3
 ```
 
+A name that is both a network and one of its machines (a network `router`
+with a machine `router`) is read as the network: `bssh router ls` opens
+router's network, and bssh warns that the command then runs in the driver's
+shell, here, not on the machine. To reach the machine, use a path
+(`bssh router '/router/uptime'`) or open the shell and `cd /router` (see
+"A network named like one of its machines" under "What is different from ssh").
+
 These examples assume `bssh` is on your `PATH`. `tools/install.sh` puts it in
 `~/.local/bin` (or `BSSH_INSTALL_DIR`), which most systems add to `PATH`; if
 `bssh` is "not found", that directory is missing from `PATH` -- or call bssh by
