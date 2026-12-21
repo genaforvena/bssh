@@ -1110,6 +1110,39 @@ func TestMemberNameIsNotACommand(t *testing.T) {
 	}
 }
 
+// TestMemberNameOnADeadMountSaysUnmount: /<name> that is there but cannot be
+// read (a FUSE mount whose commands all stall) is a dead mount, not a light
+// member waiting for its first mount. The owner's `home router echo ...` said
+// "not mounted yet: `cd /router` takes its mount on first use" while
+// `cd /router` answered EIO (2026-12-21), sending them to a command that
+// cannot work; the fix is to unmount, as `cd` and show already say (#1177).
+func TestMemberNameOnADeadMountSaysUnmount(t *testing.T) {
+	t.Setenv("BSSH_NO_JOIN", "")
+	file := filepath.Join(t.TempDir(), "notadir")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	point := filepath.Join(file, "beta") // a stat under a regular file fails like a dead mount's
+	net := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "beta", Host: "me@beta", Kind: netfile.Light},
+	}}
+	var out, errOut bytes.Buffer
+	s := &session{net: net, offline: map[string]bool{}, opts: Options{
+		In: strings.NewReader(""), Command: "beta command -v git; echo st=$?",
+		Out: &out, Err: &errOut, Log: io.Discard,
+	}, lazy: map[string]*lazyMember{
+		"beta": {m: net.Machines[0], point: point},
+	}}
+	_ = s.shell(context.Background())
+	got := errOut.String() + out.String()
+	if !strings.Contains(got, "mounted but not answering") || !strings.Contains(got, "unmount") {
+		t.Errorf("a member name on a dead mount = %q, want the dead mount line with its unmount", got)
+	}
+	if strings.Contains(got, "not mounted yet") {
+		t.Errorf("a dead mount was called not mounted yet: %q", got)
+	}
+}
+
 // TestNotJoinedHintInWakeNamesOwner: in a mind's wake (BSSH_NO_JOIN=1) bssh
 // refuses join, so the not-joined hint of `no command` must not tell the
 // reader to run it: it names the owner's act, as show and the session

@@ -441,6 +441,15 @@ func (s *session) memberHint(name string) string {
 		// whenever it is not there -- and a plain directory of the host is
 		// not it either: /home is the driver's own home, so `cd /home`
 		// there runs nothing on the member `home`.
+		// A mount left at /<name> that cannot be read is a dead mount, not
+		// a member waiting for its first mount: "cd /<name> takes its
+		// mount" sent the owner to a cd that answers EIO (the router,
+		// 2026-12-21), and the fix is to unmount. Checked before the dial,
+		// as mountLazy and show do (#1177), so a hung mount costs the
+		// bounded stat, not the TCP timeout.
+		if point, ok := s.memberPoint(m); ok && deadMount(point) {
+			return deadMountError{name: m.Name}.Error()
+		}
 		if s.offline[m.Name] {
 			return fmt.Sprintf("%s is a machine of %s, left out of this session: it does not answer now",
 				name, s.net.Name)
@@ -460,6 +469,18 @@ func (s *session) memberHint(name string) string {
 			name, s.net.Name, name, JoinHint(s.net.Name), JoinNote(), name)
 	}
 	return ""
+}
+
+// memberPoint is where /<name> is when this session manages the mount: the
+// lazy member's own point for a light member (mountAll makes one for every
+// light member of the session). A point the session knows nothing about is
+// not checked for a dead mount: a directory of the host with a member's name
+// is not that member's tree, the same reason memberMounted compares devices.
+func (s *session) memberPoint(m netfile.Machine) (string, bool) {
+	if l, ok := s.lazy[m.Name]; ok && l.point != "" {
+		return l.point, true
+	}
+	return "", false
 }
 
 // nearestMember is the one machine whose name is a small edit away from
