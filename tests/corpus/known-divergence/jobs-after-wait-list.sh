@@ -19,6 +19,12 @@
 # `wait %2; wait %1` is deterministic, which is why the committed test
 # passes; the race itself stays open. Breaker's DM #630.
 #
+# Re-measured 2026-12-21 at HEAD 2a8d095 (dash 0.5.12, one-machine network):
+# still open, and worse than it looked: bssh [1] + Running in 36 of 40, dash
+# 0 of 40. `wait %2; wait %1` is now 0 of 40 (a second wait takes the job
+# out), and `p=$!; ...; wait $p; jobs` still races: [2] + Running in 3 of 40.
+# Sent to builder again this wake.
+#
 #   sleep 0.1 & sleep 0.3 &
 #   wait %1
 #   sleep 0.1 &
