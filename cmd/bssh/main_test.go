@@ -1002,6 +1002,34 @@ func TestFlagHelpExitsZero(t *testing.T) {
 	}
 }
 
+// TestUsageUnknownFlagIsOneSentence: `bssh usage --last 3 --fail` printed the
+// flag package's dump and "flag provided but not defined: -fail" (the owner's
+// run). A flag usage does not have is one mistake: name it and the three it
+// takes, with no dump. A known flag is untouched, and a word after -- is an
+// operand, not a flag.
+func TestUsageUnknownFlagIsOneSentence(t *testing.T) {
+	t.Setenv("BSSH_CONFIG_DIR", t.TempDir())
+	t.Setenv("BSSH_STATE_DIR", t.TempDir())
+	for _, args := range [][]string{
+		{"usage", "--fail"},
+		{"usage", "--last", "3", "--fail"},
+		{"usage", "-x"},
+	} {
+		var code int
+		errOut := captureStderr(t, func() { code = runMain(args) })
+		if code != 1 {
+			t.Errorf("bssh %s exited %d, want 1", strings.Join(args, " "), code)
+		}
+		bad := args[len(args)-1]
+		if !strings.Contains(errOut, "no flag "+bad) || !strings.Contains(errOut, "--since DURATION, --last COUNT and --only WHO") {
+			t.Errorf("bssh %s said %q; want one sentence naming %s and the flags it takes", strings.Join(args, " "), errOut, bad)
+		}
+		if strings.Contains(errOut, "Usage of usage") {
+			t.Errorf("bssh %s printed the flag dump: %q", strings.Join(args, " "), errOut)
+		}
+	}
+}
+
 func TestVersionFlag(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("BSSH_CONFIG_DIR", dir)

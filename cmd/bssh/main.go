@@ -347,6 +347,9 @@ func runUsage(args []string) error {
 			}
 			return fmt.Errorf("usage: --since wants a duration, e.g. bssh usage --since 24h")
 		}
+		if bad := unknownUsageFlag(args); bad != "" {
+			return fmt.Errorf("usage: no flag %s: bssh usage takes --since DURATION, --last COUNT and --only WHO (bssh usage --help lists them)", bad)
+		}
 		_, _ = os.Stderr.Write(flagErr.Bytes())
 		return err
 	}
@@ -385,6 +388,37 @@ func runUsage(args []string) error {
 		fmt.Println(line)
 	}
 	return nil
+}
+
+// unknownUsageFlag is the first word of `bssh usage` that looks like a flag
+// but is none of its three, for a sentence instead of the flag package's dump
+// ("flag provided but not defined: -fail", the owner's `--last 3 --fail`).
+// An operand after -- is not a flag, and a word after --last or --since is
+// their value, already checked by usageArgs.
+func unknownUsageFlag(args []string) string {
+	skip := false
+	for _, arg := range args {
+		if skip {
+			skip = false // the value of --last, --since or --only
+			continue
+		}
+		if arg == "--" {
+			return ""
+		}
+		if !strings.HasPrefix(arg, "-") || arg == "-" {
+			continue
+		}
+		name, _, hasValue := strings.Cut(strings.TrimLeft(arg, "-"), "=")
+		switch name {
+		case "since", "last", "only":
+			skip = !hasValue
+		case "h", "help":
+			return ""
+		default:
+			return arg
+		}
+	}
+	return ""
 }
 
 // usageArgs checks the --last, --since and --only words of `bssh usage`
