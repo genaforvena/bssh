@@ -137,6 +137,17 @@ write a history file (a name you give, or `$HISTFILE`, which bssh does not
 set). A subshell gets its own copy, so `(history -c)` leaves the outer list
 alone.
 
+`!` expansion follows bash's: `!N` and `!-N` name a line, `!string` and
+`!?string` the last line starting with (or containing) it, `!!` the last line,
+and `!^`/`!$`/`!*` its first, last or all words. A word designator may follow
+an event (`!10:2`, the range `!10:2-4`, `!:1*`), and a reference can carry
+bash's modifiers after `:`: `h` (head, drop the file name), `t` (tail, keep
+it), `r` (drop the extension), `e` (keep it), `q` (quote), `x` (split into
+quoted words), `s/old/new/` (replace; `&` is the match, `g` every one) and `&`
+(the last `s`), chained as in `!$:h:s/a/b/`. A quoted `!` (`'!N'`, `\!N`) is
+left alone; a reference that matches no line fails (`history -p` says
+`history expansion failed`) and runs nothing.
+
 It is not a record of what bssh has run. Each session starts with an empty
 list and nothing is saved when it ends, and a command run by bssh is a script,
 which has no history of its own: `bssh home 'history 5'` prints nothing.
