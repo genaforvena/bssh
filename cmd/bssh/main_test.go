@@ -833,6 +833,25 @@ func TestNetworkNamedLikeAMemberSaysWhereTheCommandRuns(t *testing.T) {
 	}
 }
 
+// TestNetworkNamedLikeAMemberThatIsThisMachine: `router local` in the file,
+// so router's shell is the driver's shell -- /router is /. Saying the command
+// does not run on router is false there, and `hostname` is router's own
+// answer, so no hint is printed (DM #1265).
+func TestNetworkNamedLikeAMemberThatIsThisMachine(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("BSSH_SKIP", "")
+	t.Setenv("BSSH_CONFIG_DIR", dir)
+	t.Setenv("BSSH_STATE_DIR", t.TempDir())
+	if err := os.WriteFile(filepath.Join(dir, "router.net"), []byte("router local\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := &run{start: time.Now(), cmd: []string{"router", "hostname"}}
+	_ = r.do(context.Background())
+	if strings.Contains(r.errOut.String(), "is both a network and a member") || strings.Contains(r.errOut.String(), "not from router") {
+		t.Errorf("bssh router hostname with router local stderr = %q; want no hint: the shell is router's own", r.errOut.String())
+	}
+}
+
 // TestDashCommandSaysQuoteTheLine: `bssh home -c '...'` (ssh's flag copied
 // onto bssh) names no command, so the error must say the fix: bssh takes a
 // quoted command line after the network, no -c flag.

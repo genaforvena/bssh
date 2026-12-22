@@ -1409,7 +1409,11 @@ func runSession(ctx context.Context, r *run, netPath string, args []string) erro
 	// afterwards, and only a remote member is even mounted at /<name> -- a
 	// local one has no /<name> at all (#824). So the line says where the
 	// command runs, and how to really stand on the member.
-	if opts.Command != "" && memberNamed(n, n.Name) && !strings.Contains(opts.Command, "/"+n.Name) {
+	//
+	// Not when that member is this machine (`router local` in the file): its
+	// shell is this shell -- /<own name> is / -- so "not on router" would be
+	// false, and `hostname` there is router's own answer (DM #1265).
+	if m, ok := memberOf(n, n.Name); opts.Command != "" && ok && !m.Local() && !strings.Contains(opts.Command, "/"+n.Name) {
 		fmt.Fprintf(r.stderr(), "bssh: %s is both a network and a member of it; a bare command runs in the driver's shell, not on %s, and exits with that shell's status: for %s, use /%s/... or open the shell with bssh %s and cd /%s (to run on a machine, cd /<member> in a shell: bssh <member> COMMAND runs locally only when <member> is a network too)\n",
 			n.Name, n.Name, n.Name, n.Name, n.Name, n.Name)
 		// The notice before the output is off the screen by the time a person
@@ -1423,14 +1427,14 @@ func runSession(ctx context.Context, r *run, netPath string, args []string) erro
 	return session.Run(ctx, n, opts)
 }
 
-// memberNamed reports whether name is a member of n.
-func memberNamed(n *netfile.Network, name string) bool {
+// memberOf returns the member of n named name.
+func memberOf(n *netfile.Network, name string) (netfile.Machine, bool) {
 	for _, m := range n.Machines {
 		if m.Name == name {
-			return true
+			return m, true
 		}
 	}
-	return false
+	return netfile.Machine{}, false
 }
 
 // isScriptFile reports whether path is a file sh would run as a script: a

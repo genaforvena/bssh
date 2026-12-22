@@ -503,8 +503,11 @@ whole-tree sort). Ctrl-C still stops it.
   it.
   Use a `/router/...` path to run something on the member; opening `bssh
   router` gives you the driver's shell, not router's. The line is left out
-  when the command already mentions `/router`. Since the line before a
-  command scrolls away, the same fact is printed again after its output:
+  when the command already mentions `/router`, and when the member `router`
+  is this machine (`router local` in the file): then the shell is router's
+  own (`/router` is `/` once joined), so `bssh router hostname` prints this
+  machine's name with no warning -- it is router's answer. Since the line
+  before a command scrolls away, the same fact is printed again after its output:
   `bssh: the output above is from this machine's shell, here, not from
   router: for router, use /router/... or cd /router in a shell`. Both are
   warnings on stderr, not errors: a run that prints them can still exit 0.
