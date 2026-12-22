@@ -816,6 +816,12 @@ func TestUnknownMachinePlainPath(t *testing.T) {
 		// `--` ends the flags, not the operands: the link after it is
 		// still the path checked.
 		{"ln -s -- /nope/x /nope/y; echo st=$?", "bssh: ln: /nope/y: No such file or directory (" + hint + ")\n", "st=1\n"},
+		// A long option may be abbreviated to any unambiguous prefix
+		// (GNU getopt_long, which uutils ln follows): --tar is -t, so
+		// its directory is the one path checked, and --suff is -S, so
+		// its word is no operand.
+		{"ln -s --tar /nope/sub /x; echo st=$?", "bssh: ln: /nope/sub: No such file or directory (" + hint + ")\n", "st=1\n"},
+		{"d=$(mktemp -d) && cd $d && ln -s --suff .bak /nope/x; echo st=$?; readlink x; cd /; rm -rf $d", "", "st=0\n/nope/x\n"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer

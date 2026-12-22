@@ -1215,25 +1215,57 @@ func linkArgs(args []string) []string {
 	return op
 }
 
+// lnLong are ln's long options whose words the hint must know: -s, -t and
+// -S by their long names.
+var lnLong = []string{"symbolic", "target-directory", "suffix"}
+
+// lnLongFlag resolves a long option word (without `--`, with any `=value`)
+// to the option it names. getopt_long, which ln follows, accepts any
+// unambiguous prefix: `--tar` is --target-directory and `--suff` is
+// --suffix, while `--s` names neither and is an error. The exact name wins;
+// ok is false for no match or more than one.
+func lnLongFlag(a string) (name, val string, ok bool) {
+	word, val, _ := strings.Cut(a, "=")
+	for _, o := range lnLong {
+		if o == word {
+			return word, val, true
+		}
+	}
+	matches := 0
+	for _, o := range lnLong {
+		if strings.HasPrefix(o, word) {
+			name, matches = o, matches+1
+		}
+	}
+	return name, val, matches == 1
+}
+
 // lnFlag reads one flag word of ln: sym for -s or --symbolic (in a cluster
 // or not), target for -t or --target-directory, takesNext when the next word
 // is this flag's value (-t or -S with nothing joined to it). -t takes its
 // directory as the rest of the word (-t/nope/sub, -st/nope/sub) or the next
-// word. A short option that takes a value ends the word: in `-S .bak` the
-// suffix is the next word, and a `t` after it is not -t.
+// word, and a long option may be abbreviated (--tar). A short option that
+// takes a value ends the word: in `-S .bak` the suffix is the next word, and
+// a `t` after it is not -t.
 func lnFlag(a, next string) (sym bool, target string, takesNext bool) {
 	if strings.HasPrefix(a, "--") {
-		switch {
-		case a == "--symbolic":
-			sym = true
-		case a == "--target-directory":
-			target, takesNext = next, true
-		case strings.HasPrefix(a, "--target-directory="):
-			target = strings.TrimPrefix(a, "--target-directory=")
-		case a == "--suffix":
-			takesNext = true
+		name, val, ok := lnLongFlag(a[2:])
+		if !ok {
+			return false, "", false
 		}
-		return sym, target, takesNext
+		if name == "symbolic" {
+			return true, "", false
+		}
+		if val != "" {
+			if name == "target-directory" {
+				return false, val, false
+			}
+			return false, "", false
+		}
+		if name == "target-directory" {
+			return false, next, true
+		}
+		return false, "", true
 	}
 	for i := 1; i < len(a); i++ {
 		switch a[i] {
