@@ -152,9 +152,9 @@ $ bssh home 'exit 3'; echo $? # 3
 A name that is both a network and one of its machines (a network `router`
 with a machine `router`) is read as the network: `bssh router ls` opens
 router's network and runs `ls` on router -- its output and exit status are
-router's. To stay in the driver's shell, open it (`bssh router`) and run the
-command there (see "A network named like one of its machines" under "What is
-different from ssh").
+router's. To get a shell there (an interactive one, no command), open it with
+`bssh router` and run commands in it (see "A network named like one of its
+machines" under "What is different from ssh").
 
 These examples assume `bssh` is on your `PATH`. `tools/install.sh` puts it in
 `~/.local/bin` (or `BSSH_INSTALL_DIR`), which most systems add to `PATH`; if
