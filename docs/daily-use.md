@@ -325,7 +325,12 @@ If a member is offline, a path under it fails at once with `<name> is
 offline`. In a pipeline only the last command's exit status survives: `bssh
 home '/router/ls 2>/dev/null | head -5'` exits 0 with no output, as if router
 had answered, and `bssh home '/router/ls | head -5'` prints the offline line
-but still exits 0. Read the line, not `$?`: keep stderr (`2>&1`), or put the
+but still exits 0. The same trap is quoting: in `bssh home "ls /router; echo
+$?"` your own shell fills in `$?` before bssh runs, so it prints the status
+of whatever you ran last, not of the member's command; single quotes leave it
+to the member's shell: `bssh home 'ls /router; echo $?'` gives `1` when router
+is offline.
+Read the hint, not `$?`: keep stderr (`2>&1`), or put the
 member's command where its status is kept (`/router/ls > out 2>&1 || echo
 failed`). So a copy to or from an offline member cannot start: use the
 member that is up.
