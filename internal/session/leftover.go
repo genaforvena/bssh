@@ -62,7 +62,13 @@ func leftoverAs(root, name string, euid int, unreachable bool) string {
 		// the directory is still served as the member's -- looking at what
 		// it holds is exactly what a person should do before deciding
 		// anything about it. Only the mount waits for the member.
-		fix = fmt.Sprintf("%s does not answer, so it cannot be mounted over it; until %s is up, look at what it holds (%s) before deciding anything about it",
+		//
+		// bssh refuses every path under an offline member, so the look
+		// must not be one: `bssh home 'ls /<name>'` is answered with this
+		// very paragraph, which tells the reader to look and then does not
+		// let them (DM #1273). A plain shell reads the directory; the line
+		// says so, and warns that bssh will not.
+		fix = fmt.Sprintf("%s does not answer, so it cannot be mounted over it; until %s is up, look at what it holds in a plain shell (ls %s), not through bssh, before deciding anything about it",
 			name, name, p)
 	}
 	return fmt.Sprintf("/%s is a leftover directory, not %s's mount: a plain shell there reads old files as %s's; %s",

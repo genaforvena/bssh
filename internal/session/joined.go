@@ -101,12 +101,13 @@ func checkJoined(ctx context.Context, n *netfile.Network, runnerFor func(netfile
 			return fmt.Errorf("checking %s: %w", m.Name, loginHint(err, m.Name))
 		}
 		for _, name := range strings.Fields(out) {
-			if deadMount("/" + name) {
+			if line := deadMountAt("/" + name); line != "" {
 				// Not missing: a mount is there but nothing can be read
 				// through it. "run bssh join" would send the user to a
-				// command that cannot help.
-				return fmt.Errorf("/%s is mounted but not answering (a dead mount); unmount it: fusermount3 -uz /%s, or restart %s",
-					name, name, m.Name)
+				// command that cannot help. One line for it everywhere:
+				// the show pane and the docs had the owner hint a wake's
+				// `cd` lacked (DM #1275).
+				return errors.New(line)
 			}
 			missing = append(missing, m.Name+":/"+name)
 		}
@@ -136,6 +137,10 @@ func DeadMount(p string) string {
 	}
 	return deadMountError{name: strings.TrimPrefix(p, "/")}.Error()
 }
+
+// deadMountAt is DeadMount as checkJoined uses it: a test replaces it to put
+// a dead mount under a member without writing to /.
+var deadMountAt = DeadMount
 
 // statWithin is os.Stat, given up on after d: a hung FUSE mount can block a
 // stat forever, and a message that never comes is worse than "not answering".

@@ -210,6 +210,39 @@ func TestCheckJoinedSkipsOfflineMember(t *testing.T) {
 	}
 }
 
+// TestCheckJoinedDeadMountIsOneLine (DM #1275): a command's `cd /router` said
+// only "unmount it: fusermount3 -uz /router", while `bssh show` and the docs
+// added "a mind's wake cannot unmount: ask the owner". checkJoined wrote its
+// own copy; now every place asks deadMountError, so the wake's line is the
+// same as show's.
+func TestCheckJoinedDeadMountIsOneLine(t *testing.T) {
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "alpha"}, {Name: "beta"},
+	}}
+	orig := deadMountAt
+	deadMountAt = func(p string) string {
+		if p == "/alpha" {
+			return deadMountError{name: "alpha"}.Error()
+		}
+		return ""
+	}
+	defer func() { deadMountAt = orig }()
+	for _, noJoin := range []string{"", "1"} {
+		t.Setenv("BSSH_NO_JOIN", noJoin)
+		err := checkJoined(context.Background(), n, fakeRunner(map[string]string{"beta": "alpha\n"}), nil)
+		if err == nil {
+			t.Fatalf("BSSH_NO_JOIN=%q: a dead mount at /alpha was accepted", noJoin)
+		}
+		want := deadMountError{name: "alpha"}.Error()
+		if err.Error() != want {
+			t.Errorf("BSSH_NO_JOIN=%q: checkJoined = %q, want %q", noJoin, err, want)
+		}
+		if noJoin != "" && !strings.Contains(err.Error(), "ask the owner") {
+			t.Errorf("in a wake the line does not say whom to ask: %q", err)
+		}
+	}
+}
+
 // TestNotJoinedErrorNamesOwnerInWake: the not-joined failure is a typed error
 // carrying the missing names, and in a mind's wake (BSSH_NO_JOIN=1) its hint
 // does not send the reader to a join that bssh itself refuses there (#843:

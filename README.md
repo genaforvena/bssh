@@ -235,8 +235,9 @@ never holds file contents and never changes a run's output.
    while it is offline; when alpha answers, start a session, which mounts
    alpha over it, and when it does not, the line says so instead: alpha does
    not answer, so it cannot be mounted over; until alpha is up, look at what
-   it holds (/alpha) before deciding anything about it (a removal is your
-   decision after looking). Inside bssh you cannot look: while alpha is
+   it holds in a plain shell (`ls /alpha`), not through bssh, before deciding
+   anything about it (a removal is your decision after looking). Inside bssh
+   you cannot look: while alpha is
    offline, `ls /alpha`, `cat /alpha/old/f` and `cd /alpha` all fail with that
    line, so look from a plain shell on the driver, outside bssh, where /alpha
    is just the directory.

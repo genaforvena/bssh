@@ -113,8 +113,13 @@ func TestLeftoverOnAnUnreachableMemberDoesNotOfferASession(t *testing.T) {
 			if strings.Contains(got, "nothing to do") {
 				t.Errorf("the line says there is nothing to do while /alpha still serves old files: %q", got)
 			}
-			if want := "look at what it holds (" + filepath.Join(root, "alpha") + ")"; !strings.Contains(got, want) {
+			if want := "look at what it holds in a plain shell (ls " + filepath.Join(root, "alpha") + ")"; !strings.Contains(got, want) {
 				t.Errorf("leftoverAs = %q, want it to name the directory to look at (%q)", got, want)
+			}
+			// DM #1273: bssh refuses every path under an offline member with
+			// this paragraph, so a look it suggests must not be one bssh runs.
+			if !strings.Contains(got, "through bssh") {
+				t.Errorf("leftoverAs = %q, want it to say the look is not through bssh", got)
 			}
 			continue
 		}
