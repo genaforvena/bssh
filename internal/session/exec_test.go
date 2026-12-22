@@ -734,6 +734,18 @@ func TestUnknownMachinePlainPath(t *testing.T) {
 		// the hint is for a program that would fail to find the file.
 		{"dirname /nope/x; echo st=$?", "", "/nope\nst=0\n"},
 		{"basename /nope/x; echo st=$?", "", "x\nst=0\n"},
+		// A shell's words are not paths to open: after -c, the next word is
+		// the program text and the rest are $0, $1, ..., and -s reads stdin
+		// with the words as parameters. `sh -c 'echo hi' /nope/x.sh` prints hi
+		// in every shell; bssh refused it with the machine hint (corpus case
+		// sh-script-operand, DM #1296).
+		{"sh -c 'echo hi' /nope/x.sh; echo st=$?", "", "hi\nst=0\n"},
+		{"sh -c 'echo $0' /nope/x.sh; echo st=$?", "", "/nope/x.sh\nst=0\n"},
+		{"sh -c 'exit 3' /nope/x.sh; echo st=$?", "", "st=3\n"},
+		{"sh -s /nope/x </dev/null; echo st=$?", "", "st=0\n"},
+		// The script word is the shell's own: it opens it, and says so in its
+		// wording and status (dash 2), not with bssh's hint and 1.
+		{"sh /nope/x.sh 2>/dev/null; echo st=$?", "", "st=2\n"},
 		// A program whose first operand is program text, not a path: sed's
 		// script and awk's program may hold a member-like /nope/, and the
 		// hint must not refuse the command for it. They run as they do

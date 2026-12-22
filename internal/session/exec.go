@@ -1113,6 +1113,18 @@ var scriptArgNames = map[string]bool{
 // creates.
 var linkArgNames = map[string]bool{"ln": true}
 
+// shellArgNames are shells, whose words are not all paths: after -c the next
+// word is the program text and every word after it is $0, $1, ..., the script
+// name and its arguments, which the shell never opens; after -s (or with no
+// script word) it reads its program from stdin and the words are the same
+// parameters. A script word is opened, but a shell that cannot open it exits
+// 2 with its own line, not 1 with bssh's machine hint, so the script is left
+// to the shell too. `sh -c 'echo hi' /nope/x.sh` prints hi in every shell,
+// while bssh refused it (corpus case sh-script-operand, DM #1296).
+var shellArgNames = map[string]bool{
+	"sh": true, "bash": true, "dash": true, "ash": true, "zsh": true, "ksh": true, "mksh": true,
+}
+
 // operandArgs are the arguments of args[0] that may be paths: everything
 // after the program, minus the program text of a program that takes it as an
 // operand. Program text comes from -e/-f (or joined: -e/x/p, or the long
@@ -1125,6 +1137,12 @@ var linkArgNames = map[string]bool{"ln": true}
 func operandArgs(args []string) []string {
 	if linkArgNames[filepath.Base(args[0])] {
 		return linkArgs(args)
+	}
+	if shellArgNames[strings.TrimPrefix(filepath.Base(args[0]), "-")] {
+		// A shell opens only its script word, and that one it reports itself,
+		// in its own wording and status: bssh has nothing to add before it
+		// runs. After -c the words are $0, $1, ..., which it never opens.
+		return nil
 	}
 	if !scriptArgNames[filepath.Base(args[0])] {
 		return args[1:]

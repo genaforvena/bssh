@@ -350,9 +350,10 @@ a member.
 
 `~` is expanded by the shell on the machine you typed on, before bssh sees the
 path, so that machine's own name cannot stand in for it: on alpha, `/me/...`
-is not `~/...`. `sh /me/bssh-test/x.sh` says `me is not a machine` (before a
-join) or reads `/bssh-test/x.sh` (after one, when `/me` is the link to `/`),
-and neither is your home; `sh ~/bssh-test/x.sh` is. A `/<name>/...` path is
+is not `~/...`. `sh /me/bssh-test/x.sh` is the shell's own `sh: 0: cannot
+open /me/bssh-test/x.sh: No such file` (2) -- after a join `/me` is the link
+to `/`, so it reads `/bssh-test/x.sh` instead -- and neither is your home;
+`sh ~/bssh-test/x.sh` is. A `/<name>/...` path is
 for a file you want read on that member, at its real place in that member's
 tree (`/alpha/home/me/bssh-test/x.sh`), not under `~`.
 
