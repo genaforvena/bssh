@@ -942,7 +942,11 @@ and it is not an error by itself; a quick mount prints nothing after it.
   (`cat /nope`) keeps its ordinary line: only `cd` and `test` place a bare
   name as a directory. A program's *program text* is not a path either:
   `awk /nope/ file`, `sed -n /nope/p file` and `grep /nope/x file` run as
-  they do locally, with the member hint only on their file operands. A real
+  they do locally, with the member hint only on their file operands. Nor is
+  an operand the program never opens: `ln -s /nope/x LINK` makes the link,
+  dangling (`/nope/x` need not exist, and `-s` may be clustered or
+  `--symbolic`), while a hard link `ln /nope/x LINK` still opens its source
+  and is checked like any program's path. A real
   directory of that name in `/` (or on a local member) is an ordinary path.
   When the name is a small edit off a member's, the line says so first:
   `cd /alpa/x` is `cd: /alpa/x: No such file or directory (alpa is not a

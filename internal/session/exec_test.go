@@ -778,6 +778,17 @@ func TestUnknownMachinePlainPath(t *testing.T) {
 		// bssh must not refuse the command with its machine hint first.
 		{"grep -A /nope/x /etc/hostname; echo st=$?", "grep: /nope/x: invalid context length argument\n", "st=2\n"},
 		{"grep --max-count /nope/x /etc/hostname; echo st=$?", "grep: invalid max count\n", "st=2\n"},
+		// ln -s never opens its target: the link may be made before the
+		// target exists, or point at another machine, so a target under
+		// an unknown name is not refused (dash makes the link). The link
+		// operand, or the directory it goes in, still is a path: a hard
+		// link opens its source too, and -s may be clustered or long.
+		{"d=$(mktemp -d) && cd $d && ln -s /nope/x l1; echo st=$?; readlink l1; cd /; rm -rf $d", "", "st=0\n/nope/x\n"},
+		{"d=$(mktemp -d) && cd $d && ln -sf /nope/x l2; echo st=$?; cd /; rm -rf $d", "", "st=0\n"},
+		{"d=$(mktemp -d) && cd $d && ln --symbolic /nope/x l3; echo st=$?; cd /; rm -rf $d", "", "st=0\n"},
+		{"ln -s /nope/x /nope/y; echo st=$?", "bssh: ln: /nope/y: No such file or directory (" + hint + ")\n", "st=1\n"},
+		{"ln /nope/x h1; echo st=$?", "bssh: ln: /nope/x: No such file or directory (" + hint + ")\n", "st=1\n"},
+		{"d=$(mktemp -d) && cd $d && ln -s -- /nope/x l4; echo st=$?; cd /; rm -rf $d", "", "st=0\n"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer

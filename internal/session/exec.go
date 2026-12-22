@@ -1107,6 +1107,12 @@ var scriptArgNames = map[string]bool{
 	"grep": true, "egrep": true, "fgrep": true,
 }
 
+// linkArgNames are programs whose operands are not all paths to open: ln's
+// first operand is the link target, which `ln -s` never opens (it may not
+// exist yet, or may live on another machine), and its last is the link it
+// creates.
+var linkArgNames = map[string]bool{"ln": true}
+
 // operandArgs are the arguments of args[0] that may be paths: everything
 // after the program, minus the program text of a program that takes it as an
 // operand. Program text comes from -e/-f (or joined: -e/x/p, or the long
@@ -1116,6 +1122,9 @@ var scriptArgNames = map[string]bool{
 // or directory action (-A 2, -m 1, -iA2, -d skip, --after-context 2). Other
 // flags are flags alone: that is a limit of this check, not of the run.
 func operandArgs(args []string) []string {
+	if linkArgNames[filepath.Base(args[0])] {
+		return linkArgs(args)
+	}
 	if !scriptArgNames[filepath.Base(args[0])] {
 		return args[1:]
 	}
@@ -1145,6 +1154,44 @@ func operandArgs(args []string) []string {
 		}
 	}
 	return out
+}
+
+// linkArgs are ln's operands that it opens. A symbolic link's target is not
+// opened (`ln -s /nope/x LINK` makes the link, dangling), so with -s only
+// the last operand, the link or the directory it goes in, may be a path; a
+// hard link opens its source too. Flags are not operands: -s may be part of
+// a cluster (-sf) and --symbolic is its long name, and `--` ends them.
+func linkArgs(args []string) []string {
+	sym, end := false, len(args)
+	for i := 1; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			end = i
+			break
+		}
+		if len(a) < 2 || a[0] != '-' {
+			continue
+		}
+		if strings.HasPrefix(a, "--") {
+			if a == "--symbolic" {
+				sym = true
+			}
+			continue
+		}
+		if strings.ContainsRune(a[1:], 's') {
+			sym = true
+		}
+	}
+	op := make([]string, 0, len(args))
+	for i := 1; i < len(args) && i < end; i++ {
+		if a := args[i]; len(a) < 2 || a[0] != '-' {
+			op = append(op, a)
+		}
+	}
+	if sym && len(op) > 0 {
+		op = op[len(op)-1:]
+	}
+	return op
 }
 
 // How a flag word takes its value, when it takes one.
