@@ -1066,17 +1066,18 @@ const missingBrace = "Syntax error: Missing '}'"
 // unexpected`, and `a |\n\n;\n` is `3: ... ";" unexpected`.
 func dashErrorLine(perr syntax.ParseError, source string) uint {
 	lines := strings.Split(source, "\n")
-	// An unclosed ${ is dash's `Missing '}'`, and dash names it on the
-	// last line a newline completed, not one past it: it rescans the
-	// expansion to the end and the error keeps the line of the last line
-	// it read whole, so `echo ${a` is 1 but `echo ${a\n` + `b\n` is 2.
-	// The expansion's own line wins when it is later. Measured with dash
-	// 0.5.12.
+	// An unclosed ${ is dash's `Missing '}'`, and dash names it with the
+	// line its input reader had reached when the expansion ran to the end
+	// of the input, not with the parser's line. That number comes from
+	// dash's newline accounting while it lexes (plinno): a newline counts
+	// only where dash's lexer actually reads it, so `echo ${a x\n` is 2
+	// (the newline inside the expansion counts) but `echo ${a\n${b\n` is
+	// 1 (the first newline is pushed back and read again as part of the
+	// next expansion's word, and the count never goes back). The model in
+	// dashMissingBraceLine follows dash 0.5.12's readtoken1/parsesub and
+	// is measured against it.
 	if perr.Text == missingBrace {
-		if n := uint(strings.Count(source, "\n")); n > perr.Pos.Line() {
-			return n
-		}
-		return perr.Pos.Line()
+		return dashMissingBraceLine(source, perr.Pos.Line())
 	}
 	if atEOF(perr.Text) {
 		return uint(len(lines))
@@ -1092,6 +1093,279 @@ func dashErrorLine(perr syntax.ParseError, source string) uint {
 		return perr.Pos.Line()
 	}
 	return uint(len(lines))
+}
+
+// dashMissingBraceLine is the line dash 0.5.12 names for an unclosed
+// ${...} (`Syntax error: Missing '}'`). dash reports plinno, its input
+// reader's line, at the moment the error is raised: the reader counts a
+// newline each time the lexer reads one while a word is open, in a
+// parameter expansion, inside a quote or after a backslash-newline. The
+// count is a model of readtoken/readtoken1/parsesub, not the parser's own
+// position, so `echo ${a x\n` is 2 while `echo ${a\n${b\n` is 1: the first
+// expansion ends on the newline, pushes it back, and the next expansion's
+// word reads it again, counting it twice while dash had counted it once.
+// fallback is the parser's line, used only for a source the model cannot
+// read back (it always can: every read is a byte of source).
+func dashMissingBraceLine(source string, fallback uint) uint {
+	m := dashLineModel{src: source}
+	line := m.run()
+	if line == 0 {
+		return fallback
+	}
+	return uint(line)
+}
+
+// dashLineModel follows dash's lexer far enough to count newlines the way
+// dash's plinno does. It reads source as a stack of pushed-back bytes, as
+// dash's parsefile does (pungetc pushes back the byte last read, not the
+// one before the cursor).
+type dashLineModel struct {
+	src     string
+	pos     int
+	pushed  []byte
+	last    byte
+	hasLast bool
+	line    int
+	varNest int
+}
+
+// pgetc returns the next byte, or ok=false at the end of the input.
+func (m *dashLineModel) pgetc() (byte, bool) {
+	if n := len(m.pushed); n > 0 {
+		c := m.pushed[n-1]
+		m.pushed = m.pushed[:n-1]
+		m.last, m.hasLast = c, true
+		return c, true
+	}
+	if m.pos >= len(m.src) {
+		m.last, m.hasLast = 0, false // dash's pungetc after PEOF pushes PEOF back
+		return 0, false
+	}
+	c := m.src[m.pos]
+	m.pos++
+	m.last, m.hasLast = c, true
+	return c, true
+}
+
+// pungetc pushes back the byte pgetc returned last, as dash's pungetc does.
+func (m *dashLineModel) pungetc() {
+	if !m.hasLast {
+		return
+	}
+	m.pushed = append(m.pushed, m.last)
+}
+
+// pgetcEatBNL is dash's pgetc_eatbnl: a backslash-newline is a line
+// continuation and counts a line; any other backslash is kept.
+func (m *dashLineModel) pgetcEatBNL() (byte, bool) {
+	for {
+		c, ok := m.pgetc()
+		if !ok || c != '\\' {
+			return c, ok
+		}
+		d, ok := m.pgetc()
+		if !ok || d != '\n' {
+			m.pungetc()
+			return c, true
+		}
+		m.line++
+	}
+}
+
+func dashIsName(c byte) bool    { return c == '_' || c|0x20 >= 'a' && c|0x20 <= 'z' }
+func dashIsInName(c byte) bool  { return dashIsName(c) || c >= '0' && c <= '9' }
+func dashIsDigit(c byte) bool   { return c >= '0' && c <= '9' }
+func dashIsSpecial(c byte) bool { return dashIsDigit(c) || strings.IndexByte("#?$!-*@", c) >= 0 }
+
+// run reads the input as dash's readtoken does and returns plinno when the
+// unclosed expansion is reported, or 0 if the input never leaves one open.
+func (m *dashLineModel) run() int {
+	m.line = 1
+	for {
+		c, ok := m.pgetcEatBNL()
+		switch {
+		case !ok:
+			return m.line
+		case c == ' ' || c == '\t':
+			continue
+		case c == '#':
+			for {
+				d, ok := m.pgetc()
+				if !ok || d == '\n' {
+					break
+				}
+			}
+			m.pungetc()
+			continue
+		case c == '\n':
+			m.line++
+			continue
+		}
+		if line := m.word(c); line != 0 {
+			return line
+		}
+	}
+}
+
+// word reads one word as dash's readtoken1 does, and returns the line at
+// which an unclosed expansion is reported (0 when the word ends).
+//
+//nolint:gocyclo // a faithful port of dash's lexer switch: one case per syntax class
+func (m *dashLineModel) word(c byte) int {
+	for {
+		switch c {
+		case '\n':
+			if m.varNest == 0 {
+				m.pungetc()
+				return 0
+			}
+			m.line++
+		case '\\':
+			if _, ok := m.pgetc(); !ok {
+				m.pungetc()
+			}
+		case '\'':
+			for {
+				d, ok := m.pgetc()
+				if !ok || d == '\'' {
+					break
+				}
+				if d == '\n' {
+					m.line++
+				}
+			}
+		case '"':
+			for {
+				d, ok := m.pgetcEatBNL()
+				if !ok || d == '"' {
+					break
+				}
+				switch d {
+				case '$':
+					m.parseSub()
+				case '\n':
+					m.line++
+				}
+			}
+		case '$':
+			m.parseSub()
+		case '`':
+			for {
+				d, ok := m.pgetc()
+				if !ok || d == '`' {
+					break
+				}
+				if d == '\n' {
+					m.line++
+				}
+			}
+		case '}':
+			if m.varNest > 0 {
+				m.varNest--
+			}
+		}
+		var ok bool
+		if c, ok = m.pgetcEatBNL(); !ok {
+			return m.line
+		}
+	}
+}
+
+// parseSub follows dash's parsesub for the plinno it counts: it is entered
+// just after a '$' and leaves the input at the same place dash does.
+//
+//nolint:gocyclo // a faithful port of dash's parsesub: one branch per parameter form
+func (m *dashLineModel) parseSub() {
+	c, ok := m.pgetcEatBNL()
+	if !ok {
+		m.pungetc()
+		return
+	}
+	if c != '{' && c != '(' && !dashIsName(c) && !dashIsSpecial(c) {
+		m.pungetc()
+		return
+	}
+	if c == '(' {
+		m.pgetcEatBNL() // $(... or $((...: the rest is read as a word
+		return
+	}
+	subtype := 0 // dash's VSNORMAL; 0 means none, as after a '{'
+	if c == '{' {
+		c, _ = m.pgetcEatBNL()
+	}
+	for {
+		if dashIsName(c) {
+			for dashIsInName(c) {
+				c, _ = m.pgetcEatBNL()
+			}
+			break
+		}
+		if dashIsDigit(c) {
+			for dashIsDigit(c) {
+				c, _ = m.pgetcEatBNL()
+			}
+			break
+		}
+		if c == '}' {
+			break
+		}
+		cc := c
+		c, _ = m.pgetcEatBNL()
+		if subtype == 0 && cc == '#' {
+			subtype = 0xA // dash's VSLENGTH
+			if dashIsName(c) || dashIsDigit(c) {
+				continue
+			}
+			cc = c
+			c, _ = m.pgetcEatBNL()
+			if cc == '}' || c != '}' {
+				m.pungetc()
+				subtype = 0
+				c = cc
+				cc = '#'
+			}
+		}
+		if !dashIsSpecial(cc) {
+			if subtype == 0xA {
+				subtype = 0
+			}
+			m.pungetc()
+		}
+		break
+	}
+	if subtype == 0 {
+		cc := c
+		if c == ':' {
+			subtype = 0x10 // dash's VSNUL
+			c, _ = m.pgetcEatBNL()
+		}
+		switch c {
+		case '%', '#':
+			if c == '#' {
+				subtype = 0x8 // dash's VSTRIMLEFT
+			} else {
+				subtype = 0x7 // dash's VSTRIMRIGHT
+			}
+			c, _ = m.pgetcEatBNL()
+			if c == cc {
+				subtype++
+			} else {
+				m.pungetc()
+			}
+		case '}', '-', '+', '?', '=':
+			// dash's types string; the exact subtype does not matter
+			// below VSLENGTH.
+			subtype |= 1
+		}
+	} else {
+		if subtype == 0xA && c != '}' {
+			subtype = 0
+		}
+		m.pungetc()
+	}
+	if subtype != 1 {
+		m.varNest++
+	}
 }
 
 // atEOF reports a parser message found at the end of the input.

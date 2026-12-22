@@ -3234,12 +3234,12 @@ func TestUnclosedConstructWordingMatchesDash(t *testing.T) {
 }
 
 // TestUnclosedParameterExpansionLineMatchesDash: dash names `Missing '}'`
-// on the line the last newline completed, not one past it, since it rescans
-// the expansion to the end of the input: `echo ${a\n` is line 1 (bssh said 2),
-// `\n\necho ${a` is line 3 (bssh said 1: it named the expansion's own line
-// and ignored the blank lines), and `echo ${a\nb\nc\n` is 3. The expansion's
-// own line still wins when it is later: `echo hi\necho ${a` is 2. Measured
-// with dash 0.5.12.
+// on the line its input reader had reached, not the parser's line and not
+// one past the last newline: `echo ${a\n` is 1 but `echo ${a x\n` is 2 (a
+// newline read inside the expansion counts), `echo ${a\n${b\n` is 1 (the
+// first newline is pushed back and read again), `\n\necho ${a` is 3, and
+// `echo ${a\nb\nc\n` is 3. Measured with dash 0.5.12; the model is
+// dashMissingBraceLine.
 func TestUnclosedParameterExpansionLineMatchesDash(t *testing.T) {
 	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha"}}}
 	for _, tc := range []struct {
@@ -3254,6 +3254,16 @@ func TestUnclosedParameterExpansionLineMatchesDash(t *testing.T) {
 		{"blank lines before", "\n\necho ${a", "3"},
 		{"blank lines before and after", "\n\necho ${a\nx\n", "4"},
 		{"expansion on a later line", "echo hi\necho ${a\n", "2"},
+		{"newline inside the expansion", "echo ${a x\n", "2"},
+		{"operator at the newline", "echo ${a:-\n", "2"},
+		{"two expansions", "echo ${a\n${b\n", "1"},
+		{"second expansion closed", "echo ${a:-${b}\n", "2"},
+		{"length of a positional", "echo ${#1\n", "2"},
+		{"positional", "echo ${1\n", "1"},
+		{"closed then new one", "echo ${a}\n${b\n", "2"},
+		{"closed then new one on a line", "echo ${a}\n${b x\n", "3"},
+		{"trim left closed then new one", "echo ${a#x}\n${c\n", "2"},
+		{"backslash-newline", "echo ${a\\\n", "2"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "construct.sh")
