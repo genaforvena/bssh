@@ -348,6 +348,14 @@ when it is missing, a write under it fails even though `/` is yours:
 files use ordinary paths (`~`, `/tmp/...`); `/<name>/...` is for standing on
 a member.
 
+`~` is expanded by the shell on the machine you typed on, before bssh sees the
+path, so that machine's own name cannot stand in for it: on alpha, `/me/...`
+is not `~/...`. `sh /me/bssh-test/x.sh` says `me is not a machine` (before a
+join) or reads `/bssh-test/x.sh` (after one, when `/me` is the link to `/`),
+and neither is your home; `sh ~/bssh-test/x.sh` is. A `/<name>/...` path is
+for a file you want read on that member, at its real place in that member's
+tree (`/alpha/home/me/bssh-test/x.sh`), not under `~`.
+
 With only this machine answering, do the copy as two ordinary paths on it --
 `bssh home "cp ~/a ~/b"` -- rather than through another member's `/<name>`,
 which is offline and fails the whole copy (`cp: <name> is offline`).

@@ -13,8 +13,9 @@ $ bssh home
 $ ls /
 alpha  beta  gamma
 $ cd /beta/tmp
-$ /alpha/home/me/build/tool input.wav    # runs on alpha, reads and writes on beta
-$ uname -s                               # runs on beta, because you are standing there
+$ /alpha/home/me/build/tool input.wav    # /alpha/... runs on alpha, reads and writes on beta
+$ uname -s                               # runs on beta: a bare command runs where cd put you
+$ /home/me/bin/tool                      # no /NAME: a path on the machine you typed on
 $ cp /gamma/var/log/app.log .            # no scp: gamma's files are right there
 ```
 
