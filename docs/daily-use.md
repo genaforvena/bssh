@@ -177,6 +177,14 @@ $ bssh home 'echo hi | wc -c' # a whole shell line in quotes
 $ bssh home 'exit 3'; echo $? # 3
 ```
 
+The command runs on the machine you typed on (the driver), not on the network
+as a whole: `bssh home uname -n` prints your own hostname, whichever member
+you meant. To work on a member, `cd` there inside the quoted line --
+`bssh home 'cd /alpha && uptime'` runs `uptime` on alpha -- since a bare
+`bssh home CMD` has no way to name one (see "A shell on another machine"
+above, and "there is no `bssh home beta CMD`" under "What is different from
+ssh").
+
 A name that is both a network and one of its machines (a network `router`
 with a machine `router`) is read as the network: `bssh router ls` opens
 router's network and runs `ls` on router -- its output and exit status are
