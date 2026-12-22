@@ -123,3 +123,32 @@ func TestLeftoverOnAnUnreachableMemberDoesNotOfferASession(t *testing.T) {
 		}
 	}
 }
+
+// TestOfflineStartLineNamesNoLeftover (DM #1270): `bssh home </dev/null` is an
+// empty script, and docs/daily-use.md promises it exits 0 printing only the
+// one-line offline notice. With a leftover directory at the member's name the
+// start line printed the whole leftover paragraph, though the script reads
+// nothing there. The paragraph stays where a path is actually touched.
+func TestOfflineStartLineNamesNoLeftover(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "alpha", "old"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	orig := leftoverAt
+	leftoverAt = func(name string, unreachable bool) string { return leftoverAs(root, name, os.Geteuid(), unreachable) }
+	defer func() { leftoverAt = orig }()
+	var errOut strings.Builder
+	s := &session{
+		net:     &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha", Host: "192.0.2.1", Kind: netfile.SSH}}},
+		opts:    Options{Err: &errOut},
+		offline: map[string]bool{"alpha": true},
+	}
+	s.nameOffline()
+	if got, want := errOut.String(), "bssh: alpha is offline\n"; got != want {
+		t.Fatalf("start of an empty script printed %q, want the one line %q", got, want)
+	}
+	// A path under the member still says what /alpha really serves.
+	if off := s.offlineMember("/alpha/old/file"); off == nil || !strings.Contains(off.Error(), "leftover directory") {
+		t.Fatalf("offlineMember(/alpha/old/file) = %v, want the leftover named", off)
+	}
+}

@@ -128,6 +128,12 @@ func (s *session) offlineMember(p string) *offlineError {
 // member. offlineMember only reports the member, so a path touched by several
 // handlers is not named several times.
 //
+// The line is the member's state only: a leftover directory at /<name> is
+// named when a path there is actually touched (offlineMember's note, and the
+// member hint), not at the start of every run. `bssh home </dev/null` is an
+// empty script, and docs/daily-use.md promises it one offline line, not a
+// paragraph about /<name> it never reads (DM #1270).
+//
 // The shell runs background jobs concurrently, so two touches of one member
 // can arrive at once: the map and the line are written under notedMu.
 func (s *session) noteOffline(name string) {
@@ -143,9 +149,6 @@ func (s *session) noteOffline(name string) {
 	why := ""
 	if w := s.offlineWhy[name]; w != "" {
 		why = " (" + w + ")"
-	}
-	if l := leftoverAt(name, true); l != "" {
-		why += "; " + l
 	}
 	fmt.Fprintf(s.opts.Err, "bssh: %s is offline%s\n", name, why)
 }
