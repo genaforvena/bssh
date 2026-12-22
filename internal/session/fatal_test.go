@@ -3264,6 +3264,8 @@ func TestUnclosedParameterExpansionLineMatchesDash(t *testing.T) {
 		{"closed then new one on a line", "echo ${a}\n${b x\n", "3"},
 		{"trim left closed then new one", "echo ${a#x}\n${c\n", "2"},
 		{"backslash-newline", "echo ${a\\\n", "2"},
+		{"plain variable before unclosed expansion", "echo ${1)\\\n#$x${\n", "2"},
+		{"plain variable before an unclosed name", "echo ${1)\\\n#$x${a\n", "2"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "construct.sh")

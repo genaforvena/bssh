@@ -1289,9 +1289,10 @@ func (m *dashLineModel) parseSub() {
 		m.pgetcEatBNL() // $(... or $((...: the rest is read as a word
 		return
 	}
-	subtype := 0 // dash's VSNORMAL; 0 means none, as after a '{'
+	subtype := 1 // dash's VSNORMAL
 	if c == '{' {
 		c, _ = m.pgetcEatBNL()
+		subtype = 0
 	}
 	for {
 		if dashIsName(c) {
@@ -1301,7 +1302,8 @@ func (m *dashLineModel) parseSub() {
 			break
 		}
 		if dashIsDigit(c) {
-			for dashIsDigit(c) {
+			// dash reads more digits for a braced expansion or a length.
+			for (subtype <= 0 || subtype >= 0xA) && dashIsDigit(c) {
 				c, _ = m.pgetcEatBNL()
 			}
 			break
