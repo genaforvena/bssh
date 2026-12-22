@@ -450,8 +450,12 @@ whole-tree sort). Ctrl-C still stops it.
   driver, outside bssh (ls /alpha: tmp/, x), before deciding anything about
   it` instead of the session fix: the directory still serves old files as
   alpha's, so do not trust them, and do look. Inside bssh you cannot: while
-  alpha is offline, `ls /alpha`, `cat /alpha/old/f` and `cd /alpha` all fail
-  with that line, so the line itself names what is there, and the look is
+  alpha is offline, `ls /alpha` and `cat /alpha/old/f` fail with a short
+  version of that line (the member, and that /alpha is a leftover to look at
+  from a plain shell), `cd /alpha` fails with the whole line, and a redirect
+  (`echo hi > /alpha/x`) or `exec 3>/alpha/x` with the whole line after dash's
+  `cannot create` -- once per write. The line itself names what is there, and
+  the look is
   from a plain shell on the driver,
   outside bssh, where /alpha is just the directory. The line does not offer a
   removal: deleting it is your decision after looking, not a command to paste
