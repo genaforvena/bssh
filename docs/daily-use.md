@@ -44,7 +44,10 @@ BSSH_NO_JOIN=1: run it from the owner's shell)` after the command). A bare
 `bssh demo` shell -- or a script on stdin -- says it once at the start
 instead: `demo is not joined yet (... missing); run bssh join demo` (`bssh show demo
 says the same per member, so the two agree; a member that does not answer is
-left out instead, so the others still run). The missing list
+left out instead, so the others still run). A member that answers but has not
+been joined is not refused for that: a path under it gets the join line above,
+while a member that does not answer is "offline" and gets no join hint (join
+would fail too). The missing list
 is written `alpha:/beta, beta:/alpha missing`: each `MAIN:/NAME` pair is the
 entry `/NAME` that is absent on machine MAIN, so `/alpha` counts as missing
 for beta and `/beta` for alpha -- every member needs every other's name,
@@ -928,6 +931,9 @@ and it is not an error by itself; a quick mount prints nothing after it.
   member is also `not joined: /<name> missing, but commands that stay off
   /<name> run` when the `/<own name>` link `join` makes is absent: commands
   that stay off `/<name>` run, while `cd /<name>` and any path under it fail.
+  A member that does not answer is named "offline" instead, with no join hint
+  (`cd: beta is offline`, not `... run bssh join ...`): join cannot help a
+  machine that is not there, so check that it answers first (`bssh show NAME`).
 - `/<name> is mounted on this machine (...); unmount it first, then run bssh join again`
   or `/<name> is mounted but not answering (a dead mount); ...` - a session
   that crashed or lost its machine left its mount behind. Run `fusermount3 -uz
