@@ -822,6 +822,15 @@ func TestUnknownMachinePlainPath(t *testing.T) {
 		// its word is no operand.
 		{"ln -s --tar /nope/sub /x; echo st=$?", "bssh: ln: /nope/sub: No such file or directory (" + hint + ")\n", "st=1\n"},
 		{"d=$(mktemp -d) && cd $d && ln -s --suff .bak /nope/x; echo st=$?; readlink x; cd /; rm -rf $d", "", "st=0\n/nope/x\n"},
+		// A long option may carry its value after `=`: the prefix is still
+		// resolved, and the value joined to it is the directory or suffix.
+		{"ln -s --tar=/nope/sub /x; echo st=$?", "bssh: ln: /nope/sub: No such file or directory (" + hint + ")\n", "st=1\n"},
+		{"d=$(mktemp -d) && cd $d && ln -s --suffix=.bak /nope/x; echo st=$?; readlink x; cd /; rm -rf $d", "", "st=0\n/nope/x\n"},
+		// --s names both --suffix and --symbolic: not a prefix to resolve,
+		// so -s is not known either, and every word stays an operand: the
+		// check goes to ln itself, which refuses --s as ambiguous (the link
+		// operand is checked first, as for any hard link).
+		{"d=$(mktemp -d) && cd $d && ln -s --s .bak /nope/x; echo st=$?; cd /; rm -rf $d", "bssh: ln: /nope/x: No such file or directory (" + hint + ")\n", "st=1\n"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer
