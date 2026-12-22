@@ -1175,32 +1175,25 @@ func linkArgs(args []string) []string {
 		if len(a) < 2 || a[0] != '-' {
 			continue
 		}
-		if strings.HasPrefix(a, "--") {
-			switch {
-			case a == "--symbolic":
-				sym = true
-			case a == "--target-directory":
-				if i+1 < len(args) {
-					target = args[i+1]
-				}
-			case strings.HasPrefix(a, "--target-directory="):
-				target = strings.TrimPrefix(a, "--target-directory=")
-			}
-			continue
+		next := ""
+		if i+1 < len(args) {
+			next = args[i+1]
 		}
-		if strings.ContainsRune(a[1:], 's') {
-			sym = true
-		}
-		// A flag word ending in -t takes the next word as the directory.
-		if strings.HasSuffix(a, "t") && i+1 < len(args) {
-			target = args[i+1]
+		s, t := lnFlag(a, next)
+		sym = sym || s
+		if t != "" {
+			target = t
 		}
 	}
 	var op []string
-	for i := 1; i < len(args) && i < end; i++ {
+	for i := 1; i < end; i++ {
 		if a := args[i]; len(a) < 2 || a[0] != '-' {
 			op = append(op, a)
 		}
+	}
+	// After `--` every word is an operand, even one that looks like a flag.
+	if end < len(args) {
+		op = append(op, args[end+1:]...)
 	}
 	if target != "" {
 		return []string{target}
@@ -1212,6 +1205,33 @@ func linkArgs(args []string) []string {
 		return op[len(op)-1:]
 	}
 	return op
+}
+
+// lnFlag reads one flag word of ln: sym for -s or --symbolic (in a cluster
+// or not), target for -t or --target-directory. -t takes its directory as
+// the rest of the word (-t/nope/sub, -st/nope/sub) or, when nothing follows
+// in it, the next word.
+func lnFlag(a, next string) (sym bool, target string) {
+	if strings.HasPrefix(a, "--") {
+		switch {
+		case a == "--symbolic":
+			sym = true
+		case a == "--target-directory":
+			target = next
+		case strings.HasPrefix(a, "--target-directory="):
+			target = strings.TrimPrefix(a, "--target-directory=")
+		}
+		return sym, target
+	}
+	sym = strings.ContainsRune(a[1:], 's')
+	k := strings.IndexByte(a[1:], 't')
+	if k < 0 {
+		return sym, ""
+	}
+	if rest := a[k+2:]; rest != "" {
+		return sym, rest
+	}
+	return sym, next
 }
 
 // How a flag word takes its value, when it takes one.

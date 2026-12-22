@@ -799,6 +799,13 @@ func TestUnknownMachinePlainPath(t *testing.T) {
 		// before ln runs, with the machine hint on a path under an unknown
 		// name.
 		{"ln -s -t /nope/sub /x; echo st=$?", "bssh: ln: /nope/sub: No such file or directory (" + hint + ")\n", "st=1\n"},
+		// The directory may be attached to -t, or follow t in a cluster
+		// (-st DIR): it is still the one path checked.
+		{"ln -s -t/nope/sub /x; echo st=$?", "bssh: ln: /nope/sub: No such file or directory (" + hint + ")\n", "st=1\n"},
+		{"ln -s -st/nope/sub /x; echo st=$?", "bssh: ln: /nope/sub: No such file or directory (" + hint + ")\n", "st=1\n"},
+		// `--` ends the flags, not the operands: the link after it is
+		// still the path checked.
+		{"ln -s -- /nope/x /nope/y; echo st=$?", "bssh: ln: /nope/y: No such file or directory (" + hint + ")\n", "st=1\n"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer
