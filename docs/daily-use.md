@@ -413,6 +413,23 @@ With only this machine answering, do the copy as two ordinary paths on it --
 `bssh home "cp ~/a ~/b"` -- rather than through another member's `/<name>`,
 which is offline and fails the whole copy (`cp: <name> is offline`).
 
+To copy between two machines, both must answer: the file goes to the other
+machine's real path under its `/<name>`, not to `~` (which the shell expanded
+here, on the machine you typed on):
+
+```console
+$ bssh home 'cp ~/bssh-test/notes.txt /beta/home/me/bssh-test/'
+$ bssh home 'sha256sum ~/bssh-test/notes.txt /beta/home/me/bssh-test/notes.txt'
+```
+
+Both checksums print the same when the copy arrived; check on the other
+machine too, with `bssh home "cat /beta/home/me/bssh-test/notes.txt"`. One
+answering machine cannot show a copy between machines: to try it, build a
+scratch network with two members (First, once, above) or wait
+until the second machine returns. A `cd /beta` that fails with `beta is
+offline; /beta is a leftover directory, not beta's mount` means exactly that:
+the old directory is still there but nothing is mounted under it.
+
 ## Edit a file on another machine
 
 ```console
