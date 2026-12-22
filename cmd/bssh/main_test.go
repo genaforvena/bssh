@@ -830,12 +830,46 @@ func TestNetworkNamedLikeAMemberRunsThere(t *testing.T) {
 		// The command is routed through router, so it does not run here:
 		// before the fix `echo hi` printed hi from this shell and exited 0,
 		// reading as router's answer (#1304).
-		{[]string{"router", "echo hi"}},
+		{args: []string{"router", "echo hi"}},
+		// A mere mention of the name is not router's tree: the driver ran
+		// these and printed its own answer as router's (#1304 again, after
+		// the first fix matched any substring "/router").
+		{args: []string{"router", "echo hi; echo http://router/"}},
+		{args: []string{"router", "echo hi; echo /routerx"}},
+		{args: []string{"router", "echo hi; ls /router-old"}},
 	} {
 		r := &run{start: time.Now(), cmd: tc.args}
 		_ = r.do(context.Background())
 		if strings.Contains(r.errOut.String(), "is both a network and a member") || strings.Contains(r.errOut.String(), "not from router") {
 			t.Errorf("bssh %q stderr = %q; want no driver-shell hint: the command runs on router", tc.args, r.errOut.String())
+		}
+		if !strings.Contains(r.errOut.String(), "router") {
+			t.Errorf("bssh %q stderr = %q; want router's own line: the command did not go there", tc.args, r.errOut.String())
+		}
+	}
+}
+
+// TestStandsOnMember: only a whole path word under the member counts as
+// standing on it. A substring match let `http://router/`, `/routerx` and
+// `/router-old` skip the routing, so the command ran in the driver's shell
+// and its answer read as the member's (#1304).
+func TestStandsOnMember(t *testing.T) {
+	for _, tc := range []struct {
+		line string
+		want bool
+	}{
+		{"cd /router && ls", true},
+		{"cat /router/etc/hostname", true},
+		{"/router/bin/ls", true},
+		{`echo "/router/etc"`, true},
+		{"echo /router", true},
+		{"echo http://router/status", false},
+		{"echo /routerx", false},
+		{"ls /router-old", false},
+		{"echo router", false},
+	} {
+		if got := standsOnMember(tc.line, "router"); got != tc.want {
+			t.Errorf("standsOnMember(%q) = %v, want %v", tc.line, got, tc.want)
 		}
 	}
 }

@@ -1425,12 +1425,15 @@ func runSession(ctx context.Context, r *run, netPath string, args []string) erro
 	// as ssh to router would (#1304: it ran on the driver, printed the
 	// driver's syslog, and exited 0, so the owner read it as router's).
 	// Unless the line already stands on the member (cd /<name>, a
-	// /<name>/... path) -- then it was meant, and runs as typed.
+	// /<name>/... path) -- then it was meant, and runs as typed. Only a whole
+	// path word counts: a mere mention (http://router/, /routerx,
+	// /router-old) is not the member's tree, and routing it is what keeps
+	// the driver's answer from being read as the member's.
 	//
 	// Not when that member is this machine (`router local` in the file): its
 	// shell is this shell -- /<own name> is / -- so there is nothing to route
 	// to, and `hostname` is router's own answer (DM #1265).
-	if m, ok := memberOf(n, n.Name); opts.Command != "" && ok && !m.Local() && !strings.Contains(opts.Command, "/"+n.Name) {
+	if m, ok := memberOf(n, n.Name); opts.Command != "" && ok && !m.Local() && !standsOnMember(opts.Command, n.Name) {
 		opts.Command = "cd /" + n.Name + " && " + opts.Command
 	}
 	return session.Run(ctx, n, opts)
@@ -1444,6 +1447,22 @@ func memberOf(n *netfile.Network, name string) (netfile.Machine, bool) {
 		}
 	}
 	return netfile.Machine{}, false
+}
+
+// standsOnMember reports whether line already stands on member name's tree:
+// a word that is /<name> or starts with /<name>/ -- `cd /router`, `cat
+// /router/etc/hostname`, `/router/bin/ls`. A word that merely contains the
+// name is not its tree: `http://router/...`, `/routerx`, `/router-old` are
+// the driver's own text, and treating them as the member's ran the command
+// here and printed this machine's answer as the member's (#1304).
+func standsOnMember(line, name string) bool {
+	for _, f := range strings.Fields(line) {
+		f = strings.Trim(f, `"'`)
+		if f == "/"+name || strings.HasPrefix(f, "/"+name+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 // isScriptFile reports whether path is a file sh would run as a script: a
