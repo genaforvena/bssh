@@ -496,8 +496,12 @@ whole-tree sort). Ctrl-C still stops it.
   gone (row 4.2).
 - **A bare name follows your directory.** `tool` runs on the machine holding
   the current directory.
-- **There is no `bssh home beta CMD`.** To run on another member, stand there:
-  `cd /beta` and run the command, or use `/<machine>/...` paths. Typing a
+- **There is no `bssh home beta CMD`, and no `bssh home:beta CMD`.** To run on
+  another member, stand there: `cd /beta` and run the command, or use
+  `/<machine>/...` paths. `NETWORK:MEMBER` is no bssh form (unlike ssh's
+  `user@host`): when both halves are real, `bssh home:beta uptime` says
+  `home:beta is not a form bssh takes: run on the member with 'bssh home "cd
+  /beta && CMD"' (/beta is its whole filesystem)`. Typing a
   member's name as a command is told how to fix it, and the fix is one that
   works: `bssh: "beta": no command` followed by "(beta is a machine of home,
   not a command: cd /beta runs commands there; write files under $HOME there)" when `/beta` is there. On a

@@ -706,6 +706,35 @@ func memberOfNetworkHint(dir, arg string, now func(netfile.Machine) string) stri
 	return ""
 }
 
+// colonHint is machineHint's reading of NETWORK:MACHINE, which bssh has no
+// syntax for: a person coming from ssh's user@host, or the network:member
+// form of tools around it, types `bssh home:beta uptime`. The plain machine
+// line said "no machine home:beta in home (home has alpha, beta, ...)",
+// denying a machine it then lists, and never said the colon is the problem
+// (owner, #1315). So the line names the form that works on the member, and
+// only when both halves are real: a network that exists and a member of it.
+// Otherwise it falls back to the plain line, which still names the first
+// network's machines.
+func colonHint(dir, net, member string) string {
+	if net == "" || member == "" {
+		return ""
+	}
+	path, err := netfile.Find(dir, net)
+	if err != nil {
+		return ""
+	}
+	n, err := netfile.Load(path)
+	if err != nil {
+		return ""
+	}
+	for _, m := range n.Machines {
+		if m.Name == member {
+			return fmt.Sprintf("%s:%s is not a form bssh takes: run on the member with 'bssh %s \"cd /%s && CMD\"' (/%s is its whole filesystem)", net, member, n.Name, member, member)
+		}
+	}
+	return ""
+}
+
 // machineHint says when an argument read as a network is not one but looks
 // like a machine name (#892: `bssh nosuchmachine hostname` answered only "no
 // network nosuchmachine", and #1008: the hint led with the network reading
@@ -729,6 +758,13 @@ func memberOfNetworkHint(dir, arg string, now func(netfile.Machine) string) stri
 func machineHint(dir, arg string) string {
 	if strings.ContainsAny(arg, "/.") {
 		return ""
+	}
+	if net, member, ok := strings.Cut(arg, ":"); ok {
+		// Only a real network:member names the way in; anything else keeps
+		// the plain machine line below.
+		if line := colonHint(dir, net, member); line != "" {
+			return line
+		}
 	}
 	paths, err := netfile.List(dir)
 	if err != nil || len(paths) == 0 {

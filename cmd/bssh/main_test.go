@@ -1526,3 +1526,40 @@ func TestEditErrorHints(t *testing.T) {
 		}
 	}
 }
+
+// TestColonFormNamesTheWayIn (#1315): `bssh home:beta uptime` said "no machine
+// home:beta in home (home has alpha, beta, ...)", denying a machine it then
+// listed, because NETWORK:MACHINE is no bssh syntax. When both halves are real
+// the line names the form that runs on the member; a colon that is not that
+// keeps the plain machine line.
+func TestColonFormNamesTheWayIn(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("BSSH_CONFIG_DIR", dir)
+	if err := os.WriteFile(filepath.Join(dir, "home.net"), []byte("alpha local\nbeta me@192.0.2.1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := loadNetwork("home:beta", nil)
+	want := `home:beta is not a form bssh takes: run on the member with 'bssh home "cd /beta && CMD"' (/beta is its whole filesystem)`
+	if err == nil || err.Error() != want {
+		t.Errorf("NETWORK:MACHINE = %v; want %q", err, want)
+	}
+	// The network's own name in the first half is the network's, whatever it
+	// is called: home:alpha reads home.
+	_, err = loadNetwork("home:alpha", nil)
+	want = `home:alpha is not a form bssh takes: run on the member with 'bssh home "cd /alpha && CMD"' (/alpha is its whole filesystem)`
+	if err == nil || err.Error() != want {
+		t.Errorf("NETWORK:MACHINE with a local member = %v; want %q", err, want)
+	}
+	for _, arg := range []string{"home:nosuch", "nosuch:beta", "home:", ":beta"} {
+		_, err := loadNetwork(arg, nil)
+		if err == nil || strings.Contains(err.Error(), "not a form bssh takes") {
+			t.Errorf("%q = %v; want the plain machine line", arg, err)
+		}
+	}
+	// A member's name in the first half is not a network, so the colon line
+	// claims nothing: the plain machine line stays.
+	_, err = loadNetwork("beta:x", nil)
+	if err == nil || strings.Contains(err.Error(), "not a form bssh takes") {
+		t.Errorf("member:x = %v; want the plain machine line", err)
+	}
+}
