@@ -413,9 +413,9 @@ never holds file contents and never changes a run's output.
    the substitution's status at 2, as dash's does, so `x=$(<missing)` fails and errexit acts.
    A syntax error also exits 2 with dash's words: a script file is named as dash names it,
    `FILE: LINE: Syntax error: ";" unexpected` (the line is where dash reports it, the line
-   after the last one for an error at the end of the input, except an unclosed `${`: dash
-   rescans to the end and names the last line a newline completed, so `echo ${a` on line 1 is
-   `1: ... Missing '}'`), and a command line is
+   after the last one for an error at the end of the input, except an unclosed `${`, which
+   dash names on the line its input reader had reached -- `echo ${a x` on line 1 is line 2,
+   `echo ${a\n${b` is line 1, and `echo ${a` alone is line 1), and a command line is
    `bssh: LINE: Syntax error: ...`, as `dash -c` words it (`echo a )` is
    `bssh: 1: Syntax error: ")" unexpected`), with no column. Many unclosed
    constructs at the end of the input are worded as dash words them now
