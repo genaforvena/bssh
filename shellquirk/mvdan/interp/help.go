@@ -62,7 +62,8 @@ var helpTable = map[string]builtinHelp{
 		"Parse option arguments, one at a time, as a shell script would."},
 	"hash":    {"hash [-lr] [-p pathname] [-dt] [name ...]", "Remember or display program locations."},
 	"help":    {"help [-dms] [pattern ...]", "Display information about builtin commands."},
-	"history": {"history [-c] [n]", "Display the history list."},
+	"history": {"history [-c] [-d offset] [n] or history -anrw [filename] or history -ps arg [arg ...]",
+		"Display or manipulate the history list."},
 	"jobs":    {"jobs [-lnprs] [jobspec ...]", "Display status of jobs."},
 	"kill":    {"kill [-s sigspec | -n signum] pid | jobspec ...", "Send a signal to a job or process."},
 	"let":     {"let arg [arg ...]", "Evaluate arithmetic expressions."},
@@ -103,7 +104,7 @@ var helpTable = map[string]builtinHelp{
 // stars them the way bash stars disabled builtins.
 var helpUnsupported = map[string]bool{
 	"bind": true, "caller": true, "compgen": true, "complete": true,
-	"compopt": true, "fc": true, "history": true, "logout": true,
+	"compopt": true, "fc": true, "logout": true,
 	"newgrp": true, "suspend": true,
 }
 

@@ -3,6 +3,8 @@ package session
 import (
 	"strings"
 	"testing"
+
+	"mvdan.cc/sh/v3/interp"
 )
 
 func TestLineEditor(t *testing.T) {
@@ -25,6 +27,7 @@ func TestLineEditor(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newLineEditor(strings.NewReader(tc.keys), &strings.Builder{})
+			e.history = interp.NewHistory()
 			e.live = true
 			line, run, quit := e.read()
 			if quit != tc.quit {
@@ -44,7 +47,8 @@ func TestLineEditorHistoryAndComplete(t *testing.T) {
 	var out strings.Builder
 	e := newLineEditor(strings.NewReader("\x1b[A\n"), &out)
 	e.live = true
-	e.history = []string{"echo first"}
+	e.history = interp.NewHistory()
+	e.history.Add("echo first")
 	line, run, _ := e.read()
 	if !run || line != "echo first" {
 		t.Errorf("up arrow = %q run=%v, want the previous line", line, run)

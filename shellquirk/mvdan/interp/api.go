@@ -384,6 +384,10 @@ type Runner struct {
 	// then looked up as external commands like bash does.
 	disabledBuiltins map[string]bool
 
+	// history is the shell's history list, shared with the interactive
+	// line editor when the caller sets one (see [History]); nil otherwise.
+	history *History
+
 	// Signal callbacks: the EXIT and ERR traps,
 	// and the ones on signals, keyed by signal number. An ignored signal
 	// (trap '') has an empty callback and is still listed, unlike a
@@ -431,7 +435,7 @@ type exitStatus struct {
 	// in the EXIT trap the status is not the shell's, and in a signal trap it
 	// ends the shell like `exit`.
 	trapReturn bool
-	exiting bool // whether the current shell is exiting
+	exiting    bool // whether the current shell is exiting
 	// shellExiting is set with exiting when the whole shell exits, rather
 	// than only a subshell: a subshell runs its EXIT trap, the shell does
 	// not run it twice.
@@ -1432,6 +1436,7 @@ func (r *Runner) Reset() {
 		jobsCtx:              r.jobsCtx,
 		holds:                r.holds, // only set mid-statement, for a nested shell
 		source:               r.source,
+		history:              r.history,
 
 		// These can be set by functions like [Dir] or [Params], but
 		// builtins can overwrite them; reset the fields to whatever the
@@ -1847,6 +1852,9 @@ func (r *Runner) subshell(background bool) *Runner {
 		r2.writeEnv = r.writeEnv.share()
 	}
 	r2.disabledBuiltins = maps.Clone(r.disabledBuiltins)
+	// A subshell's history is its own copy: `(history -c)` leaves the
+	// parent's list alone, as in bash.
+	r2.history = r.history.clone()
 	r2.Vars = make(map[string]expand.Variable)
 
 	r2.dirStack = append(r2.dirBootstrap[:0], r.dirStack...)

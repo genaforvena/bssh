@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 	"unicode/utf8"
+
+	"mvdan.cc/sh/v3/interp"
 )
 
 // lineEditor reads one command line at a time from an interactive terminal,
@@ -20,9 +22,11 @@ import (
 // multi-line editing inside one command line beyond what the parser's
 // "> " continuation prompt provides.
 type lineEditor struct {
-	in      *bufio.Reader
-	out     io.Writer
-	history []string
+	in  *bufio.Reader
+	out io.Writer
+	// history is the shell's history list, shared with the history
+	// builtin so `history` in the shell shows what Up/Down walked.
+	history *interp.History
 	// complete returns the line with any unique completion applied, and the
 	// candidates to print when there are several.
 	complete func(line string, pos int) (string, []string)
@@ -35,7 +39,7 @@ type lineEditor struct {
 }
 
 func newLineEditor(r io.Reader, w io.Writer) *lineEditor {
-	return &lineEditor{in: bufio.NewReader(r), out: w}
+	return &lineEditor{in: bufio.NewReader(r), out: w, history: interp.NewHistory()}
 }
 
 // state is the line being edited and where the cursor is in it.
@@ -53,7 +57,7 @@ func (e *lineEditor) read() (line string, run, quit bool) {
 		return e.readPlain()
 	}
 	e.drawPrompt()
-	st := state{histPos: len(e.history)}
+	st := state{histPos: e.history.Len()}
 	for {
 		r, _, err := e.in.ReadRune()
 		if err != nil {
@@ -69,7 +73,7 @@ func (e *lineEditor) read() (line string, run, quit bool) {
 			fmt.Fprint(e.out, "\r\n")
 			line = string(st.buf)
 			if strings.TrimSpace(line) == "" {
-				st = state{histPos: len(e.history)}
+				st = state{histPos: e.history.Len()}
 				e.drawPrompt()
 				continue
 			}
@@ -78,7 +82,7 @@ func (e *lineEditor) read() (line string, run, quit bool) {
 		case 0x03: // Ctrl-C: discard the line, keep the shell.
 			fmt.Fprint(e.out, "^C\r\n")
 			e.drawPrompt()
-			st = state{histPos: len(e.history)}
+			st = state{histPos: e.history.Len()}
 		case 0x04: // Ctrl-D: end of input on an empty line, else delete.
 			if len(st.buf) == 0 {
 				fmt.Fprint(e.out, "\r\n")
@@ -155,20 +159,20 @@ func (e *lineEditor) arrow(key string, st *state) {
 	switch key {
 	case "[A": // Up
 		if st.histPos > 0 {
-			if st.histPos == len(e.history) {
+			if st.histPos == e.history.Len() {
 				st.saved = string(st.buf)
 			}
 			st.histPos--
-			st.buf = []rune(e.history[st.histPos])
+			st.buf = []rune(e.history.At(st.histPos))
 			st.pos = len(st.buf)
 		}
 	case "[B": // Down
-		if st.histPos < len(e.history) {
+		if st.histPos < e.history.Len() {
 			st.histPos++
-			if st.histPos == len(e.history) {
+			if st.histPos == e.history.Len() {
 				st.buf = []rune(st.saved)
 			} else {
-				st.buf = []rune(e.history[st.histPos])
+				st.buf = []rune(e.history.At(st.histPos))
 			}
 			st.pos = len(st.buf)
 		}
@@ -259,10 +263,10 @@ func (e *lineEditor) redraw(st state) {
 
 // addHistory records a line, skipping an immediate repeat.
 func (e *lineEditor) addHistory(line string) {
-	if n := len(e.history); n > 0 && e.history[n-1] == line {
+	if n := e.history.Len(); n > 0 && e.history.At(n-1) == line {
 		return
 	}
-	e.history = append(e.history, line)
+	e.history.Add(line)
 }
 
 // completePath completes the last word of line as a path, relative to dir:

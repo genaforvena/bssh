@@ -914,13 +914,20 @@ arguments) while bssh makes them `$1 $2` with `$#` the dot's own (`in lib: a
 b 2`). The caller's parameters are restored after the dot in both (`after: x
 1`). POSIX specifies bssh's behaviour; dash does not implement it. Recorded,
 not asserted: which one the corpus follows is builder's call.
-Measured 2026-12-22 at HEAD `bf06c15` (breaker; dash 0.5.12, one-machine
+Measured 2026-12-22 at HEAD `b9dc1e9` (builder; dash 0.5.12, one-machine
 `alpha.net`): `bash-only-builtins.sh` -- the bash-only builtins bssh keeps
 from mvdan's interpreter. dash has no such command (`NAME: not found`,
-127); in bssh `history`, `bind`, `fc`, `compgen`, `complete`, `compopt`,
-`caller`, `logout` and `suspend` say `NAME: unsupported builtin` (2),
-`disown` says `No current job` (2), `shopt` and `dirs` exit 0, `pushd` and
-`popd` 1. `history` is the owner's real use (usage class `7e1a4a29`). Kept
+127); in bssh `bind`, `fc`, `compgen`, `complete`, `compopt`, `caller`,
+`logout` and `suspend` say `NAME: unsupported builtin` (2), `disown` says
+`No current job` (2), `shopt` and `dirs` exit 0, `pushd` and `popd` 1. Kept
 here like `set-options.sh`'s `shopt`: the builtins are a deliberate bash
 inheritance, only the "unsupported builtin" wording and status are bssh's
 own. No fix unless the owner wants dash's plain not-found.
+
+`history` left that family: it is now bssh's own builtin over the shell's
+history list (the list the interactive line editor walks with Up/Down). It
+lists numbered entries, `-c`/`-d`/`-s` edit them, `-p` expands `!n`, and
+`-a`/`-n`/`-r`/`-w` read and write the history file. See
+`history-builtin.sh`, kept here because dash still has no such command
+(`history: not found`, 127), not because bssh is wrong. `history` is the
+owner's real use (usage class `7e1a4a29`).

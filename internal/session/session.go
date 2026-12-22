@@ -757,6 +757,9 @@ func (s *session) shell(ctx context.Context) error {
 		return err
 	}
 	params := append([]string{"--"}, s.opts.Args...)
+	// One history list for the shell and (on a terminal) its line editor:
+	// `history` lists what Up/Down walked, and -c, -d and -s change it.
+	hist := interp.NewHistory()
 	runnerOpts := []interp.RunnerOption{
 		interp.StdIO(in, s.opts.Out, s.opts.Err),
 		interp.Dir(dir),
@@ -767,6 +770,7 @@ func (s *session) shell(ctx context.Context) error {
 		// after it; only bash's non-POSIX mode gates that on interactivity.
 		// bssh is a POSIX shell whether or not a terminal is attached.
 		interp.Interactive(true),
+		interp.HistoryList(hist),
 	}
 	// Non-terminal input is a script: fatal errors (special-builtin
 	// errors, expansion errors, failed assignments) exit the shell, as
@@ -829,6 +833,7 @@ func (s *session) shell(ctx context.Context) error {
 	// The prompt and the edited line go to Prompt, not Err: Err is where
 	// errors go, and the usage log keeps its first error line from there.
 	editor := newLineEditor(src, s.opts.Prompt)
+	editor.history = hist
 	editor.live = true
 	editor.prompt = func() string { return s.prompt(runner) }
 	editor.complete = func(line string, pos int) (string, []string) {

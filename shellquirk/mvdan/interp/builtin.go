@@ -279,6 +279,8 @@ dispatch:
 		exit.code = 1
 	case "help":
 		return r.runHelp(args)
+	case "history":
+		return r.historyBuiltin(args)
 	case "jobs":
 		return r.jobsBuiltin(args)
 	case "kill":
