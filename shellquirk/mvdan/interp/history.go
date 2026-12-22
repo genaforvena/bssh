@@ -100,7 +100,9 @@ func (r *Runner) historyBuiltin(args []string) exitStatus {
 				}
 				n, err := strconv.Atoi(num)
 				if err != nil {
-					r.errf("history: %s: numeric argument required\n", num)
+					// bash words a -d argument it cannot parse as a
+					// position, not as a non-number (as a bare n does).
+					r.errf("history: %s: history position out of range\n", num)
 					return exitStatus{code: 1}
 				}
 				offset = n

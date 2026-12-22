@@ -77,6 +77,9 @@ func TestHistoryBuiltin(t *testing.T) {
 		{"history abc", 1, "history: abc: numeric argument required"},
 		{"history 1 2", 1, "history: too many arguments"},
 		{"history -s a\nhistory -d 5", 1, "history: 5: history position out of range"},
+		// -d words a non-number as a position, as bash does; a bare n does not.
+		{"history -s a\nhistory -d x", 1, "history: x: history position out of range"},
+		{"history -s a\nhistory -d 1x", 1, "history: 1x: history position out of range"},
 		{"history -s a\nhistory -p '!9'", 1, "history: !9: history expansion failed"},
 		{"history -w " + missing, 1, ""},
 		{"history -r " + missing, 1, ""},
