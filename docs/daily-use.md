@@ -434,9 +434,12 @@ whole-tree sort). Ctrl-C still stops it.
   over, so that line says `alpha does not answer, so it cannot be mounted
   over it; until alpha is up, look at what it holds (/alpha) before deciding
   anything about it` instead of the session fix: the directory still serves
-  old files as alpha's, so do not trust them, and do look. The
-  line does not offer a removal: deleting it is your decision after looking
-  (`ls /alpha`), not a command to paste from an error. Only your own
+  old files as alpha's, so do not trust them, and do look. Inside bssh you
+  cannot: while alpha is offline, `ls /alpha`, `cat /alpha/old/f` and `cd
+  /alpha` all fail with that line, so look from a plain shell on the driver,
+  outside bssh, where /alpha is just the directory. The line does not offer a
+  removal: deleting it is your decision after looking, not a command to paste
+  from an error. Only your own
   directory is named: `/home` or `/tmp` at a member's name belong to the
   system, and bssh says nothing about them.
 - **Nothing stays behind.** When the session ends, every mount and socket is
@@ -483,6 +486,12 @@ whole-tree sort). Ctrl-C still stops it.
   mount); ...` (reproduced on a scratch network with a member `router` that
   does not answer: the paragraph, then `tail: cannot open
   '/var/log/messages' ...`, then `bssh: 1: cd: router is offline`).
+  A command that succeeds is the dangerous case: `bssh router uptime` prints
+  the driver's uptime between the paragraph and the closing line, and reads
+  exactly like router's answer. Only the closing line says it is not:
+  `bssh: the output above is from this machine's shell, here, not from
+  router: ...`. Treat any output after the paragraph as the driver's until a
+  `/router/...` path or a shell standing on router gives it.
   The exit status is the driver shell's: `bssh router ls` exits 0, and `bssh router cat
   /router/etc/hostname` exits 1 ("router is offline" on stderr) when router
   does not answer. `cd /router` is not a way onto a remote member either: it
