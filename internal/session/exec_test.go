@@ -762,6 +762,12 @@ func TestUnknownMachinePlainPath(t *testing.T) {
 		// -f FILE puts the script in the file, not in the argument: the word
 		// after it is an ordinary operand again, and a path there is checked.
 		{"sed -n -f /dev/null /nope/x; echo st=$?", "bssh: sed: /nope/x: No such file or directory (nope is not a machine of home: it has alpha, beta; bssh show home lists them)\n", "st=1\n"},
+		// -f FILE is itself a path the program opens: grep and sed read the
+		// pattern from /nope/x, so the hint names it (GNU grep: "No such
+		// file or directory" for /nope/x, rc 2; GNU sed: "couldn't open
+		// file", rc 4). --file is its long name.
+		{"grep -f /nope/x /etc/hostname; echo st=$?", "bssh: grep: /nope/x: No such file or directory (" + hint + ")\n", "st=1\n"},
+		{"grep --file /nope/x /etc/hostname; echo st=$?", "bssh: grep: /nope/x: No such file or directory (" + hint + ")\n", "st=1\n"},
 		// grep's context count and match limit take a value: `-A 2 /nope/x`
 		// has 2 as the count and /nope/x as the pattern, so neither is a
 		// path (GNU grep: rc 1, no match, no file error).

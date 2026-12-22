@@ -1131,13 +1131,19 @@ func operandArgs(args []string) []string {
 	}
 	out := make([]string, 0, len(args)-1)
 	// text: -e/-f gave the program. value: the next word is a flag's value.
-	// end: `--` was seen, so every word after it is an operand.
-	text, value, end := false, false, false
+	// valuePath: that value is a file the program opens (a pattern file), so
+	// it is a path to check. end: `--` was seen, so every word after it is an
+	// operand.
+	text, value, valuePath, end := false, false, false, false
 	for _, a := range args[1:] {
 		if value {
-			// The value of -e/-f/-v/-F/-A/-B/-C/-m/-d: program text
-			// or a setting, never a path.
-			value = false
+			// The value of -e/-f/-v/-F/-A/-B/-C/-m/-d: program text or
+			// a setting, never a path, except a pattern file (-f FILE),
+			// which the program opens.
+			if valuePath {
+				out = append(out, a)
+			}
+			value, valuePath = false, false
 			continue
 		}
 		// After `--` every word is an operand, even one that looks like a
@@ -1159,6 +1165,8 @@ func operandArgs(args []string) []string {
 		switch kind, isText := flagKind(a); kind {
 		case valueNext:
 			value, text = true, text || isText
+		case valueFilePath:
+			value, valuePath, text = true, true, text || isText
 		case valueJoined:
 			text = text || isText
 		default:
@@ -1309,6 +1317,9 @@ const (
 	noValue = iota
 	valueNext
 	valueJoined
+	// valueFilePath is a value that is a path the program opens: grep's and
+	// sed's -f/--file pattern file, awk's -f program file.
+	valueFilePath
 )
 
 // longValueFlags are the long options whose next word (or the text after =)
@@ -1321,10 +1332,16 @@ var longValueFlags = map[string]bool{
 }
 
 // longTextFlags are the long options whose next word (or the text after =) is
-// program text: grep's pattern and pattern file, sed's script.
+// program text: grep's pattern, sed's script. --file is different: it names a
+// file the program opens, so its word is a path too (longPathFlags).
 var longTextFlags = map[string]bool{
-	"regexp": true, "file": true, "expression": true,
+	"regexp": true, "expression": true,
 }
+
+// longPathFlags are the long options naming a file the program opens for its
+// program text: grep's and sed's --file. The word is checked as a path and
+// counts as program text given.
+var longPathFlags = map[string]bool{"file": true}
 
 // flagKind reports how a flag word takes its value, when it takes one, and
 // whether that value is program text. Short flags may be clustered and carry
@@ -1342,16 +1359,26 @@ func flagKind(a string) (kind int, text bool) {
 			kind = valueJoined
 		}
 		switch {
+		case longPathFlags[name]:
+			// --file FILE names a file the program opens; joined
+			// (--file=FILE) it is inside the word, the same limit as
+			// -fFILE.
+			if joined {
+				return valueJoined, true
+			}
+			return valueFilePath, true
 		case longTextFlags[name]:
 			return kind, true
 		case longValueFlags[name]:
 			return kind, false
 		}
-		return noValue, false
 	}
 	switch a {
-	case "-e", "-f":
+	case "-e":
 		return valueNext, true
+	case "-f":
+		// The pattern or script file: a path the program opens.
+		return valueFilePath, true
 	case "-v", "-F":
 		return valueNext, false
 	}
