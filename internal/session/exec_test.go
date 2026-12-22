@@ -832,12 +832,15 @@ func TestUnknownMachinePlainPath(t *testing.T) {
 		// operand is checked first, as for any hard link).
 		{"d=$(mktemp -d) && cd $d && ln -s --s .bak /nope/x; echo st=$?; cd /; rm -rf $d", "bssh: ln: /nope/x: No such file or directory (" + hint + ")\n", "st=1\n"},
 		// An empty `=` value is still a value: `--suffix=` takes no next word,
-		// so .bak is an operand and the check reaches /nope/x. `--tar=` is
-		// the empty directory, which GNU ln itself refuses, so no word is an
-		// operand and the hint must not name one.
+		// so .bak is an operand and the check reaches /nope/x.
 		{"d=$(mktemp -d) && cd $d && ln -s --suffix= .bak /nope/x; echo st=$?; cd /; rm -rf $d", "bssh: ln: /nope/x: No such file or directory (" + hint + ")\n", "st=1\n"},
 		{"d=$(mktemp -d) && cd $d && ln -s --suff= .bak /nope/x; echo st=$?; cd /; rm -rf $d", "bssh: ln: /nope/x: No such file or directory (" + hint + ")\n", "st=1\n"},
-		{"d=$(mktemp -d) && cd $d && ln -s --tar= /nope/sub x; echo st=$?; cd /; rm -rf $d", "ln: failed to access '': No such file or directory\n", "st=1\n"},
+		// `--tar=` is the empty directory, so no word is an operand and the
+		// hint must not name one. What ln itself does with it differs by
+		// version (GNU refuses with "failed to access ''", uutils 0.8 makes
+		// the link), so the case asserts only bssh's part: whatever ln
+		// prints, it carries no machine hint.
+		{"d=$(mktemp -d) && cd $d && ln -s --tar= /nope/sub x 2>&1 | grep -q 'is not a machine' && echo hinted || echo plain; cd /; rm -rf $d", "", "plain\n"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer
