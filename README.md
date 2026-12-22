@@ -233,9 +233,10 @@ never holds file contents and never changes a run's output.
    plain shell there serves those files as if they were alpha's. `bssh show
    home` names it on alpha's line, and so does a command that touches alpha
    while it is offline; when alpha answers, start a session, which mounts
-   alpha over it, and when it does not, the line says so instead: alpha has to
-   be up before anything can be mounted (a removal is your decision after
-   looking, not a command the line hands you).
+   alpha over it, and when it does not, the line says so instead: alpha does
+   not answer, so it cannot be mounted over; until alpha is up, look at what
+   it holds (/alpha) before deciding anything about it (a removal is your
+   decision after looking, not a command the line hands you).
    Only your own directory is named: `/home` or `/tmp` at a member's name
    belong to the system.
    An `Input/output error` on a `/<name>` path from an ordinary command
