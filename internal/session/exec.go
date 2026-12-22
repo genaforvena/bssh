@@ -1163,9 +1163,10 @@ func operandArgs(args []string) []string {
 // the current directory. With -t DIR every operand is a target and DIR is
 // the only path. A hard link opens its source too. Flags are not operands:
 // -s may be part of a cluster (-sf) and --symbolic is its long name, and
-// `--` ends them.
+// `--` ends them. The word after -t or -S (no such word joined) is the
+// flag's value, not an operand.
 func linkArgs(args []string) []string {
-	sym, target, end := false, "", len(args)
+	sym, target, end, value := false, "", len(args), -1
 	for i := 1; i < len(args); i++ {
 		a := args[i]
 		if a == "--" {
@@ -1179,14 +1180,21 @@ func linkArgs(args []string) []string {
 		if i+1 < len(args) {
 			next = args[i+1]
 		}
-		s, t := lnFlag(a, next)
+		s, t, takesNext := lnFlag(a, next)
 		sym = sym || s
 		if t != "" {
 			target = t
 		}
+		if takesNext {
+			value = i + 1
+			i++
+		}
 	}
 	var op []string
 	for i := 1; i < end; i++ {
+		if i == value {
+			continue
+		}
 		if a := args[i]; len(a) < 2 || a[0] != '-' {
 			op = append(op, a)
 		}
@@ -1208,30 +1216,40 @@ func linkArgs(args []string) []string {
 }
 
 // lnFlag reads one flag word of ln: sym for -s or --symbolic (in a cluster
-// or not), target for -t or --target-directory. -t takes its directory as
-// the rest of the word (-t/nope/sub, -st/nope/sub) or, when nothing follows
-// in it, the next word.
-func lnFlag(a, next string) (sym bool, target string) {
+// or not), target for -t or --target-directory, takesNext when the next word
+// is this flag's value (-t or -S with nothing joined to it). -t takes its
+// directory as the rest of the word (-t/nope/sub, -st/nope/sub) or the next
+// word. A short option that takes a value ends the word: in `-S .bak` the
+// suffix is the next word, and a `t` after it is not -t.
+func lnFlag(a, next string) (sym bool, target string, takesNext bool) {
 	if strings.HasPrefix(a, "--") {
 		switch {
 		case a == "--symbolic":
 			sym = true
 		case a == "--target-directory":
-			target = next
+			target, takesNext = next, true
 		case strings.HasPrefix(a, "--target-directory="):
 			target = strings.TrimPrefix(a, "--target-directory=")
+		case a == "--suffix":
+			takesNext = true
 		}
-		return sym, target
+		return sym, target, takesNext
 	}
-	sym = strings.ContainsRune(a[1:], 's')
-	k := strings.IndexByte(a[1:], 't')
-	if k < 0 {
-		return sym, ""
+	for i := 1; i < len(a); i++ {
+		switch a[i] {
+		case 's':
+			sym = true
+		case 't':
+			if rest := a[i+1:]; rest != "" {
+				return sym, rest, false
+			}
+			return sym, next, true
+		case 'S':
+			// The suffix: the rest of this word, or the next one.
+			return sym, "", i+1 == len(a)
+		}
 	}
-	if rest := a[k+2:]; rest != "" {
-		return sym, rest
-	}
-	return sym, next
+	return sym, "", false
 }
 
 // How a flag word takes its value, when it takes one.

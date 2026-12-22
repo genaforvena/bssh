@@ -803,6 +803,16 @@ func TestUnknownMachinePlainPath(t *testing.T) {
 		// (-st DIR): it is still the one path checked.
 		{"ln -s -t/nope/sub /x; echo st=$?", "bssh: ln: /nope/sub: No such file or directory (" + hint + ")\n", "st=1\n"},
 		{"ln -s -st/nope/sub /x; echo st=$?", "bssh: ln: /nope/sub: No such file or directory (" + hint + ")\n", "st=1\n"},
+		// -S (suffix) takes a value too: the word after it is no operand.
+		// The suffix names the backup of an existing destination, so
+		// `ln -s -S .bak /nope/x` still makes x (dash: st=0), and the `t`
+		// in a joined suffix is not -t.
+		{"d=$(mktemp -d) && cd $d && ln -s -S .bak /nope/x; echo st=$?; readlink x; cd /; rm -rf $d", "", "st=0\n/nope/x\n"},
+		{"d=$(mktemp -d) && cd $d && ln -s --suffix .bak /nope/x; echo st=$?; readlink x; cd /; rm -rf $d", "", "st=0\n/nope/x\n"},
+		{"d=$(mktemp -d) && cd $d && ln -s -S/t /nope/y; echo st=$?; readlink y; cd /; rm -rf $d", "", "st=0\n/nope/y\n"},
+		// -S before -t: the suffix word is consumed, and -t's directory
+		// is still the one path checked.
+		{"ln -s -S .bak -t /nope/sub /x; echo st=$?", "bssh: ln: /nope/sub: No such file or directory (" + hint + ")\n", "st=1\n"},
 		// `--` ends the flags, not the operands: the link after it is
 		// still the path checked.
 		{"ln -s -- /nope/x /nope/y; echo st=$?", "bssh: ln: /nope/y: No such file or directory (" + hint + ")\n", "st=1\n"},
