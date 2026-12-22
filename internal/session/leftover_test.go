@@ -107,6 +107,15 @@ func TestLeftoverOnAnUnreachableMemberDoesNotOfferASession(t *testing.T) {
 			if want := "alpha does not answer, so it cannot be mounted over it"; !strings.Contains(got, want) {
 				t.Errorf("leftoverAs = %q, want it to contain %q", got, want)
 			}
+			// The old line ended "nothing to do until alpha is up", which
+			// read as "do not touch /alpha": what it holds is still served
+			// as alpha's, and looking at it is the one thing to do now.
+			if strings.Contains(got, "nothing to do") {
+				t.Errorf("the line says there is nothing to do while /alpha still serves old files: %q", got)
+			}
+			if want := "look at what it holds (" + filepath.Join(root, "alpha") + ")"; !strings.Contains(got, want) {
+				t.Errorf("leftoverAs = %q, want it to name the directory to look at (%q)", got, want)
+			}
 			continue
 		}
 		if want := "start a session, which mounts alpha over it"; !strings.Contains(got, want) {

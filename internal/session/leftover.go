@@ -58,7 +58,12 @@ func leftoverAs(root, name string, euid int, unreachable bool) string {
 	// why and what is left instead.
 	fix := fmt.Sprintf("start a session, which mounts %s over it", name)
 	if unreachable {
-		fix = fmt.Sprintf("%s does not answer, so it cannot be mounted over it; nothing to do until %s is up", name, name)
+		// Not "nothing to do": that reads as "do not touch /<name>", while
+		// the directory is still served as the member's -- looking at what
+		// it holds is exactly what a person should do before deciding
+		// anything about it. Only the mount waits for the member.
+		fix = fmt.Sprintf("%s does not answer, so it cannot be mounted over it; until %s is up, look at what it holds (%s) before deciding anything about it",
+			name, name, p)
 	}
 	return fmt.Sprintf("/%s is a leftover directory, not %s's mount: a plain shell there reads old files as %s's; %s",
 		name, name, name, fix)

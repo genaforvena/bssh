@@ -432,7 +432,9 @@ whole-tree sort). Ctrl-C still stops it.
   touches alpha while it is offline (`bssh home 'cd /alpha'`); start a
   session to mount over it. A member that does not answer cannot be mounted
   over, so that line says `alpha does not answer, so it cannot be mounted
-  over it; nothing to do until alpha is up` instead of the session fix. The
+  over it; until alpha is up, look at what it holds (/alpha) before deciding
+  anything about it` instead of the session fix: the directory still serves
+  old files as alpha's, so do not trust them, and do look. The
   line does not offer a removal: deleting it is your decision after looking
   (`ls /alpha`), not a command to paste from an error. Only your own
   directory is named: `/home` or `/tmp` at a member's name belong to the
