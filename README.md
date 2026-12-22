@@ -282,7 +282,14 @@ never holds file contents and never changes a run's output.
    bare name that is no network either is read as a machine you meant:
    `bssh nosuchmachine hostname` says `no machine nosuchmachine in home (home
    has laptop, alpha; bssh show home lists them)`, naming the first network's
-   machines (home sorts first). When the name is a member of a network, the
+   machines (home sorts first). `bssh router ls`, when router is both a
+   network and a member of it, opens the network and runs `ls` on router: its
+   output and exit status are router's, not this machine's. A command that
+   already stands on the member runs as typed, and only a whole path word
+   counts: `cd /router && ...`, `/router/bin/ls`, `cat /router/etc/hostname`
+   (quoted ones too). A mere mention is not its tree -- `http://router/`,
+   `/routerx`, `/router-old` -- so the command is still routed there rather
+   than run here with this machine's answer read as router's. When the name is a member of a network, the
    line is that reading, not `no network`: `beta is a member of home, not a
    network: run on it with 'bssh home "cd /beta && CMD"' (/beta is its whole
    filesystem)`, and a run that opens a network adds what `bssh show` would

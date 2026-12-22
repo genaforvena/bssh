@@ -530,7 +530,9 @@ whole-tree sort). Ctrl-C still stops it.
   machine's answer with exit 0. (Until this changed it ran in the driver's
   shell, and the owner read the driver's syslog as router's: #1304.)
   A command that already stands on the member (`bssh router 'cd /router && ...'`,
-  `bssh router /router/bin/ls`) runs as typed. `cd /router` alone is not a way
+  `bssh router /router/bin/ls`) runs as typed; only a whole path word counts
+  (`/router` or `/router/...`, quoted too), so a mere mention -- `http://router/`,
+  `/routerx`, `/router-old` -- still runs on router, not here. `cd /router` alone is not a way
   onto a remote member: it
   exits 2 with `cd: router is offline` when router is unreachable (and so
   does `cd /router/tmp`); when router answers but an earlier session left
