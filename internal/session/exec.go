@@ -1119,8 +1119,9 @@ var linkArgNames = map[string]bool{"ln": true}
 // --regexp/--file/--expression) and from the first non-flag operand when no
 // -e/-f gave it; the value of -v/-F/--assign/--field-separator (-F:, -v x=1)
 // is not a path either, nor grep's context count, match limit, device action
-// or directory action (-A 2, -m 1, -iA2, -d skip, --after-context 2). Other
-// flags are flags alone: that is a limit of this check, not of the run.
+// or directory action (-A 2, -m 1, -iA2, -d skip, --after-context 2), and after
+// `--` every word is an operand. Other flags are flags alone: that is a limit
+// of this check, not of the run.
 func operandArgs(args []string) []string {
 	if linkArgNames[filepath.Base(args[0])] {
 		return linkArgs(args)
@@ -1130,12 +1131,29 @@ func operandArgs(args []string) []string {
 	}
 	out := make([]string, 0, len(args)-1)
 	// text: -e/-f gave the program. value: the next word is a flag's value.
-	text, value := false, false
+	// end: `--` was seen, so every word after it is an operand.
+	text, value, end := false, false, false
 	for _, a := range args[1:] {
 		if value {
 			// The value of -e/-f/-v/-F/-A/-B/-C/-m/-d: program text
 			// or a setting, never a path.
 			value = false
+			continue
+		}
+		// After `--` every word is an operand, even one that looks like a
+		// flag: `grep -- -e /nope/x FILE` has -e as the pattern and
+		// /nope/x as a file grep opens. The first operand is still program
+		// text when no -e/-f gave it.
+		if end {
+			if !text {
+				text = true
+				continue
+			}
+			out = append(out, a)
+			continue
+		}
+		if a == "--" {
+			end = true
 			continue
 		}
 		switch kind, isText := flagKind(a); kind {

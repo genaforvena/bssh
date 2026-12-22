@@ -751,6 +751,14 @@ func TestUnknownMachinePlainPath(t *testing.T) {
 		{"echo a | sed -e s/a/b/ -e /nope/p; echo st=$?", "", "b\nst=0\n"},
 		{"echo a | awk -v x=1 /nope/x; echo st=$?", "", "a\nst=0\n"},
 		{"grep -e /nope/ /etc/hostname; echo st=$?", "", "st=1\n"},
+		// `--` ends the flags, not the words that may be paths: in
+		// `grep -- -e /nope/x FILE` grep takes -e as the pattern and
+		// opens /nope/x, so the hint names it (GNU grep: "No such file
+		// or directory" for /nope/x, rc 2).
+		{"grep -- -e /nope/x /etc/hostname; echo st=$?", "bssh: grep: /nope/x: No such file or directory (" + hint + ")\n", "st=1\n"},
+		// The first operand after -- is still the pattern when no -e
+		// gave one: `grep -- /nope/x FILE` opens nothing named /nope/x.
+		{"grep -- /nope/x /etc/hostname; echo st=$?", "", "st=1\n"},
 		// -f FILE puts the script in the file, not in the argument: the word
 		// after it is an ordinary operand again, and a path there is checked.
 		{"sed -n -f /dev/null /nope/x; echo st=$?", "bssh: sed: /nope/x: No such file or directory (nope is not a machine of home: it has alpha, beta; bssh show home lists them)\n", "st=1\n"},
