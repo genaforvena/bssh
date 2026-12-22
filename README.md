@@ -282,7 +282,11 @@ never holds file contents and never changes a run's output.
    bare name that is no network either is read as a machine you meant:
    `bssh nosuchmachine hostname` says `no machine nosuchmachine in home (home
    has laptop, alpha; bssh show home lists them)`, naming the first network's
-   machines (home sorts first). `bssh router ls`, when router is both a
+   machines (home sorts first). NETWORK:MACHINE is no form either:
+   `bssh home:beta uptime` says `home:beta is not a form bssh takes: run on
+   the member with 'bssh home "cd /beta && CMD"' (/beta is its whole
+   filesystem)` when both halves are real (otherwise it keeps the machine
+   line above). `bssh router ls`, when router is both a
    network and a member of it, opens the network and runs `ls` on router: its
    output and exit status are router's, not this machine's. A command that
    already stands on the member runs as typed, and only a whole path word
