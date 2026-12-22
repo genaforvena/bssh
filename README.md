@@ -309,10 +309,13 @@ never holds file contents and never changes a run's output.
    keeps its ordinary line (`cat /nope` says only `No such file or
    directory`), and a program's program text is no path either: awk's
    program, sed's script and grep's pattern are not read as machine names,
-   whether given as the first operand or by `-e`/`-f` (also the long
-   `--expression`, `--regexp`, `--file`), so `awk /nope/ file` and
+   whether given as the first operand or by `-e` (also the long
+   `--expression`, `--regexp`), so `awk /nope/ file` and
    `sed --expression /nope/p --expression /nope2/p file` run as they do
-   locally and the hint is for their file operands. A flag's value is a
+   locally and the hint is for their file operands. A pattern file is
+   different: `-f FILE`/`--file FILE` (or `-fFILE`, `--file=FILE`) is a
+   path the program opens, so `grep -f /nope/x file` is checked like one.
+   A flag's value is a
    setting, not a path, too: grep's context count, match limit and device or
    directory action (`-A 2`, `-m 1`, `-iA2`, `--after-context 2`, `-d skip`),
    awk's `-v x=1`/`-F:` and their long forms (`--assign`,
