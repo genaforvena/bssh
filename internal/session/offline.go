@@ -32,6 +32,24 @@ func (e offlineError) Error() string {
 	return msg
 }
 
+// brief is the member's state for a line that already names a program: the
+// long note the point carries (a leftover's entries, why a session cannot
+// mount, what to decide) is left to cd and the start of a shell, where it is
+// the whole line. Here it is one sentence saying /<name> is not the member's
+// tree and where to look instead: a command with several operands is
+// refused as a whole (the others are never run), and a reader must not take
+// the missing output for an empty directory (DM #1291).
+func (e offlineError) brief() string {
+	msg := e.name + " is offline"
+	if e.why != "" {
+		msg += " (" + e.why + ")"
+	}
+	if e.note != "" {
+		msg += "; /" + e.name + " is a leftover directory, not " + e.name + "'s mount: look at it from a plain shell on the driver, outside bssh"
+	}
+	return msg
+}
+
 // PathReason: cd prints this instead of dash's "can't cd to PATH", which it
 // uses for every OS failure.
 func (e offlineError) PathReason() error { return e }
@@ -300,11 +318,13 @@ func (s *session) offlineHandlers() []interp.RunnerOption {
 
 // offlineHint is the member's offline message when a program or argument is
 // under an offline member, else the empty string: the shell's own "no such
-// file" would blame the path, not the sleeping machine.
+// file" would blame the path, not the sleeping machine. It is the brief line,
+// not the point's whole note: this prefails a command that is refused as a
+// whole, so the line stays short and the caller says the rest did not run.
 func (s *session) offlineHint(args ...string) string {
 	for _, a := range args {
 		if off := s.offlineMember(a); off != nil {
-			return off.Error()
+			return off.brief()
 		}
 	}
 	return ""

@@ -176,3 +176,28 @@ func TestEntryNamesListsWhatIsThere(t *testing.T) {
 		t.Errorf("entryNames under the limit = %q, want %q", got, want)
 	}
 }
+
+// TestProgramHintNamesALeftoverBriefly (DM #1291): `ls -ld /x /alpha`
+// with alpha offline printed only the long leftover paragraph about /alpha --
+// nothing about the other operand, which was never run -- and the paragraph is
+// repeated for every command that touches the member. The program line names
+// the member and the leftover in one sentence, says the look is in a plain
+// shell, and leaves the entries and the session advice to the point's own
+// note (cd, the start of a shell).
+func TestProgramHintNamesALeftoverBriefly(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "alpha", "old"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	orig := leftoverAt
+	leftoverAt = func(name string, unreachable bool) string { return leftoverAs(root, name, os.Geteuid(), unreachable) }
+	defer func() { leftoverAt = orig }()
+	s := &session{offline: map[string]bool{"alpha": true}, net: &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha", Host: "192.0.2.1", Kind: netfile.SSH}}}}
+	if got, want := s.offlineHint("ls", "/tmp", "/alpha"), "alpha is offline; /alpha is a leftover directory, not alpha's mount: look at it from a plain shell on the driver, outside bssh"; got != want {
+		t.Errorf("offlineHint = %q, want %q", got, want)
+	}
+	// The whole note is still the point's, where it is the whole line.
+	if off := s.offlineMember("/alpha/old/file"); off == nil || !strings.Contains(off.Error(), "before deciding anything about it") {
+		t.Errorf("offlineMember = %v, want the point's whole note", off)
+	}
+}
