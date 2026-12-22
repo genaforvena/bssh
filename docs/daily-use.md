@@ -151,10 +151,10 @@ $ bssh home 'exit 3'; echo $? # 3
 
 A name that is both a network and one of its machines (a network `router`
 with a machine `router`) is read as the network: `bssh router ls` opens
-router's network, and bssh warns that the command then runs in the driver's
-shell, here, not on the machine. To reach the machine, use a path
-(`bssh router '/router/uptime'`) or open the shell and `cd /router` (see
-"A network named like one of its machines" under "What is different from ssh").
+router's network and runs `ls` on router -- its output and exit status are
+router's. To stay in the driver's shell, open it (`bssh router`) and run the
+command there (see "A network named like one of its machines" under "What is
+different from ssh").
 
 These examples assume `bssh` is on your `PATH`. `tools/install.sh` puts it in
 `~/.local/bin` (or `BSSH_INSTALL_DIR`), which most systems add to `PATH`; if
@@ -499,38 +499,26 @@ whole-tree sort). Ctrl-C still stops it.
   /<machine> (beta) and run it there)`.
 - **A network named like one of its machines.** When the network's name is
   also a member's (a network `router` with a machine `router`), a command like
-  `bssh router ls` still runs on the network, and bssh first prints one line:
-  `bssh: router is both a network and a member of it; a bare command runs in
-  the driver's shell, not on router, and exits with that shell's status: for
-  router, use /router/... or open the shell with bssh router and cd /router
-  (to run on a machine, cd /<member> in a shell: bssh <member> COMMAND runs
-  locally only when <member> is a network too)`.
-  So `bssh router 'tail -n 20 /var/log/messages'` runs the `tail` in your
-  shell, on the driver: a `tail: cannot open ...` after the paragraph is your
-  file missing, not router's answer, and router's own state is not in that
-  output at all. Ask router's state separately -- `bssh router 'cd /router'`
-  says `router is offline` or `router is mounted but not answering (a dead
-  mount); ...` (reproduced on a scratch network with a member `router` that
-  does not answer: the paragraph, then `tail: cannot open
-  '/var/log/messages' ...`, then `bssh: 1: cd: router is offline`).
-  A command that succeeds is the dangerous case: `bssh router uptime` prints
-  the driver's uptime between the paragraph and the closing line, and reads
-  exactly like router's answer. Only the closing line says it is not:
-  `bssh: the output above is from this machine's shell, here, not from
-  router: ...`. Treat any output after the paragraph as the driver's until a
-  `/router/...` path or a shell standing on router gives it.
-  The exit status is the driver shell's: `bssh router ls` exits 0, and `bssh router cat
-  /router/etc/hostname` exits 1 ("router is offline" on stderr) when router
-  does not answer. `cd /router` is not a way onto a remote member either: it
+  `bssh router ls` opens the network and runs the command on `router`, as
+  `cd /router && ls` would: its output and its exit status are router's.
+  `bssh router 'tail -n 20 /var/log/messages'` reads router's file, and when
+  router does not answer you get router's own line -- `router is offline`, or
+  `router is mounted but not answering (a dead mount); ...` -- not this
+  machine's answer with exit 0. (Until this changed it ran in the driver's
+  shell, and the owner read the driver's syslog as router's: #1304.)
+  A command that already stands on the member (`bssh router 'cd /router && ...'`,
+  `bssh router /router/bin/ls`) runs as typed. `cd /router` alone is not a way
+  onto a remote member: it
   exits 2 with `cd: router is offline` when router is unreachable (and so
   does `cd /router/tmp`); when router answers but an earlier session left
   /router mounted and not answering, the line is instead `cd: router is
   mounted but not answering (a dead mount); unmount it: fusermount3 -uz
-  /router, or restart bssh` -- the same line a command under /router gets.
-  For a local member `/router` is only the directory `join` made, not the
+  /router, or restart bssh`. For a local member `/router` is only the
+  directory `join` made, not the
   member's tree (`/router/etc/hostname` is not there), and `cd /router/tmp`
   fails with `can't cd to /router/tmp` unless that directory exists on the
-  driver. Before `join`, even the driver's own name is missing, and bssh says
+  driver.
+  Before `join`, even the driver's own name is missing, and bssh says
   which machine it is: `bssh demo 'cd /alpha'` is `bssh: 1: cd: /alpha: No such
   file or directory (alpha is a machine of demo, but /alpha is not here: run
   bssh join demo first, then cd /alpha runs commands there)` (in a wake the
@@ -541,16 +529,11 @@ whole-tree sort). Ctrl-C still stops it.
   it. In a mind's wake (`BSSH_NO_JOIN=1`) that line ends `(a mind's wake cannot
   unmount: ask the owner)`: unmounting is the owner's act there, so ask the
   owner instead of running `fusermount3`; in your own shell it is yours to run.
-  Use a `/router/...` path to run something on the member; opening `bssh
-  router` gives you the driver's shell, not router's. The line is left out
-  when the command already mentions `/router`, and when the member `router`
-  is this machine (`router local` in the file): then the shell is router's
+  Opening `bssh router` with no command still gives you the driver's shell,
+  not router's. When the member `router` is this machine (`router local` in
+  the file), there is nothing to route to: the shell is router's
   own (`/router` is `/` once joined), so `bssh router hostname` prints this
-  machine's name with no warning -- it is router's answer. Since the line
-  before a command scrolls away, the same fact is printed again after its output:
-  `bssh: the output above is from this machine's shell, here, not from
-  router: for router, use /router/... or cd /router in a shell`. Both are
-  warnings on stderr, not errors: a run that prints them can still exit 0.
+  machine's name -- it is router's answer.
 
 ## When a machine is asleep
 
@@ -903,8 +886,8 @@ and it is not an error by itself; a quick mount prints nothing after it.
   (the owner's `router` is a machine of home and also has a `router.net`),
   since it is not somewhere the machine could be. A name
   that is both a network and a member of another is not this case: `bssh
-  router` opens router's network, so the line for a bare command there says
-  the member is reached with `/router/...` paths.
+  router` opens router's network, so a bare command there runs on the member
+  `router`.
   A word one typo from a command leads with that command: `bssh shwo home`
   says `bssh: did you mean 'bssh show'? no machine shwo in home (home has
   alpha; bssh show home lists them)` -- a mistyped command is not a wrong

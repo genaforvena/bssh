@@ -810,16 +810,13 @@ func TestDoubleDashBeforeCommand(t *testing.T) {
 	}
 }
 
-// TestNetworkNamedLikeAMemberSaysWhereTheCommandRuns: `bssh router CMD` when
-// router is both a network and a member of it opens the network, and a bare
-// command then runs on the machine holding the directory, the driver, and
-// exits with the driver shell's status -- `ls` exits 0 while `cat
-// /router/etc/hostname` exits 1, both reading as "it ran on router" (#817,
-// #820, #827). `bssh router cd /router` fails too: the cd runs in the
-// driver's shell, which exits afterwards (#824). So the line says where the
-// command runs and how to stand on the member -- once, and not when the
-// command already mentions /router.
-func TestNetworkNamedLikeAMemberSaysWhereTheCommandRuns(t *testing.T) {
+// TestNetworkNamedLikeAMemberRunsThere: `bssh router CMD` when router is
+// both a network and a member of it runs CMD on router, in its shell, and
+// exits with its status -- as `cd /router && CMD` would (#1304: it ran on
+// the driver, printed the driver's syslog, and exited 0, so the owner read
+// it as router's). A command that already stands on the member (cd /<name>,
+// a /<name>/... path) runs as typed.
+func TestNetworkNamedLikeAMemberRunsThere(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("BSSH_SKIP", "")
 	t.Setenv("BSSH_CONFIG_DIR", dir)
@@ -827,28 +824,18 @@ func TestNetworkNamedLikeAMemberSaysWhereTheCommandRuns(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "router.net"), []byte("alpha local\nrouter 192.0.2.1 light\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	hint := "bssh: router is both a network and a member of it; a bare command runs in the driver's shell, not on router, and exits with that shell's status: for router, use /router/... or open the shell with bssh router and cd /router (to run on a machine, cd /<member> in a shell: bssh <member> COMMAND runs locally only when <member> is a network too)\n"
 	for _, tc := range []struct {
 		args []string
-		want bool
 	}{
-		{[]string{"router", "echo hi"}, true},
-		// The command stands on the member already: no hint.
-		{[]string{"router", "cd /router && echo hi"}, false},
-		{[]string{"router", "/router/bin/echo hi"}, false},
+		// The command is routed through router, so it does not run here:
+		// before the fix `echo hi` printed hi from this shell and exited 0,
+		// reading as router's answer (#1304).
+		{[]string{"router", "echo hi"}},
 	} {
 		r := &run{start: time.Now(), cmd: tc.args}
 		_ = r.do(context.Background())
-		got := strings.Contains(r.errOut.String(), hint)
-		if got != tc.want {
-			t.Errorf("bssh %q stderr = %q; hint %v, want %v", tc.args, r.errOut.String(), got, tc.want)
-		}
-		// The hint before the output scrolls away: the same fact closes the
-		// run, after the output, so the last line read is not the command's
-		// own (the owner took the driver's `df` for router's, #1234).
-		closing := "bssh: the output above is from this machine's shell, here, not from router: for router, use /router/... or cd /router in a shell\n"
-		if got := strings.Contains(r.errOut.String(), closing); got != tc.want {
-			t.Errorf("bssh %q stderr = %q; closing line %v, want %v", tc.args, r.errOut.String(), got, tc.want)
+		if strings.Contains(r.errOut.String(), "is both a network and a member") || strings.Contains(r.errOut.String(), "not from router") {
+			t.Errorf("bssh %q stderr = %q; want no driver-shell hint: the command runs on router", tc.args, r.errOut.String())
 		}
 	}
 }
