@@ -992,7 +992,11 @@ and it is not an error by itself; a quick mount prints nothing after it.
   an operand the program never opens: `ln -s /nope/x LINK` makes the link,
   dangling (`/nope/x` need not exist, and `-s` may be clustered or
   `--symbolic`), while a hard link `ln /nope/x LINK` still opens its source
-  and is checked like any program's path. A real
+  and is checked like any program's path. A shell is the same: after `sh -c
+  CMD` the next word is `$0` and the rest are `$1`, ... (`sh -s` reads stdin,
+  the words are the same parameters), so `sh -c 'echo hi' /nope/x.sh` prints
+  `hi`; a script word (`sh /nope/x.sh`) is the shell's to open, and fails
+  with the shell's line and status 2. A real
   directory of that name in `/` (or on a local member) is an ordinary path.
   When the name is a small edit off a member's, the line says so first:
   `cd /alpa/x` is `cd: /alpa/x: No such file or directory (alpa is not a

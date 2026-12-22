@@ -240,9 +240,12 @@ never holds file contents and never changes a run's output.
    not answer, so it cannot be mounted over; until alpha is up, look at what
    it holds from a plain shell on the driver, outside bssh, before deciding
    anything about it (a removal is your decision after looking). Inside bssh
-   you cannot look: while alpha is offline, `ls /alpha`, `cat /alpha/old/f`
-   and `cd /alpha` all fail with that line, so the line itself names what is
-   there (`ls /alpha: tmp/, x`), from a plain shell on the driver, outside
+   you cannot look: while alpha is offline, `ls /alpha` and `cat /alpha/old/f`
+   fail with a short version of that line (the member, and that /alpha is a
+   leftover to look at from a plain shell), `cd /alpha` fails with the whole
+   line, and a redirect (`echo hi > /alpha/x`) with the whole line after
+   dash's `cannot create`. The line itself names what is there
+   (`ls /alpha: tmp/, x`), from a plain shell on the driver, outside
    bssh, where /alpha is just the directory.
    Only your own directory is named: `/home` or `/tmp` at a member's name
    belong to the system.
@@ -318,6 +321,11 @@ never holds file contents and never changes a run's output.
    locally and the hint is for their file operands. A pattern file is
    different: `-f FILE`/`--file FILE` (or `-fFILE`, `--file=FILE`) is a
    path the program opens, so `grep -f /nope/x file` is checked like one.
+   A shell's words are not paths either: after `sh -c CMD`, the next word is
+   `$0` and the rest are `$1`, ... (`sh -s` reads stdin, the words are the same
+   parameters), and none is opened, so `sh -c 'echo hi' /nope/x.sh` prints
+   `hi`. A script word (`sh /nope/x.sh`) is the shell's own to open: it fails
+   with the shell's line and status 2, not bssh's machine hint and 1.
    A flag's value is a
    setting, not a path, too: grep's context count, match limit and device or
    directory action (`-A 2`, `-m 1`, `-iA2`, `--after-context 2`, `-d skip`),
