@@ -214,6 +214,29 @@ func TestLastShowsWhyAndTheCommandsEnd(t *testing.T) {
 	}
 }
 
+// TestLastHidesErrorOfASuccessfulRun: a command that succeeds but writes to
+// stderr (the owner's `bssh home 'echo o; echo e >&2'`, rc 0) kept "e" in the
+// error column, where every failed row says why it failed, so a person
+// scanning for what broke yesterday picked it (#1280). Only a run that
+// failed shows its error; a successful one shows none.
+func TestLastHidesErrorOfASuccessfulRun(t *testing.T) {
+	entries := []Entry{
+		{When: day(9), Cmd: "home echo o; echo e >&2", RC: 0, Elapsed: time.Millisecond, Err: "e"},
+		{When: day(10), Cmd: "home cat /nope", RC: 1, Elapsed: time.Millisecond, Err: "cat: /nope: No such file or directory"},
+	}
+	r := Summarize(entries, time.Time{}, 2, "")
+	rows := r.Lines()[len(r.Lines())-2:]
+	if strings.Contains(rows[1], "(e)") {
+		t.Errorf("row = %q, want no error text for the rc 0 run", rows[1])
+	}
+	if !strings.Contains(rows[0], "(cat: /nope: No such file or directory)") {
+		t.Errorf("row = %q, want the failed run's error kept", rows[0])
+	}
+	if r.Last[1].Err != "e" {
+		t.Errorf("last[1].Err = %q, want the log's error kept in the report", r.Last[1].Err)
+	}
+}
+
 // TestErrorsCapped: a long tail of distinct errors is summed up in one line,
 // so --last N stays readable however many errors the log holds.
 func TestErrorsCapped(t *testing.T) {

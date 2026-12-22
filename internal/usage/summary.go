@@ -406,7 +406,11 @@ func (r Report) Lines() []string {
 		lines = append(lines, "last:")
 		for _, s := range r.Last {
 			line := fmt.Sprintf("  %s  %-8s rc %d  %5d ms  %s", s.When.UTC().Format("2006-01-02T15:04Z"), s.Who, s.RC, s.Millis, s.Cmd)
-			if s.Err != "" {
+			// The parentheses hold why a run failed, so only a failed run
+			// shows them: a command that succeeds but writes to stderr
+			// (#1280: `bssh home 'echo o; echo e >&2'`, rc 0, "(e)") is
+			// not a row a person scanning for what broke should pick.
+			if s.Err != "" && s.RC != 0 {
 				line += "  (" + shortLine(s.Err) + ")"
 			}
 			lines = append(lines, line)
