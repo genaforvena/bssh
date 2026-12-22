@@ -518,7 +518,9 @@ whole-tree sort). Ctrl-C still stops it.
   dead-mount case, not a directory: `ls /router` then fails with an I/O error
   from whatever `ls` you use (a Rust one prints its raw `Os { code: 5, ... }`),
   and `bssh home 'cd /router'` gives the readable line that says to unmount
-  it.
+  it. In a mind's wake (`BSSH_NO_JOIN=1`) that line ends `(a mind's wake cannot
+  unmount: ask the owner)`: unmounting is the owner's act there, so ask the
+  owner instead of running `fusermount3`; in your own shell it is yours to run.
   Use a `/router/...` path to run something on the member; opening `bssh
   router` gives you the driver's shell, not router's. The line is left out
   when the command already mentions `/router`, and when the member `router`
@@ -893,10 +895,14 @@ and it is not an error by itself; a quick mount prints nothing after it.
   that stay off `/<name>` run, while `cd /<name>` and any path under it fail.
 - `/<name> is mounted on this machine (...); unmount it first, then run bssh join again`
   or `/<name> is mounted but not answering (a dead mount); ...` - a session
-  that crashed or lost its machine left its mount behind. Unmount it as the
-  line says (`fusermount3 -uz /<name>`, or `sudo umount -l /<name>` where
-  fusermount3 is absent), then run the command again; a join cannot help while
-  the path is taken.
+  that crashed or lost its machine left its mount behind. Run `fusermount3 -uz
+  /<name>` (no root needed for a mount of your own; `sudo umount -l /<name>`
+  where fusermount3 is absent, or when the mount was made by another user),
+  then run the command again; a join cannot help while the path is taken.
+  In a mind's wake (`BSSH_NO_JOIN=1`) the line ends `(a mind's wake cannot
+  unmount: ask the owner)` instead: unmounting is the owner's act there, as
+  `join` is. An ordinary user in their own shell can run the line as printed;
+  the owner's shell is the one place to run it from a wake.
 - `sshfs is not installed; install it (Debian/Ubuntu: sudo apt install sshfs,
   macOS: brew install macfuse sshfs)` - install it on the machine you type on.
 - `bssh: "nope": no command (no machine of home has it: check the spelling, or cd

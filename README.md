@@ -485,7 +485,9 @@ shell's current directory on the machine the name is looked up on, so
 - A mount a crashed session left behind is named, not hung on: a command
   touching it (or `cd /<name>`) says `/<name> is mounted but not answering (a
   dead mount); unmount it: fusermount3 -uz /<name>, or restart bssh` -- not
-  "offline", since the member itself may answer. For a light member, mounted
+  "offline", since the member itself may answer. In a mind's wake
+  (`BSSH_NO_JOIN=1`) the line ends `(a mind's wake cannot unmount: ask the
+  owner)`: unmounting is the owner's act there. For a light member, mounted
   on first use, the mount is checked before the dial: a dead mount is named
   even when the member's ssh does not answer either, since the mount, not the
   machine, is what the path meets. The session that ends it detaches the
