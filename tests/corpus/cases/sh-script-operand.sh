@@ -11,7 +11,14 @@ sh -c 'echo hi' /nope/x.sh
 echo "c=$?"
 sh -c 'exit 3' /nope/x.sh
 echo "c-exit=$?"
+sh -c 'echo $0' /nope/x.sh
+echo "c-zero=$?"
 sh /nope/x.sh
 echo "file=$?"
 sh -n /nope/x.sh
 echo "n=$?"
+# A script named after a non-machine directory that does exist.
+mkdir sub
+echo 'echo from-sub' > sub/s.sh
+sh sub/s.sh
+echo "sub=$?"
