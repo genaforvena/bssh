@@ -73,7 +73,9 @@ itself answers is `reachable` even when that text names another member's
 timeout, a check cut by the two-second bound reads `checking me: no
 answer within 2s`, and an ssh refused before the check ran (a policy that
 allows ssh only in its own containers) reads
-`checking me: ssh was refused before it ran; run bssh join me there`. A command that
+`checking me: ssh was refused before it ran; run bssh join me there` when me
+answers, and `checking me: me does not answer (ssh was refused before it ran)`
+when it does not -- a join is offered only where it could run. A command that
 touches that machine puts the same state in its own words,
 `<name> is offline` (`bssh: cat: alpha is offline`), so read `unreachable` in
 `show` and `alpha is offline` from a command as one state: show's check got no

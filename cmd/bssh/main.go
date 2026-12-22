@@ -934,6 +934,7 @@ func runShow(r *run, args []string) error {
 		}(i, m)
 	}
 	wg.Wait()
+	answered := answeredMembers(n, probes)
 	// The joined check is what makes "reachable" a claim: a member whose
 	// check got no answer is called unreachable with ssh's reason, and its
 	// joined question is left as not checked; one that answered but lacks a
@@ -941,7 +942,7 @@ func runShow(r *run, args []string) error {
 	// facts per member; #843 saw "joined" claimed for a network every
 	// command refused).
 	for i, m := range n.Machines {
-		fmt.Printf("  %d. %s (%s)\n", i+1, m.Name, memberLine(n.Name, m, joinedErrs[i], answers[i], probes[i]))
+		fmt.Printf("  %d. %s (%s)\n", i+1, m.Name, memberLine(n.Name, m, joinedErrs[i], answers[i], probes[i], answered))
 	}
 
 	if sessions := session.Sessions(n.Name); len(sessions) == 0 {
@@ -959,6 +960,20 @@ func runShow(r *run, args []string) error {
 // because show only asks whether a member answers: the owner expected about
 // two seconds for the whole listing.
 const showWait = 2 * time.Second
+
+// answeredMembers is which members a plain command reached, by name: the
+// local one always (there is no connection to fail), the others when their
+// probe returned nil. A line that names a join for a member that does not
+// answer would send the reader to a command that fails too (#1288).
+func answeredMembers(n *netfile.Network, probes []error) map[string]bool {
+	answered := make(map[string]bool, len(n.Machines))
+	for i, m := range n.Machines {
+		if m.Local() || probes[i] == nil {
+			answered[m.Name] = true
+		}
+	}
+	return answered
+}
 
 // memberLine is one member's state as `bssh show` prints it, inside its
 // parentheses: where it is, whether it answers, and whether it is joined.
@@ -981,7 +996,7 @@ const showWait = 2 * time.Second
 // command dials on its own and says `<name> is offline`. `unreachable` is
 // show's word for "the check got no answer", which is exactly what a command
 // then reports as offline; both name the member as left out.
-func memberLine(netName string, m netfile.Machine, joinedErr error, answer string, probeErr error) string {
+func memberLine(netName string, m netfile.Machine, joinedErr error, answer string, probeErr error, answered map[string]bool) string {
 	where := "ssh " + m.Host
 	state, joinedState := "reachable", "joined"
 	switch {
@@ -1014,7 +1029,7 @@ func memberLine(netName string, m netfile.Machine, joinedErr error, answer strin
 		// kept as text, not as m's state (#1186: under `env -i` the local
 		// member was called unreachable because the gamma timed out).
 		if probeErr == nil {
-			joinedState = "joined not checked: " + joinedText(joinedErr)
+			joinedState = "joined not checked: " + joinedText(joinedErr, answered)
 			break
 		}
 		state = "unreachable (" + sshReason(context.Background(), m, probeErr) + ")"
@@ -1066,7 +1081,10 @@ func withoutExitStatus(msg string) string {
 // as Go's chain of error text (#1186: "gamma: : context deadline exceeded:
 // signal: killed"), and keeps the member it was checking ("checking gamma:" is
 // the check's own prefix); anything else keeps the check's own words.
-func joinedText(err error) string {
+// answered says which members a plain command reached: a join is named only
+// for one of those, since on a member that does not answer it would fail too
+// (#1288).
+func joinedText(err error, answered map[string]bool) string {
 	msg := withoutExitStatus(err.Error())
 	if errors.Is(err, context.DeadlineExceeded) {
 		name, rest, _ := strings.Cut(strings.TrimPrefix(msg, "checking "), ":")
@@ -1079,9 +1097,14 @@ func joinedText(err error) string {
 		// ssh was refused before it ran (a policy shim, #1206): the member
 		// was never asked, so its key is not known to be refused. The
 		// shim's own words are about the environment that runs bssh, not
-		// about the member, and a person cannot act on them; say the one
-		// thing that does help.
-		return "checking " + name + ": ssh was refused before it ran; run bssh join " + name + " there"
+		// about the member, and a person cannot act on them.
+		if answered[name] {
+			// A join can reach it: name the one thing that helps.
+			return "checking " + name + ": ssh was refused before it ran; run bssh join " + name + " there" + session.JoinNote()
+		}
+		// A join cannot reach it either, so it is not offered: say it does
+		// not answer and whose move it is when the person has none.
+		return "checking " + name + ": " + name + " does not answer (ssh was refused before it ran)"
 	}
 	return msg
 }

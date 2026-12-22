@@ -538,7 +538,7 @@ func TestShowMemberLine(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := memberLine("home", tc.m, tc.joinedErr, "", tc.probeErr)
+			got := memberLine("home", tc.m, tc.joinedErr, "", tc.probeErr, map[string]bool{"gamma": true})
 			// A prefix: the join hint adds where join is the owner's act
 			// when a wake sets BSSH_NO_JOIN.
 			if !strings.HasPrefix(got, tc.want) {
@@ -548,6 +548,26 @@ func TestShowMemberLine(t *testing.T) {
 				t.Errorf("show repeats a raw error: %q", got)
 			}
 		})
+	}
+}
+
+// TestShowMemberLineJoinOnlyWhenReachable: the line names a join only for a
+// member a plain command reached (#1288: "run bssh join alpha there" on a
+// machine that refuses ssh -- a command the reader would fail at).
+func TestShowMemberLineJoinOnlyWhenReachable(t *testing.T) {
+	t.Setenv("BSSH_NO_JOIN", "")
+	beta := netfile.Machine{Name: "beta", Host: "192.0.2.1", Kind: netfile.SSH}
+	shim := errors.New("checking gamma: gamma: refused: ssh is allowed only in test containers")
+	got := memberLine("home", beta, shim, "", nil, map[string]bool{"beta": true, "gamma": true})
+	if !strings.Contains(got, "checking gamma: ssh was refused before it ran; run bssh join gamma there") {
+		t.Errorf("a reachable gamma: memberLine = %q, want the join named", got)
+	}
+	got = memberLine("home", beta, shim, "", nil, map[string]bool{"beta": true, "gamma": false})
+	if strings.Contains(got, "run bssh join gamma") {
+		t.Errorf("an unreachable gamma: memberLine = %q, want no join offered", got)
+	}
+	if !strings.Contains(got, "gamma does not answer") {
+		t.Errorf("an unreachable gamma: memberLine = %q, want it said", got)
 	}
 }
 
@@ -664,7 +684,7 @@ func TestShowOneMemberSaysCommandsRun(t *testing.T) {
 	if ownNameLinked("", "showonemember") {
 		t.Skip("/showonemember is linked on this machine: the missing case cannot be shown")
 	}
-	got := memberLine("demo", netfile.Machine{Name: "showonemember", Host: "local", Kind: netfile.Local}, nil, "", nil)
+	got := memberLine("demo", netfile.Machine{Name: "showonemember", Host: "local", Kind: netfile.Local}, nil, "", nil, nil)
 	for _, want := range []string{
 		"not joined: /showonemember missing, but commands that stay off /showonemember run",
 		"run bssh join demo",

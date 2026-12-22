@@ -598,7 +598,10 @@ member answered, and there they can name another member: the text starts with
 the check before it runs -- a policy allowing ssh only in its own
 containers -- is said in a person's words, not the shim's:
 `checking me: ssh was refused before it ran; run bssh join me there` (the
-member was never asked, so its key is not known to be the problem). A check
+member was never asked, so its key is not known to be the problem). When
+that member does not answer a plain command either, no join is offered --
+it would fail too -- and the line is `checking me: me does not answer (ssh
+was refused before it ran)`. A check
 that failed for a reason
 that is not the connection -- a dead mount, a refused join script -- stays
 `reachable` only if the member answered a plain command too, and its line
