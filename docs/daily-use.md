@@ -285,6 +285,30 @@ later in the line is just a word -- `bssh home echo /alpha/etc/hostname` prints 
 `/alpha/etc/hostname` on home, it does not read alpha's file (verified: `bssh two echo /beta/hostname`
 printed `/beta/hostname` with beta offline).
 
+## Which machine has a program
+
+`command -v git` asks the machine you typed on, never the network: a plain
+`bssh home 'command -v git'` runs on the driver, and adding `cd /alpha` does
+not change it -- `cd` moves the directory, while `command -v` searches the
+`PATH` of the shell it runs in, and that is still the driver's. So it can name
+a program for a machine that is down, or miss one that is up.
+
+Ask each member by running the program there and keeping its answer:
+
+```console
+$ for m in $(bssh show home | sed -n 's/^ *[0-9]*\. \([^ ]*\) .*/\1/p'); do
+    bssh home "cd /$m && git --version" >/dev/null 2>&1 && echo "git: $m"
+  done
+```
+
+Each line is `git: alpha` only for a member where `cd /alpha` worked and `git`
+ran; a member that is offline, or not joined, fails on the `cd` and prints
+nothing. The same loop for several programs is under "When a machine is
+asleep" (the `for p in git tmux
+python3` example). To check one member by eye, drop the redirection:
+`bssh home 'cd /alpha && tmux -V'` prints tmux's version there, or the `cd`
+error that says the member is offline or unjoined.
+
 ## A script file
 
 ```console
