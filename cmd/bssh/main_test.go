@@ -44,7 +44,7 @@ func TestLoadNetworkByNameFileNameAndPath(t *testing.T) {
 	// path at /<member>, so the form is `cd /<member> && CMD`, which is what
 	// docs/daily-use.md documents.)
 	_, err := loadNetwork("alpha", nil)
-	want := `no network alpha (alpha is a member of home, not a network: run on it with 'bssh home "cd /alpha && CMD"' (/alpha is its whole filesystem)); known networks: home`
+	want := `alpha is a member of home, not a network: run on it with 'bssh home "cd /alpha && CMD"' (/alpha is its whole filesystem)`
 	if err == nil || err.Error() != want {
 		t.Errorf("member name in the network slot = %v; want %q", err, want)
 	}
@@ -54,7 +54,7 @@ func TestLoadNetworkByNameFileNameAndPath(t *testing.T) {
 	// /router/...", and got "no network"). The line now names the command
 	// that works, with the whole path kept.
 	_, err = loadNetwork("/alpha/etc/hostname", nil)
-	want = "no network /alpha/etc/hostname (alpha is a member of home, not a network: run 'bssh home /alpha/etc/hostname'); known networks: home"
+	want = "alpha is a member of home, not a network: run 'bssh home /alpha/etc/hostname'"
 	if err == nil || err.Error() != want {
 		t.Errorf("member path in the network slot = %v; want %q", err, want)
 	}
@@ -235,7 +235,7 @@ func TestMemberHintAddsTheMembersState(t *testing.T) {
 		return "unreachable (refused)"
 	}
 	_, err := loadNetwork("beta", now)
-	want := `no network beta (unreachable (refused): beta is a member of home, not a network: run on it with 'bssh home "cd /beta && CMD"' (/beta is its whole filesystem)); known networks: home`
+	want := `beta is a member of home, not a network: run on it with 'bssh home "cd /beta && CMD"' (/beta is its whole filesystem); unreachable (refused)`
 	if err == nil || err.Error() != want {
 		t.Errorf("member name with a probe = %v; want %q", err, want)
 	}
@@ -243,7 +243,7 @@ func TestMemberHintAddsTheMembersState(t *testing.T) {
 		t.Errorf("the probe was not asked about beta: %v", asked)
 	}
 	_, err = loadNetwork("/beta/etc/hostname", now)
-	want = "no network /beta/etc/hostname (unreachable (refused): beta is a member of home, not a network: run 'bssh home /beta/etc/hostname'); known networks: home"
+	want = "beta is a member of home, not a network: run 'bssh home /beta/etc/hostname'; unreachable (refused)"
 	if err == nil || err.Error() != want {
 		t.Errorf("member path with a probe = %v; want %q", err, want)
 	}

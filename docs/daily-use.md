@@ -818,8 +818,8 @@ and it is not an error by itself; a quick mount prints nothing after it.
 - `bssh: no network nosuch; known networks: home, router` - the name is not a
   network in the config directory; `bssh networks` lists the known ones. With
   no network at all the line ends `; create one with bssh new NAME` instead of
-  the list. When the name is a machine of a network, the line says so:
-  `no network alpha (alpha is a member of home, not a network: run on it with 'bssh home "cd /alpha && CMD"' (/alpha is its whole filesystem))`.
+  the list. When the name is a machine of a network, the line is that reading
+  and nothing else: `alpha is a member of home, not a network: run on it with 'bssh home "cd /alpha && CMD"' (/alpha is its whole filesystem)`.
   That command runs on the driver with the member's path, which reaches alpha
   when the first word is a real program path on it
   (`/alpha/usr/bin/hostname`), not a shell builtin or a bare command name:
@@ -830,17 +830,16 @@ and it is not an error by itself; a quick mount prints nothing after it.
   and then nothing under /alpha can be read -- the hint is the shape to use,
   not a promise the machine answers now.
   `bssh home CMD` alone runs on the driver itself. A `/<member>/...` path in
-  the network slot gets the same line with the path kept: `no network
-  /router/uptime (router is a member of home, not a network: run 'bssh home
+  the network slot gets the same line with the path kept: `/router/uptime
+  (router is a member of home, not a network: run 'bssh home
   /router/uptime')`. The list names networks, not machines, and `bssh show
   home` lists home's machines. A run that opens a network (`bssh NETWORK ...`)
-  also says what `bssh show` would say about that member right now, and puts
-  it first, since that is the fact a person needs: `no network beta
-  (unreachable (refused): beta is a member of home, not a network: run on it
-  with 'bssh home "cd /beta && CMD"' (/beta is its whole filesystem))` for a
-  machine that does not answer, or `reachable: ...` for one that does -- so an
-  offline machine is not read as "no such machine". `bssh join` keeps the
-  plain hint, since it checks the members itself.
+  also says what `bssh show` would say about that member right now, after the
+  command: `beta is a member of home, not a network: run on it
+  with 'bssh home "cd /beta && CMD"' (/beta is its whole filesystem);
+  unreachable (refused)` for a machine that does not answer, or `...
+  reachable` for one that does -- so an offline machine is not read as "no such
+  machine". `bssh join` keeps the plain hint, since it checks the members itself.
   `bssh remove` and `bssh add` take the network first, and `remove` shows it
   when the two are the wrong way round: `bssh remove me2 demo` says `no network
   me2 (did you mean 'bssh remove demo me2'? usage: bssh remove NAME MEMBER);

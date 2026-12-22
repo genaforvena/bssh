@@ -648,6 +648,11 @@ func knownNetworks(dir string) string {
 // unreachable instead of only "not a network" (#1130), while join keeps the
 // plain hint and dials nothing.
 //
+// The line is the member reading itself, not `no network NAME` first: a person
+// reads "no network beta" and stops, and the sentence that helps (run it through
+// home) was buried in parentheses (DM #1262). It is the whole error, as the
+// machine reading already is (#1051).
+//
 // For a bare member name the suggested form is `cd /<member> && CMD`, not
 // `/<member>/CMD`: a bare command word is no path at /<member>, so
 // `bssh home "/alpha/uptime"` failed with "no program at /alpha/uptime"
@@ -674,11 +679,10 @@ func memberOfNetworkHint(dir, arg string, now func(netfile.Machine) string) stri
 			if m.Name != member {
 				continue
 			}
-			// The member's state leads when it is known: the first words of
-			// the line are what a person reads, and "no network beta"
-			// buried the useful fact (unreachable) at the end (DM #1218).
 			// state is show's own words, "(refused)" or a whole sentence
-			// about a dead mount, so it is kept as given after a colon.
+			// about a dead mount, so it is kept as given, after the command:
+			// the member reading comes first (DM #1262) and the state is the
+			// second question a person asks.
 			state, known := "", false
 			if now != nil {
 				if s := now(m); s != "" {
@@ -688,15 +692,15 @@ func memberOfNetworkHint(dir, arg string, now func(netfile.Machine) string) stri
 			if rest != "" {
 				run := fmt.Sprintf("run 'bssh %s /%s%s'", n.Name, member, rest)
 				if known {
-					return fmt.Sprintf(" (%s: %s is a member of %s, not a network: %s)", state, member, n.Name, run)
+					return fmt.Sprintf("%s is a member of %s, not a network: %s; %s", member, n.Name, run, state)
 				}
-				return fmt.Sprintf(" (%s is a member of %s, not a network: %s)", member, n.Name, run)
+				return fmt.Sprintf("%s is a member of %s, not a network: %s", member, n.Name, run)
 			}
 			run := fmt.Sprintf("run on it with 'bssh %s \"cd /%s && CMD\"' (/%s is its whole filesystem)", n.Name, member, member)
 			if known {
-				return fmt.Sprintf(" (%s: %s is a member of %s, not a network: %s)", state, arg, n.Name, run)
+				return fmt.Sprintf("%s is a member of %s, not a network: %s; %s", arg, n.Name, run, state)
 			}
-			return fmt.Sprintf(" (%s is a member of %s, not a network: %s)", arg, n.Name, run)
+			return fmt.Sprintf("%s is a member of %s, not a network: %s", arg, n.Name, run)
 		}
 	}
 	return ""
@@ -796,9 +800,10 @@ func loadNetwork(arg string, now func(netfile.Machine) string) (*netfile.Network
 	}
 	path, err := netfile.Find(dir, arg)
 	if errors.Is(err, os.ErrNotExist) {
-		hint := memberOfNetworkHint(dir, arg, now)
-		if hint != "" {
-			return nil, fmt.Errorf("no network %s%s; %s", arg, hint, knownNetworks(dir))
+		// The member reading is the whole error, as the machine reading is:
+		// "no network beta" in front of it made a person stop (DM #1262).
+		if hint := memberOfNetworkHint(dir, arg, now); hint != "" {
+			return nil, errors.New(hint)
 		}
 		if moved := configDirMovedHint(dir, arg); moved != "" {
 			return nil, fmt.Errorf("no network %s%s; %s", arg, moved, knownNetworks(dir))
@@ -814,7 +819,7 @@ func loadNetwork(arg string, now func(netfile.Machine) string) (*netfile.Network
 			if arg == "-h" || arg == "--help" {
 				return nil, fmt.Errorf("no network %s (%s is the help flag, not a network: bssh help prints every command, and bssh COMMAND --help its flags); %s", arg, arg, knownNetworks(dir))
 			}
-			hint = fmt.Sprintf(" (%s is not a network: bssh takes a network name first, and for a shell command line use bssh NETWORK 'sh %s \"...\"')", arg, arg)
+			hint := fmt.Sprintf(" (%s is not a network: bssh takes a network name first, and for a shell command line use bssh NETWORK 'sh %s \"...\"')", arg, arg)
 			return nil, fmt.Errorf("no network %s%s; %s", arg, hint, knownNetworks(dir))
 		}
 		// A bare name that is no network is read as a machine next (#1051:
@@ -823,7 +828,7 @@ func loadNetwork(arg string, now func(netfile.Machine) string) (*netfile.Network
 		if line := machineHint(dir, arg); line != "" {
 			return nil, errors.New(line)
 		}
-		return nil, fmt.Errorf("no network %s%s; %s", arg, hint, knownNetworks(dir))
+		return nil, fmt.Errorf("no network %s; %s", arg, knownNetworks(dir))
 	}
 	if err != nil {
 		return nil, err

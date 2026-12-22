@@ -274,12 +274,12 @@ never holds file contents and never changes a run's output.
    `bssh nosuchmachine hostname` says `no machine nosuchmachine in home (home
    has laptop, alpha; bssh show home lists them)`, naming the first network's
    machines (home sorts first). When the name is a member of a network, the
-   line says so and how to reach it, and a run that opens a network puts what
-   `bssh show` would say about that member right now first: `no network beta
-   (unreachable (refused): beta is a member of home, not a network: run on it
-   with 'bssh home "cd /beta && CMD"' (/beta is its whole filesystem))` -- so
-   an offline machine is not read as no such machine, and the state is not
-   buried at the end. A
+   line is that reading, not `no network`: `beta is a member of home, not a
+   network: run on it with 'bssh home "cd /beta && CMD"' (/beta is its whole
+   filesystem)`, and a run that opens a network adds what `bssh show` would
+   say about that member right now after it: `... ; unreachable (refused)` --
+   so an offline machine is not read as no such machine, and neither fact is
+   buried in parentheses. A
    program path under a machine the network does not have says so: `bssh:
    "/nope/bin/ls": no command (nope is not a machine of home: it has alpha,
    beta; bssh show home lists them, and /nope/bin/ls does not exist)`.
