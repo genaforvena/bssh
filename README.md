@@ -312,7 +312,9 @@ never holds file contents and never changes a run's output.
    setting, not a path, too: grep's context count, match limit and device or
    directory action (`-A 2`, `-m 1`, `-iA2`, `--after-context 2`, `-d skip`),
    awk's `-v x=1`/`-F:` and their long forms (`--assign`,
-   `--field-separator`). A program named by a
+   `--field-separator`); `ln -t DIR` is the exception, since DIR is the
+   directory the links go in and is checked like a path, while `-S SUFFIX`
+   only names a backup suffix. A program named by a
    relative path (`./count.sh`, `sub/x`) is looked up from your current
    directory, which the line names: `./count.sh` is `no command (no
    program at ./count.sh: a path is not a command here -- it is looked up
