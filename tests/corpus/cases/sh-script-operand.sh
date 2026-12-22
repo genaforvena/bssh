@@ -7,8 +7,14 @@
 # (me is not a machine of home ...)`, status 1).
 #   sh -c 'echo hi' /nope/x.sh    prints hi, status 0
 #   sh /nope/x.sh                sh: 0: cannot open /nope/x.sh: No such file, status 2
+# The same for a shell that is not sh by name, and for -s, which reads stdin
+# and treats the word as $0.
 sh -c 'echo hi' /nope/x.sh
 echo "c=$?"
+bash -c 'echo hi' /nope/x.sh
+echo "bash-c=$?"
+sh -s /nope/x </dev/null
+echo "s=$?"
 sh -c 'exit 3' /nope/x.sh
 echo "c-exit=$?"
 sh -c 'echo $0' /nope/x.sh
