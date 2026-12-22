@@ -1223,12 +1223,14 @@ var lnLong = []string{"symbolic", "target-directory", "suffix"}
 // to the option it names. getopt_long, which ln follows, accepts any
 // unambiguous prefix: `--tar` is --target-directory and `--suff` is
 // --suffix, while `--s` names neither and is an error. The exact name wins;
-// ok is false for no match or more than one.
-func lnLongFlag(a string) (name, val string, ok bool) {
-	word, val, _ := strings.Cut(a, "=")
+// ok is false for no match or more than one. has says the word carried `=`,
+// even with nothing after it (`--suffix=`): an empty value is still a value,
+// not a request for the next word.
+func lnLongFlag(a string) (name, val string, has, ok bool) {
+	word, val, has := strings.Cut(a, "=")
 	for _, o := range lnLong {
 		if o == word {
-			return word, val, true
+			return word, val, has, true
 		}
 	}
 	matches := 0
@@ -1237,7 +1239,7 @@ func lnLongFlag(a string) (name, val string, ok bool) {
 			name, matches = o, matches+1
 		}
 	}
-	return name, val, matches == 1
+	return name, val, has, matches == 1
 }
 
 // lnFlag reads one flag word of ln: sym for -s or --symbolic (in a cluster
@@ -1249,14 +1251,14 @@ func lnLongFlag(a string) (name, val string, ok bool) {
 // a `t` after it is not -t.
 func lnFlag(a, next string) (sym bool, target string, takesNext bool) {
 	if strings.HasPrefix(a, "--") {
-		name, val, ok := lnLongFlag(a[2:])
+		name, val, has, ok := lnLongFlag(a[2:])
 		if !ok {
 			return false, "", false
 		}
 		if name == "symbolic" {
 			return true, "", false
 		}
-		if val != "" {
+		if has {
 			if name == "target-directory" {
 				return false, val, false
 			}

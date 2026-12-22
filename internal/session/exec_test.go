@@ -831,6 +831,13 @@ func TestUnknownMachinePlainPath(t *testing.T) {
 		// check goes to ln itself, which refuses --s as ambiguous (the link
 		// operand is checked first, as for any hard link).
 		{"d=$(mktemp -d) && cd $d && ln -s --s .bak /nope/x; echo st=$?; cd /; rm -rf $d", "bssh: ln: /nope/x: No such file or directory (" + hint + ")\n", "st=1\n"},
+		// An empty `=` value is still a value: `--suffix=` takes no next word,
+		// so .bak is an operand and the check reaches /nope/x. `--tar=` is
+		// the empty directory, which GNU ln itself refuses, so no word is an
+		// operand and the hint must not name one.
+		{"d=$(mktemp -d) && cd $d && ln -s --suffix= .bak /nope/x; echo st=$?; cd /; rm -rf $d", "bssh: ln: /nope/x: No such file or directory (" + hint + ")\n", "st=1\n"},
+		{"d=$(mktemp -d) && cd $d && ln -s --suff= .bak /nope/x; echo st=$?; cd /; rm -rf $d", "bssh: ln: /nope/x: No such file or directory (" + hint + ")\n", "st=1\n"},
+		{"d=$(mktemp -d) && cd $d && ln -s --tar= /nope/sub x; echo st=$?; cd /; rm -rf $d", "ln: failed to access '': No such file or directory\n", "st=1\n"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer
