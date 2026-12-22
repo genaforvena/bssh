@@ -437,12 +437,13 @@ whole-tree sort). Ctrl-C still stops it.
   touches alpha while it is offline (`bssh home 'cd /alpha'`); start a
   session to mount over it. A member that does not answer cannot be mounted
   over, so that line says `alpha does not answer, so it cannot be mounted
-  over it; until alpha is up, look at what it holds in a plain shell (ls
-  /alpha), not through bssh, before deciding anything about it` instead of
-  the session fix: the directory still serves old files as alpha's, so do
-  not trust them, and do look. Inside bssh you
-  cannot: while alpha is offline, `ls /alpha`, `cat /alpha/old/f` and `cd
-  /alpha` all fail with that line, so look from a plain shell on the driver,
+  over it; until alpha is up, look at what it holds from a plain shell on the
+  driver, outside bssh (ls /alpha: tmp/, x), before deciding anything about
+  it` instead of the session fix: the directory still serves old files as
+  alpha's, so do not trust them, and do look. Inside bssh you cannot: while
+  alpha is offline, `ls /alpha`, `cat /alpha/old/f` and `cd /alpha` all fail
+  with that line, so the line itself names what is there, and the look is
+  from a plain shell on the driver,
   outside bssh, where /alpha is just the directory. The line does not offer a
   removal: deleting it is your decision after looking, not a command to paste
   from an error. Only your own

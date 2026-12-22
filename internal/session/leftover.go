@@ -3,6 +3,7 @@ package session
 import (
 	"fmt"
 	"os"
+	"strings"
 	"syscall"
 )
 
@@ -66,13 +67,34 @@ func leftoverAs(root, name string, euid int, unreachable bool) string {
 		// bssh refuses every path under an offline member, so the look
 		// must not be one: `bssh home 'ls /<name>'` is answered with this
 		// very paragraph, which tells the reader to look and then does not
-		// let them (DM #1273). A plain shell reads the directory; the line
-		// says so, and warns that bssh will not.
-		fix = fmt.Sprintf("%s does not answer, so it cannot be mounted over it; until %s is up, look at what it holds in a plain shell (ls %s), not through bssh, before deciding anything about it",
-			name, name, p)
+		// let them (DM #1273). A plain shell on the driver reads the
+		// directory; the line says where that shell is, and what the
+		// entries are, so the reader does not need one to know what is
+		// there (#1276).
+		fix = fmt.Sprintf("%s does not answer, so it cannot be mounted over it; until %s is up, look at what it holds from a plain shell on the driver, outside bssh (ls %s: %s), before deciding anything about it",
+			name, name, p, entryNames(entries, 4))
 	}
 	return fmt.Sprintf("/%s is a leftover directory, not %s's mount: a plain shell there reads old files as %s's; %s",
 		name, name, name, fix)
+}
+
+// entryNames lists what a leftover directory holds, for a reader who cannot
+// look through bssh: up to limit names (a directory with a trailing /), then
+// how many were left out. os.ReadDir sorts by name, so the line is stable.
+func entryNames(entries []os.DirEntry, limit int) string {
+	names := make([]string, 0, limit)
+	for i, e := range entries {
+		if i == limit {
+			names = append(names, fmt.Sprintf("and %d more", len(entries)-limit))
+			break
+		}
+		n := e.Name()
+		if e.IsDir() {
+			n += "/"
+		}
+		names = append(names, n)
+	}
+	return strings.Join(names, ", ")
 }
 
 // Leftover is leftoverPoint for a caller outside the session, such as

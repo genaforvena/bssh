@@ -107,19 +107,12 @@ func TestLeftoverOnAnUnreachableMemberDoesNotOfferASession(t *testing.T) {
 			if want := "alpha does not answer, so it cannot be mounted over it"; !strings.Contains(got, want) {
 				t.Errorf("leftoverAs = %q, want it to contain %q", got, want)
 			}
-			// The old line ended "nothing to do until alpha is up", which
-			// read as "do not touch /alpha": what it holds is still served
-			// as alpha's, and looking at it is the one thing to do now.
-			if strings.Contains(got, "nothing to do") {
-				t.Errorf("the line says there is nothing to do while /alpha still serves old files: %q", got)
-			}
-			if want := "look at what it holds in a plain shell (ls " + filepath.Join(root, "alpha") + ")"; !strings.Contains(got, want) {
-				t.Errorf("leftoverAs = %q, want it to name the directory to look at (%q)", got, want)
-			}
-			// DM #1273: bssh refuses every path under an offline member with
-			// this paragraph, so a look it suggests must not be one bssh runs.
-			if !strings.Contains(got, "through bssh") {
-				t.Errorf("leftoverAs = %q, want it to say the look is not through bssh", got)
+			// The line names a look bssh itself refuses (DM #1273), so it
+			// says where that look happens and what is there: the entries
+			// of the directory, read from a plain shell on the driver
+			// (#1276: a novice asked to look had no way to).
+			if want := "from a plain shell on the driver, outside bssh (ls " + filepath.Join(root, "alpha") + ": old/), before deciding anything about it"; !strings.Contains(got, want) {
+				t.Errorf("leftoverAs = %q, want it to contain %q", got, want)
 			}
 			continue
 		}
@@ -155,5 +148,31 @@ func TestOfflineStartLineNamesNoLeftover(t *testing.T) {
 	// A path under the member still says what /alpha really serves.
 	if off := s.offlineMember("/alpha/old/file"); off == nil || !strings.Contains(off.Error(), "leftover directory") {
 		t.Fatalf("offlineMember(/alpha/old/file) = %v, want the leftover named", off)
+	}
+}
+
+// TestEntryNamesListsWhatIsThere (#1276): the line for a member that does not
+// answer is the only look a reader gets -- bssh refuses every path under it --
+// so it names the directory's entries, a directory with a trailing /, at most
+// limit of them, then how many were left out.
+func TestEntryNamesListsWhatIsThere(t *testing.T) {
+	root := t.TempDir()
+	for _, p := range []string{"a", "b", "dir/c", "e", "f", "g"} {
+		if err := os.MkdirAll(filepath.Join(root, filepath.Dir(p)), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, p), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := entryNames(entries, 4), "a, b, dir/, e, and 2 more"; got != want {
+		t.Errorf("entryNames = %q, want %q", got, want)
+	}
+	if got, want := entryNames(entries, 10), "a, b, dir/, e, f, g"; got != want {
+		t.Errorf("entryNames under the limit = %q, want %q", got, want)
 	}
 }
