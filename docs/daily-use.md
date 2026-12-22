@@ -126,12 +126,24 @@ The shell's own line editing, history and completion work (row 5.1). That row
 was verified on a one-machine network; on a network with several machines it
 has not been tested yet.
 
-`history` works in the shell and in a script it runs: it lists the entries
-numbered, one per line (`history`, or `history N` for the last N), and
-`-c` clears, `-d OFFSET` deletes one, `-s WORDS` records a line, `-p` expands
-`!N` references, and `-a`/`-n`/`-r`/`-w` append, read new, read all or write
-the history file (`$HISTFILE`, or a name given). A subshell gets its own copy,
-so `(history -c)` leaves the outer list alone.
+`history` lists the shell's own list, the lines typed at the prompt (the same
+list Up/Down walk), numbered one per line (`history`, or `history N` for the
+last N); `-c` clears, `-d OFFSET` deletes one, `-s WORDS` records a line, `-p`
+expands `!N` references, and `-a`/`-n`/`-r`/`-w` append, read new, read all or
+write a history file (a name you give, or `$HISTFILE`, which bssh does not
+set). A subshell gets its own copy, so `(history -c)` leaves the outer list
+alone.
+
+It is not a record of what bssh has run. Each session starts with an empty
+list and nothing is saved when it ends, and a command run by bssh is a script,
+which has no history of its own: `bssh home 'history 5'` prints nothing.
+`bssh history` is read as a machine named history, not a command (`bssh: no
+machine history in home ...`). To see what you typed, be in the interactive
+shell: `bssh home`, then `history`. To keep a record across sessions, set
+`HISTFILE` and run `history -a` before you leave and `history -r` after you
+start. bssh keeps no log of past commands, so there is no way to find your
+last failing commands after they scrolled by: keep stderr visible, or save it
+(`bssh home 'make 2>&1 | tee /tmp/build.log'`).
 
 `bssh home` with no command is a shell only when its input is a terminal. When
 it is not (a pipe, `< file`, `</dev/null`), the input is read as one script and
@@ -327,6 +339,15 @@ line, `bssh home 'echo hi > /alpha/x'`, or pipe into bssh (`... | bssh home
 member (offline: `cannot create /alpha/x: alpha is offline`; not joined yet:
 `... alpha is a machine of home, but /alpha is not here`). A redirect to one
 of your own files, as in `> back.txt` above, is yours and fine.
+
+One case of that redirect does not fail at all: a `/<name>` that is a plain
+leftover directory, not a mount (the member is offline and old files are still
+there). Your shell writes into the local directory and exits 0, so `bssh home
+'date -u' > /beta/tmp/pipe.txt` writes the file on the machine you typed on
+while you believe it went to beta. Check the path is really the member's
+mount first (`mountpoint /beta`), and write through bssh instead (`bssh home
+'date -u > /beta/tmp/pipe.txt'`), where a failure names the member. A
+leftover directory is described under "What is different from ssh".
 
 If a member is offline, a path under it fails at once with `<name> is
 offline`. In a pipeline only the last command's exit status survives: `bssh
