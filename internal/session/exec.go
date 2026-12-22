@@ -1158,11 +1158,14 @@ func operandArgs(args []string) []string {
 
 // linkArgs are ln's operands that it opens. A symbolic link's target is not
 // opened (`ln -s /nope/x LINK` makes the link, dangling), so with -s only
-// the last operand, the link or the directory it goes in, may be a path; a
-// hard link opens its source too. Flags are not operands: -s may be part of
-// a cluster (-sf) and --symbolic is its long name, and `--` ends them.
+// the last operand, the link or the directory it goes in, may be a path,
+// and `ln -s TARGET` alone opens nothing: the link is TARGET's basename in
+// the current directory. With -t DIR every operand is a target and DIR is
+// the only path. A hard link opens its source too. Flags are not operands:
+// -s may be part of a cluster (-sf) and --symbolic is its long name, and
+// `--` ends them.
 func linkArgs(args []string) []string {
-	sym, end := false, len(args)
+	sym, target, end := false, "", len(args)
 	for i := 1; i < len(args); i++ {
 		a := args[i]
 		if a == "--" {
@@ -1173,23 +1176,40 @@ func linkArgs(args []string) []string {
 			continue
 		}
 		if strings.HasPrefix(a, "--") {
-			if a == "--symbolic" {
+			switch {
+			case a == "--symbolic":
 				sym = true
+			case a == "--target-directory":
+				if i+1 < len(args) {
+					target = args[i+1]
+				}
+			case strings.HasPrefix(a, "--target-directory="):
+				target = strings.TrimPrefix(a, "--target-directory=")
 			}
 			continue
 		}
 		if strings.ContainsRune(a[1:], 's') {
 			sym = true
 		}
+		// A flag word ending in -t takes the next word as the directory.
+		if strings.HasSuffix(a, "t") && i+1 < len(args) {
+			target = args[i+1]
+		}
 	}
-	op := make([]string, 0, len(args))
+	var op []string
 	for i := 1; i < len(args) && i < end; i++ {
 		if a := args[i]; len(a) < 2 || a[0] != '-' {
 			op = append(op, a)
 		}
 	}
-	if sym && len(op) > 0 {
-		op = op[len(op)-1:]
+	if target != "" {
+		return []string{target}
+	}
+	if sym {
+		if len(op) < 2 {
+			return nil
+		}
+		return op[len(op)-1:]
 	}
 	return op
 }

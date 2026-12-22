@@ -21,4 +21,12 @@ ln -s /nope/x dangling
 echo "rc=$?"
 readlink dangling
 echo "readlink-rc=$?"
+# One operand: the link is the target's basename here. -t DIR is the only path
+# checked, and was refused too before the same fix.
+ln -s /nope/y
+echo "one-rc=$?"
+readlink y
+ln -s -t . /nope/z
+echo "t-rc=$?"
+readlink z
 rm -rf "$d"

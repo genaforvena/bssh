@@ -789,6 +789,16 @@ func TestUnknownMachinePlainPath(t *testing.T) {
 		{"ln -s /nope/x /nope/y; echo st=$?", "bssh: ln: /nope/y: No such file or directory (" + hint + ")\n", "st=1\n"},
 		{"ln /nope/x h1; echo st=$?", "bssh: ln: /nope/x: No such file or directory (" + hint + ")\n", "st=1\n"},
 		{"d=$(mktemp -d) && cd $d && ln -s -- /nope/x l4; echo st=$?; cd /; rm -rf $d", "", "st=0\n"},
+		// One operand with -s opens nothing: the link is the target's
+		// basename in the current directory, so a target under an unknown
+		// name is not refused (dash makes the link). -t DIR makes DIR the
+		// only path, every operand being a target.
+		{"d=$(mktemp -d) && cd $d && ln -s /nope/x; echo st=$?; readlink x; cd /; rm -rf $d", "", "st=0\n/nope/x\n"},
+		{"d=$(mktemp -d) && cd $d && ln -s -t . /nope/x; echo st=$?; readlink x; cd /; rm -rf $d", "", "st=0\n/nope/x\n"},
+		// -t DIR is checked as the one path: a missing directory is refused
+		// before ln runs, with the machine hint on a path under an unknown
+		// name.
+		{"ln -s -t /nope/sub /x; echo st=$?", "bssh: ln: /nope/sub: No such file or directory (" + hint + ")\n", "st=1\n"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer
