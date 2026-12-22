@@ -157,19 +157,22 @@ func (r *Runner) historyBuiltin(args []string) exitStatus {
 			file = rest[0]
 		}
 		file = r.historyFile(file)
+		status := exitStatus{}
 		if readAll {
-			h.readFile(file, -1)
+			status = h.readFile(file, -1)
 		}
-		if readNew {
-			h.readFile(file, h.read)
+		if readNew && status.code == 0 {
+			status = h.readFile(file, h.read)
 		}
-		if appendFlag {
-			h.appendFile(file)
+		// -a only creates the file, so a missing file is not an error
+		// there; a failed write still is.
+		if appendFlag && status.code == 0 {
+			status = h.appendFile(file)
 		}
-		if writeFlag {
-			h.writeFile(file)
+		if writeFlag && status.code == 0 {
+			status = h.writeFile(file)
 		}
-		return exitStatus{}
+		return status
 	}
 	// A plain listing: all, or the last n entries (a negative n lists from
 	// that offset, as bash does).

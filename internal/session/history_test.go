@@ -63,7 +63,10 @@ func TestHistoryBuiltin(t *testing.T) {
 	}
 
 	// Statuses: a bad option is 2 with the usage line, a missing -d argument
-	// is 2, a non-number or a bad position is 1, too many words is 1.
+	// is 2, a non-number or a bad position is 1, too many words is 1, and a
+	// file option that cannot read or write its file is 1 (bash's), even
+	// when another flag in the same command succeeded.
+	missing := filepath.Join(dir, "missing", "h")
 	for _, tc := range []struct {
 		command string
 		code    uint8
@@ -75,6 +78,12 @@ func TestHistoryBuiltin(t *testing.T) {
 		{"history 1 2", 1, "history: too many arguments"},
 		{"history -s a\nhistory -d 5", 1, "history: 5: history position out of range"},
 		{"history -s a\nhistory -p '!9'", 1, "history: !9: history expansion failed"},
+		{"history -w " + missing, 1, ""},
+		{"history -r " + missing, 1, ""},
+		{"history -n " + missing, 1, ""},
+		{"history -a " + missing, 1, ""},
+		// -c still clears, and the failed write does not hide it.
+		{"history -s a\nhistory -cw " + missing, 1, ""},
 	} {
 		var out, errOut bytes.Buffer
 		s := &session{net: n, opts: Options{
