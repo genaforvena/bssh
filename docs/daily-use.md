@@ -126,6 +126,13 @@ The shell's own line editing, history and completion work (row 5.1). That row
 was verified on a one-machine network; on a network with several machines it
 has not been tested yet.
 
+`history` works in the shell and in a script it runs: it lists the entries
+numbered, one per line (`history`, or `history N` for the last N), and
+`-c` clears, `-d OFFSET` deletes one, `-s WORDS` records a line, `-p` expands
+`!N` references, and `-a`/`-n`/`-r`/`-w` append, read new, read all or write
+the history file (`$HISTFILE`, or a name given). A subshell gets its own copy,
+so `(history -c)` leaves the outer list alone.
+
 `bssh home` with no command is a shell only when its input is a terminal. When
 it is not (a pipe, `< file`, `</dev/null`), the input is read as one script and
 run, as `sh` reads stdin: `printf 'echo hi\n' | bssh home` prints `hi` and
