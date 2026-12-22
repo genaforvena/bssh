@@ -17,6 +17,11 @@ type History struct {
 	// boundary); read is how many lines of it have been read (the -n one).
 	written int
 	read    int
+	// lastMatch is the word the last !?string? search matched, for the %
+	// designator; lastSubst is the last :s/old/new/, for :&.
+	lastMatch string
+	lastOld   string
+	lastNew   string
 }
 
 // NewHistory returns an empty history list.
@@ -31,16 +36,13 @@ func (h *History) At(i int) string { return h.entries[i] }
 // Add records a line.
 func (h *History) Add(line string) { h.entries = append(h.entries, line) }
 
-// clone copies the list and its file positions for a subshell.
 func (h *History) clone() *History {
 	if h == nil {
 		return nil
 	}
-	return &History{
-		entries: append([]string(nil), h.entries...),
-		written: h.written,
-		read:    h.read,
-	}
+	c := *h
+	c.entries = append([]string(nil), h.entries...)
+	return &c
 }
 
 // History sets the shell's history list. The interactive line editor and the
@@ -221,60 +223,423 @@ func (h *History) delete(r *Runner, offset int) exitStatus {
 	return exitStatus{}
 }
 
-// expand is bash's -p: an argument starting with ! is a history reference
-// (!! the last entry, !n the n'th), optionally with one :s/old/new/
-// substitution; anything else is printed as it is.
+// expand is bash's -p: it expands every history reference in the argument,
+// as an interactive line would: an event (!n, !-n, !!, !prefix, !?string?),
+// then a word designator (0 n ^ $ * % n-m n- -m n- - n*) and a chain of
+// modifiers (h t r e q x p s/old/new/ &, with g before s or &). A ! inside
+// single quotes, escaped by a backslash, or followed by a space, tab,
+// newline or = is literal. Anything that does not name history fails,
+// which the caller reports for the whole argument.
 func (h *History) expand(arg string) (string, bool) {
-	if !strings.HasPrefix(arg, "!") || len(h.entries) == 0 {
-		if strings.HasPrefix(arg, "!") {
-			return "", false
+	var b strings.Builder
+	for i := 0; i < len(arg); {
+		switch c := arg[i]; c {
+		case '\\':
+			if i+1 < len(arg) {
+				b.WriteString(arg[i : i+2])
+				i += 2
+			} else {
+				b.WriteByte(c)
+				i++
+			}
+		case '\'':
+			j := strings.IndexByte(arg[i+1:], '\'')
+			if j < 0 {
+				b.WriteString(arg[i:])
+				i = len(arg)
+			} else {
+				b.WriteString(arg[i : i+j+2])
+				i += j + 2
+			}
+		case '!':
+			if i+1 >= len(arg) || strings.ContainsRune(" \t\n\r=", rune(arg[i+1])) {
+				b.WriteByte(c)
+				i++
+				continue
+			}
+			text, next, ok := h.expandAt(arg, i, b.String())
+			if !ok {
+				return "", false
+			}
+			b.WriteString(text)
+			i = next
+		default:
+			b.WriteByte(c)
+			i++
 		}
-		return arg, true
 	}
-	body := arg[1:]
-	subst := ""
-	if i := strings.Index(body, ":s/"); i >= 0 {
-		body, subst = body[:i], body[i+3:]
-	}
-	var index int
-	switch {
-	case body == "":
-		index = len(h.entries) - 1
-	case isDigits(body):
-		n, _ := strconv.Atoi(body)
-		if n < 1 || n > len(h.entries) {
-			return "", false
-		}
-		index = n - 1
-	default:
-		return "", false
-	}
-	line := h.entries[index]
-	if subst != "" {
-		parts := strings.SplitN(subst, "/", 3)
-		if len(parts) < 2 {
-			return "", false
-		}
-		old, new := parts[0], parts[1]
-		if !strings.Contains(line, old) {
-			return "", false
-		}
-		line = strings.Replace(line, old, new, 1)
-	}
-	return line, true
+	return b.String(), true
 }
 
-func isDigits(s string) bool {
-	if s == "" {
-		return false
+// expandAt expands the history reference at arg[i] (a '!') and returns the
+// text and the index after it. sofar is the line before it, for !#.
+func (h *History) expandAt(arg string, i int, sofar string) (string, int, bool) {
+	j := i + 1
+	var entry string
+	// The event: a number, -n, !!, a prefix, ?substring?, or #.
+	switch {
+	case j < len(arg) && arg[j] == '!':
+		if len(h.entries) == 0 {
+			return "", 0, false
+		}
+		entry = h.entries[len(h.entries)-1]
+		j++
+	case j < len(arg) && arg[j] == '#':
+		entry = sofar
+		j++
+	case j < len(arg) && arg[j] == '?':
+		k := strings.IndexByte(arg[j+1:], '?')
+		var sub string
+		if k < 0 {
+			sub, j = arg[j+1:], len(arg)
+		} else {
+			sub, j = arg[j+1:j+1+k], j+k+2
+		}
+		idx := -1
+		for n := len(h.entries) - 1; n >= 0; n-- {
+			if strings.Contains(h.entries[n], sub) {
+				idx = n
+				break
+			}
+		}
+		if idx < 0 {
+			return "", 0, false
+		}
+		entry = h.entries[idx]
+		h.lastMatch = lastWordOf(entry, sub)
+	case j < len(arg) && arg[j] == '-' && j+1 < len(arg) && isDigit(arg[j+1]):
+		j++
+		n := 0
+		for j < len(arg) && isDigit(arg[j]) {
+			n = n*10 + int(arg[j]-'0')
+			j++
+		}
+		if n < 1 || n > len(h.entries) {
+			return "", 0, false
+		}
+		entry = h.entries[len(h.entries)-n]
+	case j < len(arg) && isDigit(arg[j]):
+		n := 0
+		for j < len(arg) && isDigit(arg[j]) {
+			n = n*10 + int(arg[j]-'0')
+			j++
+		}
+		if n < 1 || n > len(h.entries) {
+			return "", 0, false
+		}
+		entry = h.entries[n-1]
+	default:
+		start := j
+		for j < len(arg) && !strings.ContainsRune(":^$*%- \t\n", rune(arg[j])) {
+			j++
+		}
+		prefix := arg[start:j]
+		idx := -1
+		for n := len(h.entries) - 1; n >= 0; n-- {
+			if strings.HasPrefix(h.entries[n], prefix) {
+				idx = n
+				break
+			}
+		}
+		if idx < 0 {
+			return "", 0, false
+		}
+		entry = h.entries[idx]
 	}
-	for _, c := range s {
-		if c < '0' || c > '9' {
+
+	words := historyWords(entry)
+	L := len(words)
+	var sel []string
+	hasSel := false
+	pick := func(a, b int) bool {
+		if a < 0 || b >= L || a > b {
 			return false
 		}
+		sel, hasSel = words[a:b+1], true
+		return true
 	}
-	return true
+	pickOpen := func(a int) bool { // n- : up to the word before the last
+		if a < 0 || a >= L {
+			return false
+		}
+		sel, hasSel = words[a:L-1], true
+		return true
+	}
+	pickSingle := func(n int) bool {
+		if n < 0 || n >= L {
+			return false
+		}
+		sel, hasSel = words[n:n+1], true
+		return true
+	}
+	pickShort := func(c byte) bool {
+		switch c {
+		case '^':
+			return pickSingle(1)
+		case '$':
+			return pickSingle(L - 1)
+		case '*':
+			return pick(1, L-1)
+		case '%':
+			for k := len(words) - 1; k >= 0; k-- {
+				if words[k] == h.lastMatch {
+					return pickSingle(k)
+				}
+			}
+			sel, hasSel = nil, true
+			return true
+		}
+		return false
+	}
+	if j < len(arg) {
+		switch c := arg[j]; {
+		case strings.ContainsRune("^$*%", rune(c)):
+			if !pickShort(c) {
+				return "", 0, false
+			}
+			j++
+			// Only after ^ does a bare * extend to a range (!^*); elsewhere
+			// (!$*, !%*) it is literal text.
+			if c == '^' && j < len(arg) && arg[j] == '*' {
+				if !pick(1, L-1) {
+					return "", 0, false
+				}
+				j++
+			}
+		case c == '-':
+			j++
+			if j < len(arg) && isDigit(arg[j]) {
+				n := 0
+				for j < len(arg) && isDigit(arg[j]) {
+					n = n*10 + int(arg[j]-'0')
+					j++
+				}
+				if !pick(0, n) {
+					return "", 0, false
+				}
+			} else if !pickOpen(0) {
+				return "", 0, false
+			}
+		}
+	}
+	for j < len(arg) && arg[j] == ':' {
+		j++
+		if j >= len(arg) {
+			return "", 0, false
+		}
+		c := arg[j]
+		// A word designator may come after the colon, once.
+		if !hasSel && (isDigit(c) || strings.ContainsRune("^$*%-", rune(c))) {
+			switch {
+			case isDigit(c):
+				a := 0
+				for j < len(arg) && isDigit(arg[j]) {
+					a = a*10 + int(arg[j]-'0')
+					j++
+				}
+				switch {
+				case j < len(arg) && arg[j] == '-':
+					j++
+					if j < len(arg) && isDigit(arg[j]) {
+						b := 0
+						for j < len(arg) && isDigit(arg[j]) {
+							b = b*10 + int(arg[j]-'0')
+							j++
+						}
+						if !pick(a, b) {
+							return "", 0, false
+						}
+					} else if !pickOpen(a) {
+						return "", 0, false
+					}
+				case j < len(arg) && arg[j] == '*':
+					j++
+					if !pick(a, L-1) {
+						return "", 0, false
+					}
+				default:
+					if !pickSingle(a) {
+						return "", 0, false
+					}
+				}
+			case c == '-':
+				j++
+				if j < len(arg) && isDigit(arg[j]) {
+					b := 0
+					for j < len(arg) && isDigit(arg[j]) {
+						b = b*10 + int(arg[j]-'0')
+						j++
+					}
+					if !pick(0, b) {
+						return "", 0, false
+					}
+				} else if !pickOpen(0) {
+					return "", 0, false
+				}
+			default:
+				if !pickShort(c) {
+					return "", 0, false
+				}
+				j++
+			}
+			continue
+		}
+		// A modifier.
+		global := false
+		if c == 'g' {
+			if j+1 >= len(arg) || (arg[j+1] != 's' && arg[j+1] != '&') {
+				return "", 0, false
+			}
+			global = true
+			j++
+			c = arg[j]
+		}
+		line := entry
+		if hasSel {
+			line = strings.Join(sel, " ")
+		}
+		switch {
+		case c == 's' || c == '&':
+			var old, new string
+			if c == '&' {
+				if h.lastOld == "" {
+					return "", 0, false
+				}
+				old, new = h.lastOld, h.lastNew
+				j++
+			} else {
+				j++
+				if j >= len(arg) {
+					return "", 0, false
+				}
+				delim := arg[j]
+				j++
+				k := strings.IndexByte(arg[j:], delim)
+				if k < 0 {
+					return "", 0, false
+				}
+				old = arg[j : j+k]
+				j += k + 1
+				if k := strings.IndexByte(arg[j:], delim); k >= 0 {
+					new = arg[j : j+k]
+					j += k + 1
+				} else {
+					new = arg[j:]
+					j = len(arg)
+				}
+				h.lastOld, h.lastNew = old, new
+			}
+			if old == "" || !strings.Contains(line, old) {
+				return "", 0, false
+			}
+			if global {
+				line = strings.ReplaceAll(line, old, new)
+			} else {
+				line = strings.Replace(line, old, new, 1)
+			}
+		case strings.ContainsRune("htreqxp", rune(c)):
+			j++
+			switch c {
+			case 'h':
+				if k := strings.LastIndexByte(line, '/'); k >= 0 {
+					line = line[:k]
+				}
+			case 't':
+				if k := strings.LastIndexByte(line, '/'); k >= 0 {
+					line = line[k+1:]
+				}
+			case 'r':
+				if k := strings.LastIndexByte(line, '.'); k >= 0 {
+					line = line[:k]
+				}
+			case 'e':
+				if k := strings.LastIndexByte(line, '.'); k >= 0 {
+					line = line[k:]
+				}
+			case 'q':
+				line = shellQuote(line)
+			case 'x':
+				// bash splits on whitespace only here, quotes or not.
+				ws := strings.Fields(line)
+				for k, w := range ws {
+					ws[k] = shellQuote(w)
+				}
+				line = strings.Join(ws, " ")
+			}
+		default:
+			return "", 0, false
+		}
+		// The result of a modifier becomes the selection for the next one.
+		sel, hasSel = []string{line}, true
+	}
+	if hasSel {
+		return strings.Join(sel, " "), j, true
+	}
+	return entry, j, true
 }
+
+// historyWords splits an entry into words as history designators count
+// them: at whitespace, but not inside quotes or after a backslash. The
+// quotes and backslashes stay in the words.
+func historyWords(s string) []string {
+	var words []string
+	start := -1
+	var quote byte
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '\\':
+			i++
+		case c == '\'' || c == '"':
+			quote = c
+		case c == ' ' || c == '\t' || c == '\n':
+			if start >= 0 {
+				words = append(words, s[start:i])
+				start = -1
+			}
+			continue
+		}
+		if start < 0 {
+			start = i
+		}
+	}
+	if start >= 0 {
+		words = append(words, s[start:])
+	}
+	return words
+}
+
+// wordAt is the word of s holding the byte at pos.
+func wordAt(s string, pos int) string {
+	if pos < 0 {
+		return ""
+	}
+	start := strings.LastIndexAny(s[:pos], " \t\n") + 1
+	end := len(s)
+	if k := strings.IndexAny(s[pos:], " \t\n"); k >= 0 {
+		end = pos + k
+	}
+	return s[start:end]
+}
+
+// lastWordOf is the word holding the last occurrence of sub, for %.
+func lastWordOf(s, sub string) string {
+	if k := strings.LastIndex(s, sub); k >= 0 {
+		return wordAt(s, k)
+	}
+	return ""
+}
+
+// shellQuote quotes s as one shell word, bash's :q.
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+func isDigit(c byte) bool { return c >= '0' && c <= '9' }
 
 // readFile appends the lines of the history file from line `from` on (all when
 // from is negative). A missing or unreadable file (or no name) is a silent
