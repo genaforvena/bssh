@@ -141,9 +141,11 @@ which has no history of its own: `bssh home 'history 5'` prints nothing.
 machine history in home ...`). To see what you typed, be in the interactive
 shell: `bssh home`, then `history`. To keep a record across sessions, set
 `HISTFILE` and run `history -a` before you leave and `history -r` after you
-start. bssh keeps no log of past commands, so there is no way to find your
-last failing commands after they scrolled by: keep stderr visible, or save it
-(`bssh home 'make 2>&1 | tee /tmp/build.log'`).
+start. The shell's history is not the place to look for what failed: bssh
+keeps a usage log of every run, and `bssh usage --since 24h` (or `bssh usage
+--last 10`, which lists the recent runs with their exit codes and first error
+line) finds your last failing commands after they scrolled by. Otherwise keep
+stderr visible, or save it (`bssh home 'make 2>&1 | tee /tmp/build.log'`).
 
 `bssh home` with no command is a shell only when its input is a terminal. When
 it is not (a pipe, `< file`, `</dev/null`), the input is read as one script and
