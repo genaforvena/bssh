@@ -1168,6 +1168,12 @@ func operandArgs(args []string) []string {
 		case valueFilePath:
 			value, valuePath, text = true, true, text || isText
 		case valueJoined:
+			// The pattern file may be joined to its flag (-f/x,
+			// --file=/x): grep opens it, so the rest is a path to
+			// check too. -e/x is program text alone.
+			if p, ok := joinedPathValue(a); isText && ok {
+				out = append(out, p)
+			}
 			text = text || isText
 		default:
 			// A word that is no flag before the program text is the
@@ -1180,6 +1186,19 @@ func operandArgs(args []string) []string {
 		}
 	}
 	return out
+}
+
+// joinedPathValue is the path a flag word carries when its value is joined to
+// it and that value is a file the program opens: -f/x and --file=/x are the
+// pattern file. -e/x is program text, not a path.
+func joinedPathValue(a string) (string, bool) {
+	if rest, ok := strings.CutPrefix(a, "--file="); ok {
+		return rest, true
+	}
+	if strings.HasPrefix(a, "-f") && !strings.HasPrefix(a, "--") {
+		return a[2:], true
+	}
+	return "", false
 }
 
 // linkArgs are ln's operands that it opens. A symbolic link's target is not

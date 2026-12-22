@@ -768,6 +768,14 @@ func TestUnknownMachinePlainPath(t *testing.T) {
 		// file", rc 4). --file is its long name.
 		{"grep -f /nope/x /etc/hostname; echo st=$?", "bssh: grep: /nope/x: No such file or directory (" + hint + ")\n", "st=1\n"},
 		{"grep --file /nope/x /etc/hostname; echo st=$?", "bssh: grep: /nope/x: No such file or directory (" + hint + ")\n", "st=1\n"},
+		// The pattern file joined to the flag is a path too: grep opens it
+		// (GNU grep: "No such file or directory" for /nope/x, rc 2; bssh
+		// refuses before grep runs).
+		{"grep -f/nope/x /etc/hostname; echo st=$?", "bssh: grep: /nope/x: No such file or directory (" + hint + ")\n", "st=1\n"},
+		{"grep --file=/nope/x /etc/hostname; echo st=$?", "bssh: grep: /nope/x: No such file or directory (" + hint + ")\n", "st=1\n"},
+		// -e with its pattern joined is program text, not a path: the word
+		// after it is still the file operand (GNU grep: rc 1).
+		{"grep -e/nope/ /etc/hostname; echo st=$?", "", "st=1\n"},
 		// grep's context count and match limit take a value: `-A 2 /nope/x`
 		// has 2 as the count and /nope/x as the pattern, so neither is a
 		// path (GNU grep: rc 1, no match, no file error).
