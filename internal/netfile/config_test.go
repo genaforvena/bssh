@@ -205,6 +205,25 @@ func TestAppendMemberNameNamesTheFix(t *testing.T) {
 	}
 }
 
+// TestAppendLocalDestinationBeatsMemberNamedLocal: "local" always means this
+// machine, so a member literally named local must not make the advice refuse
+// itself (#1350: `add x local` printed the identical refusal forever).
+func TestAppendLocalDestinationBeatsMemberNamedLocal(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "demo.net")
+	writeNet(t, path, "local alpha\n")
+	if err := Append(path, "x", "local"); err != nil {
+		t.Fatalf("Append(x, local) = %v", err)
+	}
+	n, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := n.Machines[1]; m.Name != "x" || !m.Local() {
+		t.Errorf("x = %+v, want a local member", m)
+	}
+}
+
 func TestRemove(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "work.net")

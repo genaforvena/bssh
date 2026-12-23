@@ -239,14 +239,8 @@ func Append(path, name, dest string) error {
 		return err
 	}
 	if n != nil {
-		for _, other := range n.Machines {
-			if other.Name == name {
-				return fmt.Errorf("%s already has a machine %s", n.Name, name)
-			}
-			if other.Name == fields[0] {
-				return fmt.Errorf("%q is a member of %s, not an SSH destination: to reach the machine %s already names, use its destination (%s), or write `%s local` for this machine",
-					fields[0], n.Name, other.Name, other.Host, name)
-			}
+		if err := checkAppendMember(n, name, fields[0]); err != nil {
+			return err
 		}
 	}
 	if len(data) > 0 && data[len(data)-1] != '\n' {
@@ -257,6 +251,24 @@ func Append(path, name, dest string) error {
 	// validated path element, and dest has no whitespace beyond one 'light':
 	// no traversal.
 	return os.WriteFile(path, data, 0o600) //nolint:gosec // G703: see above
+}
+
+// checkAppendMember refuses a name the network already has, and a destination
+// that is another member's name: an SSH destination is a host, so `add demo
+// other me` would add a second member reached at the host "me" while `me`
+// already means this machine (#1341). "local" is exempt: it always means this
+// machine, even when a member is literally named local (#1350).
+func checkAppendMember(n *Network, name, dest string) error {
+	for _, other := range n.Machines {
+		if other.Name == name {
+			return fmt.Errorf("%s already has a machine %s", n.Name, name)
+		}
+		if other.Name == dest && dest != "local" {
+			return fmt.Errorf("%q is a member of %s, not an SSH destination: to reach the machine %s already names, use its destination (%s), or write `%s local` for this machine",
+				dest, n.Name, other.Name, other.Host, name)
+		}
+	}
+	return nil
 }
 
 // Remove takes the machine named name out of the network file at path, keeping
