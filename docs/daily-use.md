@@ -491,9 +491,13 @@ A background job started with plain `&` does not outlive the command line --
 it is gone when bssh returns -- so use `nohup ... &` (the line above) to leave
 a program running.
 
-A command whose input and output are your terminal gets a real terminal on the
-machine it runs on, so Ctrl-C, Ctrl-D and window resizes reach the program.
-Piped or redirected commands get no terminal.
+A command runs as long as it takes: bssh sets no deadline on the command
+itself (the few-second bound described below is only on reaching a machine),
+and kills nothing you did not ask it to. Wrap a command you are unsure of in
+`timeout N` (`bssh home 'timeout 30 find ...'`) when you want a bound. A command
+whose input and output are your terminal gets a real terminal on the machine it
+runs on, so Ctrl-C, Ctrl-D and window resizes reach the program. Piped or
+redirected commands get no terminal.
 Output comes back as the command makes it -- `echo` before a `sleep` shows
 at once -- but a command that prints nothing until it is done stays silent:
 `find`, `du`, and `sort` (which prints only when its input ends) over a big
