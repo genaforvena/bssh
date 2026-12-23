@@ -22,12 +22,19 @@ import (
 type offlineError struct{ name, why, note, path, net string }
 
 func (e offlineError) Error() string {
+	msg := e.member()
+	if e.note != "" {
+		msg += "; " + e.note
+	}
+	return msg
+}
+
+// member is the member's state alone: "alpha is offline" and, when known,
+// why (a mount that never appeared).
+func (e offlineError) member() string {
 	msg := e.name + " is offline"
 	if e.why != "" {
 		msg += " (" + e.why + ")"
-	}
-	if e.note != "" {
-		msg += "; " + e.note
 	}
 	return msg
 }
@@ -40,15 +47,22 @@ func (e offlineError) Error() string {
 // refused as a whole (the others are never run), and a reader must not take
 // the missing output for an empty directory (DM #1291).
 func (e offlineError) brief() string {
-	msg := e.name + " is offline"
-	if e.why != "" {
-		msg += " (" + e.why + ")"
-	}
+	msg := e.member()
 	if e.note != "" {
 		msg += "; /" + e.name + " is a leftover directory, not " + e.name + "'s mount: look at it from a plain shell on the driver, outside bssh"
 	}
 	return msg
 }
+
+// briefError is an offlineError as a failed redirect prints it: the shell's
+// own "cannot create FILE" line already names the path, so the long point
+// note (entries, what to decide) is left to cd and the start of a shell,
+// where it is the whole line (usage class 8d98410f: a redirect into a
+// leftover printed the paragraph, while a program touching it got one
+// sentence).
+type briefError struct{ offlineError }
+
+func (e briefError) Error() string { return e.brief() }
 
 // PathReason: cd prints this instead of dash's "can't cd to PATH", which it
 // uses for every OS failure. The path is quoted and the state explained, as
@@ -260,8 +274,11 @@ func (s *session) offlineHandlers() []interp.RunnerOption {
 			if err := openError(path); err != nil {
 				return nil, err
 			}
-			if err := s.offlineMember(path); err != nil {
-				return nil, &os.PathError{Op: "open", Path: path, Err: err}
+			if off := s.offlineMember(path); off != nil {
+				// A redirect prints the open's error itself, with the
+				// shell's "cannot create FILE" verb: it gets the brief
+				// member line, not the whole point note.
+				return nil, &os.PathError{Op: "open", Path: path, Err: briefError{*off}}
 			}
 			if err := s.lazyAt(path); err != nil {
 				return nil, &os.PathError{Op: "open", Path: path, Err: err}

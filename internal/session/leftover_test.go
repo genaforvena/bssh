@@ -1,6 +1,9 @@
 package session
 
 import (
+	"bytes"
+	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -199,5 +202,34 @@ func TestProgramHintNamesALeftoverBriefly(t *testing.T) {
 	// The whole note is still the point's, where it is the whole line.
 	if off := s.offlineMember("/alpha/old/file"); off == nil || !strings.Contains(off.Error(), "before deciding anything about it") {
 		t.Errorf("offlineMember = %v, want the point's whole note", off)
+	}
+}
+
+// TestRedirectLeftoverIsBrief: `echo hi > /alpha/x` with alpha offline and a
+// leftover at /alpha printed the whole point note in the redirect error --
+// entries, the "before deciding anything about it" paragraph -- while the
+// same path through a program gets one sentence (usage class 8d98410f). The
+// open handler's line is the shell's own "cannot create", already naming the
+// path, so it carries the member and the brief leftover sentence like the
+// program hint does.
+func TestRedirectLeftoverIsBrief(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "alpha", "old"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	orig := leftoverAt
+	leftoverAt = func(name string, unreachable bool) string { return leftoverAs(root, name, os.Geteuid(), unreachable) }
+	defer func() { leftoverAt = orig }()
+	var errOut bytes.Buffer
+	s := &session{offline: map[string]bool{"alpha": true}, net: &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha", Host: "192.0.2.1", Kind: netfile.SSH}}}, opts: Options{
+		In: strings.NewReader(""), Command: "echo hi > /alpha/old/x; echo st=$?",
+		Out: io.Discard, Err: &errOut, Log: io.Discard,
+	}}
+	if err := s.shell(context.Background()); err != nil {
+		t.Fatalf("Run = %v, want the echo's success", err)
+	}
+	want := "bssh: 1: cannot create /alpha/old/x: alpha is offline; /alpha is a leftover directory, not alpha's mount: look at it from a plain shell on the driver, outside bssh\n"
+	if errOut.String() != want {
+		t.Fatalf("stderr = %q, want %q", errOut.String(), want)
 	}
 }
