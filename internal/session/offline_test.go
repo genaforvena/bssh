@@ -134,7 +134,7 @@ func TestOfflineRunNamesMemberOnce(t *testing.T) {
 			// only `beta is offline`, which a reader cannot tell from a
 			// member that is merely un-joined, and join would not help
 			// (DM #1333).
-			if want := "bssh: 1: cd: " + tc.path + ": beta is offline (it does not answer now, so join cannot help yet; bssh show home lists its state)\n"; errOut.String() != want {
+			if want := "cd: " + tc.path + ": beta is offline (it does not answer now, so join cannot help yet; bssh show home lists its state)\n"; errOut.String() != want {
 				t.Fatalf("stderr = %q, want %q", errOut.String(), want)
 			}
 		})

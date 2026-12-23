@@ -1928,7 +1928,10 @@ func (r *Runner) changeDirTo(ctx context.Context, cmd, path string, physical boo
 		if errors.Is(err, errCheckDir) {
 			r.errf("%s: can't cd to %s\n", cmd, path)
 		} else {
-			r.errf("%s: %v\n", cmd, err)
+			// The reason is the handler's own text, not sh's: sh never says
+			// "is offline" or names a machine, and the line prefix
+			// ("bssh: 1: ") would read as part of it, so it stands alone.
+			fmt.Fprintf(r.stderr, "%s: %v\n", cmd, err)
 		}
 		return 2
 	}

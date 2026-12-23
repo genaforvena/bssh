@@ -631,7 +631,7 @@ whole-tree sort). Ctrl-C still stops it.
   fails with `can't cd to /router/tmp` unless that directory exists on the
   driver.
   Before `join`, even the driver's own name is missing, and bssh says
-  which machine it is: `bssh demo 'cd /alpha'` is `bssh: 1: cd: /alpha: No such
+  which machine it is: `bssh demo 'cd /alpha'` is `cd: /alpha: No such
   file or directory (alpha is not joined: /alpha is not here, so run `bssh
   join demo` first, then `cd /alpha` runs commands there)` (in a wake the
   hint names the owner's shell instead). A leftover mount there is the
@@ -775,10 +775,8 @@ machine, and for the machine you typed on `/<own name>` is `/` itself, so
 `/$m/hostname` there is just `/hostname`. `cd` switches to the member first,
 so a bare command runs there; an unjoined member fails on the `cd`.
 
-An offline member makes its own command fail (exit 2, `bssh: 1: cd: beta is
-offline`: `cd` is the shell builtin, a failed `cd` exits 2, and `1:` is the
-line number of the script bssh ran -- not an error code; a failure on the
-second line of a multi-line script reads `bssh: 2: cd: ...`) without
+An offline member makes its own command fail (exit 2, `cd: beta is
+offline`: `cd` is the shell builtin, and a failed `cd` exits 2) without
 stopping the others; `|| echo` keeps the loop going and
 marks which one failed. The line says the member is offline, not which
 `/<name>` entries are missing or that a join would fix it: `bssh show home`
