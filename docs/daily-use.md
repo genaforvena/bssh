@@ -93,6 +93,12 @@ $ bssh help            # every command and what it takes
 A network is edited by bssh, not by hand: `bssh add home NAME DEST` adds a
 machine and `bssh remove home NAME` takes one out (both leave the rest of the
 file, comments included, as it was). `bssh show home` is the way to read it.
+`DEST` is anything ssh takes: `local` is this machine, and two users on one
+machine are two members with their own names and `user@host` destinations
+(`bssh add home alice alice@box` then `bssh add home bob bob@box`). That is
+fine, and show lists both; a line of it can still say one is unreachable, since
+each member is checked as its own ssh login. `local` always means this
+machine, even when a member is named `local`.
 
 ## A shell on another machine
 
