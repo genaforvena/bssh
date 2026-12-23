@@ -800,13 +800,20 @@ func (s *session) bareUnknownMember(p string) *unknownMachineError {
 // as "no is not a machine" first, when the file may just as well be missing
 // under a directory that is not there. Only the parenthetical is bssh's.
 func (s *session) unknownHint(args []string) string {
-	// The program word is not checked here: a program path under no machine
-	// keeps its documented `no command (...)` line with status 127.
-	//
 	// Only a program that opens its arguments gets this, as for an unjoined
 	// member (#1045): dirname and basename split the string and never touch
 	// the file, so /nope/x is just text to them.
 	if !opensArgs(args[0]) {
+		return ""
+	}
+	// The program word itself under no machine: checking only the operands
+	// blamed the argument's path and hid that the program's own machine does
+	// not exist (`/me/count.sh /me/five.txt` said `/me/five.txt: No such file
+	// or directory`, DM #1336). It keeps the `no command (...)` line a program
+	// path alone already gets -- the machine list, and that the path does not
+	// exist -- with 127, the status of a command not found, and no argument is
+	// named as the problem.
+	if s.unknownMember(args[0]) != nil {
 		return ""
 	}
 	for _, a := range operandArgs(args) {

@@ -720,6 +720,14 @@ func TestUnknownMachinePlainPath(t *testing.T) {
 		{"cat < /nope/x; echo st=$?", "bssh: 1: cannot open /nope/x: nope is not a machine of home\n", "st=2\n"},
 		// The program path keeps its no-command wording.
 		{"/nope/bin/ls", `bssh: "/nope/bin/ls": no command (` + fmt.Sprintf(details, "/nope/bin/ls") + ")\n", ""},
+		// A program word under no machine with an argument: the program's own
+		// missing machine is the one fact, never the argument's path blamed as
+		// if the file were the problem (DM #1336: `/me/count.sh /me/five.txt`
+		// said only `/me/five.txt: No such file or directory`).
+		{
+			"/nope/count.sh /nope/five.txt; echo st=$?",
+			`bssh: "/nope/count.sh": no command (` + hint + `, and /nope/count.sh does not exist)` + "\n", "st=127\n",
+		},
 		// A bare top-level name with no directory is not this error, and
 		// neither is a directory of that name in /.
 		{"cat /nosuch_xyz; echo st=$?", "cat: /nosuch_xyz: No such file or directory\n", "st=1\n"},
