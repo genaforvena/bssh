@@ -15,40 +15,48 @@ import (
 	"github.com/genaforvena/bssh/internal/usage"
 )
 
-func TestLoadNetworkByNameFileNameAndPath(t *testing.T) {
+// networkFixture points BSSH_CONFIG_DIR at a temp directory holding
+// home.net (alpha local) and returns the directory.
+func networkFixture(t *testing.T) string {
+	t.Helper()
 	dir := t.TempDir()
 	t.Setenv("BSSH_CONFIG_DIR", dir)
-	file := filepath.Join(dir, "home.net")
-	if err := os.WriteFile(file, []byte("alpha local\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "home.net"), []byte("alpha local\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	return dir
+}
+
+func TestLoadNetworkByNameFileNameAndPath(t *testing.T) {
+	dir := networkFixture(t)
+	file := filepath.Join(dir, "home.net")
 	for _, arg := range []string{"home", "home.net", file} {
 		n, err := loadNetwork(arg, nil)
 		if err != nil || len(n.Machines) != 1 {
 			t.Errorf("loadNetwork(%q, nil) = %v, %v", arg, n, err)
 		}
 	}
-	// #1051: a bare name that is no network is read as a machine, so the line
-	// leads with that reading and names the networks without saying a machine
-	// like router (a member of home that also has a router.net) is one.
-	if _, err := loadNetwork("hmoe", nil); err == nil || !strings.Contains(err.Error(), "no machine hmoe in home (home has alpha") {
-		t.Errorf("unknown name: %v; want the machine reading with home's machines", err)
+	// A network's own name is not a machine: `bssh home` opens the network.
+	if _, err := loadNetwork("home", nil); err != nil {
+		t.Errorf("a network name was read as a machine: %v", err)
 	}
+}
 
-	// A member's name in the network slot names the network to use instead
-	// (#806): the file holds alpha, so `bssh alpha ls` reads as a typo in a
-	// network name unless the line says alpha is a member.
-	// (#915 the owner was told `bssh home CMD` for `bssh alpha ...`, but that
-	// runs on the driver, not alpha: the hint gives the form that reaches the
-	// member. DM #1147: `/<member>/CMD` failed for a bare CMD, since it is no
-	// path at /<member>, so the form is `cd /<member> && CMD`, which is what
-	// docs/daily-use.md documents.)
+// TestLoadNetworkMemberInNetworkSlot: a member's name in the network slot names
+// the network to use instead (#806): the file holds alpha, so `bssh alpha ls`
+// reads as a typo in a network name unless the line says alpha is a member.
+// (#915 the owner was told `bssh home CMD` for `bssh alpha ...`, but that runs
+// on the driver, not alpha: the hint gives the form that reaches the member. DM
+// #1147: `/<member>/CMD` failed for a bare CMD, since it is no path at
+// /<member>, so the form is `cd /<member> && CMD`, which is what
+// docs/daily-use.md documents.)
+func TestLoadNetworkMemberInNetworkSlot(t *testing.T) {
+	networkFixture(t)
 	_, err := loadNetwork("alpha", nil)
 	want := `alpha is a member of home, not a network: run on it with 'bssh home "cd /alpha && CMD"' (/alpha is its whole filesystem)`
 	if err == nil || err.Error() != want {
 		t.Errorf("member name in the network slot = %v; want %q", err, want)
 	}
-
 	// A /<member>/... path is the same mistake (#840: the owner ran
 	// `bssh /router/uptime`, read the member path's hint "for router, use
 	// /router/...", and got "no network"). The line now names the command
@@ -58,21 +66,31 @@ func TestLoadNetworkByNameFileNameAndPath(t *testing.T) {
 	if err == nil || err.Error() != want {
 		t.Errorf("member path in the network slot = %v; want %q", err, want)
 	}
+}
 
-	// Typing a machine where the network goes (#892: `bssh nosuchmachine
-	// hostname`) said "no network nosuchmachine; known networks: home" with
-	// nothing about machines. #1008: the line led with the network reading
-	// and named a network the person never typed. #1051: it still led with
-	// "no network" though home existed, and the network list read as if a
-	// member were a network; now the machine reading is the whole line.
-	_, err = loadNetwork("nosuchmachine", nil)
-	want = "no machine nosuchmachine in home (home has alpha; bssh show home lists them)"
-	if err == nil || err.Error() != want {
-		t.Errorf("unknown machine in the network slot = %v; want %q", err, want)
+// TestLoadNetworkUnknownMachine: typing a machine where the network goes
+// (#892: `bssh nosuchmachine hostname`) said "no network nosuchmachine; known
+// networks: home" with nothing about machines. #1008: the line led with the
+// network reading and named a network the person never typed. #1051: it still
+// led with "no network" though home existed, and the network list read as if a
+// member were a network; #1053: a bare name that is no network is read as a
+// machine, so the line leads with that reading and names the networks without
+// saying a machine like router (a member of home that also has a router.net) is
+// one.
+func TestLoadNetworkUnknownMachine(t *testing.T) {
+	dir := networkFixture(t)
+	_, err := loadNetwork("hmoe", nil)
+	if err == nil || !strings.Contains(err.Error(), "no machine hmoe in home (home has alpha") {
+		t.Errorf("unknown name: %v; want the machine reading with home's machines", err)
 	}
-	// With several networks the machines named are still the first
-	// network's (home sorts first), and the others follow as networks
-	// to open by name.
+	// With one network the line names only it; a second network follows as a
+	// network to open by name, and the machines named are still the first
+	// network's (home sorts first).
+	_, err = loadNetwork("nosuchmachine", nil)
+	want := "no machine nosuchmachine in home (home has alpha; bssh show home lists them)"
+	if err == nil || err.Error() != want {
+		t.Errorf("unknown machine = %v; want %q", err, want)
+	}
 	if err := os.WriteFile(filepath.Join(dir, "lab.net"), []byte("box local\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -80,13 +98,6 @@ func TestLoadNetworkByNameFileNameAndPath(t *testing.T) {
 	want = "no machine nosuchmachine in home (home has alpha; bssh show home lists them); other networks: lab"
 	if err == nil || err.Error() != want {
 		t.Errorf("unknown machine with several networks = %v; want %q", err, want)
-	}
-	if err := os.WriteFile(file, []byte("alpha local\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	// A network's own name is not a machine: `bssh home` opens the network.
-	if _, err := loadNetwork("home", nil); err != nil {
-		t.Errorf("a network name was read as a machine: %v", err)
 	}
 }
 
