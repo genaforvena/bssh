@@ -670,8 +670,12 @@ func (s *session) memberMounted(m netfile.Machine) bool {
 // such file or directory", which reads as a missing file on a real machine.
 type unknownMachineError struct{ name, net, members, path, near string }
 
+// Error is the redirect open error's text ("cannot create FILE: ..."): the
+// machine, the others it has and how to list them, as the read line says. The
+// bare name said no fix at all (`me is not a machine of home`), while
+// `cat /me/x` on the same path listed them (usage class 0dd75b5e).
 func (e *unknownMachineError) Error() string {
-	return e.name + " is not a machine of " + e.net
+	return e.machineHint()
 }
 
 // PathReason: cd prints this instead of dash's "can't cd to PATH", which it

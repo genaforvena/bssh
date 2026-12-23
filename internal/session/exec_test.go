@@ -716,8 +716,12 @@ func TestUnknownMachinePlainPath(t *testing.T) {
 		// the ordinary error for the path, as any shell words it, then says the
 		// name is no machine, with the machine list (#997).
 		{"cd /nope/x; echo st=$?", "bssh: 1: cd: /nope/x: No such file or directory (" + hint + ")\n", "st=2\n"},
-		{"echo x > /nope/x; echo st=$?", "bssh: 1: cannot create /nope/x: nope is not a machine of home\n", "st=2\n"},
-		{"cat < /nope/x; echo st=$?", "bssh: 1: cannot open /nope/x: nope is not a machine of home\n", "st=2\n"},
+		// A redirect's open error names the machine, lists the others and
+		// the command that shows them, as the read line does: `cannot create
+		// /me/...: me is not a machine of home` alone named no fix (usage
+		// class 0dd75b5e).
+		{"echo x > /nope/x; echo st=$?", "bssh: 1: cannot create /nope/x: " + hint + "\n", "st=2\n"},
+		{"cat < /nope/x; echo st=$?", "bssh: 1: cannot open /nope/x: " + hint + "\n", "st=2\n"},
 		// The program path keeps its no-command wording.
 		{"/nope/bin/ls", `bssh: "/nope/bin/ls": no command (` + fmt.Sprintf(details, "/nope/bin/ls") + ")\n", ""},
 		// A program word under no machine with an argument: the program's own
