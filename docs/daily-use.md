@@ -638,7 +638,7 @@ whole-tree sort). Ctrl-C still stops it.
   dead-mount case, not a directory: `ls /router` then fails with an I/O error
   from whatever `ls` you use (a Rust one prints its raw `Os { code: 5, ... }`),
   and `bssh home 'cd /router'` gives the readable line that says to unmount
-  it. In a mind's wake (`BSSH_NO_JOIN=1`) that line ends `(a mind's wake cannot
+  it. In a mind's wake (`BSSH_NO_JOIN=1`) that line ends `(this session cannot
   unmount: ask the owner)`: unmounting is the owner's act there, so ask the
   owner instead of running `fusermount3`; in your own shell it is yours to run.
   Opening `bssh router` with no command still gives you the driver's shell,
@@ -688,8 +688,8 @@ the session that made it needs restarting. For a light member, mounted on
 first use, the mount is checked before the dial: if /<name> is a dead mount
 and the member's ssh does not answer either, the line is still the dead-mount
 one, not `<name> is offline`, since the mount, not the machine, is what the
-path meets. In a mind's wake (`BSSH_NO_JOIN=1`) the line ends by saying a
-mind's wake cannot unmount and to ask the owner.
+path meets. In a mind's wake (`BSSH_NO_JOIN=1`) the line ends by saying the
+session cannot unmount and to ask the owner.
 
 The same machine can read differently in the two places, because each checks
 on its own: `bssh show home` calls a member that gave no answer `unreachable
@@ -1036,7 +1036,7 @@ and it is not an error by itself; a quick mount prints nothing after it.
   /<name>` (no root needed for a mount of your own; `sudo umount -l /<name>`
   where fusermount3 is absent, or when the mount was made by another user),
   then run the command again; a join cannot help while the path is taken.
-  In a mind's wake (`BSSH_NO_JOIN=1`) the line ends `(a mind's wake cannot
+  In a mind's wake (`BSSH_NO_JOIN=1`) the line ends `(this session cannot
   unmount: ask the owner)` instead: unmounting is the owner's act there, as
   `join` is. An ordinary user in their own shell can run the line as printed;
   the owner's shell is the one place to run it from a wake.

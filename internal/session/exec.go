@@ -110,7 +110,11 @@ func (s *session) execHandler(next interp.ExecHandlerFunc) interp.ExecHandlerFun
 					if errors.As(err, &off) {
 						fmt.Fprintf(hc.Stderr, "bssh: %s: %s\n", args[0], off.Error())
 					} else {
-						fmt.Fprintf(hc.Stderr, "bssh: %v\n", err)
+						// A dead mount is not the member's state but the
+						// path's: the program never ran, so the line names
+						// it, as the offline one does (`bssh: tail: ...`),
+						// instead of standing bare (#1348).
+						fmt.Fprintf(hc.Stderr, "bssh: %s: %v\n", args[0], err)
 					}
 					return interp.ExitStatus(1)
 				}

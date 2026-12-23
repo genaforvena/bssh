@@ -1366,6 +1366,33 @@ func TestMemberNameOnADeadMountSaysUnmount(t *testing.T) {
 	}
 }
 
+// TestDeadMountOnACommandNamesIt: a command whose path sits on a dead mount
+// prints the dead-mount line with the command's name, as the offline line
+// does (`bssh: tail: beta is offline`), not a bare `bssh: <reason>` a reader
+// cannot tie to what they ran (#1348).
+func TestDeadMountOnACommandNamesIt(t *testing.T) {
+	t.Setenv("BSSH_NO_JOIN", "")
+	file := filepath.Join(t.TempDir(), "notadir")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	point := filepath.Join(file, "beta")
+	net := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "beta", Host: "me@beta", Kind: netfile.Light},
+	}}
+	var out, errOut bytes.Buffer
+	s := &session{net: net, offline: map[string]bool{}, opts: Options{
+		In: strings.NewReader(""), Command: "cat " + point + "/x",
+		Out: &out, Err: &errOut, Log: io.Discard,
+	}, lazy: map[string]*lazyMember{
+		"beta": {m: net.Machines[0], point: point},
+	}}
+	_ = s.shell(context.Background())
+	if got, want := errOut.String(), "bssh: cat: beta is mounted but not answering (a dead mount); unmount it: fusermount3 -uz /beta, or restart bssh\n"; got != want {
+		t.Errorf("a command on a dead mount = %q, want %q", got, want)
+	}
+}
+
 // TestNotJoinedHintInWakeNamesOwner: in a mind's wake (BSSH_NO_JOIN=1) bssh
 // refuses join, so the not-joined hint of `no command` must not tell the
 // reader to run it: it names the owner's act, as show and the session
