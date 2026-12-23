@@ -701,9 +701,12 @@ the check before it runs -- a policy allowing ssh only in its own
 containers -- is said in a person's words, not the shim's:
 `checking me: ssh was refused before it ran; run bssh join me there` (the
 member was never asked, so its key is not known to be the problem). When
-that member does not answer a plain command either, no join is offered --
-it would fail too -- and the line is `checking me: me does not answer (ssh
-was refused before it ran)`. A check
+that member does not answer a plain command either, the line is the bare
+`joined not checked`: its own line already says why, and a join there would
+fail too, so neither the reason nor a join is repeated. A member that did not
+answer is also the reason a check's text can be left off another member's
+line: the check returns its first failure, and if that names a member that
+does not answer, that member's line carries it. A check
 that failed for a reason
 that is not the connection -- a dead mount, a refused join script -- stays
 `reachable` only if the member answered a plain command too, and its line

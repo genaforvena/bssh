@@ -1003,16 +1003,16 @@ func runShow(r *run, args []string) error {
 // two seconds for the whole listing.
 const showWait = 2 * time.Second
 
-// answeredMembers is which members a plain command reached, by name: the
-// local one always (there is no connection to fail), the others when their
-// probe returned nil. A line that names a join for a member that does not
-// answer would send the reader to a command that fails too (#1288).
+// answeredMembers is which members a plain command reached, by name, every
+// member present: the local one always (there is no connection to fail), the
+// others when their probe returned nil. false is a member that did not answer,
+// not an unknown one, so a caller can tell "it did not answer" from "nobody
+// asked". A line that names a join for a member that does not answer would
+// send the reader to a command that fails too (#1288).
 func answeredMembers(n *netfile.Network, probes []error) map[string]bool {
 	answered := make(map[string]bool, len(n.Machines))
 	for i, m := range n.Machines {
-		if m.Local() || probes[i] == nil {
-			answered[m.Name] = true
-		}
+		answered[m.Name] = m.Local() || probes[i] == nil
 	}
 	return answered
 }
@@ -1071,7 +1071,15 @@ func memberLine(netName string, m netfile.Machine, joinedErr error, answer strin
 		// kept as text, not as m's state (#1186: under `env -i` the local
 		// member was called unreachable because the gamma timed out).
 		if probeErr == nil {
-			joinedState = "joined not checked: " + joinedText(joinedErr, answered)
+			joinedState = "joined not checked"
+			// The check is the whole network's and may have failed on a
+			// member that does not answer: that member's own line already
+			// says why, so its reason is not repeated here (#1338:
+			// alpha's line read "checking gamma: gamma does not answer"
+			// while gamma's line said it was unreachable).
+			if text := joinedText(joinedErr, answered); text != "" {
+				joinedState += ": " + text
+			}
 			break
 		}
 		state = "unreachable (" + sshReason(context.Background(), m, probeErr) + ")"
@@ -1125,9 +1133,19 @@ func withoutExitStatus(msg string) string {
 // the check's own prefix); anything else keeps the check's own words.
 // answered says which members a plain command reached: a join is named only
 // for one of those, since on a member that does not answer it would fail too
-// (#1288).
+// (#1288). For the same reason a failed check's reason is dropped when it
+// names a member that did not answer -- that member's own line says why --
+// and the line keeps the bare "joined not checked" (#1338). A failure that
+// names no member (a dead mount) is kept as given.
 func joinedText(err error, answered map[string]bool) string {
 	msg := withoutExitStatus(err.Error())
+	if rest, ok := strings.CutPrefix(msg, "checking "); ok {
+		if name, _, ok := strings.Cut(rest, ":"); ok {
+			if reached, member := answered[name]; member && !reached {
+				return ""
+			}
+		}
+	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		name, rest, _ := strings.Cut(strings.TrimPrefix(msg, "checking "), ":")
 		if rest != "" {
@@ -1145,7 +1163,8 @@ func joinedText(err error, answered map[string]bool) string {
 			return "checking " + name + ": ssh was refused before it ran; run bssh join " + name + " there" + session.JoinNote()
 		}
 		// A join cannot reach it either, so it is not offered: say it does
-		// not answer and whose move it is when the person has none.
+		// not answer and whose move it is when the person has none. An
+		// unknown member (absent from answered) is not claimed to answer.
 		return "checking " + name + ": " + name + " does not answer (ssh was refused before it ran)"
 	}
 	return msg

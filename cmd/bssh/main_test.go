@@ -571,11 +571,10 @@ func TestShowMemberLineJoinOnlyWhenReachable(t *testing.T) {
 		t.Errorf("a reachable gamma: memberLine = %q, want the join named", got)
 	}
 	got = memberLine("home", beta, shim, "", nil, map[string]bool{"beta": true, "gamma": false})
-	if strings.Contains(got, "run bssh join gamma") {
-		t.Errorf("an unreachable gamma: memberLine = %q, want no join offered", got)
-	}
-	if !strings.Contains(got, "gamma does not answer") {
-		t.Errorf("an unreachable gamma: memberLine = %q, want it said", got)
+	// gamma's own line says it does not answer, so this line repeats
+	// neither its reason nor a join (#1338): nothing but the state is left.
+	if want := "ssh 192.0.2.1; reachable, joined not checked"; got != want {
+		t.Errorf("an unreachable gamma: memberLine = %q, want %q", got, want)
 	}
 }
 
@@ -601,6 +600,30 @@ func TestShowNamesADeadMount(t *testing.T) {
 		if got != line {
 			t.Errorf("%s member on a dead mount = %q, want the dead-mount line %q", m.Kind, got, line)
 		}
+	}
+}
+
+// TestShowKeepsAnotherMembersReasonOffTheLine (#1338): the joined check is
+// network-wide and returns its first failure, often on a member that does not
+// answer. That member's own line already says why, so a member that answered
+// keeps the bare `joined not checked` instead of repeating it -- while a
+// failure naming a member that answered is kept, since nothing else says it.
+func TestShowKeepsAnotherMembersReasonOffTheLine(t *testing.T) {
+	beta := netfile.Machine{Name: "beta", Host: "192.0.2.1", Kind: netfile.SSH}
+	gammaDown := errors.New("checking gamma: gamma: refused: ssh is allowed only in test containers")
+	got := memberLine("home", beta, gammaDown, "", nil, map[string]bool{"beta": true, "gamma": false})
+	if want := "ssh 192.0.2.1; reachable, joined not checked"; got != want {
+		t.Errorf("gamma did not answer: memberLine = %q, want %q", got, want)
+	}
+	got = memberLine("home", beta, gammaDown, "", nil, map[string]bool{"beta": true, "gamma": true})
+	if !strings.Contains(got, "joined not checked: checking gamma:") {
+		t.Errorf("gamma answered: memberLine = %q, want gamma's check text kept", got)
+	}
+	// A failure that names no member (a dead mount) is not dropped.
+	dead := errors.New("/beta is mounted but not answering (a dead mount)")
+	got = memberLine("home", beta, dead, "", nil, map[string]bool{"beta": true})
+	if !strings.Contains(got, "joined not checked: "+dead.Error()) {
+		t.Errorf("dead mount: memberLine = %q, want the line kept", got)
 	}
 }
 
