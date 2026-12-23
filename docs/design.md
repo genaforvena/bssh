@@ -53,8 +53,11 @@ letters, digits, `.`, `_` or `-` only (not `.` or `..`).
 | A remote machine seeing others | Linux: `sshfs -o passive` on the remote member, over the SSH channel bssh already has, the local end served by an SFTP server inside bssh (`github.com/pkg/sftp`). That view leaves out the session's own `/<machine>` mounts, so a member cannot see itself through the driver and a recursive walk ends (row 4.4). A reverse mount that does not appear fails after 10 seconds, naming the member. macOS: its built-in NFS client against a userspace NFS server inside bssh, tunnelled through SSH, so nothing is installed there. |
 | Real paths | `join` uses admin rights once to create `/<name>` for every other machine, so that scripts, configs and programs see ordinary paths. |
 
-`join` must create the entries on every member, because each one needs every other's name. It
-refuses if a name already exists in `/`.
+`join` must create the entries on every member, because each one needs every other's name. A
+`/<name>` that already exists is refused before anything is created, and the line says what is
+there and the ways out: rename the member in the network file, or empty that directory and join
+again. It is usually a member's home directory (a machine named after its user), so the old
+"remove it" would have meant deleting a home.
 
 ## Shown by experiment (throwaway code, not in this repository)
 

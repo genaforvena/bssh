@@ -37,6 +37,10 @@ $ bssh join home                         # one-time setup, the owner's act: admi
 $ bssh join home --sudo                  # same, forcing sudo even when started as root
 $ bssh home                              # you are in
 ```
+`join` refuses a `/<name>` that already exists on a machine before it creates
+anything, and says the ways out: rename the member in the network file, or
+empty that directory and join again. It is usually a member's home directory,
+since machine names are often user names.
 Rerun `tools/install.sh` to update: it installs the newest commit whose CI
 passed, keeps the previous copy as `bssh.prev`, and `bssh --version` prints the
 commit you are running.

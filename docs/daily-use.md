@@ -994,6 +994,13 @@ and it is not an error by itself; a quick mount prints nothing after it.
   A member that does not answer is named "offline" instead, with no join hint
   (`cd: beta is offline`, not `... run bssh join ...`): join cannot help a
   machine that is not there, so check that it answers first (`bssh show NAME`).
+- `home: /alpha already exists on alpha and is a directory that is not the / link a join makes; a join cannot use it. Rename the member in home.net, or empty that directory and run bssh join home again`
+  - join stops before creating anything. The `/<name>` is taken, usually by
+  the member's own home directory (a machine named after its user: `/me` is
+  `$HOME` on me), so "remove it" would mean deleting a home. Pick another
+  machine name in the network file (`bssh remove home alpha`, then `bssh add`),
+  or, if the directory is not a home, empty it and join again. `bssh show home`
+  names what each member has.
 - `/<name> is mounted on this machine (...); unmount it first, then run bssh join again`
   or `/<name> is mounted but not answering (a dead mount); ...` - a session
   that crashed or lost its machine left its mount behind. Run `fusermount3 -uz
