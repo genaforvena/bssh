@@ -292,8 +292,18 @@ func preflight(ctx context.Context, n *netfile.Network, runners []Runner, skip m
 			case "free":
 				missing[i] = append(missing[i], other)
 			default:
-				return nil, nil, fmt.Errorf("%s: /%s already exists on %s; remove it or pick another name",
-					n.Name, other.Name, m.Name)
+				// A home directory is the usual reason a /<name> is taken: a
+				// member's own home is already /<user>, and names are the
+				// network's machine names. "remove it" said nothing a person
+				// could do without deleting their home (stumble 2a9db2eb). The
+				// check says only that it is taken, so the line says which
+				// names are involved and the two ways out.
+				what := "a directory that is not empty"
+				if other.Name == m.Name {
+					what = "a directory that is not the / link a join makes"
+				}
+				return nil, nil, fmt.Errorf("%s: /%s already exists on %s and is %s; a join cannot use it. Rename the member in %s.net, or empty that directory and run bssh join %s again",
+					n.Name, other.Name, m.Name, what, n.Name, n.Name)
 			}
 		}
 	}

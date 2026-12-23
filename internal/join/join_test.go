@@ -264,6 +264,37 @@ func TestJoinCreateFailureNamesWhatIsLeft(t *testing.T) {
 	}
 }
 
+// TestJoinTakenNameSaysWhatToDo: a /<name> that already exists (usually a
+// member's home, since names are machine names) stops the join before
+// anything is created, and the line says what is there and the ways out.
+// "remove it" alone said nothing a person could do without deleting their
+// home (stumble 2a9db2eb).
+func TestJoinTakenNameSaysWhatToDo(t *testing.T) {
+	dir := t.TempDir()
+	stub := "#!/bin/sh\n" +
+		"in=$(cat)\n" +
+		"case \"$in\" in\n" +
+		"*'/alpha'*) echo taken done;;\n" + // /alpha exists on the member and is not a join's
+		"esac\n"
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(stub), 0o700); err != nil { //nolint:gosec // a test stub
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{
+		{Name: "alpha", Host: "user@alpha", Kind: netfile.SSH},
+		{Name: "beta", Host: "user@beta", Kind: netfile.SSH},
+	}}
+	err := Join(context.Background(), n, Options{})
+	if err == nil {
+		t.Fatal("Join over a taken /alpha passed")
+	}
+	for _, want := range []string{"/alpha already exists on alpha", "Rename the member in home.net", "bssh join home again"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not contain %q", err, want)
+		}
+	}
+}
+
 // TestSSHWithinShortensOnlyTheConnectTimeout: SSHWithin is SSHRunner with a
 // shorter connection bound and nothing else changed, so a check that only asks
 // whether a member answers (`bssh show`) cannot wait the full join wait. It
