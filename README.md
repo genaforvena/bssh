@@ -140,7 +140,11 @@ answers -- even another name for this same machine (`... local`) -- and its
 member fails and names join (`cannot create /beta/x: beta is a machine of
 demo, but /beta is not here`; `cd /beta` says `cd: /beta: No such file or
 directory (beta is not joined: /beta is not here, so run `bssh join demo`
-first, then `cd /beta` runs commands there)`). A bare `bssh demo` shell (or a script on stdin)
+first, then `cd /beta` runs commands there)`). A command runs once, not on every
+member: a bare name runs on the member holding the current directory (looked up on
+the others in network-file order only if it is not there), so two members that are
+one machine give one line of output, and they differ only in their `/<name>`
+paths. A bare `bssh demo` shell (or a script on stdin)
 says it once before it starts: `demo is not joined yet (... missing); run bssh
 join demo`. Outside a wake, `join` sets the members up. A member that does not
 answer is left out as usual (rule 6), so a network whose other members are down
