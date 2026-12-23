@@ -1971,12 +1971,15 @@ type PathReasonError interface {
 // message is printed: an offline member or an unknown machine, and a lazy
 // mount's error, which is not an OS one either.
 func (r *Runner) cdReason(err error) error {
+	// A handler may hand its reason wrapped in a PathError or bare (an
+	// offline member's stat comes bare): both are the handler's own text,
+	// so look for it in the whole error, and print it as it is.
+	var reason PathReasonError
+	if errors.As(err, &reason) {
+		return reason.PathReason()
+	}
 	var pe *os.PathError
 	if errors.As(err, &pe) {
-		var reason PathReasonError
-		if pe.Err != nil && errors.As(pe.Err, &reason) {
-			return reason.PathReason()
-		}
 		return nil
 	}
 	if errors.Is(err, errCheckDir) {

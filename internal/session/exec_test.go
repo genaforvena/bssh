@@ -1373,7 +1373,7 @@ func TestCdToUnjoinedMemberNamesJoin(t *testing.T) {
 	}}
 	for _, tc := range []struct{ command, errOut string }{
 		{"cd /alpha; echo st=$?", "bssh: 1: cd: /alpha: No such file or directory " +
-			"(alpha is a machine of home, but /alpha is not here: run `bssh join home` first, then `cd /alpha` runs commands there)\n"},
+			"(alpha is not joined: /alpha is not here, so run `bssh join home` first, then `cd /alpha` runs commands there)\n"},
 		{"cd /tmp; echo st=$?", ""},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
@@ -1401,7 +1401,7 @@ func TestProgramArgumentUnderUnjoinedMemberNamesJoin(t *testing.T) {
 	n := &netfile.Network{Name: "home", Machines: []netfile.Machine{
 		{Name: "alpha", Host: ""},
 	}}
-	const join = "(alpha is a machine of home, but /alpha is not here: run `bssh join home` first, then `cd /alpha` runs commands there)"
+	const join = "(alpha is not joined: /alpha is not here, so run `bssh join home` first, then `cd /alpha` runs commands there)"
 	for _, tc := range []struct{ command, errOut string }{
 		{"ls /alpha/x", "bssh: ls: /alpha/x: No such file or directory " + join + "\n"},
 		// The program word is not an argument: it keeps `no command`.

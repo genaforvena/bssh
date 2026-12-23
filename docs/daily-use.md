@@ -993,8 +993,13 @@ and it is not an error by itself; a quick mount prints nothing after it.
   /<name> run` when the `/<own name>` link `join` makes is absent: commands
   that stay off `/<name>` run, while `cd /<name>` and any path under it fail.
   A member that does not answer is named "offline" instead, with no join hint
-  (`cd: beta is offline`, not `... run bssh join ...`): join cannot help a
-  machine that is not there, so check that it answers first (`bssh show NAME`).
+  (`cd /beta: beta is offline (it does not answer now, so join cannot help
+  yet; bssh show home lists its state)`, not `... run bssh join ...`): join
+  cannot help a machine that is not there, so check that it answers first
+  (`bssh show NAME`). Both lines start with the state, so `cd /<name>` tells a
+  sleeping machine from an un-joined one: `cd /alpha: No such file or
+  directory (alpha is not joined: /alpha is not here, so run bssh join home
+  first, ...)`.
 - `home: /alpha already exists on alpha and is a directory that is not the / link a join makes; a join cannot use it. Rename the member in home.net, or empty that directory and run bssh join home again`
   - join stops before creating anything. The `/<name>` is taken, usually by
   the member's own home directory (a machine named after its user: `/me` is

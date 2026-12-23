@@ -19,7 +19,7 @@ import (
 // that never appeared says why); empty when the member simply did not answer.
 // note is extra state of the point itself (a leftover directory at /<name>),
 // so the line about the member also says what a path there really serves.
-type offlineError struct{ name, why, note string }
+type offlineError struct{ name, why, note, path, net string }
 
 func (e offlineError) Error() string {
 	msg := e.name + " is offline"
@@ -51,8 +51,18 @@ func (e offlineError) brief() string {
 }
 
 // PathReason: cd prints this instead of dash's "can't cd to PATH", which it
-// uses for every OS failure.
-func (e offlineError) PathReason() error { return e }
+// uses for every OS failure. The path is quoted and the state explained, as
+// the not-joined line does: `cd /other` said only `other is offline`, so a
+// reader could not tell why it differs from `cd /me`'s join line, or whether
+// join would help (DM #1333). It would not: a member that does not answer
+// cannot be joined.
+func (e offlineError) PathReason() error {
+	if e.path == "" || e.net == "" {
+		return e
+	}
+	return fmt.Errorf("%s: %s (it does not answer now, so join cannot help yet; bssh show %s lists its state)",
+		e.path, e.Error(), e.net)
+}
 
 // notHereError is a path under a machine whose /<name> entry is not here
 // (join has not run, or stopped half way). A plain stat says only "No such
@@ -71,8 +81,13 @@ func (e *notHereError) Error() string {
 // with the ordinary error for the path and then the join that fixes it, as
 // the `no command` hint for a member's name already does.
 func (e *notHereError) PathReason() error {
-	return fmt.Errorf("%s: No such file or directory (%s is a machine of %s, but /%s is not here: run `%s`%s first, then `cd /%s` runs commands there)",
-		e.path, e.name, e.net, e.name, JoinHint(e.net), JoinNote(), e.name)
+	// The state comes first, as a member that does not answer says `is
+	// offline` first: `cd /other` on a member nobody joined said only
+	// `other is offline` (dash's line for the missing directory), so a
+	// reader could not tell a sleeping machine from an un-joined one, or
+	// which command fixes it (DM #1333).
+	return fmt.Errorf("%s: No such file or directory (%s is not joined: /%s is not here, so run `%s`%s first, then `cd /%s` runs commands there)",
+		e.path, e.name, e.name, JoinHint(e.net), JoinNote(), e.name)
 }
 
 // notHereMember returns the machine a path is under when /<name> is not here
@@ -134,7 +149,7 @@ func (s *session) offlineMember(p string) *offlineError {
 		}
 		point := "/" + m.Name
 		if p == point || len(p) > len(point) && p[:len(point)+1] == point+"/" {
-			return &offlineError{name: m.Name, why: s.offlineWhy[m.Name], note: leftoverAt(m.Name, true)}
+			return &offlineError{name: m.Name, why: s.offlineWhy[m.Name], note: leftoverAt(m.Name, true), path: p, net: s.net.Name}
 		}
 	}
 	return nil
