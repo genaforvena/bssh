@@ -156,8 +156,17 @@ func (s *session) execHandler(next interp.ExecHandlerFunc) interp.ExecHandlerFun
 					fmt.Fprintf(hc.Stderr, "bssh: %q: Permission denied\n", args[0])
 					return interp.ExitStatus(126)
 				}
-				// "bssh:" like every other line bssh prints, so the usage log
-				// keeps it as the run's error (design.md, "Usage log").
+				// A word that is exactly a member's name is a machine, not a
+				// missing program: leading with `no command` read as "you
+				// gave no command" for `bssh demo me 'echo hi'`, though the
+				// person did (DM #1364). The machine line says how to run
+				// there instead. "bssh:" like every other line bssh prints,
+				// so the usage log keeps it as the run's error (design.md,
+				// "Usage log").
+				if hint, ok := s.memberNamedHint(args[0]); ok {
+					fmt.Fprintf(hc.Stderr, "bssh: %q: %s\n", args[0], hint)
+					return interp.ExitStatus(127)
+				}
 				fmt.Fprintf(hc.Stderr, "bssh: %q: no command%s\n", args[0], s.noCommandHint(args[0], hc.Dir))
 				return interp.ExitStatus(127)
 			}
@@ -327,9 +336,8 @@ func (s *session) noCommandHint(name, dir string) string {
 	if strings.HasPrefix(name, "/") {
 		return s.slashPathHint(name)
 	}
-	if hint, ok := s.memberNamedHint(name); ok {
-		return " (" + hint + ")"
-	}
+	// A member's own name never reaches here: the caller prints the machine
+	// line (memberHint) for it instead of `no command` (DM #1364).
 	if name == s.net.Name {
 		return fmt.Sprintf(" (%s is the network, not a command: `bssh %s ls` runs ls; in a shell run the command itself)", name, name)
 	}

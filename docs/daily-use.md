@@ -589,8 +589,10 @@ whole-tree sort). Ctrl-C still stops it.
   `home:beta is not a form bssh takes: run on the member with 'bssh home "cd
   /beta && CMD"' (/beta is its whole filesystem)`. Typing a
   member's name as a command is told how to fix it, and the fix is one that
-  works: `bssh: "beta": no command` followed by "(beta is a machine of home,
-  not a command: cd /beta runs commands there; write files under $HOME there)" when `/beta` is there. On a
+  works: `bssh: "beta": beta is a machine of home, not a command: cd /beta
+  runs commands there; write files under $HOME there` when `/beta` is there
+  (the line leads with the machine, never `no command`, since a command was
+  given). On a
   member that is not joined yet the line says so instead ("/beta is not here:
   run `bssh join home` first, then `cd /beta` runs commands there"), on one
   left out of the session ("left out of this session: it does not answer
@@ -1090,8 +1092,9 @@ and it is not an error by itself; a quick mount prints nothing after it.
   here, so run `bssh join demo2` first, then `cd /me` runs commands there)`
   (1) - a program was given a path under a member that has not been joined on
   this machine, so `/<name>` does not exist yet. The same join line follows
-  `cd /<name>`, and the `no command` hint for a member's own name still opens
-  with the machine (`beta is a machine of demo, but /beta is not here`); in a
+  `cd /<name>`, and a member's own name as a command says the same machine
+  line (`bssh: "beta": beta is a machine of demo, but /beta is not here:
+  ...`), with no `no command` in front of it; in a
   mind's wake it names the owner's act instead of `bssh join`.
 - `bssh: "path": Permission denied` (exit 126) - the file exists but cannot be
   run: a directory, or a file without the execute bit. A missing name is

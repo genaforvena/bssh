@@ -1200,16 +1200,19 @@ func TestMemberNameIsNotACommand(t *testing.T) {
 			// made: `cd /tmp` stands in the host's /tmp, not on it.
 			"tmp command -v git; echo st=$?",
 			nil, nil,
-			`bssh: "tmp": no command (tmp is a machine of home, but /tmp is not here: ` +
-				"run `bssh join home` first, then `cd /tmp` runs commands there)\nst=127\n",
+			// The machine line, not `no command`: the word is the machine,
+			// and a reader who did give a command must not be told they
+			// gave none (DM #1364).
+			`bssh: "tmp": tmp is a machine of home, but /tmp is not here: ` +
+				"run `bssh join home` first, then `cd /tmp` runs commands there\nst=127\n",
 		},
 		{
 			// Not joined: `cd /alpha` would fail too, so the line names the
 			// join first (a scratch network of two local members, #832).
 			"alpha command -v git; echo st=$?",
 			nil, nil,
-			`bssh: "alpha": no command (alpha is a machine of home, but /alpha is not here: ` +
-				"run `bssh join home` first, then `cd /alpha` runs commands there)\nst=127\n",
+			`bssh: "alpha": alpha is a machine of home, but /alpha is not here: ` +
+				"run `bssh join home` first, then `cd /alpha` runs commands there\nst=127\n",
 		},
 		{
 			// Joined and mounted: /<name> is there, so the `cd` line is the
@@ -1217,16 +1220,16 @@ func TestMemberNameIsNotACommand(t *testing.T) {
 			"gamma command -v git; echo st=$?",
 			nil,
 			[]string{"/gamma"},
-			`bssh: "gamma": no command (gamma is a machine of home, not a command: ` +
-				"`cd /gamma` runs commands there; write files under $HOME there)\nst=127\n",
+			`bssh: "gamma": gamma is a machine of home, not a command: ` +
+				"`cd /gamma` runs commands there; write files under $HOME there\nst=127\n",
 		},
 		{
 			// Left out of the session: a machine that does not answer now.
 			"beta command -v git; echo st=$?",
 			map[string]bool{"beta": true},
 			nil,
-			`bssh: "beta": no command (beta is a machine of home, left out of this session: ` +
-				"it does not answer now)\nst=127\n",
+			`bssh: "beta": beta is a machine of home, left out of this session: ` +
+				"it does not answer now\nst=127\n",
 		},
 		// A word that is no member keeps the plain line, plus where it looked.
 		{
@@ -1412,9 +1415,9 @@ func TestNotJoinedHintInWakeNamesOwner(t *testing.T) {
 	}}
 	_ = s.shell(context.Background())
 	got := errOut.String() + out.String()
-	want := `bssh: "alpha": no command (alpha is a machine of home, but /alpha is not here: ` +
+	want := `bssh: "alpha": alpha is a machine of home, but /alpha is not here: ` +
 		"run `bssh join home` (join is the owner's act here, BSSH_NO_JOIN=1: run it from the owner's shell) first, " +
-		"then `cd /alpha` runs commands there)\nst=127\n"
+		"then `cd /alpha` runs commands there\nst=127\n"
 	if got != want {
 		t.Errorf("stderr+stdout = %q, want %q", got, want)
 	}
@@ -1534,8 +1537,8 @@ func TestMemberNamedLikeItsNetwork(t *testing.T) {
 		Out: &out, Err: &errOut, Log: io.Discard,
 	}}
 	_ = s.shell(context.Background())
-	want := `bssh: "bsshnet": no command (bsshnet is a machine of bsshnet, but /bsshnet is not here: ` +
-		"run `bssh join bsshnet` first, then `cd /bsshnet` runs commands there)\nst=127\n"
+	want := `bssh: "bsshnet": bsshnet is a machine of bsshnet, but /bsshnet is not here: ` +
+		"run `bssh join bsshnet` first, then `cd /bsshnet` runs commands there\nst=127\n"
 	if got := errOut.String() + out.String(); got != want {
 		t.Errorf("stderr+stdout = %q, want %q", got, want)
 	}

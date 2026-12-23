@@ -281,7 +281,9 @@ never holds file contents and never changes a run's output.
 3. **A bare name follows where you are.** `tool` runs on the machine that holds
    your current directory, else on the first machine in the file that has it,
    else `bssh: "tool": no command` (127). Typing a machine's own name as a
-   command is told how to run there instead: `cd /alpha` when `/alpha` really
+   command leads with the machine (`bssh: "alpha": alpha is a machine of
+   home, ...`), never `no command`, and is told how to run there instead:
+   `cd /alpha` when `/alpha` really
    is the member's tree (writing there needs a writable path: your files go
    under `$HOME` on that machine, not `/`), `but /alpha is not here: run bssh join home
    first, then cd /alpha runs commands there` when it is not joined (in a mind's
