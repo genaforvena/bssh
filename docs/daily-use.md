@@ -29,10 +29,12 @@ instead (`BSSH_CONFIG_DIR=/tmp/bssh-test bssh new demo`); `join` still refuses,
 so a command run on a scratch network works with any number of members that
 answer, this machine -- but `bssh show` still says a member is `not
 joined: /<name> missing, but commands that stay off /<name> run` (there is no
-`/<name>` link until a join). Read that as: a command that does not touch
-`/<name>` runs; any path under it fails (`cd /<name>`, `cat
-/<name>/etc/hostname`), naming join as above. The line names the join for that
-path.
+`/<name>` link until a join). With several members the missing list replaces
+that short form: `not joined: me:/me2, me2:/me missing; run bssh join demo`
+(each member needs every other's entry, its own included). Read either as: a
+command that does not touch `/<name>` runs; any path under it fails (`cd
+/<name>`, `cat /<name>/etc/hostname`), naming join as above. The line names the
+join for that path.
 With two or more members that answer, even when every one of them is `local`
 (this same machine), each
 member still needs its `/<name>` entry from `join`: `bssh demo "echo hi"`
@@ -64,8 +66,11 @@ a quoted value is fine too.
 To start a scratch network over, delete its file and run `new` again: `rm
 $BSSH_CONFIG_DIR/demo.net` (or `rm -r` the whole scratch directory). `new`
 never replaces an existing file -- there is no `--force` and no `remove
-NETWORK` -- so an old `demo.net` with machines in it is what makes `new demo`
-say `demo already exists`.
+NETWORK` -- so an old `demo.net` with machines in it makes `new demo` fail
+with `bssh: new: demo already exists (/path/to/demo.net); pick another name,
+or edit it with bssh add demo MEMBER SSH-DESTINATION / bssh remove demo
+MEMBER, or delete the file` (exit 1). To keep the machines, use the network as
+it is, or `add`/`remove` to edit it.
 
 Unset `BSSH_SKIP` first if your shell has one: a name left over from your home
 network is not a machine of demo, so every command on it starts with the
@@ -847,9 +852,13 @@ another name, `alpha-host`; the host name is what commands there print), `ssh
 `light, adb ...` for a read-only one.
 
 Listing the open sessions on a network (pid, since when, terminal) is part of
-`bssh show` (row 9.6), verified by the breaker. It reads the sessions recorded
-in `/tmp` and in `$TMPDIR` when that is another directory, so a session started
-under either is listed once.
+`bssh show` (row 9.6), verified by the breaker. The last line is `sessions:
+none open` when no bssh session runs on that network now, or `sessions: N
+open` with one `session PID, since TIME, on TTY` line each. A session is open
+while a `bssh NAME` shell, command or script runs; `none open` with a shell
+you think you have open usually means it ended, or is on another network. It
+reads the sessions recorded in `/tmp` and in `$TMPDIR` when that is another
+directory, so a session started under either is listed once.
 
 Every run also appends one line to a private log at
 `~/.local/state/bssh/usage.jsonl` (`$XDG_STATE_HOME` or `$BSSH_STATE_DIR`
