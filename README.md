@@ -137,8 +137,9 @@ one member (this machine) runs commands as it is. Add a second member that
 answers -- even another name for this same machine (`... local`) -- and its
 `/<name>` is missing: `bssh demo 'echo hi'` still runs, but a path under that
 member fails and names join (`cannot create /beta/x: beta is a machine of
-demo, but /beta is not here`; `cd /beta` adds `: run bssh join demo first, then
-cd /beta runs commands there`). A bare `bssh demo` shell (or a script on stdin)
+demo, but /beta is not here`; `cd /beta` says `cd: /beta: No such file or
+directory (beta is not joined: /beta is not here, so run `bssh join demo`
+first, then `cd /beta` runs commands there)`). A bare `bssh demo` shell (or a script on stdin)
 says it once before it starts: `demo is not joined yet (... missing); run bssh
 join demo`. Outside a wake, `join` sets the members up. A member that does not
 answer is left out as usual (rule 6), so a network whose other members are down
@@ -317,7 +318,10 @@ never holds file contents and never changes a run's output.
    is not typed into a failure, and neither fact is buried in parentheses. A
    program path under a machine the network does not have says so: `bssh:
    "/nope/bin/ls": no command (nope is not a machine of home: it has alpha,
-   beta; bssh show home lists them, and /nope/bin/ls does not exist)`.
+   beta; bssh show home lists them, and /nope/bin/ls does not exist)`. The
+   program word is the one named even when it has arguments: `/nope/count.sh
+   /nope/five.txt` gives that line about `/nope/count.sh` (127), never an
+   argument's file error.
    A plain path under such a name says so instead of blaming the file:
    `cat /nope/etc/hostname` is `bssh: cat: /nope/etc/hostname: No such file or
    directory (nope is not a machine of home: it has alpha, beta; bssh show
@@ -453,7 +457,11 @@ never holds file contents and never changes a run's output.
 6. **Machines come and go.** One that is off is left out. A bare shell names it
    at the start (`bssh: alpha is offline`); a command or script names it when it
    first touches it (`bssh: cat: alpha is offline`), and that path fails at
-   once, never hangs your shell.
+   once, never hangs your shell. `cd /<name>` says more, since it can only
+   fail: `cd: /alpha: No such file or directory (alpha is not joined: ...)`
+   for a member nobody joined, and `cd: /alpha: alpha is offline (it does not
+   answer now, so join cannot help yet; bssh show home lists its state)` for
+   one that is asleep -- the state first, so the two are told apart.
 
 A `PATH` entry that is not absolute (`.`, `bin`) is a directory of the
 shell's current directory on the machine the name is looked up on, so

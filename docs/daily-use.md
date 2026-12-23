@@ -38,8 +38,9 @@ With two or more members that answer, even when every one of them is `local`
 member still needs its `/<name>` entry from `join`: `bssh demo "echo hi"`
 runs, but a path under a member whose entry is missing fails and names join
 (`cannot create /beta/x: beta is a machine of demo, but /beta is not here`;
-`cd /beta` adds `: run bssh join demo first, then cd /beta runs commands
-there`, or in a wake the same with `(join is the owner's act here,
+`cd /beta` is `cd: /beta: No such file or directory (beta is not joined:
+/beta is not here, so run `bssh join demo` first, then `cd /beta` runs
+commands there)`, or in a wake the same with `(join is the owner's act here,
 BSSH_NO_JOIN=1: run it from the owner's shell)` after the command). A bare
 `bssh demo` shell -- or a script on stdin -- says it once at the start
 instead: `demo is not joined yet (... missing); run bssh join demo` (`bssh show demo
@@ -605,8 +606,10 @@ whole-tree sort). Ctrl-C still stops it.
   (`/router` or `/router/...`, quoted too), so a mere mention -- `http://router/`,
   `/routerx`, `/router-old` -- still runs on router, not here. `cd /router` alone is not a way
   onto a remote member: it
-  exits 2 with `cd: router is offline` when router is unreachable (and so
-  does `cd /router/tmp`); when router answers but an earlier session left
+  exits 2 with `cd: /router: router is offline (it does not answer now, so
+  join cannot help yet; bssh show home lists its state)` when router is
+  unreachable (and so does `cd /router/tmp`, with its own path quoted); when
+  router answers but an earlier session left
   /router mounted and not answering, the line is instead `cd: router is
   mounted but not answering (a dead mount); unmount it: fusermount3 -uz
   /router, or restart bssh`. For a local member `/router` is only the
@@ -616,8 +619,8 @@ whole-tree sort). Ctrl-C still stops it.
   driver.
   Before `join`, even the driver's own name is missing, and bssh says
   which machine it is: `bssh demo 'cd /alpha'` is `bssh: 1: cd: /alpha: No such
-  file or directory (alpha is a machine of demo, but /alpha is not here: run
-  bssh join demo first, then cd /alpha runs commands there)` (in a wake the
+  file or directory (alpha is not joined: /alpha is not here, so run `bssh
+  join demo` first, then `cd /alpha` runs commands there)` (in a wake the
   hint names the owner's shell instead). A leftover mount there is the
   dead-mount case, not a directory: `ls /router` then fails with an I/O error
   from whatever `ls` you use (a Rust one prints its raw `Os { code: 5, ... }`),
@@ -1049,12 +1052,13 @@ and it is not an error by itself; a quick mount prints nothing after it.
   machine is: `bssh: "alpa": no command (alpa is no machine of home: did
   you mean alpha? alpha is a machine of home, not a command: `cd
   /alpha` runs commands there; write files under $HOME there)`.
-- `bssh: ls: /me: No such file or directory (me is a machine of demo2, but /me
-  is not here: run `bssh join demo2` first, then `cd /me` runs commands there)`
+- `bssh: ls: /me: No such file or directory (me is not joined: /me is not
+  here, so run `bssh join demo2` first, then `cd /me` runs commands there)`
   (1) - a program was given a path under a member that has not been joined on
   this machine, so `/<name>` does not exist yet. The same join line follows
-  `cd /<name>` and the `no command` hint for a member's own name; in a mind's
-  wake it names the owner's act instead of `bssh join`.
+  `cd /<name>`, and the `no command` hint for a member's own name still opens
+  with the machine (`beta is a machine of demo, but /beta is not here`); in a
+  mind's wake it names the owner's act instead of `bssh join`.
 - `bssh: "path": Permission denied` (exit 126) - the file exists but cannot be
   run: a directory, or a file without the execute bit. A missing name is
   `no command` with 127 instead.
@@ -1071,7 +1075,9 @@ and it is not an error by itself; a quick mount prints nothing after it.
   `cat /nope/etc/hostname` is `bssh: cat: /nope/etc/hostname: No such file or
   directory (nope is not a machine of home: it has alpha, beta; bssh show
   home lists them)` (1), and `echo x > /nope/x` is `bssh: 1:
-  cannot create /nope/x: nope is not a machine of home` (2). The command does
+  cannot create /nope/x: nope is not a machine of home: it has alpha, beta;
+  bssh show home lists them` (2), the redirect's own prefix with the same
+  list. The command does
   not run; `cd /nope/x` says the same after `cd:` (2): `cd: /nope/x: No such
   file or directory (nope is not a machine of home: it has alpha, beta; bssh
   show home lists them)` -- the ordinary error first, as any shell words it,
