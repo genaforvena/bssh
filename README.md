@@ -140,6 +140,14 @@ join demo`. Outside a wake, `join` sets the members up. A member that does not
 answer is left out as usual (rule 6), so a network whose other members are down
 still runs on this one.
 
+Extra words after the command are its arguments, not machine names:
+`bssh demo hostname me me2` runs `hostname` once (on this machine) with `me`
+and `me2` as arguments -- here the system `hostname` program prints its usage
+and exits 255 -- and never runs anything on `me` or `me2`. To run a command on
+one member, put it after `cd /<member>` inside the quoted line:
+`bssh demo 'cd /me2 && hostname'` (in a scratch network that member must be
+joined first, as above).
+
 `BSSH_CONFIG_DIR` also takes a leading `~` or `~/`, expanded to your home
 directory as a shell would (`BSSH_CONFIG_DIR=~/bssh-test` is
 `$HOME/bssh-test`, even when quoted); `~user` and a `~` elsewhere are left
