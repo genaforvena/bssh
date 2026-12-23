@@ -1162,8 +1162,8 @@ and it is not an error by itself; a quick mount prints nothing after it.
   shell's own command, so run it by itself (command ...), not by its path`.
   On a network not joined yet the
   `bssh: "/alpha/hostname": no command (no program at /alpha/hostname: a path
-  is not a command here -- drop the leading slash to run alpha/hostname, or cd
-  /<machine> (alpha, beta) and run it there)`.
+  is not a command here -- cd /<machine> (alpha, beta) and run it there, or
+  run the program by a path under the machine that has it)`.
 - `bssh: "/nosuchprogram": no command (no program at /nosuchprogram: a path is
   not a command here -- drop the leading slash to run nosuchprogram, or cd
   /<machine> (alpha, beta) and run it there)` - a leading slash makes the word
