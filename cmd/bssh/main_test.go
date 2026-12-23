@@ -117,7 +117,11 @@ func TestLoadNetworkDashWord(t *testing.T) {
 		// program with it, since `sh -x` would run a script named x (#1344).
 		{"-x", `no network -x (-x is not a network: bssh takes a network name first, and for a shell command line use bssh NETWORK 'PROGRAM -x ...'; bssh's own flags come before the network, e.g. bssh --help, bssh --version); known networks: home`},
 		// ssh's port forwarding flags: bssh has none, and sh has no -L either.
+		// -R and -D are the same class (the after-network slot tests all
+		// three), so a branch that dropped one of them fails here.
 		{"-L", `no network -L (-L is not a network: bssh has no port forwarding, and -L is ssh's flag, not a shell's; bssh takes a network name first, and its own flags come before it: bssh --help); known networks: home`},
+		{"-R", `no network -R (-R is not a network: bssh has no port forwarding, and -R is ssh's flag, not a shell's; bssh takes a network name first, and its own flags come before it: bssh --help); known networks: home`},
+		{"-D", `no network -D (-D is not a network: bssh has no port forwarding, and -D is ssh's flag, not a shell's; bssh takes a network name first, and its own flags come before it: bssh --help); known networks: home`},
 	} {
 		_, err := loadNetwork(tc.arg, nil)
 		if err == nil || err.Error() != tc.want {
