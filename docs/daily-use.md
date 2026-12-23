@@ -788,7 +788,7 @@ printing the long `cd` line for every program:
 $ for m in $(bssh show home | sed -n 's/^ *[0-9]*\. \([^ ]*\) .*/\1/p'); do
     if bssh home "cd /$m && true" >/dev/null 2>&1; then
       for p in git tmux python3; do
-        bssh home "cd /$m && $p --version >/dev/null 2>&1 && echo \"$p: $m\""
+        bssh home "cd /$m && ($p --version || $p -V) >/dev/null 2>&1 && echo \"$p: $m\""
       done
     else echo "== $m: no"; fi
   done
@@ -815,9 +815,11 @@ $ for m in $(bssh show home | sed -n 's/^ *[0-9]*\. \([^ ]*\) .*/\1/p'); do
 $ echo "failed:$failed"
 ```
 
-Not every program takes `--version`: `tmux --version` prints its usage and
-exits 1, while `tmux -V` prints the version. For a program like that try `-V`
-or `--help`, or run the subcommand you actually need and read its error.
+The loop tries `-V` as well as `--version`, because not every program takes
+`--version`: `tmux --version` prints its usage and exits 1, while `tmux -V`
+prints the version. A program that takes neither prints nothing for that
+pair: check it by hand with `--help`, or run the subcommand you actually
+need and read its error.
 
 ## How to see state
 
