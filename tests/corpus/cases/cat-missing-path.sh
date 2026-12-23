@@ -11,3 +11,5 @@ cat /tmp/definitely_missing_xyz 2>&1
 echo "tmp=$?"
 cat /nosuch_xyz_plainpath 2>&1
 echo "plain=$?"
+cat "$HOME/bssh-test/nosuchfile.txt" 2>&1
+echo "home=$?"
