@@ -162,6 +162,13 @@ keeps a usage log of every run, and `bssh usage --since 24h` (or `bssh usage
 line) finds your last failing commands after they scrolled by. Otherwise keep
 stderr visible, or save it (`bssh home 'make 2>&1 | tee /tmp/build.log'`).
 
+When the machine you need is down, both lines name it and nothing hangs: `bssh
+home 'tail -n 20 /alpha/var/log/syslog'` prints `bssh: tail: alpha is offline`
+(exit 1) -- the file is never read, so it is not "no such file" -- and you can
+still read the log of the machine you stand on: `bssh home 'tail -n 20
+/var/log/syslog'` runs there. A bare `bssh home` shell opens with the same
+one-line notice, `bssh: alpha is offline`, and keeps the rest of the network.
+
 `bssh home` with no command is a shell only when its input is a terminal. When
 it is not (a pipe, `< file`, `</dev/null`), the input is read as one script and
 run, as `sh` reads stdin: `printf 'echo hi\n' | bssh home` prints `hi` and
