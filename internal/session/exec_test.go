@@ -929,6 +929,11 @@ func TestMissingProgramNamesTheMachines(t *testing.T) {
 		// nosuchmachine uptime`, DM #1358): the line says it is no machine
 		// before it says no machine had it as a command.
 		{"nosuchmachine uptime", nil, "", `bssh: "nosuchmachine": no command (nosuchmachine is no machine of home, and no machine has it: check the spelling, or cd /<machine> and run it there; bssh show home lists the machines)` + "\n"},
+		// The hint's own placeholder, typed literally (usage class 0143a4c3,
+		// `home PROGRAM -L ...`): a word in capitals is no program and no
+		// machine, so the line says it is a placeholder and gives the shape
+		// that runs.
+		{"PROGRAM -L echo hi", nil, "", `bssh: "PROGRAM": no command (PROGRAM is a placeholder, not a program: type the program's name, e.g. bssh home 'ls -L ...')` + "\n"},
 		// beta is offline, so it was never searched: the line must not claim
 		// that no machine has it (the member-name branch says the same thing).
 		// It still names what to do next, as design.md promises for a missing

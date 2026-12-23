@@ -420,6 +420,13 @@ func (s *session) bareNameHint(name string) string {
 			leftOut = append(leftOut, m.Name)
 		}
 	}
+	// A word in capitals is no program and no machine: it is the
+	// placeholder bssh's own hint prints (`bssh home 'PROGRAM -L ...'`), so
+	// the owner typed the hint's shape instead of the program (usage class
+	// 0143a4c3). Say that, and give the real word.
+	if name == strings.ToUpper(name) && strings.Trim(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZ_") == "" {
+		return fmt.Sprintf(" (%s is a placeholder, not a program: type the program's name, e.g. bssh %s 'ls -L ...')", name, s.net.Name)
+	}
 	// A bare word is read as a machine name too (`bssh home nosuchmachine
 	// uptime`, DM #1358), so the line says the name is no machine of the
 	// network before it says no machine had it as a command.
