@@ -201,9 +201,12 @@ func New(dir, name string) (string, error) {
 }
 
 // Append adds one machine line to the network file at path, keeping the order
-// of the file. It refuses a name the network already has and a destination that
+// of the file. It refuses a name the network already has, a destination that
 // would confuse the parser (user@host, host, local, host light, or adb:SERIAL),
-// and leaves the file unchanged on any error.
+// and a destination that is another member's name (an SSH destination is a
+// host, so `bssh add demo other me` would add a second member reached at the
+// host "me" while `me` already means this machine), and leaves the file
+// unchanged on any error.
 func Append(path, name, dest string) error {
 	if err := CheckName(name); err != nil {
 		return err
@@ -239,6 +242,10 @@ func Append(path, name, dest string) error {
 		for _, other := range n.Machines {
 			if other.Name == name {
 				return fmt.Errorf("%s already has a machine %s", n.Name, name)
+			}
+			if other.Name == fields[0] {
+				return fmt.Errorf("%q is a member of %s, not an SSH destination: to reach the machine %s already names, use its destination (%s), or write `%s local` for this machine",
+					fields[0], n.Name, other.Name, other.Host, name)
 			}
 		}
 	}

@@ -120,6 +120,7 @@ func checkAppendRefusals(t *testing.T, path, before string) {
 		{"epsilon", "-oProxyCommand=x"}, // read as an ssh option
 		{"epsilon", "adb:"},             // adb with no serial
 		{"epsilon", "local light"},      // this machine is not light
+		{"epsilon", "alpha"},            // alpha is a member: a name, not a destination
 	} {
 		if err := Append(path, tc.name, tc.host); err == nil {
 			t.Errorf("Append(%q, %q) succeeded", tc.name, tc.host)
@@ -182,6 +183,25 @@ func TestAppend(t *testing.T) {
 	}
 	if m := n.Machines[4]; m.Name != "phone" || !m.Light() || m.ADB != "SERIAL" {
 		t.Errorf("phone = %+v, want a light adb member", m)
+	}
+}
+
+// TestAppendMemberNameNamesTheFix: a destination that is another member's name
+// is refused with what to type instead, not written as a host (#1341: `bssh add
+// demo other me` made `me` and `other` both mean this machine, and `show` then
+// called `other` unreachable, so a person chased a network problem that did not
+// exist).
+func TestAppendMemberNameNamesTheFix(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "demo.net")
+	writeNet(t, path, "me local\n")
+	err := Append(path, "other", "me")
+	want := `"me" is a member of demo, not an SSH destination: to reach the machine me already names, use its destination (local), or write ` + "`other local`" + ` for this machine`
+	if err == nil || err.Error() != want {
+		t.Errorf("Append(other, me) = %v; want %q", err, want)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "me local\n" {
+		t.Errorf("a refused Append changed the file: %q, %v", data, err)
 	}
 }
 

@@ -1152,6 +1152,14 @@ and it is not an error by itself; a quick mount prints nothing after it.
   run; the `bssh:` prefix is the file's error line, not a broken network).
   Pick another name, extend it with `bssh add`, take machines out with
   `bssh remove`, or delete the file.
+- `bssh: add: "me" is a member of demo, not an SSH destination: to reach the machine me already names, use its destination (local), or write `other local` for this machine`
+  - the destination is a member's name, not a host. `bssh add demo other me`
+  would make `other` reach ssh at the host `me`, while `me` already means this
+  machine, so `bssh show demo` would list two members for one machine and call
+  one of them unreachable. The line names the existing member's real
+  destination and the command for a second name for this machine; a host that
+  happens to share a member's name is written as an SSH destination
+  (`user@me` or `me.example`).
 - `bssh: join changes a network or a machine and is not allowed from a mind's wake (BSSH_NO_JOIN=1); ask the owner to run bssh join`
   (exit 2; `new`, `add` and `remove` say the same with their own name) - this
   shell is an automated wake, not the owner's, and the command would touch the
