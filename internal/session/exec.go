@@ -299,12 +299,7 @@ func (s *session) elsewhereHint(name string) string {
 // both, with the members to stand on, so a typo is fixed from it (#1091).
 func (s *session) noCommandHint(name, dir string) string {
 	if strings.HasPrefix(name, "-") {
-		// The flags of the program people mean most often (`-h`, `-c`) are
-		// not bssh's: bssh's own are before the network word, and after it
-		// the words go to the shell on the network. So name what bssh does
-		// take, not only the quoting (the owner tried `home -h`,
-		// `home --version` and `home -x`).
-		return fmt.Sprintf(" (quote the command line: bssh %s 'sh -c \"...\"'; bssh's own flags come before the network, e.g. bssh --help, bssh --version)", s.net.Name)
+		return s.dashWordHint(name)
 	}
 	// The owner's `home 'df -h / | tail -1'` (inside the shell) quoted the
 	// whole line, so it became one word: a name with spaces is no program
@@ -386,6 +381,22 @@ func (s *session) noCommandHint(name, dir string) string {
 		return s.bareNameHint()
 	}
 	return ""
+}
+
+// dashWordHint: a dash-leading word after the network is not bssh's flag --
+// bssh's own are before the network word -- so the line names what to type
+// instead and where the flags do go (the owner tried `home -h`,
+// `home --version` and `home -x`).
+func (s *session) dashWordHint(name string) string {
+	// sh takes -c and little else of these: naming `sh -c "..."` for -L sent
+	// the owner to `sh: 0: Illegal option -L` (DM #1344, the same lesson as
+	// the network slot). The quoted form works for any word only as
+	// `PROGRAM -L ...`, so every other word names a program placeholder.
+	form := "bssh " + s.net.Name + " 'sh -c \"...\"'"
+	if name != "-c" {
+		form = "bssh " + s.net.Name + " 'PROGRAM " + name + " ...'"
+	}
+	return fmt.Sprintf(" (quote the command line: %s; bssh's own flags come before the network, e.g. bssh --help, bssh --version)", form)
 }
 
 // bareNameHint is the line for a bare name no machine has: it says the name

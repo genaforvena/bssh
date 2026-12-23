@@ -188,10 +188,13 @@ is answered as what it is, not as a missing machine: `bssh -c 'echo hi'` says
 a shell command line use bssh NETWORK 'sh -c "..."'; ...)`, and any other
 dash word names `bssh NETWORK 'PROGRAM WORD ...'` instead, since `sh` takes
 only `-c` (and not ssh's `-L`: bssh has no port forwarding, and the error says
-so). A `--` is dropped in two places, as ssh does: before the command word
-(`bssh -- home` is `bssh home`) and after the network (`bssh home -- uname -s`
-is `bssh home uname -s`). A command's own arguments keep it: `bssh show --
-demo` is show with two arguments, and says so.
+so). After the network the same holds: `bssh home -c '...'` names
+`bssh home 'sh -c "..."'`, and any other word names `bssh home 'PROGRAM WORD
+...'`, since `sh -L` writes `Illegal option -L`. A `--` is dropped in two
+places, as ssh does: before the command word (`bssh -- home` is `bssh home`)
+and after the network (`bssh home -- uname -s` is `bssh home uname -s`). A
+command's own arguments keep it: `bssh show -- demo` is show with two
+arguments, and says so.
 
 `-h`, `--help` and `help` print the command list, and after a command word
 they are that command's help: `bssh show --help`, `bssh add -h` and `bssh

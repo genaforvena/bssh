@@ -1295,7 +1295,19 @@ func TestMemberNameIsNotACommand(t *testing.T) {
 // about the help and version flags they wanted.
 func TestDashWordAfterNetworkSaysWhereFlagsGo(t *testing.T) {
 	net := &netfile.Network{Name: "home", Machines: []netfile.Machine{{Name: "alpha", Host: ""}}}
-	for _, word := range []string{"-h", "--help", "-v", "--version", "-x"} {
+	// -c is the one word sh takes; for every other word (ssh's -L, -x)
+	// naming `sh -c "..."` sent the owner to `sh: Illegal option -L`
+	// (DM #1344), so the form names a program placeholder instead.
+	for _, tc := range []struct{ word, form string }{
+		{"-c", `bssh home 'sh -c "..."'`},
+		{"-h", `bssh home 'PROGRAM -h ...'`},
+		{"--help", `bssh home 'PROGRAM --help ...'`},
+		{"-v", `bssh home 'PROGRAM -v ...'`},
+		{"--version", `bssh home 'PROGRAM --version ...'`},
+		{"-x", `bssh home 'PROGRAM -x ...'`},
+		{"-L", `bssh home 'PROGRAM -L ...'`},
+	} {
+		word := tc.word
 		var out, errOut bytes.Buffer
 		s := &session{net: net, opts: Options{
 			In: strings.NewReader(""), Command: word,
@@ -1305,7 +1317,7 @@ func TestDashWordAfterNetworkSaysWhereFlagsGo(t *testing.T) {
 		got := errOut.String()
 		for _, want := range []string{
 			`bssh: "` + word + `": no command`,
-			`bssh home 'sh -c "..."'`,
+			tc.form,
 			"bssh's own flags come before the network",
 			"bssh --help",
 			"bssh --version",

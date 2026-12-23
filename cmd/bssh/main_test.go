@@ -943,7 +943,9 @@ func TestNetworkNamedLikeAMemberThatIsThisMachine(t *testing.T) {
 
 // TestDashCommandSaysQuoteTheLine: `bssh home -c '...'` (ssh's flag copied
 // onto bssh) names no command, so the error must say the fix: bssh takes a
-// quoted command line after the network, no -c flag.
+// quoted command line after the network, no -c flag. Only -c is a word sh
+// takes, so only it names `sh -c "..."`; any other word (ssh's -L) names a
+// program placeholder, since `sh -L` wrote `Illegal option -L` (DM #1344).
 func TestDashCommandSaysQuoteTheLine(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("BSSH_SKIP", "")
@@ -952,15 +954,23 @@ func TestDashCommandSaysQuoteTheLine(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "home.net"), []byte("alpha local\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, flag := range []string{"-c", "-h", "--version", "-v", "-x"} {
+	for _, tc := range []struct{ flag, form string }{
+		{"-c", `quote the command line: bssh home 'sh -c "..."'`},
+		{"-h", `quote the command line: bssh home 'PROGRAM -h ...'`},
+		{"--version", `quote the command line: bssh home 'PROGRAM --version ...'`},
+		{"-v", `quote the command line: bssh home 'PROGRAM -v ...'`},
+		{"-x", `quote the command line: bssh home 'PROGRAM -x ...'`},
+		{"-L", `quote the command line: bssh home 'PROGRAM -L ...'`},
+	} {
+		flag := tc.flag
 		t.Run(flag, func(t *testing.T) {
 			errOut := captureStderr(t, func() {
 				if code := runMain([]string{"home", flag, "echo", "hi"}); code != 127 {
 					t.Errorf("bssh home %s ... exited %d, want 127", flag, code)
 				}
 			})
-			if !strings.Contains(errOut, fmt.Sprintf("%q: no command", flag)) || !strings.Contains(errOut, `quote the command line: bssh home 'sh -c "..."'`) {
-				t.Errorf("stderr %q; want the no command line naming the quoted form", errOut)
+			if !strings.Contains(errOut, fmt.Sprintf("%q: no command", flag)) || !strings.Contains(errOut, tc.form) {
+				t.Errorf("stderr %q; want the no command line naming %q", errOut, tc.form)
 			}
 			if !strings.Contains(errOut, "bssh --help, bssh --version") {
 				t.Errorf("stderr %q; want bssh's own flags named before the network", errOut)
