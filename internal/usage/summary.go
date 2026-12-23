@@ -190,10 +190,13 @@ func Summarize(entries []Entry, since time.Time, lastN int, only string) Report 
 			d.Failed++
 		}
 		if e.Err != "" {
-			ec := errs[e.Err]
+			// A field is free text (a member's error can carry a newline):
+			// one error is one row, so it is keyed and shown on one line.
+			err := shortLine(e.Err)
+			ec := errs[err]
 			if ec == nil {
-				ec = &ErrorCount{Err: e.Err}
-				errs[e.Err] = ec
+				ec = &ErrorCount{Err: err}
+				errs[err] = ec
 			}
 			ec.Count++
 			if ec.Example == "" {
@@ -285,7 +288,9 @@ func whoWord(who string) string {
 	case "other":
 		return "program"
 	}
-	return who
+	// A field is free text: the who value is one word on one line, whatever
+	// the log holds (a newline would split a summary row).
+	return oneLine(who)
 }
 
 // Caller names a caller as a person typed it -- terminal, service or program,

@@ -151,6 +151,37 @@ func TestLastRowSaysWho(t *testing.T) {
 	}
 }
 
+// TestFieldNewlinesStayOnOneRow: a log field is free text -- a member's error
+// or a foreign who value can carry a newline -- and every summary row is one
+// line: a forged "99 runs" inside a field must not read as a row of its own.
+func TestFieldNewlinesStayOnOneRow(t *testing.T) {
+	forged := "tty\n  99 runs, 0 failed"
+	entries := []Entry{
+		{When: day(9), Who: forged, Cmd: "home true", Elapsed: time.Millisecond, Err: "boom\n  errors:\n  99× fake  (fake)"},
+	}
+	r := Summarize(entries, time.Time{}, 1, "")
+	for _, line := range r.Lines() {
+		if strings.ContainsAny(line, "\n\r") {
+			t.Errorf("row %q holds a newline", line)
+		}
+	}
+	lines := r.Lines()
+	want := []string{
+		"1 runs, 0 failed",
+		"  2026-12-09  1 runs, 0 failed",
+		"errors:",
+		"  1× boom errors: 99× fake (fake)  (home true)",
+		"slowest: (of 1 runs)",
+		"       1 ms  2026-12-09T12:00Z  tty 99 runs, 0 failed rc 0  home true",
+		"who: tty 99 runs, 0 failed 1",
+		"last:",
+		"  2026-12-09T12:00Z  tty 99 runs, 0 failed rc 0      1 ms  home true",
+	}
+	if got := strings.Join(lines, "\n"); got != strings.Join(want, "\n") {
+		t.Errorf("Lines() =\n%s\nwant\n%s", got, strings.Join(want, "\n"))
+	}
+}
+
 // TestSummarizeOnly: --only keeps one caller in every section, so the counts,
 // who line and last list are all about the runs it kept.
 func TestSummarizeOnly(t *testing.T) {
