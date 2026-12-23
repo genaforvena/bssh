@@ -395,6 +395,13 @@ func (s *session) noCommandHint(name, dir string) string {
 	return ""
 }
 
+// ForwardFlag is ssh's port forwarding flag at the start of name: -L, -R or
+// -D, alone or with its spec attached (-L8080:localhost:80), which is how
+// ssh also takes it. The flag itself is name[:2].
+func ForwardFlag(name string) bool {
+	return len(name) >= 2 && (name[:2] == "-L" || name[:2] == "-R" || name[:2] == "-D")
+}
+
 // dashWordHint: a dash-leading word after the network is not bssh's flag --
 // bssh's own are before the network word -- so the line names what to type
 // instead and where the flags do go (the owner tried `home -h`,
@@ -403,9 +410,10 @@ func (s *session) dashWordHint(name string) string {
 	// -L, -R and -D are ssh's port forwarding flags: bssh has none, and sh
 	// has no -L either, so quoting the line would still fail. The network
 	// slot says so (DM #1344); this one said only "quote it", which read as
-	// "then -L works" (DM #1365).
-	if name == "-L" || name == "-R" || name == "-D" {
-		return fmt.Sprintf(" (%s is not a command: bssh has no port forwarding, and %s is ssh's flag, not a shell's; bssh's own flags come before the network, e.g. bssh --help, bssh --version)", name, name)
+	// "then -L works" (DM #1365). The attached spec (-L8080:host:80) is the
+	// same flag, and got the same misleading line.
+	if ForwardFlag(name) {
+		return fmt.Sprintf(" (%s is not a command: bssh has no port forwarding, and %s is ssh's flag, not a shell's; bssh's own flags come before the network, e.g. bssh --help, bssh --version)", name, name[:2])
 	}
 	// sh takes -c and little else of these: naming `sh -c "..."` for -L sent
 	// the owner to `sh: 0: Illegal option -L` (DM #1344, the same lesson as

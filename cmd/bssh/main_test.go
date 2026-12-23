@@ -122,6 +122,11 @@ func TestLoadNetworkDashWord(t *testing.T) {
 		{"-L", `no network -L (-L is not a network: bssh has no port forwarding, and -L is ssh's flag, not a shell's; bssh takes a network name first, and its own flags come before it: bssh --help); known networks: home`},
 		{"-R", `no network -R (-R is not a network: bssh has no port forwarding, and -R is ssh's flag, not a shell's; bssh takes a network name first, and its own flags come before it: bssh --help); known networks: home`},
 		{"-D", `no network -D (-D is not a network: bssh has no port forwarding, and -D is ssh's flag, not a shell's; bssh takes a network name first, and its own flags come before it: bssh --help); known networks: home`},
+		// The spec attached is the same flag, and got the generic
+		// "use bssh NETWORK 'PROGRAM ...'" line before.
+		{"-L8080:localhost:80", `no network -L8080:localhost:80 (-L8080:localhost:80 is not a network: bssh has no port forwarding, and -L is ssh's flag, not a shell's; bssh takes a network name first, and its own flags come before it: bssh --help); known networks: home`},
+		{"-R9000:localhost:22", `no network -R9000:localhost:22 (-R9000:localhost:22 is not a network: bssh has no port forwarding, and -R is ssh's flag, not a shell's; bssh takes a network name first, and its own flags come before it: bssh --help); known networks: home`},
+		{"-D1080", `no network -D1080 (-D1080 is not a network: bssh has no port forwarding, and -D is ssh's flag, not a shell's; bssh takes a network name first, and its own flags come before it: bssh --help); known networks: home`},
 	} {
 		_, err := loadNetwork(tc.arg, nil)
 		if err == nil || err.Error() != tc.want {
@@ -980,6 +985,11 @@ func TestDashCommandSaysQuoteTheLine(t *testing.T) {
 		{"-L", `bssh has no port forwarding, and -L is ssh's flag`},
 		{"-R", `bssh has no port forwarding, and -R is ssh's flag`},
 		{"-D", `bssh has no port forwarding, and -D is ssh's flag`},
+		// The spec attached (-L8080:host:80) is the same flag; it got the
+		// "quote the command line" line, which reads as "then -L works".
+		{"-L8080:localhost:80", `bssh has no port forwarding, and -L is ssh's flag`},
+		{"-R9000:localhost:22", `bssh has no port forwarding, and -R is ssh's flag`},
+		{"-D1080", `bssh has no port forwarding, and -D is ssh's flag`},
 	} {
 		flag := tc.flag
 		t.Run(flag, func(t *testing.T) {

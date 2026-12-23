@@ -863,9 +863,10 @@ func loadNetwork(arg string, now func(netfile.Machine) string) (*netfile.Network
 			}
 			// -L, -R and -D are ssh's port forwarding flags: bssh has none,
 			// and sh has no -L either, so naming `sh -L "..."` named a
-			// command that fails (DM #1344).
-			if arg == "-L" || arg == "-R" || arg == "-D" {
-				return nil, fmt.Errorf("no network %s (%s is not a network: bssh has no port forwarding, and %s is ssh's flag, not a shell's; bssh takes a network name first, and its own flags come before it: bssh --help); %s", arg, arg, arg, knownNetworks(dir))
+			// command that fails (DM #1344). The attached spec
+			// (-L8080:host:80) is the same flag.
+			if session.ForwardFlag(arg) {
+				return nil, fmt.Errorf("no network %s (%s is not a network: bssh has no port forwarding, and %s is ssh's flag, not a shell's; bssh takes a network name first, and its own flags come before it: bssh --help); %s", arg, arg, arg[:2], knownNetworks(dir))
 			}
 			// After the network the words are the shell's line, so the form
 			// that runs any dash word is the program with it, quoted. sh has
