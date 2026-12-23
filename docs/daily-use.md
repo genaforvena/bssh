@@ -947,21 +947,21 @@ and it is not an error by itself; a quick mount prints nothing after it.
   `/alpha/ls` is `/ls`, and `bssh home "/alpha/ls"` fails with `no command`.
   For anything else, stand on the member: `bssh home 'cd /alpha && ls'`.
   When alpha does not answer, that command says so at the `cd`: `bssh: 1: cd:
-  alpha is offline` (or `alpha is mounted but not answering (a dead mount); ...`),
-  and then nothing under /alpha can be read -- the hint is the shape to use,
-  not a promise the machine answers now.
+  alpha is offline` (or `alpha is mounted but not answering (a dead mount);
+  ...`), and then nothing under /alpha can be read -- the hint is the shape to
+  use, not a promise the machine answers now.
   `bssh home CMD` alone runs on the driver itself. A `/<member>/...` path in
   the network slot gets the same line with the path kept: `/router/uptime
   (router is a member of home, not a network: run 'bssh home
   /router/uptime')`. The list names networks, not machines, and `bssh show
   home` lists home's machines. A run that opens a network (`bssh NETWORK ...`)
-  also says what `bssh show` would say about that member right now, in place of
-  the suggestion: `beta is a member of home, not a network: unreachable
-  (refused); once it answers, run on it with 'bssh home "cd /beta && CMD"'
-  (/beta is its whole filesystem)` for a machine that does not answer, so an
-  offline machine is not read as "no such machine" and the suggested command is
-  not typed into a failure. A member that answers keeps the plain hint, with
-  no state word. `bssh join` keeps the plain hint, since it checks the members itself.
+  also says what `bssh show` would say about that member right now, in place
+  of the suggestion when it does not answer: `beta is a member of home, not a
+  network: unreachable (refused); once it answers, run on it with 'bssh home
+  "cd /beta && CMD"' (/beta is its whole filesystem)`, so an offline machine
+  is not read as "no such machine" and the suggested command is not typed
+  into a failure. A member that answers keeps the plain hint, with no state
+  word. `bssh join` keeps the plain hint, since it checks the members itself.
   `bssh remove` and `bssh add` take the network first, and `remove` shows it
   when the two are the wrong way round: `bssh remove me2 demo` says `no network
   me2 (did you mean 'bssh remove demo me2'? usage: bssh remove NAME MEMBER);
