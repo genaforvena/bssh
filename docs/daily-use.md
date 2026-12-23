@@ -955,12 +955,13 @@ and it is not an error by itself; a quick mount prints nothing after it.
   (router is a member of home, not a network: run 'bssh home
   /router/uptime')`. The list names networks, not machines, and `bssh show
   home` lists home's machines. A run that opens a network (`bssh NETWORK ...`)
-  also says what `bssh show` would say about that member right now, after the
-  command: `beta is a member of home, not a network: run on it
-  with 'bssh home "cd /beta && CMD"' (/beta is its whole filesystem);
-  unreachable (refused)` for a machine that does not answer, or `...
-  reachable` for one that does -- so an offline machine is not read as "no such
-  machine". `bssh join` keeps the plain hint, since it checks the members itself.
+  also says what `bssh show` would say about that member right now, in place of
+  the suggestion: `beta is a member of home, not a network: unreachable
+  (refused); once it answers, run on it with 'bssh home "cd /beta && CMD"'
+  (/beta is its whole filesystem)` for a machine that does not answer, so an
+  offline machine is not read as "no such machine" and the suggested command is
+  not typed into a failure. A member that answers keeps the plain hint, with
+  no state word. `bssh join` keeps the plain hint, since it checks the members itself.
   `bssh remove` and `bssh add` take the network first, and `remove` shows it
   when the two are the wrong way round: `bssh remove me2 demo` says `no network
   me2 (did you mean 'bssh remove demo me2'? usage: bssh remove NAME MEMBER);

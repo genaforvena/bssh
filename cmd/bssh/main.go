@@ -645,8 +645,9 @@ func knownNetworks(dir string) string {
 // `bssh home /router/uptime`. A member name is only looked for among the
 // networks whose file loaded. now, when not nil, adds what is known about the
 // member right now (memberAnswer): a session run then says the machine is
-// unreachable instead of only "not a network" (#1130), while join keeps the
-// plain hint and dials nothing.
+// unreachable instead of only "not a network" (#1130), and the suggestion is
+// then what to do once it answers, not a command that fails now (DM #1328),
+// while join keeps the plain hint and dials nothing.
 //
 // The line is the member reading itself, not `no network NAME` first: a person
 // reads "no network beta" and stops, and the sentence that helps (run it through
@@ -689,18 +690,23 @@ func memberOfNetworkHint(dir, arg string, now func(netfile.Machine) string) stri
 					state, known = s, true
 				}
 			}
-			if rest != "" {
-				run := fmt.Sprintf("run 'bssh %s /%s%s'", n.Name, member, rest)
-				if known {
-					return fmt.Sprintf("%s is a member of %s, not a network: %s; %s", member, n.Name, run, state)
-				}
-				return fmt.Sprintf("%s is a member of %s, not a network: %s", member, n.Name, run)
-			}
 			run := fmt.Sprintf("run on it with 'bssh %s \"cd /%s && CMD\"' (/%s is its whole filesystem)", n.Name, member, member)
-			if known {
-				return fmt.Sprintf("%s is a member of %s, not a network: %s; %s", arg, n.Name, run, state)
+			lead := arg
+			if rest != "" {
+				run = fmt.Sprintf("run 'bssh %s /%s%s'", n.Name, member, rest)
+				lead = member
 			}
-			return fmt.Sprintf("%s is a member of %s, not a network: %s", arg, n.Name, run)
+			switch {
+			case !known || state == "reachable":
+				return fmt.Sprintf("%s is a member of %s, not a network: %s", lead, n.Name, run)
+			default:
+				// The suggestion must not read as something that works now:
+				// for an offline member it fails the moment it is typed (DM
+				// #1328: "cd /beta && tail ..." was the advice, then beta
+				// was offline). The state comes first and the run is what
+				// to do once it answers.
+				return fmt.Sprintf("%s is a member of %s, not a network: %s; once it answers, %s", lead, n.Name, state, run)
+			}
 		}
 	}
 	return ""

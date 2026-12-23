@@ -235,7 +235,7 @@ func TestMemberHintAddsTheMembersState(t *testing.T) {
 		return "unreachable (refused)"
 	}
 	_, err := loadNetwork("beta", now)
-	want := `beta is a member of home, not a network: run on it with 'bssh home "cd /beta && CMD"' (/beta is its whole filesystem); unreachable (refused)`
+	want := `beta is a member of home, not a network: unreachable (refused); once it answers, run on it with 'bssh home "cd /beta && CMD"' (/beta is its whole filesystem)`
 	if err == nil || err.Error() != want {
 		t.Errorf("member name with a probe = %v; want %q", err, want)
 	}
@@ -243,9 +243,17 @@ func TestMemberHintAddsTheMembersState(t *testing.T) {
 		t.Errorf("the probe was not asked about beta: %v", asked)
 	}
 	_, err = loadNetwork("/beta/etc/hostname", now)
-	want = "beta is a member of home, not a network: run 'bssh home /beta/etc/hostname'; unreachable (refused)"
+	want = "beta is a member of home, not a network: unreachable (refused); once it answers, run 'bssh home /beta/etc/hostname'"
 	if err == nil || err.Error() != want {
 		t.Errorf("member path with a probe = %v; want %q", err, want)
+	}
+	// A member that answers keeps the suggestion as the thing to type: no
+	// state word, since "reachable" is not news.
+	reachable := func(netfile.Machine) string { return "reachable" }
+	_, err = loadNetwork("beta", reachable)
+	want = `beta is a member of home, not a network: run on it with 'bssh home "cd /beta && CMD"' (/beta is its whole filesystem)`
+	if err == nil || err.Error() != want {
+		t.Errorf("member name with an answering probe = %v; want %q", err, want)
 	}
 	// No probe (join): the hint is as before.
 	if _, err := loadNetwork("beta", nil); err == nil || strings.Contains(err.Error(), "unreachable") {

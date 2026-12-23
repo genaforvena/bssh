@@ -305,13 +305,15 @@ never holds file contents and never changes a run's output.
    counts: `cd /router && ...`, `/router/bin/ls`, `cat /router/etc/hostname`
    (quoted ones too). A mere mention is not its tree -- `http://router/`,
    `/routerx`, `/router-old` -- so the command is still routed there rather
-   than run here with this machine's answer read as router's. When the name is a member of a network, the
-   line is that reading, not `no network`: `beta is a member of home, not a
-   network: run on it with 'bssh home "cd /beta && CMD"' (/beta is its whole
-   filesystem)`, and a run that opens a network adds what `bssh show` would
-   say about that member right now after it: `... ; unreachable (refused)` --
-   so an offline machine is not read as no such machine, and neither fact is
-   buried in parentheses. A
+  than run here with this machine's answer read as router's. When the name is a member of a network, the
+  line is that reading, not `no network`: `beta is a member of home, not a
+  network: run on it with 'bssh home "cd /beta && CMD"' (/beta is its whole
+  filesystem)`, and a run that opens a network puts what `bssh show` would
+  say about that member right now in place of the suggestion: `beta is a
+  member of home, not a network: unreachable (refused); once it answers, run
+  on it with 'bssh home "cd /beta && CMD"' (/beta is its whole filesystem)` --
+  so an offline machine is not read as no such machine, the suggested command
+  is not typed into a failure, and neither fact is buried in parentheses. A
    program path under a machine the network does not have says so: `bssh:
    "/nope/bin/ls": no command (nope is not a machine of home: it has alpha,
    beta; bssh show home lists them, and /nope/bin/ls does not exist)`.
