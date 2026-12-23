@@ -955,8 +955,10 @@ func TestNetworkNamedLikeAMemberThatIsThisMachine(t *testing.T) {
 // TestDashCommandSaysQuoteTheLine: `bssh home -c '...'` (ssh's flag copied
 // onto bssh) names no command, so the error must say the fix: bssh takes a
 // quoted command line after the network, no -c flag. Only -c is a word sh
-// takes, so only it names `sh -c "..."`; any other word (ssh's -L) names a
-// program placeholder, since `sh -L` wrote `Illegal option -L` (DM #1344).
+// takes, so only it names `sh -c "..."`; any other word names a program
+// placeholder, since `sh -L` wrote `Illegal option -L` (DM #1344). ssh's port
+// forwarding flags (-L, -R, -D) have no shell form at all, so they say bssh
+// has none instead of naming a command that would fail (DM #1365).
 func TestDashCommandSaysQuoteTheLine(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("BSSH_SKIP", "")
@@ -971,7 +973,9 @@ func TestDashCommandSaysQuoteTheLine(t *testing.T) {
 		{"--version", `quote the command line: bssh home 'PROGRAM --version ...'`},
 		{"-v", `quote the command line: bssh home 'PROGRAM -v ...'`},
 		{"-x", `quote the command line: bssh home 'PROGRAM -x ...'`},
-		{"-L", `quote the command line: bssh home 'PROGRAM -L ...'`},
+		{"-L", `bssh has no port forwarding, and -L is ssh's flag`},
+		{"-R", `bssh has no port forwarding, and -R is ssh's flag`},
+		{"-D", `bssh has no port forwarding, and -D is ssh's flag`},
 	} {
 		flag := tc.flag
 		t.Run(flag, func(t *testing.T) {

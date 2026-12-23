@@ -400,6 +400,13 @@ func (s *session) noCommandHint(name, dir string) string {
 // instead and where the flags do go (the owner tried `home -h`,
 // `home --version` and `home -x`).
 func (s *session) dashWordHint(name string) string {
+	// -L, -R and -D are ssh's port forwarding flags: bssh has none, and sh
+	// has no -L either, so quoting the line would still fail. The network
+	// slot says so (DM #1344); this one said only "quote it", which read as
+	// "then -L works" (DM #1365).
+	if name == "-L" || name == "-R" || name == "-D" {
+		return fmt.Sprintf(" (%s is not a command: bssh has no port forwarding, and %s is ssh's flag, not a shell's; bssh's own flags come before the network, e.g. bssh --help, bssh --version)", name, name)
+	}
 	// sh takes -c and little else of these: naming `sh -c "..."` for -L sent
 	// the owner to `sh: 0: Illegal option -L` (DM #1344, the same lesson as
 	// the network slot). The quoted form works for any word only as

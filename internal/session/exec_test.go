@@ -1310,14 +1310,22 @@ func TestDashWordAfterNetworkSaysWhereFlagsGo(t *testing.T) {
 	// -c is the one word sh takes; for every other word (ssh's -L, -x)
 	// naming `sh -c "..."` sent the owner to `sh: Illegal option -L`
 	// (DM #1344), so the form names a program placeholder instead.
-	for _, tc := range []struct{ word, form string }{
-		{"-c", `bssh home 'sh -c "..."'`},
-		{"-h", `bssh home 'PROGRAM -h ...'`},
-		{"--help", `bssh home 'PROGRAM --help ...'`},
-		{"-v", `bssh home 'PROGRAM -v ...'`},
-		{"--version", `bssh home 'PROGRAM --version ...'`},
-		{"-x", `bssh home 'PROGRAM -x ...'`},
-		{"-L", `bssh home 'PROGRAM -L ...'`},
+	// ssh's port forwarding flags have no shell form at all: quoting the
+	// line would still fail, so those words must not name one (DM #1365).
+	for _, tc := range []struct {
+		word string
+		want []string
+		not  string
+	}{
+		{"-c", []string{`bssh home 'sh -c "..."'`, "bssh's own flags come before the network", "bssh --help", "bssh --version"}, "bssh has no port forwarding"},
+		{"-h", []string{`bssh home 'PROGRAM -h ...'`}, "bssh has no port forwarding"},
+		{"--help", []string{`bssh home 'PROGRAM --help ...'`}, "bssh has no port forwarding"},
+		{"-v", []string{`bssh home 'PROGRAM -v ...'`}, "bssh has no port forwarding"},
+		{"--version", []string{`bssh home 'PROGRAM --version ...'`}, "bssh has no port forwarding"},
+		{"-x", []string{`bssh home 'PROGRAM -x ...'`}, "bssh has no port forwarding"},
+		{"-L", []string{"bssh has no port forwarding", "ssh's flag"}, "quote the command line"},
+		{"-R", []string{"bssh has no port forwarding", "ssh's flag"}, "quote the command line"},
+		{"-D", []string{"bssh has no port forwarding", "ssh's flag"}, "quote the command line"},
 	} {
 		word := tc.word
 		var out, errOut bytes.Buffer
@@ -1327,16 +1335,13 @@ func TestDashWordAfterNetworkSaysWhereFlagsGo(t *testing.T) {
 		}}
 		_ = s.shell(context.Background())
 		got := errOut.String()
-		for _, want := range []string{
-			`bssh: "` + word + `": no command`,
-			tc.form,
-			"bssh's own flags come before the network",
-			"bssh --help",
-			"bssh --version",
-		} {
+		for _, want := range append([]string{`bssh: "` + word + `": no command`}, tc.want...) {
 			if !strings.Contains(got, want) {
 				t.Errorf("%s: stderr = %q, want it to contain %q", word, got, want)
 			}
+		}
+		if strings.Contains(got, tc.not) {
+			t.Errorf("%s: stderr = %q, want it not to contain %q", word, got, tc.not)
 		}
 	}
 }
