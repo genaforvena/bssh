@@ -88,13 +88,30 @@ func TestLoadNetworkByNameFileNameAndPath(t *testing.T) {
 	if _, err := loadNetwork("home", nil); err != nil {
 		t.Errorf("a network name was read as a machine: %v", err)
 	}
-	// A dash-leading word is a flag, not a network: `bssh -c 'echo hi'` was
-	// answered "no machine is named -c" (91 runs), which never says that -c is
-	// ssh's flag and bssh wants the quoted line after the network.
-	_, err = loadNetwork("-c", nil)
-	want = `no network -c (-c is not a network: bssh takes a network name first, and for a shell command line use bssh NETWORK 'sh -c "..."'); known networks: home, lab`
-	if err == nil || err.Error() != want {
-		t.Errorf("dash word in the network slot = %v; want %q", err, want)
+}
+
+// TestLoadNetworkDashWord: a dash-leading word in the network slot is a flag,
+// not a network: `bssh -c 'echo hi'` was answered "no machine is named -c" (91
+// runs), which never says that -c is ssh's flag and bssh wants the quoted line
+// after the network.
+func TestLoadNetworkDashWord(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("BSSH_CONFIG_DIR", dir)
+	if err := os.WriteFile(filepath.Join(dir, "home.net"), []byte("alpha local\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ arg, want string }{
+		{"-c", `no network -c (-c is not a network: bssh takes a network name first, and for a shell command line use bssh NETWORK 'sh -c "..."'; bssh's own flags come before the network, e.g. bssh --help, bssh --version); known networks: home`},
+		// Only -c is a word sh takes: any other dash word is named as a
+		// program with it, since `sh -x` would run a script named x (#1344).
+		{"-x", `no network -x (-x is not a network: bssh takes a network name first, and for a shell command line use bssh NETWORK 'PROGRAM -x ...'; bssh's own flags come before the network, e.g. bssh --help, bssh --version); known networks: home`},
+		// ssh's port forwarding flags: bssh has none, and sh has no -L either.
+		{"-L", `no network -L (-L is not a network: bssh has no port forwarding, and -L is ssh's flag, not a shell's; bssh takes a network name first, and its own flags come before it: bssh --help); known networks: home`},
+	} {
+		_, err := loadNetwork(tc.arg, nil)
+		if err == nil || err.Error() != tc.want {
+			t.Errorf("loadNetwork(%q) = %v; want %q", tc.arg, err, tc.want)
+		}
 	}
 }
 

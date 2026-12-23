@@ -185,11 +185,13 @@ full walk-through, case by case, is [docs/daily-use.md](docs/daily-use.md).
 line instead, and the error says so). A dash-leading word in the network slot
 is answered as what it is, not as a missing machine: `bssh -c 'echo hi'` says
 `no network -c (-c is not a network: bssh takes a network name first, and for
-a shell command line use bssh NETWORK 'sh -c "..."')`. A `--` is dropped in
-two places, as ssh does: before the command word (`bssh -- home` is `bssh
-home`) and after the network (`bssh home -- uname -s` is `bssh home uname
--s`). A command's own arguments keep it: `bssh show -- demo` is show with two
-arguments, and says so.
+a shell command line use bssh NETWORK 'sh -c "..."'; ...)`, and any other
+dash word names `bssh NETWORK 'PROGRAM WORD ...'` instead, since `sh` takes
+only `-c` (and not ssh's `-L`: bssh has no port forwarding, and the error says
+so). A `--` is dropped in two places, as ssh does: before the command word
+(`bssh -- home` is `bssh home`) and after the network (`bssh home -- uname -s`
+is `bssh home uname -s`). A command's own arguments keep it: `bssh show --
+demo` is show with two arguments, and says so.
 
 `-h`, `--help` and `help` print the command list, and after a command word
 they are that command's help: `bssh show --help`, `bssh add -h` and `bssh

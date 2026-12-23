@@ -861,7 +861,20 @@ func loadNetwork(arg string, now func(netfile.Machine) string) (*netfile.Network
 			if arg == "-h" || arg == "--help" {
 				return nil, fmt.Errorf("no network %s (%s is the help flag, not a network: bssh help prints every command, and bssh COMMAND --help its flags); %s", arg, arg, knownNetworks(dir))
 			}
-			hint := fmt.Sprintf(" (%s is not a network: bssh takes a network name first, and for a shell command line use bssh NETWORK 'sh %s \"...\"')", arg, arg)
+			// -L, -R and -D are ssh's port forwarding flags: bssh has none,
+			// and sh has no -L either, so naming `sh -L "..."` named a
+			// command that fails (DM #1344).
+			if arg == "-L" || arg == "-R" || arg == "-D" {
+				return nil, fmt.Errorf("no network %s (%s is not a network: bssh has no port forwarding, and %s is ssh's flag, not a shell's; bssh takes a network name first, and its own flags come before it: bssh --help); %s", arg, arg, arg, knownNetworks(dir))
+			}
+			// After the network the words are the shell's line, so the form
+			// that runs any dash word is the program with it, quoted. sh has
+			// -c and not -L: only for -c is `sh WORD` also worth naming.
+			form := "bssh NETWORK 'PROGRAM " + arg + " ...'"
+			if arg == "-c" {
+				form = "bssh NETWORK 'sh -c \"...\"'"
+			}
+			hint := fmt.Sprintf(" (%s is not a network: bssh takes a network name first, and for a shell command line use %s; bssh's own flags come before the network, e.g. bssh --help, bssh --version)", arg, form)
 			return nil, fmt.Errorf("no network %s%s; %s", arg, hint, knownNetworks(dir))
 		}
 		// A bare name that is no network is read as a machine next (#1051:
