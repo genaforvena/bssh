@@ -998,9 +998,9 @@ and it is not an error by itself; a quick mount prints nothing after it.
   - join stops before creating anything. The `/<name>` is taken, usually by
   the member's own home directory (a machine named after its user: `/me` is
   `$HOME` on me), so "remove it" would mean deleting a home. Pick another
-  machine name in the network file (`bssh remove home alpha`, then `bssh add`),
-  or, if the directory is not a home, empty it and join again. `bssh show home`
-  names what each member has.
+  machine name in the network file (`bssh remove home alpha`, then `bssh add
+  home NAME user@host`), or, if the directory is not a home, empty it and join
+  again. `bssh show home` names what each member has.
 - `/<name> is mounted on this machine (...); unmount it first, then run bssh join again`
   or `/<name> is mounted but not answering (a dead mount); ...` - a session
   that crashed or lost its machine left its mount behind. Run `fusermount3 -uz
