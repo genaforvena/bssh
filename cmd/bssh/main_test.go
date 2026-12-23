@@ -1059,8 +1059,30 @@ func TestUsageLastAlone(t *testing.T) {
 			if code != 0 {
 				t.Fatalf("bssh usage %s exited %d, want 0: %s", bare, code, out)
 			}
-			if !strings.Contains(out, "last:\n") || !strings.Contains(out, "ls 2") {
-				t.Errorf("bssh usage %s stdout %q; want a last: section listing the runs", bare, out)
+			// The run logs itself too (every bssh run is in the log), so
+			// only the shape is pinned: a last: header and rows, no totals
+			// line above it (#1368).
+			lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
+			if len(lines) < 2 || lines[0] != "last:" || strings.Contains(out, "runs, ") {
+				t.Errorf("bssh usage %s stdout %q; want just a last: section (#1368)", bare, out)
+			}
+			for _, line := range lines[1:] {
+				if !strings.HasPrefix(line, "  ") {
+					t.Errorf("bssh usage %s row %q, want a last row", bare, line)
+				}
+			}
+			if !strings.Contains(out, "ls 2") {
+				t.Errorf("bssh usage %s stdout %q; want the newest run listed", bare, out)
+			}
+			// --summary brings the totals back, and the last list with them.
+			out = captureStdout(t, func() {
+				code = runMain([]string{"usage", bare, "--summary"})
+			})
+			if code != 0 {
+				t.Fatalf("bssh usage %s --summary exited %d, want 0: %s", bare, code, out)
+			}
+			if !strings.Contains(out, "runs, ") || !strings.Contains(out, "last:\n") {
+				t.Errorf("bssh usage %s --summary stdout %q; want the totals then the last list", bare, out)
 			}
 		})
 	}
@@ -1217,9 +1239,11 @@ func TestUsageHelpIsBsshStyle(t *testing.T) {
 		if code != 0 {
 			t.Errorf("bssh %s exited %d, want 0", strings.Join(args, " "), code)
 		}
-		const want = `bssh usage [--since DURATION] [--last COUNT] [--only WHO]
+		const want = `bssh usage [--since DURATION] [--last COUNT] [--only WHO] [--summary]
   --since DURATION  only runs started within this duration, e.g. 24h
-  --last COUNT      also list the COUNT most recent runs with their exit codes (0: the last few)
+  --last COUNT      list just the COUNT most recent runs with their exit codes (0: the last few);
+                    --summary adds the totals, days, errors, slowest and who lines
+  --summary         the whole summary, even with --last
   --only WHO        keep only runs by this caller: terminal, service or program
 `
 		if out != want {
@@ -1233,7 +1257,7 @@ func TestUsageHelpIsBsshStyle(t *testing.T) {
 
 // TestUsageUnknownFlagIsOneSentence: `bssh usage --last 3 --fail` printed the
 // flag package's dump and "flag provided but not defined: -fail" (the owner's
-// run). A flag usage does not have is one mistake: name it and the three it
+// run). A flag usage does not have is one mistake: name it and the four it
 // takes, with no dump. A known flag is untouched, and a word after -- is an
 // operand, not a flag.
 func TestUsageUnknownFlagIsOneSentence(t *testing.T) {
@@ -1250,7 +1274,7 @@ func TestUsageUnknownFlagIsOneSentence(t *testing.T) {
 			t.Errorf("bssh %s exited %d, want 1", strings.Join(args, " "), code)
 		}
 		bad := args[len(args)-1]
-		if !strings.Contains(errOut, "no flag "+bad) || !strings.Contains(errOut, "--since DURATION, --last COUNT and --only WHO") {
+		if !strings.Contains(errOut, "no flag "+bad) || !strings.Contains(errOut, "--since DURATION, --last COUNT, --only WHO and --summary") {
 			t.Errorf("bssh %s said %q; want one sentence naming %s and the flags it takes", strings.Join(args, " "), errOut, bad)
 		}
 		if strings.Contains(errOut, "Usage of usage") {

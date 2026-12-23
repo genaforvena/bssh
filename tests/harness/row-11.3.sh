@@ -2,8 +2,9 @@
 # Row 11.3: `bssh usage [--since 24h] [--last N]` prints from the log: runs per
 # day, how many failed, the most common errors each with one example command
 # and a count, the slowest commands, and who ran them (terminal, service,
-# other); --last N adds the N most recent runs with their exit codes and, for a
-# failed one, the log's kept error; an empty or missing log says so in one line.
+# other); --last N lists just the N most recent runs with their exit codes and,
+# for a failed one, the log's kept error (--summary adds the rest); an empty or
+# missing log says so in one line.
 #
 #   tests/harness/row-11.3.sh
 #
@@ -121,7 +122,12 @@ if usage --since yesterday >/dev/null 2>&1; then fail "--since yesterday was acc
 # A row also carries why a run failed: the log's kept error in
 # parentheses (e602ef0), so `--last` says more than the exit code.
 out=$(usage --last 2) || fail "--last 2 failed: $out"
-echo "$out" | grep -q '^last:$' || fail "--last 2 has no last: section: $out"
+echo "$out" | head -n 1 | grep -q '^last:$' ||
+	fail "--last 2 is not just the last: section (the totals bury it, #1368): $out"
+out=$(usage --last 2 --summary) || fail "--last 2 --summary failed: $out"
+echo "$out" | head -n 1 | grep -q '^[0-9]* runs, ' ||
+	fail "--last 2 --summary has no totals line: $out"
+echo "$out" | grep -q '^last:$' || fail "--last 2 --summary has no last: section: $out"
 last=$(echo "$out" | sed -n '/^last:/,$p' | sed -n '2,3p')
 n=$(printf '%s\n' "$last" | grep -c .)
 test "$n" = 2 || fail "--last 2 did not list exactly 2 runs: $out"
@@ -149,7 +155,7 @@ echo "$help" | grep -q 'Usage of usage' && fail "usage --help printed the flag d
 for bad in '--fail' '--last 3 --fail'; do
 	if out=$(usage $bad 2>&1); then fail "usage $bad was accepted"; fi
 	one_line "$out" "usage $bad"
-	echo "$out" | grep -q 'no flag .*--since DURATION, --last COUNT and --only WHO' ||
+	echo "$out" | grep -q 'no flag .*--since DURATION, --last COUNT, --only WHO and --summary' ||
 		fail "usage $bad does not name the flag and the flags it takes: $out"
 	echo "$out" | grep -q 'Usage of usage' && fail "usage $bad printed the flag dump: $out"
 done

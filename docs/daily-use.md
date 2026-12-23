@@ -168,10 +168,12 @@ machine history in home ...`). To see what you typed, be in the interactive
 shell: `bssh home`, then `history`. To keep a record across sessions, set
 `HISTFILE` and run `history -a` before you leave and `history -r` after you
 start. The shell's history is not the place to look for what failed: bssh
-keeps a usage log of every run, and `bssh usage --since 24h` (or `bssh usage
---last 10`, which lists the recent runs with their exit codes and first error
-line) finds your last failing commands after they scrolled by. Otherwise keep
-stderr visible, or save it (`bssh home 'make 2>&1 | tee /tmp/build.log'`).
+keeps a usage log of every run, and `bssh usage --last 10` lists just the 10
+most recent runs with their exit codes and first error line, so it finds your
+last failing commands after they scrolled by (`bssh usage --since 24h` gives
+the day's totals instead, and `--summary` adds those totals to a `--last`
+list). Otherwise keep stderr visible, or save it (`bssh home 'make 2>&1 |
+tee /tmp/build.log'`).
 
 When the machine you need is down, both lines name it and nothing hangs: `bssh
 home 'tail -n 20 /alpha/var/log/syslog'` prints `bssh: tail: alpha is offline`

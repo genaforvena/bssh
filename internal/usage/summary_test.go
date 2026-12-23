@@ -301,6 +301,36 @@ func TestLastHidesErrorOfASuccessfulRun(t *testing.T) {
 	}
 }
 
+// TestLastOnlyKeepsJustTheLastRows: --last alone is "what did I just run", so
+// the report keeps only the last: section -- the counts, days, errors, slowest
+// and who lines are over the whole log and bury it (#1368). Without LastOnly
+// the same report is the whole summary, and an empty last list ignores it.
+func TestLastOnlyKeepsJustTheLastRows(t *testing.T) {
+	entries := []Entry{
+		{When: day(9), Who: "tty", Cmd: "home true", Elapsed: time.Millisecond},
+		{When: day(10), Who: "tty", Cmd: "home ls", RC: 1, Elapsed: 2 * time.Millisecond, Err: "bssh: boom"},
+	}
+	r := Summarize(entries, time.Time{}, 2, "")
+	whole := r.Lines()
+	if len(whole) < 5 || whole[0] != "2 runs, 1 failed" {
+		t.Fatalf("without LastOnly lines = %q, want the whole summary", whole)
+	}
+	r.LastOnly = true
+	got := r.Lines()
+	want := []string{
+		"last:",
+		"  2026-12-10T12:00Z  terminal rc 1      2 ms  home ls  (bssh: boom)",
+		"  2026-12-09T12:00Z  terminal rc 0      1 ms  home true",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("LastOnly lines =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	r.Last = nil
+	if got := r.Lines(); len(got) < 2 || got[0] != "2 runs, 1 failed" {
+		t.Errorf("LastOnly with no last list lines = %q, want the whole summary", got)
+	}
+}
+
 // TestErrorsCapped: a long tail of distinct errors is summed up in one line,
 // so --last N stays readable however many errors the log holds.
 func TestErrorsCapped(t *testing.T) {

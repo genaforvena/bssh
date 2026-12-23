@@ -55,16 +55,17 @@ type WhoCount struct {
 
 // Report is what `bssh usage` says about a span of the log.
 type Report struct {
-	Since   time.Time // zero: the whole log
-	Runs    int
-	Failed  int
-	Days    []DayCount   // newest day first
-	Errors  []ErrorCount // most common first
-	Slowest []RunRef     // slowest first, at most slowestShown
-	Who     []WhoCount   // terminal, service, program
-	Last    []RunRef     // newest first, only when lastN was asked for
-	Empty   string       // why the span has no runs, when the log itself was not empty
-	Bad     int          // lines that were not a whole record
+	Since    time.Time // zero: the whole log
+	Runs     int
+	Failed   int
+	Days     []DayCount   // newest day first
+	Errors   []ErrorCount // most common first
+	Slowest  []RunRef     // slowest first, at most slowestShown
+	Who      []WhoCount   // terminal, service, program
+	Last     []RunRef     // newest first, only when lastN was asked for
+	Empty    string       // why the span has no runs, when the log itself was not empty
+	Bad      int          // lines that were not a whole record
+	LastOnly bool         // keep only the last list, when --last was the only flag
 }
 
 const (
@@ -362,6 +363,9 @@ func oneLine(s string) string {
 
 // Lines is the summary as `bssh usage` prints it: one line for an empty
 // span, else the counts, then days, errors, slowest commands and callers.
+// LastOnly drops all of that and keeps the last list: `--last N` alone is a
+// person asking what they just ran, and the aggregates (over the whole log)
+// buried those N rows (#1368). A report with no last list ignores it.
 func (r Report) Lines() []string {
 	if r.Runs == 0 {
 		if r.Empty != "" {
@@ -415,19 +419,31 @@ func (r Report) Lines() []string {
 		}
 		lines = append(lines, "who: "+strings.Join(parts, ", "))
 	}
-	if len(r.Last) > 0 {
-		lines = append(lines, "last:")
-		for _, s := range r.Last {
-			line := fmt.Sprintf("  %s  %-8s rc %d  %5d ms  %s", s.When.UTC().Format("2006-01-02T15:04Z"), s.Who, s.RC, s.Millis, s.Cmd)
-			// The parentheses hold why a run failed, so only a failed run
-			// shows them: a command that succeeds but writes to stderr
-			// (#1280: `bssh home 'echo o; echo e >&2'`, rc 0, "(e)") is
-			// not a row a person scanning for what broke should pick.
-			if s.Err != "" && s.RC != 0 {
-				line += "  (" + shortLine(s.Err) + ")"
-			}
-			lines = append(lines, line)
+	if rows := lastLines(r.Last); len(rows) > 0 {
+		if r.LastOnly {
+			return rows
 		}
+		lines = append(lines, rows...)
+	}
+	return lines
+}
+
+// lastLines is the last: section: one row per recent run, newest first.
+func lastLines(last []RunRef) []string {
+	if len(last) == 0 {
+		return nil
+	}
+	lines := []string{"last:"}
+	for _, s := range last {
+		line := fmt.Sprintf("  %s  %-8s rc %d  %5d ms  %s", s.When.UTC().Format("2006-01-02T15:04Z"), s.Who, s.RC, s.Millis, s.Cmd)
+		// The parentheses hold why a run failed, so only a failed run
+		// shows them: a command that succeeds but writes to stderr
+		// (#1280: `bssh home 'echo o; echo e >&2'`, rc 0, "(e)") is
+		// not a row a person scanning for what broke should pick.
+		if s.Err != "" && s.RC != 0 {
+			line += "  (" + shortLine(s.Err) + ")"
+		}
+		lines = append(lines, line)
 	}
 	return lines
 }

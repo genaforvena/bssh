@@ -39,7 +39,7 @@ const usageText = `usage:
   bssh remove NAME MEMBER              take a machine out of network NAME
   bssh show [NETWORK]                  show a network's file, machines and lookup order
   bssh usage [--since 24h] [--last N] [--only WHO]  summarise the usage log: runs, failures, errors, slowest, who
-                                    --last N adds the N most recent runs with their exit codes
+                                    --last N lists just the N most recent runs (--summary adds the totals)
                                     --only WHO keeps one caller: terminal, service or program
   bssh --version                       print the version of the running bssh
 
@@ -48,10 +48,12 @@ The config directory is $BSSH_CONFIG_DIR, else bssh under the user config direct
 `
 
 // usageFlagsText is `bssh usage --help`: the flags in bssh's own one-line
-// style, not the flag package's dump. usageText names the same three.
-const usageFlagsText = `bssh usage [--since DURATION] [--last COUNT] [--only WHO]
+// style, not the flag package's dump. usageText names the same four.
+const usageFlagsText = `bssh usage [--since DURATION] [--last COUNT] [--only WHO] [--summary]
   --since DURATION  only runs started within this duration, e.g. 24h
-  --last COUNT      also list the COUNT most recent runs with their exit codes (0: the last few)
+  --last COUNT      list just the COUNT most recent runs with their exit codes (0: the last few);
+                    --summary adds the totals, days, errors, slowest and who lines
+  --summary         the whole summary, even with --last
   --only WHO        keep only runs by this caller: terminal, service or program
 `
 
@@ -335,14 +337,16 @@ func runUsage(args []string) error {
 	var since time.Duration
 	var last int
 	var only string
+	var summary bool
 	fs := flag.NewFlagSet("usage", flag.ContinueOnError)
 	// The flag package prints its own dump on a bad --since value too, so
 	// the dump is held back: every error it can give here is worded below.
 	var flagErr bytes.Buffer
 	fs.SetOutput(&flagErr)
 	fs.DurationVar(&since, "since", 0, "only runs started within this duration, e.g. 24h")
-	fs.IntVar(&last, "last", -1, "also list the N most recent runs with their exit codes (0: the last few)")
+	fs.IntVar(&last, "last", -1, "list just the N most recent runs with their exit codes (0: the last few)")
 	fs.StringVar(&only, "only", "", "keep only runs by this caller: terminal, service or program")
+	fs.BoolVar(&summary, "summary", false, "the whole summary, even with --last")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			// The flag package's own dump ("Usage of usage:", "-last int")
@@ -359,13 +363,13 @@ func runUsage(args []string) error {
 			return fmt.Errorf("usage: --since wants a duration, e.g. bssh usage --since 24h")
 		}
 		if bad := unknownUsageFlag(args); bad != "" {
-			return fmt.Errorf("usage: no flag %s: bssh usage takes --since DURATION, --last COUNT and --only WHO (bssh usage --help lists them)", bad)
+			return fmt.Errorf("usage: no flag %s: bssh usage takes --since DURATION, --last COUNT, --only WHO and --summary (bssh usage --help lists them)", bad)
 		}
 		_, _ = os.Stderr.Write(flagErr.Bytes())
 		return err
 	}
 	if fs.NArg() > 0 {
-		return fmt.Errorf("usage takes no arguments, only --since, --last and --only: bssh usage [--since 24h] [--last N] [--only WHO]")
+		return fmt.Errorf("usage takes no arguments, only --since, --last, --only and --summary: bssh usage [--since 24h] [--last N] [--only WHO] [--summary]")
 	}
 	if only != "" {
 		w := usage.Caller(only)
@@ -374,10 +378,9 @@ func runUsage(args []string) error {
 		}
 		only = w
 	}
-	lastSet := false
-	fs.Visit(func(f *flag.Flag) { lastSet = lastSet || f.Name == "last" })
-	if lastSet && last < 0 {
-		return fmt.Errorf("usage: --last wants a count, not %d: bssh usage --last N", last)
+	lastOnly, err := usageLastOnly(fs, last, summary)
+	if err != nil {
+		return err
 	}
 	dir, err := usage.Dir()
 	if err != nil {
@@ -395,14 +398,34 @@ func runUsage(args []string) error {
 		last = usage.LastShown()
 	}
 	report := usage.Summarize(entries, after, max(last, 0), only)
+	report.LastOnly = lastOnly
 	for _, line := range report.Lines() {
 		fmt.Println(line)
 	}
 	return nil
 }
 
+// usageLastOnly reports whether --last alone was asked for: the aggregates
+// are over the whole span and bury the runs a person just typed (#1368), so
+// they are dropped then. --summary asks for them back, and any other flag
+// (--since, --only) is a filter worth its totals. A bad count is refused.
+func usageLastOnly(fs *flag.FlagSet, last int, summary bool) (bool, error) {
+	lastSet, others := false, false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "last" {
+			lastSet = true
+		} else if f.Name != "summary" {
+			others = true
+		}
+	})
+	if lastSet && last < 0 {
+		return false, fmt.Errorf("usage: --last wants a count, not %d: bssh usage --last N", last)
+	}
+	return lastSet && !summary && !others, nil
+}
+
 // unknownUsageFlag is the first word of `bssh usage` that looks like a flag
-// but is none of its three, for a sentence instead of the flag package's dump
+// but is none of its four, for a sentence instead of the flag package's dump
 // ("flag provided but not defined: -fail", the owner's `--last 3 --fail`).
 // An operand after -- is not a flag, and a word after --last or --since is
 // their value, already checked by usageArgs.
@@ -423,6 +446,7 @@ func unknownUsageFlag(args []string) string {
 		switch name {
 		case "since", "last", "only":
 			skip = !hasValue
+		case "summary":
 		case "h", "help":
 			return ""
 		default:
@@ -489,10 +513,12 @@ func usageArgs(args []string) ([]string, error) {
 }
 
 // isFlagWord reports whether a word after --last is the next flag rather
-// than its count: nothing left, or a --since or --only written either way.
+// than its count: nothing left, or a --since, --only or --summary written
+// either way.
 func isFlagWord(s string) bool {
 	return s == "" || strings.HasPrefix(s, "-since") || strings.HasPrefix(s, "--since") ||
-		strings.HasPrefix(s, "-only") || strings.HasPrefix(s, "--only")
+		strings.HasPrefix(s, "-only") || strings.HasPrefix(s, "--only") ||
+		strings.HasPrefix(s, "-summary") || strings.HasPrefix(s, "--summary")
 }
 
 // badSince reports whether a word after --since is a dash word that cannot
