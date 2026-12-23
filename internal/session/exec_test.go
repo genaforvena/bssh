@@ -2586,14 +2586,14 @@ func TestPrintfErrorMessages(t *testing.T) {
 	s := &session{net: &netfile.Network{Name: "home"}, opts: Options{
 		In: strings.NewReader(""), Command: "printf '%d' 12x; echo rc=$?; " +
 			"printf '%d' abc; echo rc=$?; printf '%5'; echo rc=$?; " +
-			"printf '%\\n'; echo rc=$?; " +
+			"printf '%\\n'; echo rc=$?; printf '%T'; echo rc=$?; " +
 			"printf '%q' 1; echo rc=$?; printf; echo rc=$?",
 		Out: &out, Err: &errOut, Log: io.Discard,
 	}}
 	if err := s.shell(context.Background()); err != nil {
 		t.Fatalf("shell = %v (stderr %q)", err, errOut.String())
 	}
-	want := "12rc=1\n0rc=1\nrc=2\nrc=2\nrc=2\nrc=2\n"
+	want := "12rc=1\n0rc=1\nrc=2\nrc=2\nrc=2\nrc=2\nrc=2\n"
 	if got := out.String(); got != want {
 		t.Errorf("stdout = %q, want %q (stderr %q)", got, want, errOut.String())
 	}
@@ -2602,6 +2602,7 @@ func TestPrintfErrorMessages(t *testing.T) {
 		"printf: abc: expected numeric value",
 		"printf: %q: invalid directive",
 		`printf: %\: invalid directive`,
+		"printf: %T: invalid directive",
 		"printf: usage: printf format [arg ...]",
 	} {
 		if !strings.Contains(errOut.String(), msg) {
