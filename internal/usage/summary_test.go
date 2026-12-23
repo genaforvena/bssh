@@ -182,6 +182,39 @@ func TestFieldNewlinesStayOnOneRow(t *testing.T) {
 	}
 }
 
+// TestFieldControlsStayInert: a log field can carry escape sequences (a
+// member's stderr text, a foreign who value), and `bssh usage` prints to a
+// terminal: an ESC that reached it would clear the screen or set the title,
+// so every control character is shown as text, not acted on.
+func TestFieldControlsStayInert(t *testing.T) {
+	entries := []Entry{
+		{When: day(9), Who: "tty\x1b]0;pwned\x07", Cmd: "home true\x1b[2J", Elapsed: time.Millisecond, Err: "bssh: boom\x1b[2J\x00\x7f"},
+	}
+	r := Summarize(entries, time.Time{}, 1, "")
+	for _, line := range r.Lines() {
+		for _, c := range line {
+			if c < 0x20 || c == 0x7f {
+				t.Errorf("row %q holds the control character %q", line, c)
+			}
+		}
+	}
+	lines := r.Lines()
+	want := []string{
+		"1 runs, 0 failed",
+		"  2026-12-09  1 runs, 0 failed",
+		"errors:",
+		"  1× bssh: boom[2J  (home true[2J)",
+		"slowest: (of 1 runs)",
+		"       1 ms  2026-12-09T12:00Z  tty]0;pwned rc 0  home true[2J",
+		"who: tty]0;pwned 1",
+		"last:",
+		"  2026-12-09T12:00Z  tty]0;pwned rc 0      1 ms  home true[2J",
+	}
+	if got := strings.Join(lines, "\n"); got != strings.Join(want, "\n") {
+		t.Errorf("Lines() =\n%q\nwant\n%q", got, strings.Join(want, "\n"))
+	}
+}
+
 // TestSummarizeOnly: --only keeps one caller in every section, so the counts,
 // who line and last list are all about the runs it kept.
 func TestSummarizeOnly(t *testing.T) {

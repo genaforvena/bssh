@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // maxLine is the longest log line ReadLog accepts: a record is a few hundred
@@ -346,10 +347,17 @@ func shortLine(s string) string {
 	return s[:cut] + "…"
 }
 
-// oneLine joins a text's whitespace runs, so a multi-line error or command
-// stays on the one line a summary row is.
+// oneLine joins a text's whitespace runs and drops every other control
+// character, so a multi-line error or command stays on the one line a summary
+// row is, and an escape sequence (a member's stderr text can carry one) is
+// printed as text instead of acting on the reader's terminal.
 func oneLine(s string) string {
-	return strings.Join(strings.Fields(s), " ")
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, strings.Join(strings.Fields(s), " "))
 }
 
 // Lines is the summary as `bssh usage` prints it: one line for an empty

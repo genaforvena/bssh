@@ -914,6 +914,9 @@ refused in one sentence, `usage: --last wants a count, not "abc": bssh usage
 --last N` (exit 1), not the flag package's dump; a bad `--since` gets
 `usage: --since wants a duration, not "abc": bssh usage --since 24h`, and a
 negative one (`--since -24h`) the same sentence: it would keep no run.
+Control characters in a log field (an escape sequence in a member's error
+text, say) are dropped, never sent to the terminal, so a row cannot clear
+your screen or set its title.
 An unknown flag is named with the three bssh usage takes: `usage: no flag
 --fail: bssh usage takes --since DURATION, --last COUNT and --only WHO (bssh
 usage --help lists them)`, and `bssh usage --help` prints those three, one
