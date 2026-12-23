@@ -969,10 +969,11 @@ and it is not an error by itself; a quick mount prints nothing after it.
   (`/alpha/usr/bin/hostname`), not a shell builtin or a bare command name:
   `/alpha/ls` is `/ls`, and `bssh home "/alpha/ls"` fails with `no command`.
   For anything else, stand on the member: `bssh home 'cd /alpha && ls'`.
-  When alpha does not answer, that command says so at the `cd`: `bssh: 1: cd:
-  alpha is offline` (or `alpha is mounted but not answering (a dead mount);
-  ...`), and then nothing under /alpha can be read -- the hint is the shape to
-  use, not a promise the machine answers now.
+  When alpha does not answer, that command says so at the `cd`: `cd: /alpha:
+  alpha is offline (it does not answer now, so join cannot help yet; bssh show
+  home lists its state)` (or `cd: /alpha: alpha is mounted but not answering (a
+  dead mount); ...`), and then nothing under /alpha can be read -- the hint is
+  the shape to use, not a promise the machine answers now.
   `bssh home CMD` alone runs on the driver itself. A `/<member>/...` path in
   the network slot gets the same line with the path kept: `/router/uptime
   (router is a member of home, not a network: run 'bssh home
@@ -1070,6 +1071,12 @@ and it is not an error by itself; a quick mount prints nothing after it.
   machine is: `bssh: "alpa": no command (alpa is no machine of home: did
   you mean alpha? alpha is a machine of home, not a command: `cd
   /alpha` runs commands there; write files under $HOME there)`.
+- `bssh: "PROGRAM": no command (PROGRAM is a placeholder, not a program: type
+  the program's name, e.g. bssh home 'ls -L ...')` (exit 127) - the word is
+  the placeholder bssh's own hint prints (`bssh home 'PROGRAM WORD ...'`),
+  typed literally. A word in capitals is read as that placeholder, not looked
+  up as a machine or a program, so `PROGRAM is no machine` is not said: put a
+  real program there.
 - `bssh: ls: /me: No such file or directory (me is not joined: /me is not
   here, so run `bssh join demo2` first, then `cd /me` runs commands there)`
   (1) - a program was given a path under a member that has not been joined on
