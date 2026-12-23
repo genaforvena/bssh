@@ -378,7 +378,7 @@ func (s *session) noCommandHint(name, dir string) string {
 		if near := s.nearestMember(name); near != "" {
 			return fmt.Sprintf(" (%s is no machine of %s: did you mean %s? %s)", name, s.net.Name, near, s.memberHint(near))
 		}
-		return s.bareNameHint()
+		return s.bareNameHint(name)
 	}
 	return ""
 }
@@ -409,26 +409,30 @@ func (s *session) dashWordHint(name string) string {
 // can instead, and a member skipped by BSSH_SKIP is not called one that does
 // not answer (DM #1142). Short and plain: the owner's DM #1158 said the long
 // parenthetical buries the simple answer.
-func (s *session) bareNameHint() string {
+func (s *session) bareNameHint(name string) string {
 	var leftOut []string
 	for _, m := range s.net.Machines {
 		if s.offline[m.Name] {
 			leftOut = append(leftOut, m.Name)
 		}
 	}
+	// A bare word is read as a machine name too (`bssh home nosuchmachine
+	// uptime`, DM #1358), so the line says the name is no machine of the
+	// network before it says no machine had it as a command.
+	noMachine := fmt.Sprintf("%s is no machine of %s", name, s.net.Name)
 	if len(leftOut) == 0 {
-		return fmt.Sprintf(" (no machine of %s has it: check the spelling, or cd /<machine> and run it there; bssh show %s lists the machines)",
-			s.net.Name, s.net.Name)
+		return fmt.Sprintf(" (%s, and no machine has it: check the spelling, or cd /<machine> and run it there; bssh show %s lists the machines)",
+			noMachine, s.net.Name)
 	}
 	skipped, _ := s.net.ApplySkip(s.opts.Skip)
 	skippedSet := map[string]bool{}
-	for _, name := range skipped {
-		skippedSet[name] = true
+	for _, skipName := range skipped {
+		skippedSet[skipName] = true
 	}
 	named := make([]string, len(leftOut))
-	for i, name := range leftOut {
-		named[i] = name
-		if skippedSet[name] {
+	for i, m := range leftOut {
+		named[i] = m
+		if skippedSet[m] {
 			named[i] += " (skipped)"
 		}
 	}
@@ -451,8 +455,8 @@ func (s *session) bareNameHint() string {
 	} else if len(leftOut) == len(s.net.Machines) {
 		fix = "check the spelling, or run it again once a machine answers"
 	}
-	return fmt.Sprintf(" (not found on %s: %s %s not checked: %s; %s, bssh show %s lists the machines)",
-		s.net.Name, strings.Join(named, ", "), were, why, fix, s.net.Name)
+	return fmt.Sprintf(" (%s, and not found on %s: %s %s not checked: %s; %s, bssh show %s lists the machines)",
+		noMachine, s.net.Name, strings.Join(named, ", "), were, why, fix, s.net.Name)
 }
 
 // memberNamedHint is memberHint for a word that is exactly a member's name,

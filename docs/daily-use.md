@@ -1044,9 +1044,11 @@ and it is not an error by itself; a quick mount prints nothing after it.
   the owner's shell is the one place to run it from a wake.
 - `sshfs is not installed; install it (Debian/Ubuntu: sudo apt install sshfs,
   macOS: brew install macfuse sshfs)` - install it on the machine you type on.
-- `bssh: "nope": no command (no machine of home has it: check the spelling, or cd
-  /<machine> and run it there; bssh show home lists the machines)` (exit 127) - the
-  bare name is on none of the machines. The machine list does not help find a
+- `bssh: "nope": no command (nope is no machine of home, and no machine has
+  it: check the spelling, or cd /<machine> and run it there; bssh show home
+  lists the machines)` (exit 127) - the
+  bare name is no machine of the network and no program on any of them. The
+  machine list does not help find a
   program: fix the spelling, or stand on the machine (`cd /<name>`) and run it
   there. bssh words a missing program `no command` (a plain `sh` says `not
   found`); the two mean the same thing.
