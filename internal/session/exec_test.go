@@ -672,7 +672,7 @@ func TestUnknownMachineNamed(t *testing.T) {
 			`bssh: "/nope/bin/ls": no command (nope is not a machine of home: it has alpha, beta; bssh show home lists them, and /nope/bin/ls does not exist)`,
 		},
 		// A bare name is no machine at all, and the line says where it looked.
-		{"nosuch_xyz", `bssh: "nosuch_xyz": no command (nosuch_xyz is no machine of home, and no machine has it: check the spelling, or cd /<machine> and run it there; bssh show home lists the machines)`},
+		{"nosuch_xyz", `bssh: "nosuch_xyz": no command (no such command "nosuch_xyz", and no such machine "nosuch_xyz", on home: check the spelling, or cd /<machine> and run it there; bssh show home lists the machines)`},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			var out, errOut bytes.Buffer
@@ -924,11 +924,13 @@ func TestMissingProgramNamesTheMachines(t *testing.T) {
 		skip    string
 		wantErr string
 	}{
-		{"nosuchprogram --version", nil, "", `bssh: "nosuchprogram": no command (nosuchprogram is no machine of home, and no machine has it: check the spelling, or cd /<machine> and run it there; bssh show home lists the machines)` + "\n"},
+		{"nosuchprogram --version", nil, "", `bssh: "nosuchprogram": no command (no such command "nosuchprogram", and no such machine "nosuchprogram", on home: check the spelling, or cd /<machine> and run it there; bssh show home lists the machines)` + "\n"},
+		// Reported names (DM #1445): missing program / missing machine must each be named.
+		{"nosuchprog_xyz_123", nil, "", `bssh: "nosuchprog_xyz_123": no command (no such command "nosuchprog_xyz_123", and no such machine "nosuchprog_xyz_123", on home: check the spelling, or cd /<machine> and run it there; bssh show home lists the machines)` + "\n"},
 		// The first word may be a mistyped machine, not a program (`bssh home
-		// nosuchmachine uptime`, DM #1358): the line says it is no machine
-		// before it says no machine had it as a command.
-		{"nosuchmachine uptime", nil, "", `bssh: "nosuchmachine": no command (nosuchmachine is no machine of home, and no machine has it: check the spelling, or cd /<machine> and run it there; bssh show home lists the machines)` + "\n"},
+		// nosuchmachine uptime`, DM #1358): the line says it is not a command
+		// and no such machine.
+		{"nosuchmachine uptime", nil, "", `bssh: "nosuchmachine": no command (no such command "nosuchmachine", and no such machine "nosuchmachine", on home: check the spelling, or cd /<machine> and run it there; bssh show home lists the machines)` + "\n"},
 		// The hint's own placeholder, typed literally (usage class 0143a4c3,
 		// `home PROGRAM -L ...`): a word in capitals is no program and no
 		// machine, so the line says it is a placeholder and gives the shape
@@ -944,7 +946,7 @@ func TestMissingProgramNamesTheMachines(t *testing.T) {
 			"nosuchprogram --version",
 			map[string]bool{"beta": true},
 			"",
-			`bssh: "nosuchprogram": no command (nosuchprogram is no machine of home, and not found on home: beta was not checked: it does not answer; check the spelling, or cd /<machine> and run it there, bssh show home lists the machines)` + "\n",
+			`bssh: "nosuchprogram": no command (no such command "nosuchprogram", and no such machine "nosuchprogram", on home: beta was not checked (it does not answer); check the spelling, or cd /<machine> and run it there; bssh show home lists the machines)` + "\n",
 		},
 		// Two left out: the verbs agree with the list, so nobody reads the
 		// line as one machine that did not answer. With every machine left
@@ -955,7 +957,7 @@ func TestMissingProgramNamesTheMachines(t *testing.T) {
 			"nosuchprogram --version",
 			map[string]bool{"alpha": true, "beta": true},
 			"",
-			`bssh: "nosuchprogram": no command (nosuchprogram is no machine of home, and not found on home: alpha, beta were not checked: they do not answer; check the spelling, or run it again once a machine answers, bssh show home lists the machines)` + "\n",
+			`bssh: "nosuchprogram": no command (no such command "nosuchprogram", and no such machine "nosuchprogram", on home: alpha, beta were not checked (they do not answer); check the spelling, or run it again once a machine answers; bssh show home lists the machines)` + "\n",
 		},
 		// A skipped member is not one that does not answer: the line says
 		// BSSH_SKIP left it out, and names unsetting it as the fix.
@@ -963,14 +965,14 @@ func TestMissingProgramNamesTheMachines(t *testing.T) {
 			"nosuchprogram --version",
 			map[string]bool{"alpha": true, "beta": true},
 			"alpha,beta",
-			`bssh: "nosuchprogram": no command (nosuchprogram is no machine of home, and not found on home: alpha (skipped), beta (skipped) were not checked: they were skipped; check the spelling, or unset BSSH_SKIP and run it again, bssh show home lists the machines)` + "\n",
+			`bssh: "nosuchprogram": no command (no such command "nosuchprogram", and no such machine "nosuchprogram", on home: alpha (skipped), beta (skipped) were not checked (they were skipped); check the spelling, or unset BSSH_SKIP and run it again; bssh show home lists the machines)` + "\n",
 		},
 		// One skipped, one dead: the reason is told apart per member.
 		{
 			"nosuchprogram --version",
 			map[string]bool{"alpha": true, "beta": true},
 			"beta",
-			`bssh: "nosuchprogram": no command (nosuchprogram is no machine of home, and not found on home: alpha, beta (skipped) were not checked: the skipped ones are skipped, the rest do not answer; check the spelling, or unset BSSH_SKIP and run it again, bssh show home lists the machines)` + "\n",
+			`bssh: "nosuchprogram": no command (no such command "nosuchprogram", and no such machine "nosuchprogram", on home: alpha, beta (skipped) were not checked (the skipped ones are skipped, the rest do not answer); check the spelling, or unset BSSH_SKIP and run it again; bssh show home lists the machines)` + "\n",
 		},
 		// The owner's `home 'df -h / | tail -1'` (inside the shell) quoted
 		// the whole line: the first word is then a name with spaces, no
@@ -1047,12 +1049,12 @@ func TestNearMissMemberNameIsNamed(t *testing.T) {
 		// Two edits from a short name is no typo: the generic line stays.
 		{
 			"delta", nil, nil,
-			`bssh: "delta": no command (delta is no machine of home, and no machine has it: check the spelling, or cd /<machine> and run it there; bssh show home lists the machines)` + "\n",
+			`bssh: "delta": no command (no such command "delta", and no such machine "delta", on home: check the spelling, or cd /<machine> and run it there; bssh show home lists the machines)` + "\n",
 		},
 		// A word far from every name is unchanged too.
 		{
 			"nosuchprogram", nil, nil,
-			`bssh: "nosuchprogram": no command (nosuchprogram is no machine of home, and no machine has it: check the spelling, or cd /<machine> and run it there; bssh show home lists the machines)` + "\n",
+			`bssh: "nosuchprogram": no command (no such command "nosuchprogram", and no such machine "nosuchprogram", on home: check the spelling, or cd /<machine> and run it there; bssh show home lists the machines)` + "\n",
 		},
 	} {
 		t.Run(fmt.Sprint(tc.command, tc.offline), func(t *testing.T) {
@@ -1234,7 +1236,7 @@ func TestMemberNameIsNotACommand(t *testing.T) {
 		// A word that is no member keeps the plain line, plus where it looked.
 		{
 			"delta; echo st=$?", nil, nil,
-			"bssh: \"delta\": no command (delta is no machine of home, and no machine has it: check the spelling, or cd /<machine> and run it there; bssh show home lists the machines)\nst=127\n",
+			"bssh: \"delta\": no command (no such command \"delta\", and no such machine \"delta\", on home: check the spelling, or cd /<machine> and run it there; bssh show home lists the machines)\nst=127\n",
 		},
 		// The network's own name, typed as a command: the ssh form in a
 		// shell. It is not a member, so the member branch must not catch it.

@@ -427,15 +427,14 @@ func (s *session) dashWordHint(name string) string {
 }
 
 // bareNameHint is the line for a bare name no machine has: it says the name
-// was not found on the network, names the machines that were not checked, and
-// gives what does help -- a spelling fix, or the member that has it (cd
-// there). The machine list never helps find a program. A machine left out of
-// the session was not searched: name it as the member-name branch does,
-// instead of claiming it has nothing (#1031). When every machine is left out,
-// `cd /<machine>` is the one command that cannot work, so the line names what
-// can instead, and a member skipped by BSSH_SKIP is not called one that does
-// not answer (DM #1142). Short and plain: the owner's DM #1158 said the long
-// parenthetical buries the simple answer.
+// was not found as a command on the network and is not a machine name, names
+// machines that were not checked, and gives what to try. The machine list
+// never helps find a program. A machine left out of the session was not
+// searched: name it, instead of claiming it has nothing (#1031). When every
+// machine is left out, `cd /<machine>` is the one command that cannot work,
+// so the line names what can instead, and a member skipped by BSSH_SKIP is
+// not called one that does not answer (DM #1142). Short and plain: the
+// owner's DM #1158 said the long parenthetical buries the simple answer.
 func (s *session) bareNameHint(name string) string {
 	var leftOut []string
 	for _, m := range s.net.Machines {
@@ -450,12 +449,12 @@ func (s *session) bareNameHint(name string) string {
 	if name == strings.ToUpper(name) && strings.Trim(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZ_") == "" {
 		return fmt.Sprintf(" (%s is a placeholder, not a program: type the program's name, e.g. bssh %s 'ls -L ...')", name, s.net.Name)
 	}
-	// A bare word is read as a machine name too (`bssh home nosuchmachine
-	// uptime`, DM #1358), so the line says the name is no machine of the
-	// network before it says no machine had it as a command.
-	noMachine := fmt.Sprintf("%s is no machine of %s", name, s.net.Name)
+	// A bare word may be a mistyped command or a mistyped machine name
+	// (`bssh home nosuchmachine uptime`, DM #1358), so the line says what is
+	// wrong for both cases before listing machines that were not checked.
+	noMachine := fmt.Sprintf("no such command %q, and no such machine %q, on %s", name, name, s.net.Name)
 	if len(leftOut) == 0 {
-		return fmt.Sprintf(" (%s, and no machine has it: check the spelling, or cd /<machine> and run it there; bssh show %s lists the machines)",
+		return fmt.Sprintf(" (%s: check the spelling, or cd /<machine> and run it there; bssh show %s lists the machines)",
 			noMachine, s.net.Name)
 	}
 	skipped, _ := s.net.ApplySkip(s.opts.Skip)
@@ -489,8 +488,8 @@ func (s *session) bareNameHint(name string) string {
 	} else if len(leftOut) == len(s.net.Machines) {
 		fix = "check the spelling, or run it again once a machine answers"
 	}
-	return fmt.Sprintf(" (%s, and not found on %s: %s %s not checked: %s; %s, bssh show %s lists the machines)",
-		noMachine, s.net.Name, strings.Join(named, ", "), were, why, fix, s.net.Name)
+	return fmt.Sprintf(" (%s: %s %s not checked (%s); %s; bssh show %s lists the machines)",
+		noMachine, strings.Join(named, ", "), were, why, fix, s.net.Name)
 }
 
 // memberNamedHint is memberHint for a word that is exactly a member's name,
