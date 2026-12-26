@@ -1059,24 +1059,25 @@ and it is not an error by itself; a quick mount prints nothing after it.
   the owner's shell is the one place to run it from a wake.
 - `sshfs is not installed; install it (Debian/Ubuntu: sudo apt install sshfs,
   macOS: brew install macfuse sshfs)` - install it on the machine you type on.
-- `bssh: "nope": no command (nope is no machine of home, and no machine has
-  it: check the spelling, or cd /<machine> and run it there; bssh show home
-  lists the machines)` (exit 127) - the
-  bare name is no machine of the network and no program on any of them. The
+- `bssh: "nope": no command (no such command "nope", and no such machine
+  "nope", on home: check the spelling, or cd /<machine> and run it there;
+  bssh show home lists the machines)` (exit 127) - the
+  bare name is not a command on the network and not a machine name. The
   machine list does not help find a
   program: fix the spelling, or stand on the machine (`cd /<name>`) and run it
   there. bssh words a missing program `no command` (a plain `sh` says `not
   found`); the two mean the same thing.
   A machine left out of the session (offline, or skipped) was not searched, so
   the line names it and says it was not checked, then the next steps:
-  `(not found on home: beta was not checked: it does not answer; check the
-  spelling, or cd /<machine> and run it there, bssh show home lists the
-  machines)`. With more than one left out they read as a list (`alpha, beta
-  were not checked: they do not answer`), not as one machine that was checked.
+  `(no such command "nope", and no such machine "nope", on home: beta was not
+  checked (it does not answer); check the spelling, or cd /<machine> and run it
+  there; bssh show home lists the machines)`. With more than one left out they
+  read as a list (`alpha, beta were not checked (they do not answer)`), not as
+  one machine that was checked.
   With every machine left out, `cd /<machine>` cannot help, so the line names
   what does instead: `... check the spelling, or run it again once a machine
   answers`. A member skipped by `BSSH_SKIP` is marked `(skipped)` and the
-  reason is the skip, not a dead machine: `... not checked: they were skipped;
+  reason is the skip, not a dead machine: `... not checked (they were skipped);
   check the spelling, or unset BSSH_SKIP and run it again` (one skipped, one
   dead: `the skipped ones are skipped, the rest do not answer`). `BSSH_SKIP`
   comes from the program that started bssh, not from bssh: if a name is

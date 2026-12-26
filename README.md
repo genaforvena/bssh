@@ -282,9 +282,11 @@ never holds file contents and never changes a run's output.
    wherever you stand.
 3. **A bare name follows where you are.** `tool` runs on the machine that holds
    your current directory, else on the first machine in the file that has it,
-   else `bssh: "tool": no command` (127). Typing a machine's own name as a
+   else `bssh: "tool": no command (no such command "tool", and no such machine
+   "tool", on home: check the spelling, or cd /<machine> and run it there;
+   bssh show home lists the machines)` (127). Typing a machine's own name as a
    command leads with the machine (`bssh: "alpha": alpha is a machine of
-   home, ...`), never `no command`, and is told how to run there instead:
+   home, ...`), and is told how to run there instead:
    `cd /alpha` when `/alpha` really
    is the member's tree (writing there needs a writable path: your files go
    under `$HOME` on that machine, not `/`), `but /alpha is not here: run bssh join home
@@ -296,9 +298,10 @@ never holds file contents and never changes a run's output.
    left out ..., not checked: they do not answer now`; a light member not
    mounted yet is told its `cd` takes the mount on first use). A bare name no
    machine has names the machines that were left out, so the line never claims
-   a machine without them was searched: `(not found on home: beta was not
-   checked: it does not answer; check the spelling, or cd /<machine> and run it
-   there, bssh show home lists the machines)`, with `(skipped)` after a member
+   a machine without them was searched: `(no such command "tool", and no such
+   machine "tool", on home: beta was not checked (it does not answer); check the
+   spelling, or cd /<machine> and run it there; bssh show home lists the
+   machines)`, with `(skipped)` after a member
    `BSSH_SKIP` left out (the reason is the skip, and the fix is to unset it).
    The network's
    own name (`home ls`, ssh's form) is told to run the command itself, and
